@@ -251,8 +251,21 @@ return function(test)
 			expect.equal(SHOTS[name].Duration, keys[#keys].t, `{name} Duration`)
 		end
 		-- the floater toss keeps the arms up until the hit can come (the toss falls out of the hit sphere at 0.54 s)
+		-- (T-185 part C: the plateau drifts into ServeDraw, the bow tightening; the toss arm stays where ServeTossUp put it)
 		local plateau = SHOTS.ServeToss.Keys[4]
-		expect.truthy(plateau.pose == "ServeTossUp" and plateau.t >= 0.6, "toss held until the hit")
+		expect.truthy(
+			(plateau.pose == "ServeTossUp" or plateau.pose == "ServeDraw") and plateau.t >= 0.6,
+			"toss held until the hit"
+		)
+		for _, j in { "LeftShoulder", "LeftElbow" } do
+			for _, axis in { "pitch", "roll", "yaw" } do
+				expect.equal(
+					(POSES[plateau.pose][j] :: any)[axis] or 0,
+					(POSES.ServeTossUp[j] :: any)[axis] or 0,
+					`the toss arm {j}.{axis} stays up through the plateau`
+				)
+			end
+		end
 	end)
 
 	test("serveShotFor / shotOffset: remote serves start at the release key", function()

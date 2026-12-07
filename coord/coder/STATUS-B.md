@@ -3175,3 +3175,45 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Studio owed (lane A, part A):** SpikeLanding wiring + strip; handbook 08 captures and the §2 30 fps release → touchdown strip with /
   without; feint contact FK rows are T-211's (AttackServeKeys row 4).
 - **Next (B):** the SHARED POOL (top unclaimed item), unless the human answers `spike-fit-defence` with option 1.
+
+### T-185 part C — DONE (ball-control keys, pure: set / back-set extension at 0.06, no dead holds (BackSetFollow, ServeDraw), the float serve's weight transfer + off arm, shared/ContactSnap 0.75x-1.33x) (Coder B)
+- **Claim:** 177d67e5. Pick: B order line (12:05 AM Dec 7): the SHARED POOL's top unclaimed item (T-229 / T-182 / T-183 / T-184 part C
+  done → T-185 part C). `spike-fit-defence` is still `open` in PICKS.json.
+- **Scope after the newer tasks (TASKS "Supersedes" lines; newer audit wins):** T-210 supersedes T-185's set rows and deeper SetReady legs
+  (SetReady / SetExtend / SetFollow / BackSetExtend keep T-210's window); T-198 already has the receive keys / timing; T-211's `ServeStop`
+  (arm 120, held 0.10–0.30) replaces §3's ServeStop 150 and §4's 0.12 / 0.25 serve keys; T-212 has Ready and the split step. Not applied
+  for those reasons: Ready.Shoulders.roll 20, SplitUp / SplitDown, §3's SetReady / SetExtend / SetFollow / BackSetExtend shoulders.
+- **Changes (client pose only):**
+  - **Set / BackSet extension key 0.12 → 0.06** (§4: it landed 0.12 s after the ball left), **Delays 0.01 / 0.01 / 0.025, Ends 0.06**
+    (knees, then shoulders / elbows, wrists last, all on the key). The extension segment eases **Linear** (T-198's receive deviation, same
+    cause: QuadOut stepped the pinned legs 25.7° a 60 fps frame, Balance's T-181 row caps 20). 30 fps: 1 drawn in-between, then the key.
+  - **New `BackSetFollow`** (BackSetExtend's body, Shoulders pitch 170 → 175, Elbows 25 → 15): BackSet's 0.06–0.30 was a freeze
+    (BackSetExtend twice); now ≥ 57°/s on every 0.05 s window.
+  - **New `ServeDraw`** (ServeTossUp, RightShoulder roll 120 → 130, Waist yaw −15 → −20) as ServeToss's 1.2 key, **Linear** (a steady
+    11.3°/s drift; QuadOut's tail fell to 3.3°/s): the bow tightens while the ball rises. The toss arm and legs are ServeTossUp's.
+  - **ServePunch / ServeStop** Root Z −0.12 → **−0.16**, LeftShoulder roll 10 → **25** (ServeStop holds ServePunch's body, so both): CoM
+    0.370 → **0.402** forward of ServeTossUp's (0.418 in ServeStop), the off hand 0.171 → **0.389** clear of the torso's side from behind.
+  - **New pure `shared/ContactSnap`** (GAMEFEEL §3.4 "snap the hands to the contact moment"): `rate(keyT, untilTouch, min, max)` =
+    keyT / untilTouch clamped to `Anim.ContactSnap` **MinRate 0.75 / MaxRate 1.33** (Config + TuneList; 1 / 1 = off; touch now or
+    past → MaxRate; nil / NaN / inf / bad band → 1), `shotTime(elapsed, keyT, rate)` (approach scaled, 1x after the key, continuous),
+    `landsAt`, `miss` (the off-press the grade shows), `contactKey(def, pose)`, `band(cfg)`. **Not wired:** it goes with T-210 part A's
+    pre-contact drive (lane A): start the Set shot `untilTouch` before the predicted touch and play it on `shotTime`.
+- **Rows (`tests/BallControlPass.spec.luau`, new, 6):** row 1 extension at 0.06 for Set and BackSet (on the key within 0.5°, Ends ≤ key,
+  chain order, knees undelayed, ≥ 1 in-between and the first frame past the key ≤ 6° off it at 30 / 60 / 144); row 2 no dead holds
+  (> 5°/s per 0.05 s window to 0.1 s before the next key; ServeDraw / BackSetFollow move only the arms / bow); row 3 serve CoM ≥ 0.39 and off
+  hand ≥ 0.30; row 4 ContactSnap: press offsets −3..+3 frames at 30 / 60 / 144 (miss 0 inside the band, the drawn frame nearest the touch
+  within half a frame of the key; clamps outside), late / bad input, clock continuity / 1x after / the shot's end / monotone, Config +
+  TuneList ranges; row 5 PoseGuard on every changed key and every 60 fps frame of Set / BackSet / ServeToss / Serve-from-ServeDraw; mutation
+  row (pre-T-185 values fail rows 1–3). `tests/ServeAnim` "toss held until the hit" now accepts ServeDraw and asserts the toss arm unchanged.
+  **Mutants (hand-run, each reverted): 10 / 10 killed:** Set key 0.12 (rows 1 + 4), Set Ends 0.12 (row 1), BackSet dead hold (2), toss dead
+  hold (2), ServePunch Z −0.12 (3), off arm roll 10 (3), ContactSnap no clamp (4), no 1x after the key (4), late start = 1x (4), Set
+  extension QuadOut (Balance's T-181 smooth-legs row, 25.7°).
+- **Re-run unchanged:** Balance 27 / 27 (Set's KNOWN −0.315 not worse; BackSet / Serve / ServeToss pass), AngleSpikes, SetBlockKeys,
+  HitboxBody, AttackServeKeys, LegSpread, HitStop, TouchCallout, StagingKeys.
+- **For the Architect:** the §10.2 / §10.3 sheet contact times (0.12 → 0.06 after the touch for the set; the receive's 0.05 is T-198's)
+  are still the Architect's to update (T-185 "Architect owes").
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (801 s; full: 103 passed + 3526 cached + 2 pending = 3631). `lune run tools/default_hash`: **c266769b** (inputs 68d9660fef0e, a fresh
+  60 x set run): **hash unchanged** (poses are client only; ContactSnap's later type-only edit is not a sim input).
+- **Studio owed (lane A, part A):** ContactSnap wiring with T-210 part A's pre-contact drive; ANIM_BALL_CONTROL §6 captures 3 (SetReady),
+  4 (Set strip at 30 fps: SetExtend by frame 2, no yaw flip) and 5 (Serve: the off arm, the punch, the ServeStop hold), with / without.
+- **Next (B):** the SHARED POOL (top unclaimed item: T-186 part C), unless the human answers `spike-fit-defence` with option 1.

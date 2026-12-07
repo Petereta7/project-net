@@ -2253,7 +2253,16 @@ local Config = {
 			HeadHold = 1, -- T-182 TUNE, 0..1: the share of the added Root pitch / roll the Neck takes back
 			MaxDt = 0.25, -- T-182, s: a longer frame (hitch, freeze, respawn) restarts the filter at rest
 			SnapSpeed = 80, -- T-182, studs/s: a bigger one-frame velocity change (teleport, velocity write) restarts it
+		}, -- T-185 part C (GAMEFEEL_CASE_STUDIES §3.4, the Hi-Fi Rush beat interpolation): snap the set's hands to the touch.
+		-- A one-shot that starts `untilTouch` s before the touch plays its approach (to the contact key) at
+		-- keyT / untilTouch, clamped to MinRate..MaxRate, so a slightly early or late start still draws the contact pose on
+		-- the touch (the grade says it was off); after the key it runs at 1. Pure: shared/ContactSnap; wiring with T-210
+		-- part A's pre-contact drive (lane A). MinRate = MaxRate = 1 turns it off.
+		ContactSnap = {
+			MinRate = 0.75, -- T-185 TUNE: the slowest approach (an early start, the shot stretched to wait for the touch)
+			MaxRate = 1.33, -- T-185 TUNE: the fastest approach (a late start, the shot squeezed onto the touch)
 		},
+
 		-- T-168.3 run smear (shared/RunSmear; RUN_CYCLE_CLIP.md "Smear VFX"): while the run cycle plays (the Run hold),
 		-- white brush strokes drawn as curved Beams, pooled per character (built once, no per-frame Instance): on each
 		-- step switch arcs around the hips / legs + one behind each foot, for Show s; StreakLead s before it, one arc
@@ -2529,6 +2538,19 @@ local Config = {
 				Elbows = { pitch = 25 },
 				Wrists = { pitch = 15 },
 				Hips = { pitch = 5, roll = 12, yaw = 7 }, -- T-056: roll 10 -> 12, feet 1.7 apart; yaw 8 -> 7 (toe-out)
+				Knees = { pitch = -10 },
+				Ankles = { pitch = -15 },
+			},
+			-- T-185 part C (ANIM_BALL_CONTROL §3, "dead holds"): BackSet held BackSetExtend from 0.06 to 0.30 (a freeze). The
+			-- follow-through keeps pushing up and back through the ball: arms 5 further over, elbows 25 -> 15 (on T-210's window).
+			BackSetFollow = {
+				Root = { pitch = 5, offset = Vector3.new(0, 0, 0.15) },
+				Waist = { pitch = 15 },
+				Neck = { pitch = 35 },
+				Shoulders = { pitch = 175, roll = -5, yaw = -30 },
+				Elbows = { pitch = 15 },
+				Wrists = { pitch = 15 },
+				Hips = { pitch = 5, roll = 12, yaw = 7 },
 				Knees = { pitch = -10 },
 				Ankles = { pitch = -15 },
 			},
@@ -3066,15 +3088,33 @@ local Config = {
 				RightHip = { pitch = -4, roll = 8 },
 				LeftKnee = { pitch = -6 },
 				RightKnee = { pitch = -22 },
+			}, -- T-185 part C (ANIM_BALL_CONTROL §3, "dead holds"): ServeToss held ServeTossUp from 0.3 to 1.2 (a freeze while the
+			-- ball rises). The bow keeps tightening instead: ServeTossUp with the hitting elbow 10 higher and the shoulders 5
+			-- further back.
+			ServeDraw = {
+				Root = { yaw = -15, offset = Vector3.new(0, -0.1, 0.1) },
+				Waist = { pitch = 5, yaw = -20 },
+				Neck = { pitch = 30, yaw = 30 },
+				LeftShoulder = { pitch = 165, roll = -5 },
+				LeftElbow = { pitch = 5 },
+				RightShoulder = { pitch = 0, roll = 130, yaw = 40 },
+				RightElbow = { pitch = 115 },
+				LeftHip = { pitch = 18, roll = 8 },
+				RightHip = { pitch = -4, roll = 8 },
+				LeftKnee = { pitch = -6 },
+				RightKnee = { pitch = -22 },
 			},
+
 			ServePunch = { -- floater contact: step onto the left foot, pelvis +10 / shoulders +15, flat-wrist punch (no snap)
-				Root = { yaw = 10, offset = Vector3.new(0, -0.09, -0.12) },
+				-- T-185 part C (ANIM_BALL_CONTROL §3): Root Z -0.12 -> -0.16 (the weight transfer +33 %), the off arm's roll
+				-- 10 -> 25 (it splays clear of the body from our camera); same two in ServeStop, which holds this body.
+				Root = { yaw = 10, offset = Vector3.new(0, -0.09, -0.16) },
 				Waist = { pitch = -8, yaw = 5 },
 				Neck = { pitch = 25 },
 				RightShoulder = { pitch = 165, roll = 15 },
 				RightElbow = { pitch = 5 },
 				RightWrist = { pitch = 0 },
-				LeftShoulder = { pitch = 60, roll = 10 },
+				LeftShoulder = { pitch = 60, roll = 25 },
 				LeftElbow = { pitch = 70 },
 				LeftHip = { pitch = 24, roll = 8 },
 				RightHip = { pitch = -12, roll = 8 },
@@ -3085,13 +3125,13 @@ local Config = {
 			-- punch with the arm left long, 1.45 ahead of the shoulder at 4.38 high, held 0.10-0.30. Replaces ServeFollow
 			-- (RightShoulder 50 / yaw -60, elbow 100: the arm folded to the chest in 0.15 s).
 			ServeStop = {
-				Root = { yaw = 10, offset = Vector3.new(0, -0.09, -0.12) },
+				Root = { yaw = 10, offset = Vector3.new(0, -0.09, -0.16) }, -- T-185 part C: as ServePunch
 				Waist = { pitch = -8, yaw = 5 },
 				Neck = { pitch = 25 },
 				RightShoulder = { pitch = 120, roll = 10, yaw = 0 },
 				RightElbow = { pitch = 15 },
 				RightWrist = { pitch = -10 },
-				LeftShoulder = { pitch = 60, roll = 10 },
+				LeftShoulder = { pitch = 60, roll = 25 },
 				LeftElbow = { pitch = 70 },
 				LeftHip = { pitch = 24, roll = 8 },
 				RightHip = { pitch = -12, roll = 8 },
@@ -3159,28 +3199,32 @@ local Config = {
 				Easing = "QuadOut",
 				FootPlant = false,
 				PinFeet = true, -- T-181 part 3: the soles stay where the shot started (Anim.FootPin)
+				-- T-185 part C (ANIM_BALL_CONTROL §4): the extension lands 0.06 after the touch (was 0.12, 0.12 s after the
+				-- ball had left): two drawn in-betweens at 30 fps (a "command", not a hit), then the follow-through drifts.
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.12, pose = "SetExtend" },
+					{ t = 0.06, pose = "SetExtend", Easing = "Linear" }, -- as T-198's receive: QuadOut stepped the pinned legs 25.7 deg a 60 fps frame
 					{ t = 0.3, pose = "SetFollow" },
 					{ t = 0.55, pose = "@hold" },
 				},
-				Delays = { Shoulders = 0.02, Elbows = 0.02, Wrists = 0.05 }, -- knees first, then elbows, wrists last
-				Ends = { Shoulders = 0.12, Elbows = 0.12, Wrists = 0.12 }, -- T-046: §10.3 extend is t 0-0.12 for every joint
+				-- knees first, then elbows, wrists last; every joint at the extension by 0.06 (was 0.02 / 0.02 / 0.05, 0.12)
+				Delays = { Shoulders = 0.01, Elbows = 0.01, Wrists = 0.025 },
+				Ends = { Shoulders = 0.06, Elbows = 0.06, Wrists = 0.06 },
 			},
 			BackSet = {
 				Duration = 0.55,
 				Easing = "QuadOut",
 				FootPlant = false,
 				PinFeet = true, -- T-181 part 3: the soles stay where the shot started (Anim.FootPin)
+				-- T-185 part C: the extension at 0.06 as Set; the dead 0.12-0.30 hold drifts on into BackSetFollow (§3).
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.12, pose = "BackSetExtend" },
-					{ t = 0.3, pose = "BackSetExtend" },
+					{ t = 0.06, pose = "BackSetExtend", Easing = "Linear" },
+					{ t = 0.3, pose = "BackSetFollow" },
 					{ t = 0.55, pose = "@hold" },
 				},
-				Delays = { Shoulders = 0.02, Elbows = 0.02, Wrists = 0.05 },
-				Ends = { Shoulders = 0.12, Elbows = 0.12, Wrists = 0.12 }, -- T-046: as Set
+				Delays = { Shoulders = 0.01, Elbows = 0.01, Wrists = 0.025 },
+				Ends = { Shoulders = 0.06, Elbows = 0.06, Wrists = 0.06 }, -- T-046: as Set
 			},
 			Takeoff = {
 				-- T-184 (ANIM_ATTACK §2, "hold to 0.18 s (2 drawings)"): that was a hold from the 0.10 arrival; A-221's Ends
@@ -3395,7 +3439,7 @@ local Config = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.1, pose = "ServeTossRelease" },
 					{ t = 0.3, pose = "ServeTossUp" },
-					{ t = 1.2, pose = "ServeTossUp" },
+					{ t = 1.2, pose = "ServeDraw", Easing = "Linear" }, -- T-185 part C: a moving hold at a steady drift (was ServeTossUp, a freeze)
 					{ t = 1.4, pose = "@hold" },
 				},
 				-- the trunk turn starts as the ball leaves the hand. T-211 part C (attack_serve.md V2, [KES2] "get the contact

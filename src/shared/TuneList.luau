@@ -522,6 +522,8 @@ add("Animation", "Anim.Smear.WidthTail", 0.01, 0, 1, "Run smear width tail (stud
 add("Animation", "Anim.AccelLean.PerAccel", 0.01, 0, 0.36, "Accel lean per accel (deg per stud/s2)") -- T-182
 add("Animation", "Anim.AccelLean.Max", 1, 0, 36, "Accel lean max (deg, 0 = off)") -- T-182
 add("Animation", "Anim.AccelLean.Bank", 0.01, 0, 0.24, "Accel lean bank (deg per stud/s2)") -- T-182
+add("Animation", "Anim.ContactSnap.MinRate", 0.05, 0.5, 1, "Contact snap: slowest approach (x)") -- T-185
+add("Animation", "Anim.ContactSnap.MaxRate", 0.05, 1, 2, "Contact snap: fastest approach (x)") -- T-185
 add("Animation", "Anim.AccelLean.Freq", 0.1, 0.75, 9, "Accel lean filter freq (Hz)") -- T-182
 add("Animation", "Anim.AccelLean.Damp", 0.05, 0.1, 0.95, "Accel lean filter damping") -- T-182
 add("Animation", "Anim.AccelLean.StopKnees", 1, -30, 0, "Accel lean stop knees (deg)") -- T-182
