@@ -8721,3 +8721,21 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   `test_all: PASS 298 passed + 3315 cached + 0 unaffected + 2 pending = the plain count (3615)`. `lune run tools/default_hash` →
   **c266769b unchanged** (inputs 78d9451e8f11; dig 27.2 / kill 67.1 / pass 0.794, Δ 0).
 - **Next (A):** Q-176's high-ball fix (2) if you agree, else the order line (re-measure the one-step balls live → the flip → T-232).
+
+### A-228 — the High-share travel scaling measured worse on every high / waist ball (not kept); the high balls' 30 fps miss traced to `stepLimit`'s FrameCap → Q-177; row 62 asserts A-228's bars (Coder A)
+- **A-228's (2) built and measured, not committed.** `ReceiveContact.highShare(d, p)` (the High zones' share at d.Y + Up) passed to
+  `footwork` and the one-step travel × (1 − high). The two high Studio balls get high **0.158** only (the waist balls 0.038), so the travel
+  goes 1.464 → 1.295, and the built gap gets **wider** at every rate: left-high 0.97 / 0.85 / 0.85 → 1.10 / 0.92 / 1.11, right-high
+  1.02 / 0.89 / 0.87 → 1.15 / 0.96 / 0.94, waist balls +0.02–0.03. Reverted (numbers in Q-177).
+- **Root cause of the high balls' 30 fps excess (frame traces):** hips / `k` agree at 30 and 60 fps through tc; the arms don't. On a
+  high ball the platform swings up over the last ~0.1 s, and `stepLimit` = min(LastRate · dt, FrameCap 12) is 720°/s at 60 fps but
+  360°/s at 30 fps: platform Y at tc 2.39 vs 3.06. Changing it moves the live arms at 30 fps, so it's asked (**Q-177**), not done.
+- **Latent Rigid 1 issue found on the way:** `rigidReceive`'s `k` window kMove / |want| ignores `w`, so on low-`w` frames `k` can slide
+  into a basin it can't leave (scaled left-high at 144 fps: k 0.41 → 0.10 in 4 frames, hips −0.08 vs −0.49 at 60). Capping on the
+  applied shift (÷ max(w, 1e-3)) fixed it (0.92 vs 0.93); no effect on today's row 62, so proposed in Q-177, not committed.
+- **Row 62 (committed), OneStepClose 1 block, A-228's bars as asserts:** low / waist balls ≤ their OneStepClose 0 lean gap + 0.10
+  (left-low 0.61, right-low 0.55, left-waist 0.74 ✅); right-waist ≤ 0.80 (0.70 ✅); high balls ≤ OneStepClose 0's built gap at every
+  rate (0.85–1.02 vs 1.84–1.89 ✅); 144 vs 60 ≤ 0.10 on all six (≤ 0.02 ✅), 30 vs 60 on the low / waist four (0.000 ✅); the high balls'
+  30 vs 60 printed with the tag (0.118 / 0.135, Q-177). Spec header documents row 62's A-228 bars and fixes the m80 note (first fail
+  at |d| 2.75 lead 0.6, owed from A-216). No mutant run for these bars (OneStepClose 0's own built gaps, 1.53–1.79 printed beside them, would fail the low / waist bar).
+- **Hash / Studio:** tests only (src unchanged), hash c266769b unchanged by construction. No Studio.

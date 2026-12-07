@@ -1961,3 +1961,32 @@ delete tasks (or the decision) retag them.
   body layer already does with its sideways shift on high balls, A-197 / T-205), then re-measure row 62 so (a) and (b) hold; (3) keep
   the "lean + 0.10" target on the low / waist balls only, since the high ones were reached by the side lunge, which the technique replaces.
   I'll take (2) next unless you say otherwise.
+
+### Q-177 — A-228: scaling the one-step travel by the High zones' share makes every high / waist ball worse, and the high balls' 30 fps miss is `stepLimit`'s FrameCap (12° a frame = 360°/s at 30 fps), not the footwork. Drop the scaling and treat FrameCap as a rate (720°/s), or keep FrameCap per frame and accept the high balls' 30 fps gap? (Coder A, 2026-12-07 PST)
+- **What I measured (row 62, built path = TiltSide 12 + lever 1, OneStepClose 1, contact gap at 30 / 60 / 144):**
+
+  | ball | today (no scaling) | travel × (1 − high) (A-228's fix) |
+  |---|---|---|
+  | left-high | 0.97 / 0.85 / 0.85 | 1.10 / 0.92 / **1.11** |
+  | right-high | 1.02 / 0.89 / 0.87 | 1.15 / 0.96 / 0.94 |
+  | left-waist | 0.74 / 0.74 / 0.74 | 0.77 / 0.77 / 0.77 |
+  | right-waist | 0.70 / 0.70 / 0.70 | 0.72 / 0.72 / 0.72 |
+
+  The "high" balls sit mostly in the Waist zone relative to the sweet spot: `ReceiveContact.highShare` gives them **0.158**
+  (the waist balls 0.038), so the travel only drops 1.464 → 1.295. With less travel the gap gets wider at every rate, not narrower:
+  the reading in Q-176 (the travel puts the hips under the ball) is wrong. Not committed.
+- **Where the 30 fps excess comes from (frame traces, left-high):** with OneStepClose 1 the rigid hips' shift and `k` are the same at
+  30 and 60 fps through tc (−0.496 / 0.681 at tc). The difference is the arms: on a high ball they swing the platform up over the
+  last ~0.1 s (platform Y 1.64 → 3.06 at 60 fps), and `ReceiveContact.stepLimit` = min(LastRate · dt, FrameCap) caps them at
+  12° a frame. That is 720°/s at 60 fps but **360°/s at 30 fps**, so at tc the 30 fps platform is at Y 2.39 instead of 3.06. The two
+  high balls break R-220's 30 vs 60 bound (0.118 / 0.135), every other ball holds it (144 vs 60 ≤ 0.02 on all six).
+- **A second, latent issue (found while tracing the scaled run):** `ArmReach.rigidReceive`'s `k` carry caps |dk| by kMove / |want|,
+  but the shift it applies is want · k · w. On the first low-`w` frames the search slides `k` between basins in narrow windows: at
+  144 fps the scaled left-high ball went 0.41 → 0.10 in 4 frames and then could climb only ~0.001 a frame (hips −0.08 at tc vs −0.49
+  at 60; gap 1.11 vs 0.92). Capping on the applied shift (|dk| ≤ kMove / (|want| · max(w, 1e-3))) put 144 back on 60 (0.92 / 0.93).
+  On today's tree (no scaling) it changes no row-62 number, so I didn't commit it; it is Rigid 1 only.
+- **Proposed:** (1) drop the travel scaling (measured worse); (2) FrameCap as a rate: stepLimit = min(rate · dt, FrameCap · 60 · dt), i.e. LastRate / Rate alone, with
+  the 12° bar read as "12° a 60 fps frame" (720°/s), as T-214 / R-226 already read it ("rates in °/s, so the three agree"). This
+  touches the **live** receive arms at 30 fps (Rigid 0 too), so it is your / the human's call. If you'd rather keep 12° per frame, then
+  R-220 on the high balls' 30 fps becomes "printed" (as row 62 now does, tagged Q-177); (3) the `k` cap on the applied shift, with
+  rows 66b / 67b / 68b re-run, as a Rigid 1 robustness fix before the flip. Meanwhile row 62 asserts A-228's other bars (committed).

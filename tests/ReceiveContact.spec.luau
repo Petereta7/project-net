@@ -338,8 +338,13 @@
 --   64c. A-216 item 3: the body layer's step lift reads the ungated ramp (body's `gate`), so no foot is in the air over the
 --      last StepStop before tc on 15 balls (the gated wide ones included), Rigid 0 and 1, 30 / 60 / 144; row 64b asserts
 --      no hovering near foot. (m79, built into row 64c) `liftOnBw` (the lift on the gated weight): the row requires it to
---      put a foot >= 0.05 up. (m80) footwork without the one-pair cap (k from the travel): row 46b ("one pair" at |d| 3.0),
---      hand-run 2026-12-07, reverted.
+--      put a foot >= 0.05 up. (m80) footwork without the one-pair cap (k from the travel): row 46b (first fail "one pair"
+--      at |d| 2.75 lead 0.6), hand-run 2026-12-07, reverted.
+--   62 (A-228, OneStepClose 1 on the one-step balls, the built path = TiltSide 12 + lever 1): the low / waist balls
+--      within their lean gap + 0.10 (right-waist: <= 0.80, A-228); the high balls never wider than OneStepClose 0's
+--      built gap; 144 vs 60 fps <= 0.10 on every ball, 30 vs 60 fps on the low / waist balls (the high balls' 30 fps
+--      gap is printed: Q-177, FrameCap). Row 62's "never widens the lean pipeline's gap" stays on OneStepClose 0's
+--      plans (with 1 it would hold on the low / waist balls only, A-228).
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
@@ -6734,16 +6739,37 @@ return function(test)
 					end
 				end
 				-- A-216 item 2 (Q-176): OneStepClose 1 on the one-step balls, printed next to today's built path (OneStepClose 0;
-				-- A-216's target: each ball's lean number (Q-165) + 0.10)
+				-- A-216's target: each ball's lean number (Q-165) + 0.10). A-228's bars: the lean + 0.10 target on the low /
+				-- waist balls only (right-waist accepted <= 0.80: the old lean reached it by the side lunge the step-close replaces);
+				-- a high ball is never wider than OneStepClose 0's built gap; the cross-rate bound on every ball, except the high
+				-- balls' 30 fps (stepLimit's FrameCap holds the arms at 12 deg a frame = 360 deg/s there: printed, Q-177)
 				local osc = {}
 				P1.OneStepClose = 1
 				for _, ball in balls do
 					local ad = math.abs(ball[2] :: number)
 					if ad > P1.NoStep and ad <= P1.OneStep then
 						local row = {}
+						local name = ball[1] :: string
+						local high = (ball[3] :: number) > 1
+						local built: { [number]: number } = {}
 						for _, fps in FPS do
 							local g1 = run(ball, fps, true)
 							local g4 = run(ball, fps, true, true, { side = 12, lever = true })
+							built[fps] = g4
+							local old = at[name][fps]
+							if high then
+								expect.truthy(
+									g4 <= old[6] + 1e-3,
+									`{name} @ {fps}: OneStepClose 1 never wider than 0 ({old[6]} -> {g4})`
+								)
+							elseif name == "right-waist" then
+								expect.truthy(g4 <= 0.80, `{name} @ {fps}: built gap {g4} <= 0.80 (A-228)`)
+							else
+								expect.truthy(
+									g4 <= old[2] + 0.10 + 1e-3,
+									`{name} @ {fps}: built {g4} <= lean {old[2]} + 0.10`
+								)
+							end
 							table.insert(
 								row,
 								string.format(
@@ -6754,6 +6780,14 @@ return function(test)
 									at[ball[1] :: string][fps][6]
 								)
 							)
+						end
+						for _, fps in { 30, 144 } do
+							local d = math.abs(built[fps] - built[60])
+							if high and fps == 30 then
+								table.insert(row, string.format("30 vs 60 %.3f (Q-177)", d))
+							else
+								expect.truthy(d <= 0.10, `{name} OneStepClose 1: {fps} vs 60 fps {d}`)
+							end
 						end
 						table.insert(osc, `  {ball[1]}: ` .. table.concat(row, " | "))
 					end
