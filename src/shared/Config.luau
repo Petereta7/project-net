@@ -2365,7 +2365,11 @@ local Config = {
 				Ankles = { pitch = -5 },
 			},
 			ReceiveEnd = {
-				Root = { pitch = -8, offset = Vector3.new(0, -0.08, -0.15) },
+				-- T-183 part C (§7): offset (0, -0.08, -0.15) -> (0, 0, -0.2), an up-and-forward push after the contact
+				-- (pelvis 0.13 above ReceiveContact's, level with it instead of 0.06 behind; tests/StagingKeys). Not the
+				-- research's (0, 0.05, -0.3): with PinFeet the lift over-drops the Root (Balance T-181 row, 0.28 > 0.25) and
+				-- z <= -0.25 puts ReceiveHard's COM past the toes (Balance margin -0.09 .. -0.11).
+				Root = { pitch = -8, offset = Vector3.new(0, 0, -0.2) },
 				Waist = { pitch = -12 },
 				Neck = { pitch = 10 },
 				Shoulders = { pitch = 100, roll = -20, yaw = -10 }, -- T-198 (ANIM_BALL_CONTROL §3): the platform opens a little after contact (-30 clips the head)
@@ -2498,8 +2502,10 @@ local Config = {
 				-- T-046: Waist 20 arched the trunk to -25 (target -15); arm 172 / roll 25 measured 150 (target 170 needs
 				-- roll <= 10): arm straight up in the world (165 vs the arched trunk), roll 17.5 splits the gap (162.5 / 17.5); elbows 150.
 				Root = { pitch = 5, offset = Vector3.new(0, 0, 0.15) },
-				Waist = { pitch = 10 },
-				Neck = { pitch = 25 },
+				-- T-183 part C (MOTION_STAGING_CAMERA §7): Waist 10 -> 15, Neck 25 -> 35: the head tips behind the shoulder
+				-- line, read from the front and the back (head 0.15 -> 0.24 behind the upper arms' mid; tests/StagingKeys).
+				Waist = { pitch = 15 },
+				Neck = { pitch = 35 },
 				-- T-210: hands over the back of the head, a window (was S(165, 17.5, 20) E30: 4.09 apart, in front of the
 				-- head centre). FK: 2.20 apart, 0.29 behind the head centre, elbows 155 deg.
 				Shoulders = { pitch = 170, roll = -5, yaw = -30 },
@@ -2630,7 +2636,10 @@ local Config = {
 				-- feet 1.682 apart (T-056 target 1.7 +- 0.1) at build 0.65 and 1 (tools/spike_fit).
 				LeftHip = { pitch = -10, roll = 35, yaw = 0 },
 				RightHip = { pitch = 0, roll = 35, yaw = -10 },
-				LeftKnee = { pitch = -80 },
+				-- T-183 part C (§7): LeftKnee -80 -> -65, the legs show below the trunk (left foot 0.81 -> 1.02 below the
+				-- pelvis). Not the research's -55: past -65 the left heel comes forward of T-076's 0.6 behind the hip (the
+				-- human's SPIKED-style tuck; -55: 0.55); -65 keeps 0.610 (tests/StagingKeys, SpikeTwist). Q-174.
+				LeftKnee = { pitch = -65 },
 				RightKnee = { pitch = -107 },
 				Ankles = { pitch = -30 },
 			},
@@ -2864,7 +2873,9 @@ local Config = {
 				LeftWrist = { pitch = 20 },
 				RightWrist = { pitch = 1 },
 				LeftHip = { pitch = 49.5 },
-				RightHip = { pitch = -14.5 },
+				-- T-183 part C (§7): -14.5 -> -25, the kick rises above the body line from behind (inside §8's plain -30, so
+				-- A-068's exception isn't needed; right foot 1.53 -> 1.70 above the pelvis; tests/StagingKeys).
+				RightHip = { pitch = -25 },
 				LeftKnee = { pitch = -8 },
 				RightKnee = { pitch = -22 },
 				LeftAnkle = { pitch = -40 },

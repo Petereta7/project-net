@@ -1902,3 +1902,17 @@ delete tasks (or the decision) retag them.
   from the attacks that happen (the swap's outside at |Z| 3–8), or run them under `Bot.BlockersFromSet` 1 as a drill-only setting (the
   drill measures a pin attack; the realism guard checks the drill, not the bots). Alternative if you want pins in play: a value term for
   the swap (A-178's predicted attacker is KILLED neutral; a refit of SetValue on today's outcomes) — a bigger item, needs its own sweep.
+
+### Q-174 — T-183 part C: two of the staging research's SpikeCocked numbers break the human's SPIKED-style cock (T-076 / T-078, "kept as the human picked them"); ReceiveEnd's push is capped by Balance. Landed the nearest values that keep those rows; OK? (Coder B, 2026-12-06 PST)
+- **LeftKnee −80 → −55 (legs show below the trunk):** charge 1, T062 FK. Knee −80 / −70 / −65 / −62 / −55 → left foot below the pelvis
+  0.81 / 0.95 / 1.02 / 1.06 / 1.13; left heel behind the hip 0.638 / 0.626 / **0.610** / 0.597 / < 0.6 (T-076 gate 0.6, `SpikeTwist`
+  rows at charge 1 and 0.65). **Landed −65**, the deepest that keeps the tuck (`tests/StagingKeys` row 1: foot ≥ 1.0 below the pelvis).
+- **LeftShoulder.roll 20 → 35 (off arm clears the head from behind):** **not landed.** T-076 / T-078's row has the off arm straight up
+  (≤ 6° off vertical, reaching for the ball); roll 35 is 18.6°. Scanned roll 20–35 × pitch 161–170: nothing has both the forearm's centre
+  outside the head from behind (> 0.57 to the side) and ≤ 6° (best: roll 20 / pitch 165, 6.1° and 0.54). An arm straight up over a
+  head turned toward the ball hides behind it from our camera; the hand itself is already 0.67 to the side.
+- **ReceiveEnd Root offset (0, −0.08, −0.15) → (0, 0.05, −0.3):** with T-181's PinFeet, any lift (y > 0) over-drops the Root in the
+  `Balance` T-181 part 3 row (0.28 > 0.25), and z ≤ −0.25 puts ReceiveHard's COM past the toes (margin −0.09 to −0.11, 7–8 frames).
+  **Landed (0, 0, −0.2):** pelvis 0.13 above ReceiveContact's and level with it (was 0.05 above, 0.06 behind).
+- **Proposed:** keep all three as landed. The full research numbers need the human's OK to relax T-076's off-arm-vertical and
+  heel-behind-hip checks for the off leg, or a Balance `KNOWN` entry for ReceiveHard (I'd rather not).

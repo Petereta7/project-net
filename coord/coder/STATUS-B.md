@@ -3081,3 +3081,28 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
   selection since Config moved). `lune run tools/default_hash --record`: **c266769b** (inputs eac20d8cbbb6, on the final tree after
   stylua): **hash unchanged** at flag 0. Flag ledger: 43 tagged (BUILT 2, KILLED 16).
 - **No Studio** (bot planner only; nothing to see at flag 0).
+
+### T-183 part C — DONE (staging keys, pure; three of six at the research's numbers, three capped by the human's rows → Q-174) (Coder B)
+- **Claim:** 9a2a0f06.
+- **Landed (Config.Anim.Poses, client pose only):**
+  - **BackSetExtend** Waist 10 → 15, Neck 25 → 35 (as §7): head 0.15 → 0.24 behind the upper arms' mid. Balance's BackSet worry
+    (§5 caution) doesn't fire: T-181 part 3's PinFeet is in, Balance passes 27 / 27 with no new `KNOWN`; SetBlockKeys row 1 still passes.
+  - **DiveContact** RightHip −14.5 → −25 (as §7): kick foot 1.53 → 1.70 above the pelvis. −25 is inside §8's plain −30, so nothing
+    clamps with or without A-068's kick exception (which also covers DiveContact: it's after KickRise).
+  - **SpikeCocked** LeftKnee −80 → **−65** (§7 says −55): foot 0.81 → 1.02 below the pelvis. Past −65 the left heel comes forward of
+    T-076's 0.6 behind the hip (the human's SPIKED-style tuck; `SpikeTwist` rows at charge 1 / 0.65 fail at −62 and −55).
+  - **ReceiveEnd** Root offset (0, −0.08, −0.15) → **(0, 0, −0.2)** (§7 says (0, 0.05, −0.3)): pelvis 0.13 above ReceiveContact's and
+    level with it (was 0.05 above, 0.06 behind). With PinFeet any lift over-drops the Root (Balance T-181 row 0.28 > 0.25) and
+    z ≤ −0.25 puts ReceiveHard's COM past the toes (margin −0.09 to −0.11).
+- **Not landed:** SpikeCocked `LeftShoulder.roll` 20 → 35. It breaks T-076 / T-078's "off arm straight up" row (18.6° vs ≤ 6°), and no
+  roll / pitch in 20–35 × 161–170 both clears the head from behind and stays ≤ 6° (Q-174). **Block** roll 18: superseded by T-210
+  (roll −10, already in). **Remote spike wind-up** (start from SpikeCocked when no cock was seen) is BodyAnimator code → part A.
+  Impact pass: the numbers above are already the extremes the human's rows allow; no further push.
+- **Rows (`tests/StagingKeys.spec.luau`, new):** (1) SpikeCocked charge 1: left foot ≥ 1.0 below the pelvis + every T-076 cocked
+  leg check; (2) BackSetExtend head ≥ 0.2 behind the shoulder line; (3) ReceiveEnd pelvis ≥ 0.1 above ReceiveContact's and not behind
+  it; (4) DiveContact kick foot ≥ 1.6 above the pelvis and ≥ 1.5 above the head–pelvis line, nothing clamped, the kick hip at
+  Contact = RightHip; every row runs PoseGuard.check; (6) the pre-T-183 values fail rows 1–4 (and knee −55 fails the tuck).
+  **Mutants killed:** (m1) foot bar 1.0 → 0.8 (row 6 fails), (m2) row 3 against ReceiveEnd itself (row 3 fails).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (666 s; test_all 1242 passed + 2363 cached + 2 pending = 3607).
+  `lune run tools/default_hash`: **c266769b** (inputs aa09e5306a5f): **hash unchanged** (poses are client only).
+- **Studio owed (lane A, part A):** the §8 six-view captures with / without, and the remote-spike wind-up code.
