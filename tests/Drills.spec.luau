@@ -63,6 +63,14 @@ end
 return function(test)
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	-- T-229 part 2: NO LIVE SCENE for either row. Both need the attacking team's first ball after the serve to be a pin
+	-- attack (|contact Z| >= Bot.SealPinZ); on today's Config (no ReceivePre227, no BallTime1) it never is:
+	-- pinLine seeds 1-40 x index 1-6 = 240 served drills, 0 played (passes are good, 0.96-0.99; the first attack comes
+	-- from |Z| 5-8); pinCross / deepCorner seeds 1-20 x 6: 0 of 120 played each (8 / 3 voided on the pass, the rest no pin attack); with Bot.HumanLimits 1, seeds 11-16 x 4: pinLine /
+	-- pinCross / deepCorner 0 valid, tip 0-1, the *Cell drills 1-3, receive / outOfSystem 4 of 4. Full 6v6 matches
+	-- (seeds 8500-8509, 12 rallies): 0 of 118 first-ball spikes from a pin (pre-T-227 receive at today's TimeScale: 0 of
+	-- 119; TimeScale 1 alone: 0 of 57; both pins together: 58 of 59). So the pins stay and these rows keep checking the
+	-- logic on the old scene; why the first ball never goes to a pin today is Q-171 (QUESTIONS.md).
 	test = require("./ReceivePre227")(test, {
 		"A-090 item 2: served drills play the serve, void a pass under PASS_MIN, sample the defence at contact",
 		"every library drill plays clean; a forced attack lands in its class; a run replays its hash",

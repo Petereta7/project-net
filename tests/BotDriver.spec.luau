@@ -640,15 +640,18 @@ end
 
 -- The first frame of a real 6v6 rally (seed 8500) with a live ball of `kind`, and the team that touched it. On a
 -- Receive the passing team's setter plans the set; on a Set the hitter plans its attack and the other team a block.
--- The rally state is copied (the sim keeps mutating its own). Cached per kind like takeoffSnap.
+-- The rally state is copied (the sim keeps mutating its own). Cached per kind like takeoffSnap. T-229 part 2: `seed`
+-- (default 8500) picks another rally for a live-ball twin; the cache is keyed by seed too.
 type PlanSnap = { w: BotBrain.World, team: string }
 local planCache: { [string]: PlanSnap } = {}
-local function planSnap(kind: string): PlanSnap
-	local cached = planCache[kind .. "@" .. receiveKey()]
+local function planSnap(kind: string, seed: number?): PlanSnap
+	local s0 = seed or 8500
+	local cacheKey = `{kind}@{s0}@{receiveKey()}`
+	local cached = planCache[cacheKey]
 	if cached then
 		return cached
 	end
-	local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = 8500, difficulty = 1 })
+	local sim = MatchSim.new({ fps = 60, teamSize = 6, seed = s0, difficulty = 1 })
 	local got: PlanSnap? = nil
 	sim.onFrame = function(s: any)
 		local ball = s.ball
@@ -665,8 +668,8 @@ local function planSnap(kind: string): PlanSnap
 			break
 		end
 	end
-	assert(got, `no {kind} in 6 rallies`)
-	planCache[kind .. "@" .. receiveKey()] = got
+	assert(got, `no {kind} in 6 rallies (seed {s0})`)
+	planCache[cacheKey] = got
 	return got
 end
 
@@ -1534,12 +1537,13 @@ return function(test)
 		end
 	)
 
-	test(
-		"replan: R-147 item 2: a charging body keeps its jump task unless the new task also takes off; the charge carries",
-		function()
+	-- T-229 part 2: the row is a function of the Receive scene's seed (the Set scene stays seed 8500's first Set)
+	local function r147Row(receiveSeed: number, otherKind: string?)
+		local second = otherKind or "Receive"
+		return function()
 			-- every body is charging toward an old jump task when the ball's replan runs
 			local function run(kind: string): (number, number)
-				local snap = planSnap(kind)
+				local snap = planSnap(kind, if kind == "Set" then 8500 else receiveSeed)
 				local g = snap.w.now
 				local a, teams, log = planRig(snap, { key = 1, kind = kind })
 				local old: { [number]: Task } = {}
@@ -1594,13 +1598,27 @@ return function(test)
 			end
 			-- on a Set the hitter plans its attack and the other team a block (take-offs); on a Receive the setter a set
 			local tookSet = run("Set")
-			local _, keptReceive = run("Receive")
+			local _, keptReceive = run(second)
 			expect.truthy(tookSet >= 1, `setup: a charging body offered a take-off ({tookSet})`)
 			expect.truthy(
 				keptReceive >= 1,
 				`setup: a charging body offered a real task without one ({keptReceive})`
 			)
 		end
+	end
+	test(
+		"replan: R-147 item 2: a charging body keeps its jump task unless the new task also takes off; the charge carries",
+		r147Row(8500)
+	)
+
+	-- T-229 part 2 live twin. On today's pass (T-227) the first Receive's replan offers no charging body a real task
+	-- without a take-off on any seed 8500-8540 (the setter's set takes off), so the twin's second scene is a Spike: the
+	-- diggers' tasks have no take-off. Scan, today's Config, first ball of the kind in 6 rallies: Spike passes on
+	-- 8502-8505 (8500 / 8501: none offered); Serve passes on 8500-8503 / 8505. 8502's Spike = after a live pass + set.
+	-- Mutant (STATUS-B): BotDriver.replan without `or charging` fails this row and the pinned one.
+	test(
+		"replan: R-147 item 2: a charging body keeps its jump task unless the new task also takes off; the charge carries (live ball)",
+		r147Row(8502, "Spike")
 	)
 
 	test(

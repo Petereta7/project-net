@@ -2976,3 +2976,34 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Left in part 2 (the claim stays open):** slice 3 = the ReceivePre227 scenes: BotDriver replan R-147, DrillRealism ×2, Drills ×2,
   MatchFormat 2v2 seed, SetByTempo R-148 MatchSim (its ReceivePre227 pin is covered by this slice's twin, which runs with no pin).
 - **No Studio** (tests only).
+
+### T-229 part 2 — DONE, slice 3 of 3: the ReceivePre227 scenes (BotDriver R-147, MatchFormat 2v2 twins; Drills ×2 / DrillRealism ×2 no live scene → Q-171) (Coder B)
+- **Scope:** the last `ReceivePre227` pins. Unpinned run on today's Config: BotDriver `commitCheck` **passes as is** (no twin); the other 6
+  fail (R-147 "real task without one (0)", Drills "0 / 6 played" / "pinLine 0 / 4 valid", DrillRealism "0 / 6 class-shut played" /
+  "0 drill runs cross-checked", MatchFormat "seed 4 plays a deciding set: expected 3, got 2"). Same method as slices 1–2: the pinned row
+  is a function of its scene and keeps its pins; `<old name> (live ball)` runs the same body on today's Config. Scans were temporary
+  rows / probe specs, removed before this commit; their results are in the spec comments.
+
+| row | pinned scene | live scene (scan) | mutant (pinned / live) |
+|---|---|---|---|
+| BotDriver replan R-147 item 2 | seed 8500's first Set + first Receive | **seed 8500's first Set + seed 8502's first Spike**. The first Receive gives no live scene on seeds 8500–8540 (0 of 41: the setter's new task always takes off, a jump set). The property needs a ball whose replan offers a charging body a real task with no take-off: Spike passes on 8502–8505, Serve on 8500–8503 / 8505. 8502's Spike comes after a live pass + set. | `BotDriver.replan` without `or charging` (temporary src edit, reverted): caught / caught (bodies 101 / 106 take the non-jump task) |
+| MatchFormat 2v2 match | seed 4 (2-1) | **seed 2** (1-2). Seeds 1–24, 30 fps, whole match: deciding set on 2, 3, 10, 11, 16; seed 4 ends 0-2; 0 invariants | the swap that doesn't move the bots (this spec's mutation row, applied to `MatchSim.swapSides` temporarily): caught / caught (48 / 44 servers on the wrong team) |
+| Drills A-090 item 2 (served drills) | pinLine seed 9 × 6 | **no live scene** (below) | — |
+| Drills every library drill | seed 11 × 4, HumanLimits 1 | **no live scene** (below) | — |
+| DrillRealism class-shut | pinLine seed 5 × 6 | **no live scene** (below) | — |
+| DrillRealism mechanics | the GUARDED drills, seed 9 × 14 | **no live scene** (below) | — |
+
+- **No live scene for the 4 drill rows.** All four need the attacking team's first attack after the serve to come from a pin
+  (`|Z| >= Bot.SealPinZ` 10). On today's Config it never does:
+  - pinLine seeds 1–40 × 6 = **0 of 240 played**; pinCross / deepCorner seeds 1–20 × 6 = **0 of 120 each** (8 / 3 voided on the pass, the
+    rest no pin attack). Passes are good (0.96–0.99). The setter sets from y 14–17 and the hitter spikes from |Z| 5–8.
+  - Library, HumanLimits 1, seeds 11–16 × 4: pinLine / pinCross / deepCorner 0 valid, tip 0–1, *Cell 1–3, receive / outOfSystem 4 of 4.
+  - **6v6 matches, seeds 8500–8509 × 12 rallies: 0 of 118 first-ball spikes from a pin.** Old receive at today's TimeScale: 0 of 119.
+    TimeScale 1 alone (8500–8504): 0 of 57. Both old values (the pinned scene): 58 of 59. Pin spikes overall: 24 of 190 live vs 19 of 177.
+  - That is a gameplay question, not a test one: **Q-171** (with a proposed lane-B item). The tuner's guarded drills give no samples today.
+- **Files:** `tests/BotDriver.spec.luau` (`planSnap(kind, seed?)`, cache keyed by seed; `r147Row(seed, kind?)` + twin),
+  `tests/MatchFormat.spec.luau` (`twoVTwoRow(seed)` + twin), `tests/Drills.spec.luau` / `tests/DrillRealism.spec.luau` (scan comments),
+  `coord/coder/QUESTIONS.md` (Q-171; A's Q-169 and C's Q-170 landed first, kept). No `src` change.
+- **Part 2 complete:** every `ReceivePre227` / `SetT155` pin has a live twin, a "no live scene" line, or passes as is (slices 1–3).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (181 s; test_all 326 passed + 3252 cached + 2 pending = 3580; 26 of 313 specs affected). Default hash **c266769b → c266769b**. Rebased onto 17a7b4c6 (A's re-shoot, no code) before the run, then onto dbf952e5 (C's T-212 part C, client pose keys) before the push (re-run below); one QUESTIONS.md conflict (two Q-169s), resolved by renumbering mine (now Q-171 after C's Q-170 too).
+- **No Studio** (tests only).

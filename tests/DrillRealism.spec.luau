@@ -84,6 +84,10 @@ end
 return function(test)
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
+	-- T-229 part 2: NO LIVE SCENE for either row: both need a guarded drill (pinLine / pinCross / deepCorner) whose first
+	-- attack is from a pin, and on today's Config none is (the scan is in tests/Drills.spec's header: 0 of 240 pinLine
+	-- drills played; pinCross / deepCorner 0 of 120 each; 0 of 118 first-ball spikes from a pin in 6v6 matches). Unpinned,
+	-- the class-shut row reads 0 / 6 played and the mechanics row 0 drill runs cross-checked. Q-171 asks why.
 	test = require("./ReceivePre227")(test, {
 		"a class drill whose class is shut plays on and scores (classDenied, not void)",
 		"realism mechanics at a small size: same classifier both ways, verdict table, cache key",

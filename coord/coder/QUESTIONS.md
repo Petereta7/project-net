@@ -1833,3 +1833,18 @@ delete tasks (or the decision) retag them.
   **39.1°**, straight at 0.067 s; (c) Linear with Ends 0.06 / 0.08 / 0.10: **26.1°**, straight at 0.10 s (≈ the old look, a bit sooner).
 - **Proposed:** keep (a), the spec, and have part A's Studio strip show (a) next to (b) to the human (the snap may read as power at jump
   speed); one Config edit either way. Until answered: (a) stays.
+
+### Q-171 — On today's Config no first-ball attack comes from a pin (0 of 118 in 6v6 matches), so the pin drills (pinLine / pinCross / deepCorner) always void. Is that intended, and should a lane-B item find the cause? (Coder B, 2026-12-06 PST)
+- **Found in T-229 part 2 slice 3** (the Drills / DrillRealism `ReceivePre227` twins). The served pin drills need the attacking team's
+  first attack after the serve to come from a pin (`|contact Z| >= Bot.SealPinZ` 10). On today's Config it never does:
+  - pinLine seeds 1–40 × 6 = 240 drills, **0 played**; pinCross / deepCorner seeds 1–20 × 6 = 120 each, **0 played**. The passes are
+    good (quality 0.96–0.99, a few voided under PASS_MIN). The setter sets from y 14–17 (a jump set) and the hitter spikes from |Z| 5–8.
+  - Full 6v6 matches, seeds 8500–8509, 12 rallies, the receiving team's first spike: **0 of 118 from a pin**. With the pre-T-227 receive at
+    today's TimeScale 0.85: 0 of 119. TimeScale 1 alone (seeds 8500–8504): 0 of 57. **Both old values together: 58 of 59.**
+  - Pin spikes still happen later in rallies (24 of 190 spikes overall vs 19 of 177 on the old receive), just never off the serve receive.
+  - So the drills' 4 pinned rows (Drills ×2, DrillRealism ×2) keep their pins and get **no live twin** (STATUS-B has the scans). The
+    tuner's guarded drills (`tools/bot_tune` with pinLine / pinCross / deepCorner) give no samples on today's Config.
+- **Not diagnosed** (tests-only task). A guess: the taller pass (apex ~40) is jump-set by the setter, and from that contact the
+  tempo / option pick (A-108 (b)'s "pin whose full-spike hand a tempo reaches", `SetValue` middle 1.2) never chooses a pin.
+- **Proposed:** a lane-B item: log the setter's option ranking on first-ball sets (seeds 8500–8509), name the gate that drops the pins,
+  and either fix it behind a flag (one-team arm, A-187 rule) or re-cut the pin drills to start from the situations that do happen.

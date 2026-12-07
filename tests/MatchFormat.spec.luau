@@ -157,15 +157,15 @@ return function(test)
 		{ slow = true }
 	)
 
-	test(
-		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
-		function()
-			local rec = MatchRecord.record({ fps = 30, teamSize = 2, seed = 4 }, "match", "t")
+	-- T-229 part 2: the row is a function of its seed (the live twin below plays another)
+	local function twoVTwoRow(seed: number)
+		return function()
+			local rec = MatchRecord.record({ fps = 30, teamSize = 2, seed = seed }, "match", "t")
 			expect.equal(rec.err, nil, "no invariant")
 			local m = rec.sim.match :: Rules.Match
 			expect.truthy(m.winner ~= nil, "the match ended")
 			expect.equal(m.sets[m.winner :: any], 2, "the winner has 2 sets")
-			expect.equal(m.sets.A + m.sets.B, 3, "seed 4 plays a deciding set")
+			expect.equal(m.sets.A + m.sets.B, 3, `seed {seed} plays a deciding set`)
 			local ends, swaps = setEnds(rec.lines)
 			expect.equal(#ends, 3)
 			for _, e in ends do
@@ -192,7 +192,19 @@ return function(test)
 			expect.equal(wrongSide, 0, "serve spots on the wrong side")
 			local again = MatchRecord.replay(rec.lines)
 			expect.truthy(again.ok, `replay: {again.reason} at line {again.line}`)
-		end,
+		end
+	end
+	test(
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
+		twoVTwoRow(4),
+		{ slow = true }
+	)
+	-- T-229 part 2 live twin: on today's Config seed 4 ends 0-2. Scan seeds 1-24 (30 fps, 2v2, whole match): a deciding set on
+	-- 2, 3, 10, 11, 16 (5 of 24), 0 invariants. Seed 2 (the row's T-129 seed) plays 1-2 now. Mutant (STATUS-B): the swap that
+	-- doesn't move the bots (this spec's mutation row) fails this twin too.
+	test(
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live ball)",
+		twoVTwoRow(2),
 		{ slow = true }
 	)
 
