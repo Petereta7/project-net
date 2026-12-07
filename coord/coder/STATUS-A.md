@@ -8597,3 +8597,49 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   `test_all: PASS 698 passed + 2900 cached + 1 unaffected + 2 pending = the plain count (3601)`.
 - **Next (A):** R-223 item 2 per A-224 (1) (Rigid 0: the first layer frame from the plain ankles + the clamped re-plant), then A-216
   items 2 + 3.
+
+### R-223 item 2 (A-224 (1)) — Rigid 0's planted feet no longer skate: 0.000 at 30 / 60 / 144 (was 0.116 at 144), and the body layer's own Root move holds HipSpeed · dt on every frame; row 68d asserts both, 71b new (Coder A)
+- **Cause (not the one A-224 (a) guessed):** the leg reach wasn't it. The layer at weight 0 already equals the plain pose
+  (legStep 0.00 on the re-pick's first frame; I tried "own leg length at weight 0" first and it changed nothing, so it
+  was backed out). The real cause was the **near foot's step target**. It jumped to the far foot's depth (`farZ`, the
+  Stance's 0.21 stagger) as soon as `|shift.X| > 1e-4`, so the layer was discontinuous at weight 0+:
+  (1) on the re-pick's first frame no fraction of the progress fit the leg rate, so capLegs lagged the legs under the
+  moved Root (0.116 / 0.060 on frames 1-2 at 144 fps); (2) on the let-go the foot jumped home when the eased shift
+  reached 0, and the plain let-go dragged it back at ~0.10 a frame. That second one was on **every ball at 144 fps
+  since the T-208 let-go** (25 let-go capLegs frames), under the 0.116 maximum, so the readout didn't show it.
+- **Fix (a), `ReceiveContact.body`, near foot:** the depth closes by
+  `max(|stepX| / |dz|, |wanted.X| / max(|goal.X|, |dz|))`, clamped to 0…1. That is the larger of the step's own sideways
+  move and the hips' progress toward the planned shift (floored at the stagger, so a near-centre plan can't jump). At full
+  progress it is the whole stagger as before (row 24 identical: mean gap 2.04, 21 / 51 box points). At `shift.X` 1e-4
+  the foot is still home. (A plain `|dz| <= |dx|` close moved one row 24 back-face point to 0.152 vs the 0.15 bar.
+  I didn't widen the bar; this replaced that version.)
+- **Guard (b), `ReceiveContact.replant` (new, pure):** in the no-progress and let-go fallbacks, after capLegs, the Root
+  moves flat by minus the planted feet's mean drift (the stepping foot skipped). It is clamped to the frame's hip room
+  (HipSpeed · dt, or HipStep · dt while letting go) net of the layer's own Root move. The rest is dropped, not carried.
+  There is **no footPlant** after it: a flat move turns no sole, and footPlant undid capLegs' ankle lag (the 12.03° of Q-172).
+  In today's rows the drift on fallback frames is 0, so the guard moves nothing there; row 71b tests it.
+- **HipSpeed on the layer's own Root move (A-224's row):** measured first. The old layer was already over:
+  **1.039 / 1.141 / 1.189 × HipSpeed · dt** at 30 / 60 / 144 (flat-centre balls: the rate-limited fore / aft shift plus
+  the legs' reach drop on top, Y 0.05-0.11). Now the progress bisection also holds the layer's own Root move (drawn Root
+  minus the input pose's, against last frame's) ≤ HipSpeed · dt, and the Root-only fallback covers it too. This needed
+  `BodyPrev.input` / `BodyInfo.input` (the input pose's Root offset). BodyAnimator and RigidDrive pass it on. Without it
+  (old callers) the move stays uncapped as before. Result: **1.000 / 1.000 / 1.000**.
+- **Row 68d (Rigid 0, 36 cases):** skate **0.0000 / 0.0000 / 0.0000** (bar 0.05, asserted; was 0 / 0 / 0.116). Own hip
+  move **0.400 / 0.200 / 0.0833** = HipSpeed · dt (asserted ≤ + 1e-6). Legs 23.97 / 12.00 / 5.00 (unchanged). Fallback
+  frames at 144: **53** (no-progress 53, let-go **0**), was 156 (131 + 25). Lune 0.24-0.41 ms mean. Mutant (depth jump,
+  `ReceiveContact._mutateForTests("depthJump")`): 144 fps skate **0.086** (right-low) → fails.
+- **Row 71b (new, pure):** replant puts both ankles on their points with room to spare (1e-6). With room HipSpeed / 144 it
+  moves exactly 0.083 along the drift. No room: no move. The skipped foot doesn't count. Legs untouched. Mutant
+  `replantFree` moves past the room → fails.
+- **Re-run:** 68b, 71, 72, 24, 25, 51 and the rest of ReceiveRigidRows / ReceiveContact are green.
+  - Row 72 Rigid 0: hips 0.200 / 0.100 / 0.042 = HipStep · dt, legs 24 / 12 / 5 (unchanged).
+  - Row 25: worst hip speed 11.8 studs/s.
+- **Rigid 1 (printed only; R-223 item 4 is gated):**
+  - 68c skate 0.511 / 0.147 / 0.196, own hip move 1.000 / 1.000 / 1.029 ×.
+  - Row 70 (147 real contacts) skate 0.510 / 0.128 / 0.110, own hip move 1.31 / 1.41 / 1.49 ×. The over-1 frames are on
+    the Rigid 1 path (the rigid hips' anchor re-pin and the step-close hand-off on the real serve receives, bots 5 / 103).
+  - Not asserted; this goes with item 4 after the Studio readout and the human's flip pick.
+- **Hash / Studio:** client pose only. Default hash **c266769b unchanged** (check_all: sim inputs unchanged). No Studio.
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (810 s; step 4 local; cache + affected 59 of 316 specs)`;
+  `test_all: PASS 424 passed + 3177 cached + 1 unaffected + 2 pending = the plain count (3604)`.
+- **Next (A):** A-216 items 2 + 3 (one-step step-close; near foot on the ungated ramp), then the order line.

@@ -121,6 +121,7 @@ export type Frame = {
 	solved: { [string]: { number } }?, -- the arms' angles this frame (nil: no platform)
 	layered: Pose, -- feet + body layer + tilt (before the rigid solve)
 	afterFeet: Pose, -- A-219: the hold with the step-close drawn (footLayer), before the body layer
+	afterBody: Pose, -- R-223 item 2: the pose out of the body layer (afterFeet when it didn't run), before the arms / hips
 	planned: boolean, -- a contact was ahead this frame (frame returned one)
 	-- R-223: the root this frame (the re-pick moves it), the feet the plan holds planted this frame (not lifted by the
 	-- step-close, not the body layer's stepping near foot), this frame's leg-rate fallbacks / `layer` solves (the
@@ -346,6 +347,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 					pose = bprev.pose,
 					step = bprev.step,
 					w = bprev.w,
+					input = bprev.input,
 				}
 			end
 			local out, info = ReceiveContact.body(
@@ -373,6 +375,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 					pose = info.pose,
 					step = info.step,
 					w = if o.noBodyRate then nil else info.w,
+					input = info.input,
 				}
 				else nil
 			pose = out
@@ -380,6 +383,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				rcBody = nil
 			end
 		end
+		local afterBody = pose
 		rcTiltOut = ReceiveContact.tiltOut(rcTiltOut, planLive, dt, p)
 		local w = reachW
 		local layered = pose
@@ -510,6 +514,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			solved = solvedOut,
 			layered = layered,
 			afterFeet = afterFeet,
+			afterBody = afterBody,
 			planned = planned,
 			root = root,
 			planted = planted,

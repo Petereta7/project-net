@@ -40,8 +40,12 @@
 -- R-223 (rows 68c / 68d / 70, printed): on every frame, each foot the plan holds planted both frames: its skate (the
 --      drawn ankle's move minus its plan target's move; RigidDrive's `planted` / `plan`), the raw move, the frames each
 --      leg-rate fallback fired (body no-progress / let-go, rigid anchor-over / last guard), the most `layer` solves in
---      one frame and the Lune ms of the body layer + rigidReceive. Printed, not asserted yet: the bar (<= 0.05) fails
---      on Rigid 1 (the rigid hips' re-pin) and item 2's re-plant breaks HipSpeed at 144 fps (Q-172).
+--      one frame and the Lune ms of the body layer + rigidReceive, and the body layer's own Root move a frame. Row 68d
+--      (Rigid 0, live) asserts item 2 (A-224 (1)): skate <= 0.05 and the body layer's own Root move <= HipSpeed x dt
+--      at 30 / 60 / 144 (the near foot's old depth jump, the mutant, fails the skate at 144). Rigid 1 (68c / 70)
+--      printed only: the rigid hips' re-pin is R-223 item 4 (A-224 (2), gated).
+-- 71b. R-223 item 2 (pure): ReceiveContact.replant, the fallbacks' guard: the Root moves flat onto the planted feet
+--      within the hip room, the rest dropped; the stepping foot skipped; legs untouched; the unclamped mutant fails.
 --  72. A-220 (Q-169's live snap): the live hand-off: the press let go one 60 fps frame after the touch frame (BodyAnimator's
 --      hold change: no plan, the body kept) and the touch arriving three frames after it (one RTT; it holds no platform),
 --      both in time at 30 / 60 / 144, all 36 cases, Rigid 0 and Rigid 1: the legs from the touch frame and the hips
@@ -206,6 +210,9 @@ type Skate = {
 	ms: number, -- the worst body layer + rigidReceive Lune ms in one frame
 	msSum: number,
 	msN: number,
+	hip: number, -- R-223 item 2: the body layer's own Root move a frame (its output's minus the step-close's)
+	hipName: string,
+	hipBar: number, -- its bar: the worst frame's hip move over that frame's HipSpeed x dt (1 = at the cap)
 }
 local function newSkate(): Skate
 	return {
@@ -223,6 +230,9 @@ local function newSkate(): Skate
 		ms = 0,
 		msSum = 0,
 		msN = 0,
+		hip = 0,
+		hipName = "-",
+		hipBar = 0,
 	}
 end
 -- R-223 item 1: on every frame of a run, each foot the plan holds planted last frame and this frame (RigidDrive's
@@ -255,6 +265,18 @@ local function skateOf(frames: { RigidDrive.Frame }, label: string, acc: Skate):
 			acc.msN += 1
 		end
 		local prev = frames[i - 1]
+		if prev and prev.root == f.root then
+			local function rootOf(q: PoseMath.Pose): Vector3
+				return ((q.Root or {}) :: any).offset or Vector3.zero
+			end
+			local own = ((rootOf(f.afterBody) - rootOf(prev.afterBody)) - (rootOf(f.afterFeet) - rootOf(
+				prev.afterFeet
+			))).Magnitude
+			if own > acc.hip then
+				acc.hip, acc.hipName = own, string.format("%s t %.3f", label, f.t - RigidDrive.T0)
+			end
+			acc.hipBar = math.max(acc.hipBar, own / (Config.Anim.ReceiveContact.HipSpeed * (f.t - prev.t)))
+		end
 		if last and prev and prev.root == f.root then
 			for _, side in { "Left", "Right" } do
 				if prev.planted[side] and f.planted[side] then
@@ -280,15 +302,20 @@ local function skateOf(frames: { RigidDrive.Frame }, label: string, acc: Skate):
 	return acc
 end
 local SKATE_68C: { [number]: Skate } = {}
+local SKATE_BAR = 0.05 -- R-223: row 61b's skate bar (a planted ankle's move a frame net of its plan's)
+local P68 = Config.Anim.ReceiveContact
 local function skateLine(fps: number, s: Skate): string
 	return string.format(
-		"%3d fps: planted ankles' skate %.4f a frame (%s), on fallback frames %.4f [raw move %.4f (%s)]; fallback frames %d (body no-progress %d, let-go %d, rigid anchor-over %d, last guard %d); layer solves <= %d a frame; body + rigidReceive %.3f ms worst, %.3f ms mean (Lune)",
+		"%3d fps: planted ankles' skate %.4f a frame (%s), on fallback frames %.4f [raw move %.4f (%s)]; body layer's own hip move %.4f a frame (%s; %.3f x HipSpeed dt); fallback frames %d (body no-progress %d, let-go %d, rigid anchor-over %d, last guard %d); layer solves <= %d a frame; body + rigidReceive %.3f ms worst, %.3f ms mean (Lune)",
 		fps,
 		s.skate,
 		s.skateName,
 		s.onFallback,
 		s.raw,
 		s.rawName,
+		s.hip,
+		s.hipName,
+		s.hipBar,
 		s.frames,
 		s.noProgress,
 		s.letGo,
@@ -513,6 +540,51 @@ return function(test)
 			print(
 				string.format("[T-208 A] row 66 (sheet spacing %.3f, V %.1f deg):\n", sheet.spacing, sheet.v)
 					.. table.concat(lines, "\n")
+			)
+		end
+	)
+
+	test(
+		"row 71b (R-223 item 2): replant moves the Root flat onto the planted feet within its hip room (pure)",
+		function()
+			local L = RigidDrive.LEGS
+			local stance = RigidDrive.STANCE
+			local function ankles(q: PoseMath.Pose): any
+				return PoseMath.anklePoints(q, L.hipHalfWidth, L.thigh, L.shin)
+			end
+			local a = ankles(stance)
+			-- both feet planted 0.2 to the right and 0.1 back of where the pose draws them
+			local d = Vector3.new(0.2, 0, 0.1)
+			local targets = { Left = a.Left + d, Right = a.Right + d }
+			-- room enough: the Root moves the whole drift, both ankles land on their points (flat: the Y drift isn't
+			-- the re-plant's)
+			local full, m = ReceiveContact.replant(stance, targets, nil, 1, L)
+			expect.near((m - d).Magnitude, 0, 1e-6)
+			local got = ankles(full)
+			expect.near((got.Left - targets.Left).Magnitude, 0, 1e-6)
+			expect.near((got.Right - targets.Right).Magnitude, 0, 1e-6)
+			-- the frame's room (HipSpeed x dt at 144 fps, 0.083): moved exactly that far, along the drift, the rest dropped
+			local room = RigidDrive.params().HipSpeed / 144
+			local part, mp = ReceiveContact.replant(stance, targets, nil, room, L)
+			expect.near(mp.Magnitude, room, 1e-6)
+			expect.near((mp.Unit - d.Unit).Magnitude, 0, 1e-6)
+			expect.near((ankles(part).Left - a.Left - mp).Magnitude, 0, 1e-6)
+			-- no room left (the layer's own move spent it): nothing moves
+			local _, m0 = ReceiveContact.replant(stance, targets, nil, -0.01, L)
+			expect.equal(m0, Vector3.zero)
+			-- the stepping foot (skip) doesn't count: only the other foot's drift
+			local one = { Left = a.Left + d, Right = a.Right }
+			local _, ms = ReceiveContact.replant(stance, one, "Right", 1, L)
+			expect.near((ms - d).Magnitude, 0, 1e-6)
+			-- the leg angles and the Root's turn are untouched (the leg rate holds)
+			expect.near(ReceiveContact.legStep(stance, part), 0, 1e-4)
+			-- mutant: the unclamped re-plant moves past the room
+			ReceiveContact._mutateForTests("replantFree", true)
+			local _, mm = ReceiveContact.replant(stance, targets, nil, room, L)
+			ReceiveContact._mutateForTests("replantFree", false)
+			expect.truthy(
+				mm.Magnitude > room + 1e-3,
+				`the unclamped mutant moves past the room ({mm.Magnitude})`
 			)
 		end
 	)
@@ -1257,6 +1329,30 @@ return function(test)
 					mBody = math.max(mBody, split(RigidDrive.run(c[2], fps, o), fps, -k16, k4, c[1]).leg)
 				end
 				expect.truthy(mBody > bar, `Rigid 0 @ {fps}: the body layer's bisection off fails ({mBody})`)
+				-- R-223 item 2 (A-224 (1)): no planted ankle skates over 0.05 a frame and the body layer's own Root move
+				-- stays <= HipSpeed x dt on every frame; the near foot's old depth jump (the mutant) fails the skate at 144
+				local hipBar = P68.HipSpeed / fps + 1e-6
+				expect.truthy(sk.skate <= SKATE_BAR, `Rigid 0 @ {fps}: skate {sk.skate} ({sk.skateName})`)
+				expect.truthy(
+					sk.hip <= hipBar,
+					`Rigid 0 @ {fps}: hip move {sk.hip} > {hipBar} ({sk.hipName})`
+				)
+				local mutantLine = ""
+				if fps == 144 then
+					local mk = newSkate()
+					ReceiveContact._mutateForTests("depthJump", true)
+					local ok, err = pcall(function()
+						for _, c in cases() do
+							local o = table.clone(c[3]) :: any
+							o.perHand = true
+							skateOf(RigidDrive.run(c[2], fps, o), c[1], mk)
+						end
+					end)
+					ReceiveContact._mutateForTests("depthJump", false)
+					assert(ok, err)
+					expect.truthy(mk.skate > SKATE_BAR, `the depth-jump mutant fails the skate ({mk.skate})`)
+					mutantLine = string.format(" [depth-jump mutant skate %.4f (%s)]", mk.skate, mk.skateName)
+				end
 				table.insert(
 					lines,
 					string.format(
@@ -1268,7 +1364,7 @@ return function(test)
 						mBody
 					)
 				)
-				table.insert(lines, "  R-223 " .. skateLine(fps, sk))
+				table.insert(lines, "  R-223 " .. skateLine(fps, sk) .. mutantLine)
 			end
 			print("[A-219] row 68d (Rigid 0):" .. NL .. table.concat(lines, NL))
 		end,

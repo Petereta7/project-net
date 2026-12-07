@@ -1446,7 +1446,14 @@ local function rcBodyLayer(
 	local out, info =
 		ReceiveContact.body(pose, body.b, body.zones, w, legs, feetBase or body.base, rcP, body.prev, dt)
 	body.prev = if info
-		then { shift = info.shift, want = info.want, pose = info.pose, step = info.step, w = info.w }
+		then {
+			shift = info.shift,
+			want = info.want,
+			pose = info.pose,
+			step = info.step,
+			w = info.w,
+			input = info.input,
+		}
 		else nil
 	if info == nil and not (w > 1e-4) then
 		st.rcBody = nil -- let go fully (the stepping leg has caught up)
