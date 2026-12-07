@@ -3415,3 +3415,58 @@ Human (2:05 AM PST Dec 7): "it takes 0.57 seconds to charge spike set and receiv
 - **Checks:** `lune run tools/check_all --full` **PASS: all 7 checks** (1712 s; 3687 passed + 2 pending = the plain count); after the rebases onto C's 077ffb0 (T-239 / A-230 Config, T-240) and 188f4ca (A's T-213 part A HighReceive keys): `default_hash --record` again **3935439d** (inputs 07922f058603), `check_all` **PASS: all 7 checks** (1698 s); default hash
   3935439d → 3935439d.
 - **Next (B):** T-236 part B (every Quick at full power; C's solver is in).
+
+### T-241 — DONE: jump hang exact, standing full 1.000 s / running full 1.100 s (the running jump has its own float) (Coder B)
+Human (2:10 + 9:48 + 9:56 AM PST Dec 7, from trimmed video, exact): standing full 1.00 s, running full 1.10 s, "adjust the float".
+- **Model change (smallest that solves both, and why):** one new key, **`Jump.RunFloatGravityCut` 0.501268** (Config + TuneList 0..0.9, "Running
+  float strength"). A running jump (`JumpMath.isRunning` at take-off) floats with it for its whole flight; every other jump uses
+  `Jump.FloatGravityCut`, refit **0.487 → 0.469929**. `Jump.FloatTime` **1.085 → 1.12** keeps every jump, of both kinds, inside its window for
+  its whole flight (the running full jump needs ≥ 1.100). So each cut is **solved in closed form** (1 − c = 8·apex / (g·air²)), not
+  least-squared. One shared float can't do it: with the whole jump floated, the ratio is locked at √(14.8/13) = 1.067, and a partial float only
+  lowers it. Apexes unchanged (13 / 14.8, taps 7 / 9).
+- **Numbers:** `JumpMath.airTime` standing full **1.00000**, running full **1.10000** (both within 1e-5; cuts rounded to 6 dp). Stepped
+  sim (launch at a frame start, `floatedLaunchCorrection`): 30 fps 1.0011 / 1.1011, 60 fps 1.0003 / 1.1003, 144 fps 1.0000 / 1.1000; apexes
+  13.000 / 14.800 at every fps. **Taps (report only): standing 0.734 s, running 0.858 s** (were 0.746 / 0.846).
+- **For A-233 (full jumps):** apex standing **0.500 s**, running **0.550 s**; at 0.57 s the hand is **0.255** (standing) / **0.020**
+  (running) below the apex; landings 1.000 / 1.100 s. `fullHitY` 18.81 → **18.75**, `humanHitY` 22.57 → **22.51**.
+- **Every reader passes the jump's kind (the plumbing):** `JumpMath.floatOf(running, T, g, cut, runCut)` / `gravityOf` (pure).
+  `BotBrain.cut / window / rise / vyAfter / airTime / apexTime` take an optional `running` (nil = standing). The bot arc (`BotDriver.Air`,
+  `AttackProbe.Air`) carries `run`, set at `takeOff` (by plan or by speed). The bot view (`BotViewOf`, BotService + MatchSim) carries
+  `run`, and the take-off read (A-153(b)) uses it. The attack scan's `attackCtx`, the reader's run jump, and the quick-commit jumps use
+  their own kind. The Stillpoint payload (`Types.FreezeDefender.run`, BotService's freeze / opponent / commit defenders, MatchSim's,
+  AttackProbe's) reads `StillpointMath.Gravity` `rw / rc` for a `run` entry. Client: CharacterController's float uses
+  `lastJumpRunning`'s cut. BodyAnimator's R-034 landing fit records `takeoffRun` (flat speed at the take-off edge, `isRunning`) for any
+  character. StillpointController builds both floats.
+  **Limit:** a *human's* jump seen by the server (BotService player readouts, `projectSeen`) has no kind, so it reads as standing. A
+  running human's predicted arc is then ≤ ~0.3 stud off over 0.3 s (g·(1−c) 104.0 vs 97.9). Fixing it needs the client to report its
+  jump kind (lane C networking). Say if you want it queued.
+- **Rows:** `tests/JumpMath.spec`: the Config row (both kinds' launch / v0 / air, whole-jump float, integration apex); **"T-241 human
+  hang exact" ± 0.005 and the solve to 1e-5**, taps, `floatOf` / `gravityOf`. Integrator 30 / 60 / 144 ± 0.005 (prints above).
+  **Mutants:** T-235's shared fit 1.0165 / 1.0846 fails, a running jump on the standing cut 1.067 fails (formula and integrator at every
+  fps), the old 0.49 / 0.5 float fails. `tests/BotBrain.spec` "T-241: bots' full jumps hang as the human's" (+ the dropped-kind mutant).
+  `tests/BotDriver.spec` running arc `run = true`, landAt 1.100. Literal updates: TuneList (new key), StanceMoveKeys FloatTime, SetByTempo
+  fullHitY 18.75, SpikeFit fit table (each tap / full on its own float) + peak 0.1397, Flight FullVy (running cut). Spec helpers that
+  rebuilt running jumps on the standing float now pass the kind (BotBrain, PlannerSpeed, RunAttack, DescentSpike, JumpSetTally view,
+  FlightSim scenarios, MatchSim `maxAir` cache key + views + payloads). Test caches keyed by `RunFloatGravityCut` (JumpSet, SetCall).
+- **Pinned (new `tests/JumpPre241`, the T-235 shared float, composable):** 7 rows replaying scenes found on that jump: BlockGlide
+  blockReaim (live ball), JumpSet assign, MatchFormat 2v2 (live ball), SetByTempo R-148 (live ball), TakeoffContact A-153(b) flag 1,
+  ThreatRead R-184 / A-155 default, SpikeFit A-157 tuck-on. `JumpPre235` now pins `RunFloatGravityCut` 0.5 too. **Live twins are owed
+  with T-234's one re-pin pass after T-242** (with ChargePre234's 16 and JumpPre235's 13).
+- **Q-186 (lane A pose; Q-185 was taken by A at the same time):** on the new standing tap the last 60 fps frame is 0.2 ms before touchdown. The unfolded landing pose's toes are
+  0.254 below the floor there, the same ~0.25 toe reach as before (T-235: 0.017 at a 6 ms-out frame). The A-157 row is pinned until the
+  pose (or the bar) is decided.
+- **Measure:** `default_hash --record` → **dc9fe43d** (was 3935439d; 0 invariant fails). **Phase standard** (60 × set × 4, seeds
+  8500–8559, `--metrics-only --early-stop default`, vs `.cache/sweeps/t234c0` = 3935439d; **report only**): **STOPPED at look 5** (50 sets),
+  all DIFFER: side-out 65.0 → 59.5, **−5.5** [−7.1, −4.0]; first-ball 45.9 → 41.2, −4.7; dig 44.0 → 45.7, +1.7; kill 42.9 → 44.5,
+  +1.5; pass 0.810 =. 0 invariant fails, 0 rejected touches. N4 WARN: attacks −5.5 % (rallies −2.2 %). Reading: the standing jump is
+  quicker (blocks and standing spikes reach the hand sooner and land sooner); the running jump hangs longer. The attack kills a little
+  more but loses the side-out edge. This is for the human (bots unchanged).
+- **Studio owed (lane A):** a Play Solo trimmed-video check of a standing and a running full jump (1.00 / 1.10 s, apex 13 / 14.8) at 60 and 30 fps.
+  A running take-off should float visibly longer with no pop at take-off. Also a tap of each.
+- **Checks:** first full run before the rebase: 14 fails. All fixed above (kind plumbing in the spec helpers, literals) or pinned
+  (JumpPre241). After the rebase onto ae26130c (A's 872c248 SetDrive): `default_hash --record` **dc9fe43d** (inputs b63419acfdd1).
+  `lune run tools/check_all --full` **PASS: all 7 checks** (1550 s; 3732 passed + 2 pending = the plain count; default hash dc9fe43d
+  → dc9fe43d). After the rebases onto 784bba1 (A's T-210 slice 2: client pose keys in Config / TuneList) and ba2dafc (coord only):
+  `check_all` **PASS: all 7 checks** (1497 s; 3597 passed + 141 cached + 2 pending = the plain count 3740); `default_hash --record`
+  again **dc9fe43d** (inputs 82db55263219).
+- **Next (B):** T-242 (set 45° / straight-up times, receive arc by aim), then T-234's single re-pin pass (all three Pre helpers).

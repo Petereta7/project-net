@@ -310,6 +310,10 @@ return function(test)
 		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square",
 		"T-229 mutation: blockReaim with no read delay fails the blockReaim row (pinned)",
 	})
+	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
+	test = require("./JumpPre241")(test, {
+		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square (live ball)",
+	})
 	test("steer: a release = carry; speed bounded; linear at accel toward the target", function()
 		local accel = Tune.get("Bot.AirAccel")
 		local v = Vector3.new(0, 0, 24.4)
@@ -486,7 +490,7 @@ return function(test)
 				for _, t in { 0.1, 0.2 + 1 / 120, 0.25 } do
 					local tau = t - air.t0
 					local pos = BotDriver.airRoot(air, tau)
-					local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+					local vy = BotBrain.vyAfter(air.vy0, tau, air.run)
 					local _, hv = BotDriver.airCarry(air, tau)
 					local lean, steer = BotDriver.glideView(air, t)
 					local payload = {

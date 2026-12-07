@@ -93,10 +93,14 @@ end
 -- R-048: the map's defenders come only from the server's freeze payload (players, bots, dummies:
 -- StillpointMath.defendersFromPayload), with the floated jump's gravity for the airborne ones' motion.
 local function defendersFor(side: number, gameT: number, defs: unknown): { StillpointMath.Defender }
-	local g = Workspace.Gravity
-	local cut = Tune.get("Jump.FloatGravityCut")
-	local w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut)
-	return StillpointMath.defendersFromPayload(defs, side, gameT, { g = g, w = w, c = cut })
+	-- T-241: both jump kinds' floats (an entry with `run` floats with the running cut)
+	local gravity = JumpMath.gravityOf(
+		Tune.get("Jump.FloatTime"),
+		Workspace.Gravity,
+		Tune.get("Jump.FloatGravityCut"),
+		Tune.get("Jump.RunFloatGravityCut")
+	)
+	return StillpointMath.defendersFromPayload(defs, side, gameT, gravity)
 end
 
 local function newPart(

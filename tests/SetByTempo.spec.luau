@@ -96,6 +96,10 @@ return function(test)
 	test = require("./ChargePre234")(test, {
 		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
 	})
+	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
+	test = require("./JumpPre241")(test, {
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
+	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {
@@ -336,12 +340,13 @@ return function(test)
 	end)
 
 	test(
-		"A-116 step 2: fullHitY is the full spike's hand from Config (18.81 today), above setHitY",
+		"A-116 step 2: fullHitY is the full spike's hand from Config (18.75 today), above setHitY",
 		function()
 			local full = BotBrain.fullHitY()
 			-- A-116's hand-solved number (g 196.2, FloatTime 0.49, cut 0.5, Spike.ChargeTime 0.4) was 18.79; T-235 (FloatTime
-			-- 1.085, cut 0.487) 18.41; T-234 (Spike.ChargeTime 0.57 s: the hand past the standing apex, in the float) 18.81
-			expect.near(full, 18.81, 0.01, "full-spike hand")
+			-- 1.085, cut 0.487) 18.41; T-234 (Spike.ChargeTime 0.57 s: the hand past the standing apex, in the float) 18.81;
+			-- T-241 (standing cut 0.469929: apex 13 at 0.500 s, the hand 0.255 below it at 0.57 s) 18.75
+			expect.near(full, 18.75, 0.01, "full-spike hand")
 			expect.truthy(full > BotBrain.setHitY() + 3, "well above the half-charge hand")
 			expect.near(
 				full,

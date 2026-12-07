@@ -13,6 +13,7 @@ type TestFn = (name: string, fn: (...any) -> ...any, opts: any?) -> ()
 local JUMP_PRE235 = table.freeze({
 	["Jump.FloatTime"] = 0.49,
 	["Jump.FloatGravityCut"] = 0.5,
+	["Jump.RunFloatGravityCut"] = 0.5, -- T-241: before it both jump kinds shared the cut
 })
 
 return function(test: TestFn, names: { string }): TestFn

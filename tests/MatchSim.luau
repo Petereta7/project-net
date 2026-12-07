@@ -342,15 +342,15 @@ function Checks.ranges(b: Bot): string?
 	return nil
 end
 
--- T-235: cached per float (Jump.FloatTime, FloatGravityCut, RunMaxHeight): a pinned row (tests/JumpPre235) runs
+-- T-235: cached per float (Jump.FloatTime, RunFloatGravityCut (T-241: the running jump's own), RunMaxHeight): a pinned row (tests/JumpPre235) runs
 -- the old float, so a cache filled there must not judge a later row on today's float (was one cache for the run).
 local MAX_AIR: number? = nil
 local airFt, airCut, airH = -1, -1, -1
 local function maxAir(): number
 	local ft, cut, h =
-		Tune.get("Jump.FloatTime"), Tune.get("Jump.FloatGravityCut"), Tune.get("Jump.RunMaxHeight")
+		Tune.get("Jump.FloatTime"), Tune.get("Jump.RunFloatGravityCut"), Tune.get("Jump.RunMaxHeight")
 	if not MAX_AIR or ft ~= airFt or cut ~= airCut or h ~= airH then
-		MAX_AIR = BotBrain.airTime(BotBrain.launchVy(1, true))
+		MAX_AIR = BotBrain.airTime(BotBrain.launchVy(1, true), true)
 		airFt, airCut, airH = ft, cut, h
 	end
 	return MAX_AIR :: number
@@ -811,7 +811,7 @@ local function exactRoot(sim: Sim, b: Bot, t: number, gPrev: number): Vector3
 		-- jump pinned at the wall read up to ~0.9 stud across the net plane here, so the pick check swept a block box
 		-- the body never had (seeds 8504 / 8524 at Bot.CommitMatch 2).
 		local root = BotDriver.airRoot(air, tau)
-		return Vector3.new(root.X, STAND + BotBrain.rise(air.vy0, tau), root.Z)
+		return Vector3.new(root.X, STAND + BotBrain.rise(air.vy0, tau, air.run), root.Z)
 	end
 	return rootAt(sim, b, t, gPrev)
 end
@@ -1714,9 +1714,9 @@ local function emitBlockAudit(
 		air = if arc
 			then {
 				tau = t - arc.t0,
-				apex = BotBrain.apexTime(arc.vy0),
+				apex = BotBrain.apexTime(arc.vy0, arc.run),
 				vy0 = arc.vy0,
-				peakY = arc.start.Y + BotBrain.rise(arc.vy0, BotBrain.apexTime(arc.vy0)),
+				peakY = arc.start.Y + BotBrain.rise(arc.vy0, BotBrain.apexTime(arc.vy0, arc.run), arc.run),
 			}
 			else nil,
 	})
@@ -1874,8 +1874,7 @@ function mapDefenders(
 			local air = b.air
 			local lean, steer = 0, nil
 			if air then
-				local vy =
-					JumpMath.vyAfter(air.vy0, t - air.t0, BotBrain.G, BotBrain.window(), BotBrain.cut())
+				local vy = BotBrain.vyAfter(air.vy0, t - air.t0, air.run)
 				local _, hv = BotDriver.airCarry(air, t - air.t0)
 				vel = hv + Vector3.new(0, vy, 0)
 				lean, steer = BotDriver.glideView(air, t) -- T-104 part 2
@@ -1888,6 +1887,7 @@ function mapDefenders(
 				block = block,
 				zoneUntil = Zone.activeUntilAt(b.zone, t) or 0,
 				standY = STAND,
+				run = if air then air.run else nil, -- T-241: the jump's own float
 				lean = if lean ~= 0 then lean else nil,
 				steer = steer,
 				dive = if dive then { at = dive.at, dir = dive.dir, start = dive.start } else nil,
@@ -2104,7 +2104,8 @@ function view(sim: Sim): { BotBrain.BotView }
 				human = b.human, -- R-117: nil for every bot
 				zoneUntil = Zone.activeUntilAt(b.zone, sim.game), -- R-148 (as NetZoneUntil)
 				-- A-153(b): the visible vertical speed on the jump arc (BotService's view: the same)
-				vy = if b.air then BotBrain.vyAfter(b.air.vy0, sim.game - b.air.t0) else nil,
+				vy = if b.air then BotBrain.vyAfter(b.air.vy0, sim.game - b.air.t0, b.air.run) else nil,
+				run = if b.air then b.air.run else nil, -- T-241: the jump's own float
 			})
 		)
 	end
@@ -2129,7 +2130,7 @@ local function commitDefenders(sim: Sim, hitter: Bot, now: number, tc: number): 
 			local tau = tc - air.t0
 			if tau < air.landAt then
 				pos = BotDriver.airRoot(air, tau)
-				local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+				local vy = BotBrain.vyAfter(air.vy0, tau, air.run)
 				local _, hv = BotDriver.airCarry(air, tau)
 				vel = hv + Vector3.new(0, vy, 0)
 				airborne = true
@@ -2149,6 +2150,7 @@ local function commitDefenders(sim: Sim, hitter: Bot, now: number, tc: number): 
 			block = block,
 			zoneUntil = Zone.activeUntilAt(b.zone, now) or 0,
 			standY = STAND,
+			run = if airborne and air then air.run else nil, -- T-241
 			lean = if lean ~= 0 then lean else nil,
 			steer = steer,
 		}

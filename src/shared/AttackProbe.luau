@@ -31,6 +31,7 @@ export type Air = {
 	hvel: Vector3,
 	vy0: number,
 	landAt: number,
+	run: boolean?, -- T-241: a running jump's own float (nil = standing)
 	hold: number?, -- T-104: JumpMath.carry (nil = hvel kept all flight)
 	accel: number?,
 }
@@ -77,10 +78,10 @@ function AttackProbe.bodyAt(b: Blocker, t: number): (Vector3, boolean, number)
 			local off = JumpMath.carry(air.hvel, tau, air.hold, air.accel)
 			local pos = Vector3.new(
 				air.start.X + off.X,
-				BotBrain.STANDING_Y + BotBrain.rise(air.vy0, tau),
+				BotBrain.STANDING_Y + BotBrain.rise(air.vy0, tau, air.run),
 				air.start.Z + off.Z
 			)
-			return pos, true, JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+			return pos, true, BotBrain.vyAfter(air.vy0, tau, air.run)
 		end
 		if tau >= air.landAt then
 			local off = JumpMath.carry(air.hvel, air.landAt, air.hold, air.accel)
@@ -225,6 +226,7 @@ function AttackProbe.measure(
 			block = active,
 			zoneUntil = b.zoneUntil,
 			standY = BotBrain.STANDING_Y,
+			run = if airborne and b.air then (b.air :: Air).run else nil, -- T-241
 		}
 	end
 	local defs = StillpointMath.defendersFromPayload(payload, hitterSide, tc, gravityParams)

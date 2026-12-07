@@ -124,6 +124,10 @@ return function(test)
 		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",
 		"T-229 mutation: Bot.MinBlockValue 0 fails the out-of-reach row",
 	})
+	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
+	test = require("./JumpPre241")(test, {
+		"R-184 / A-155: at the default the middle's Quick is blocked by a charged box",
+	})
 	-- R-184: every row runs on the one ball (T-155); R-186: at the live default.
 	test("T-148: every early attack meets a block in the air at its contact (60 fps)", function()
 		allUp(without(EARLY, OWED_DEFAULT))

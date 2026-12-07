@@ -93,6 +93,10 @@ return function(test)
 	test = require("./JumpPre235")(test, {
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
 	})
+	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
+	test = require("./JumpPre241")(test, {
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live ball)",
+	})
 	test(
 		"swapSides: every bot changes side, rotation / params / sets go with the team, set's first server, break",
 		function()

@@ -195,11 +195,15 @@ local Config = {
 		RunMinHeight = 9, -- T-064 human: SPIKED 1-frame tap, standing 7 / sprinting 9; studs (running tap apex)
 		RunMaxHeight = 14.8, -- T-061 human: SPIKED 7 ft, full charge, running, exact; studs (running full apex)
 		RunSpeedThreshold = 20, -- T-061 TUNE, studs/s: horizontal root speed at take-off >= this is a running jump (between Walk 16 and Sprint 24)
-		-- T-235 human 2:10 AM Dec 7 (measured): a standing full jump is in the air 1.00 s, a running full one 1.10 s. Least
-		-- squares on both with the apexes kept: 1.017 / 1.085 s (taps 0.746 / 0.846). At FloatTime >= 1.0846 the whole
-		-- running full jump is inside the window, so a longer float changes nothing; the cut alone sets the hang.
-		FloatTime = 1.085, -- T-235 human (fit; was 0.49, T-047 2x of 0.245). T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)
-		FloatGravityCut = 0.487, -- T-235 human (fit; was 0.5). T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
+		-- T-241 human 2:10 + 9:48 + 9:56 AM Dec 7 (trimmed video, exact): a standing full jump is in the air 1.000 s, a
+		-- running full one 1.100 s. One shared float can't give both (whole-jump float: air = 2 sqrt(2 apex / (g (1 - c))),
+		-- so running / standing is locked at sqrt(14.8 / 13) = 1.067), so the running jump has its own cut. FloatTime 1.12
+		-- keeps every jump (taps and full, both kinds) inside the window for its whole flight, so each cut is solved in
+		-- closed form: 1 - c = 8 apex / (g air^2). Taps: standing 0.734 s, running 0.858 s. (T-235's least-squares shared
+		-- float was FloatTime 1.085 / cut 0.487: 1.017 / 1.085 s.)
+		FloatTime = 1.12, -- T-241 human (was 1.085 T-235 fit, 0.49 T-047). T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)
+		FloatGravityCut = 0.469929, -- T-241 human: standing jumps, standing full 1.000 s (was 0.487 T-235 shared fit, 0.5). T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
+		RunFloatGravityCut = 0.501268, -- T-241 human: running jumps (JumpMath.isRunning at take-off), running full 1.100 s. Same meaning as FloatGravityCut, for a running jump's whole flight
 	},
 
 	Receive = {

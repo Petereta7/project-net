@@ -73,6 +73,7 @@ export type Air = {
 	hvel: Vector3,
 	vy0: number,
 	landAt: number,
+	run: boolean?, -- T-241: a running jump (its own float, BotBrain.cut(true)); nil = standing
 	block: boolean,
 	spike: boolean,
 	-- T-104: the measured air control (JumpMath.carry): hvel is kept until `hold` s after take-off, then steers to 0
@@ -252,6 +253,7 @@ function BotDriver.airRoot(
 		hvel: Vector3,
 		vy0: number,
 		landAt: number,
+		run: boolean?,
 		hold: number?,
 		accel: number?,
 		steer: { AirSteer }?,
@@ -260,7 +262,7 @@ function BotDriver.airRoot(
 ): Vector3
 	local t = math.clamp(tau, 0, air.landAt)
 	local off = BotDriver.airCarry(air, t)
-	local y = if tau >= air.landAt then STAND else STAND + BotBrain.rise(air.vy0, t)
+	local y = if tau >= air.landAt then STAND else STAND + BotBrain.rise(air.vy0, t, air.run)
 	local x = air.start.X + off.X
 	if air.start.X ~= 0 then
 		-- T-128: the net wall stops the body on its own side (the take-off's side) in the air too
@@ -386,7 +388,8 @@ function BotDriver.takeOff(
 		start = b.pos,
 		hvel = if run then h else Vector3.zero,
 		vy0 = vy0,
-		landAt = BotBrain.airTime(vy0),
+		landAt = BotBrain.airTime(vy0, run),
+		run = run,
 		block = block,
 		spike = spike,
 		hold = if release then release + Tune.get("Bot.AirInputDelay") else nil,

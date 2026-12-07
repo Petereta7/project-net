@@ -236,8 +236,9 @@ add("Jump", "Jump.RunMinHeight", 0.1) -- T-061
 add("Jump", "Jump.RunMaxHeight", 0.25) -- T-061
 add("Jump", "Jump.RunSpeedThreshold", 0.5) -- T-061
 add("Jump", "Jump.ChargeTime", 0.025)
-add("Jump", "Jump.FloatTime", 0.01, 0, 1.5, "Float time (s)") -- T-038 (T-235: max 1.0 -> 1.5, default 1.085) (replaces T-036's FloatSpeedWindow)
-add("Jump", "Jump.FloatGravityCut", 0.05, 0, 0.9, "Float strength") -- T-036
+add("Jump", "Jump.FloatTime", 0.01, 0, 1.5, "Float time (s)") -- T-038 (T-235: max 1.0 -> 1.5; T-241 default 1.12) (replaces T-036's FloatSpeedWindow)
+add("Jump", "Jump.FloatGravityCut", 0.05, 0, 0.9, "Float strength") -- T-036 (T-241: standing jumps)
+add("Jump", "Jump.RunFloatGravityCut", 0.05, 0, 0.9, "Running float strength") -- T-241: running jumps' own cut
 
 add("Movement", "Movement.WalkSpeed", 1)
 add("Movement", "Movement.SprintSpeed", 1)

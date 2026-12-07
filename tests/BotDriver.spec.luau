@@ -1810,7 +1810,7 @@ return function(test)
 				)
 				expect.near(
 					b.pos.Y,
-					STAND + BotBrain.rise(air.vy0, g - jumpAt),
+					STAND + BotBrain.rise(air.vy0, g - jumpAt, air.run),
 					1e-4,
 					`{name}: on the arc at the frame end`
 				)
@@ -1847,6 +1847,9 @@ return function(test)
 				)
 				expect.near(air.hvel.X, -sprint, 1e-3, `{name}: run-up speed carried`)
 				expect.near(air.vy0, BotBrain.launchVy(1, true), 1e-9, `{name}: full running charge`)
+				-- T-241: the arc carries its kind, and lands on the running float (1.100 s)
+				expect.equal(air.run, true, `{name}: running arc`)
+				expect.near(air.landAt, 1.100, 0.005, `{name}: running full hang`)
 			end
 		end
 	)
@@ -1891,7 +1894,12 @@ return function(test)
 						local tau = g - cur.t0
 						local off = JumpMath.carry(cur.hvel, tau, cur.hold, cur.accel)
 						expect.near(b.pos.X, cur.start.X + off.X, 1e-3, `{name}: root on the carry at {tau}`)
-						expect.near(b.pos.Y, STAND + BotBrain.rise(cur.vy0, tau), 1e-3, `{name}: height`)
+						expect.near(
+							b.pos.Y,
+							STAND + BotBrain.rise(cur.vy0, tau, cur.run),
+							1e-3,
+							`{name}: height`
+						)
 						if stopped == nil and b.vel.Magnitude < 1e-6 then
 							stopped = tau
 						end

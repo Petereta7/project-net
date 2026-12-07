@@ -136,8 +136,8 @@ local function cacheKey(flag: number, seed: number): string
 	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get(
 		"BallFeel.Spike.Spin"
 	)}|{Tune.get("BallFeel.Spike.Drag")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get(
-		"Spike.ChargeTime"
-	)}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
+		"Jump.RunFloatGravityCut"
+	)}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
 end
 local function capture(flag: number, seed: number?): { Captured }
 	local sd = seed or 8402
@@ -390,6 +390,10 @@ return function(test)
 	test = require("./SpikePre226")(test, {
 		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
 		"MatchSim: a flag-1 match jump sets from higher contacts, no invariant failure",
+	})
+	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
+	test = require("./JumpPre241")(test, {
+		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
 	})
 	-- T-225: the flag-0 row keeps the set before T-225 (box + speeds; its captured scenes were built on it)
 	test = require("./SetT155")(test, {

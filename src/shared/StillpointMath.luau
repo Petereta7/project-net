@@ -576,7 +576,8 @@ function StillpointMath.zoneHitboxMult(zoneUntil: unknown, gameT: number): numbe
 end
 
 -- R-048: the floated jump's gravity a defender's motion uses (Workspace.Gravity, JumpMath.windowFromTime, the cut).
-export type Gravity = { g: number, w: number, c: number }
+-- T-241: rw / rc = a running jump's window / cut (Jump.RunFloatGravityCut), used for an entry with `run`; nil = w / c.
+export type Gravity = { g: number, w: number, c: number, rw: number?, rc: number? }
 
 -- T-092: a payload entry's `dive` (untrusted): { at = finite game time, dir = finite flat unit Vector3, start = finite
 -- Vector3 } -> the map's DiveView on the pick flight's clock (from = at - gameT); anything else -> nil (the field is
@@ -665,6 +666,8 @@ function StillpointMath.defendersFromPayload(
 		local lean = if t.lean == -1 or t.lean == 1 then t.lean :: number else nil
 		local steer = if airborne then StillpointMath.parseSteer(t.steer) else nil
 		local dive = StillpointMath.parseDive(t.dive, gameT) -- T-092
+		-- T-241: a running jump floats with its own cut
+		local run = t.run == true and gravity.rw ~= nil and gravity.rc ~= nil
 		table.insert(list, {
 			root = root,
 			block = t.block == true,
@@ -674,8 +677,8 @@ function StillpointMath.defendersFromPayload(
 				then {
 					vel = vel,
 					g = gravity.g,
-					w = gravity.w,
-					c = gravity.c,
+					w = if run then gravity.rw :: number else gravity.w,
+					c = if run then gravity.rc :: number else gravity.c,
 					floorY = standY,
 					steer = steer,
 					accel = if steer then Tune.get("Bot.AirAccel") else nil,

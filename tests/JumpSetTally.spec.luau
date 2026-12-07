@@ -280,7 +280,10 @@ return function(test)
 						position = BotTeam.courtPosition(b.slot, sim.serverIdx[b.team], sim.opts.teamSize),
 						zoneUntil = attr,
 						-- A-153(b): BotService's vy (the arc's vertical speed at the game clock)
-						vy = if b.air then BotBrain.vyAfter(b.air.vy0, sim.game - b.air.t0) else nil,
+						vy = if b.air
+							then BotBrain.vyAfter(b.air.vy0, sim.game - b.air.t0, b.air.run)
+							else nil,
+						run = if b.air then b.air.run else nil, -- T-241 (BotService's view)
 					}) :: any
 				)
 			end

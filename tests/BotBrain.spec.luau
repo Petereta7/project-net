@@ -13,6 +13,7 @@ local G, W, CUT = BotBrain.G, BotBrain.window(), BotBrain.cut()
 return function(test)
 	test("launch speed grows with charge and running, from JumpMath.chargedLaunchHeight", function()
 		for _, running in { false, true } do
+			local W, CUT = BotBrain.window(running), BotBrain.cut(running) -- T-241: the kind's own float
 			local prev = -1
 			for _, charge in { 0, 0.25, 0.5, 0.75, 1 } do
 				local vy = BotBrain.launchVy(charge, running)
@@ -26,22 +27,52 @@ return function(test)
 
 	test("apexTime is the top of JumpMath.riseAfter, and airTime matches JumpMath.timeToLand", function()
 		for _, running in { false, true } do
+			local W, CUT = BotBrain.window(running), BotBrain.cut(running) -- T-241: the kind's own float
 			for _, charge in { 0, 0.5, 1 } do
 				local vy = BotBrain.launchVy(charge, running)
-				local ta = BotBrain.apexTime(vy)
+				local ta = BotBrain.apexTime(vy, running)
 				local top = JumpMath.riseAfter(vy, ta, G, W, CUT)
-				expect.near(BotBrain.rise(vy, ta), top, 1e-9)
+				expect.near(BotBrain.rise(vy, ta, running), top, 1e-9)
 				for _, d in { 0.01, 0.03, 0.08 } do
 					expect.truthy(JumpMath.riseAfter(vy, ta - d, G, W, CUT) < top + 1e-9, `before apex {d}`)
 					expect.truthy(JumpMath.riseAfter(vy, ta + d, G, W, CUT) < top + 1e-9, `after apex {d}`)
 				end
-				local air = BotBrain.airTime(vy)
+				local air = BotBrain.airTime(vy, running)
 				expect.near(air, JumpMath.timeToLand(0, vy, G, W, CUT), 1e-9)
 				expect.truthy(air > ta, "lands after the apex")
 				expect.near(JumpMath.riseAfter(vy, air, G, W, CUT), 0, 0.05, "back on the floor at airTime")
 			end
 		end
 	end)
+
+	test(
+		"T-241: bots' full jumps hang as the human's: standing 1.000 s, running 1.100 s (+-0.005); mutant: the standing cut",
+		function()
+			local stand = BotBrain.airTime(BotBrain.launchVy(1, false), false)
+			local run = BotBrain.airTime(BotBrain.launchVy(1, true), true)
+			expect.near(stand, 1.000, 0.005, "standing full")
+			expect.near(run, 1.100, 0.005, "running full")
+			local vyR = BotBrain.launchVy(1, true)
+			expect.near(
+				BotBrain.rise(vyR, BotBrain.apexTime(vyR, true), true),
+				Config.Jump.RunMaxHeight,
+				0.05,
+				"running apex"
+			)
+			expect.near(BotBrain.cut(true), Config.Jump.RunFloatGravityCut, 0, "running cut")
+			expect.near(BotBrain.cut(), Config.Jump.FloatGravityCut, 0, "standing cut (nil)")
+			-- mutant: a running jump read on the standing float (the jump kind dropped) misses both its apex and its hang
+			local wrongAir = BotBrain.airTime(vyR)
+			expect.truthy(
+				math.abs(wrongAir - 1.100) > 0.005,
+				`running on the standing float would pass: {wrongAir}`
+			)
+			expect.truthy(
+				math.abs(BotBrain.rise(vyR, BotBrain.apexTime(vyR)) - Config.Jump.RunMaxHeight) > 0.05,
+				"running apex on the standing float would pass"
+			)
+		end
+	)
 
 	test("frame noise stays within -3..+3 whole frames and the RNG is reproducible", function()
 		local a, b = BotBrain.rng(82), BotBrain.rng(82)

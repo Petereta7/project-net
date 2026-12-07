@@ -148,6 +148,10 @@ return function(rawTest)
 	test = require("./ChargePre234")(test, {
 		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
 	})
+	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
+	test = require("./JumpPre241")(test, {
+		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
+	})
 
 	rawTest("A-153(b): flag 0 (the default) keeps the flat pass even with the seen jump", function()
 		local h = hitter(BotBrain.launchVy(1, true))

@@ -61,9 +61,10 @@ local function driftParams(): PoseMath.FlightDriftParams
 end
 
 -- Vertical speed through a floated jump to apex `height` (flat ground). Returns vy per frame until touchdown.
-function FlightSim.vyFrames(height: number): { number }
+-- T-241: `running` = a running jump (its own float, Jump.RunFloatGravityCut).
+function FlightSim.vyFrames(height: number, running: boolean?): { number }
 	local g = 196.2
-	local c = Config.Jump.FloatGravityCut
+	local c = if running then Config.Jump.RunFloatGravityCut else Config.Jump.FloatGravityCut
 	local w = JumpMath.windowFromTime(Config.Jump.FloatTime, g, c)
 	local v = math.sqrt(2 * g * JumpMath.launchHeight(height, g, w, c))
 	local dt = 1 / FlightSim.FPS
@@ -93,6 +94,7 @@ export type Scenario = {
 	from: PoseMath.Pose, -- the output on the take-off frame (the jump dip)
 	events: { Event },
 	cocking: boolean?,
+	running: boolean?, -- T-241: a running jump (its own float)
 }
 
 export type Shot = { name: string, def: any, start: number, from: PoseMath.Pose }
@@ -150,7 +152,7 @@ export type Frame = { t: number, vy: number, pose: PoseMath.Pose, hold: string, 
 -- Every frame of the scenario's flight, take-off frame first, the last airborne frame last.
 function FlightSim.run(scn: Scenario): { Frame }
 	local dt = 1 / FlightSim.FPS
-	local vys = FlightSim.vyFrames(scn.height)
+	local vys = FlightSim.vyFrames(scn.height, scn.running)
 	local holdName = "Airborne"
 	local holdFrom: PoseMath.Pose = scn.from
 	local holdSwitch, holdBlend = 0, ANIM.BlendIn
@@ -326,6 +328,7 @@ function FlightSim.scenarios(): { Scenario }
 		{
 			name = "spike (running full)",
 			height = j.RunMaxHeight,
+			running = true, -- T-241
 			takeoff = "ApproachTakeoff",
 			from = approachDip,
 			cocking = true,
@@ -337,6 +340,7 @@ function FlightSim.scenarios(): { Scenario }
 		{
 			name = "feint (running full)",
 			height = j.RunMaxHeight,
+			running = true, -- T-241
 			takeoff = "ApproachTakeoff",
 			from = approachDip,
 			cocking = true,

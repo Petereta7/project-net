@@ -2122,3 +2122,14 @@ delete tasks (or the decision) retag them.
 - **Proposed:** (a). It keeps the human's box and fixes the look. It goes to lane A after the block-hold fix (T-210's "hold after"), with
   rows: the hands' midpoint within 1.0 of the drawn ball on the touch frame for steep / flat / jump sets at 30 / 60 / 144, and reconcile
   0.000. Until you answer I'm doing the block-hold fix.
+### Q-186 — T-241: on the new standing tap float, the unfolded spike-landing pose puts the toes 0.25 below the floor on the last airborne frame. Lane A pose fix (ankle / foot at touchdown), or accept "toes land first" with a phase-aware bar? (Coder B, 2026-12-07 PST)
+- **Measured (`tests/SpikeFit` A-157 "tuck on, live flight hold", h 7 standing tap, 60 fps):** the last frame before touchdown is now
+  0.2 ms out (root 0.009 above standing); the sole is **0.254** below the floor. On the T-235 jump the same frame was 6 ms out (root
+  0.234 up) and 0.017 below, inside the row's 0.02 bar. Same geometry both times: the unfolded landing pose's toes sit ~0.25 below
+  the standing sole, so every frame within ~0.25 stud of touchdown (≈ 6–7 ms at 38 studs/s) shows toes in the floor. The T-241 change
+  only moved which frame lands in that band.
+- **Now:** the row is pinned to the T-235 jump (`tests/JumpPre241`) so its knee and hold checks keep running. Its float is read from
+  Tune for that. The rest of SpikeFit runs live on T-241.
+- **Proposed:** lane A (client pose): flatten the ankles over the last ~0.05 s before the predicted touchdown, so the sole stays ≥ the floor at
+  every phase. The row then runs live, with a phase sweep (touchdown at 0..1 frame) at 30 / 60 / 144. If you'd rather accept toes-first
+  landing, the bar becomes "sole ≥ floor − 0.02 except within the toe reach of touchdown". I'd prefer the pose fix.

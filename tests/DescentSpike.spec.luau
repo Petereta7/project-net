@@ -85,7 +85,7 @@ end
 -- The jump a plan took (its charge, standing / running): launch speed, apex time, landing time.
 local function jumpOf(p: BotBrain.AttackPlan): (number, number, number)
 	local vy = BotBrain.launchVy(p.charge, p.running)
-	return vy, BotBrain.apexTime(vy), BotBrain.airTime(vy)
+	return vy, BotBrain.apexTime(vy, p.running), BotBrain.airTime(vy, p.running) -- T-241: the kind's own float
 end
 
 -- The pre-T-234 choice (BotBrain's chooseAttack before the wait), from planAttack at grid offset 0.
@@ -167,7 +167,7 @@ return function(test)
 		for _, running in { false, true } do
 			for _, charge in { 0, 0.5, 1 } do
 				local vy = BotBrain.launchVy(charge, running)
-				local ta, land = BotBrain.apexTime(vy), BotBrain.airTime(vy)
+				local ta, land = BotBrain.apexTime(vy, running), BotBrain.airTime(vy, running)
 				expect.truthy(ta < ct, `apex {ta} before {ct} (running {running}, charge {charge})`)
 				expect.truthy(land > ct, `lands {land} after {ct}: a full spike is in the air`)
 				print(
@@ -177,7 +177,7 @@ return function(test)
 						charge,
 						ta,
 						ct,
-						BotBrain.rise(vy, ta) - BotBrain.rise(vy, ct),
+						BotBrain.rise(vy, ta, running) - BotBrain.rise(vy, ct, running),
 						land
 					)
 				)
@@ -202,7 +202,7 @@ return function(test)
 							expect.near(BotBrain.attackQuality(p), 1, 1e-9, `{tag}: a full spike`)
 							expect.truthy(tau < land, `{tag}: before landing`)
 							local need = yAt(traj, p) - Config.Spike.HandUp - STAND
-							local gap = need - BotBrain.rise(vy, tau)
+							local gap = need - BotBrain.rise(vy, tau, running)
 							expect.truthy(
 								gap >= -1e-6 and gap <= BotBrain.APEX_REACH + 1e-6,
 								`{tag}: the ball {gap} above the hand (0 .. APEX_REACH)`

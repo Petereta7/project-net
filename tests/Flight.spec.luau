@@ -87,8 +87,9 @@ return function(test)
 
 	test("T-076 FullVy covers the fastest launch (the rise blend never clamps into a static pose)", function()
 		local g, j = 196.2, Config.Jump
-		local w = JumpMath.windowFromTime(j.FloatTime, g, j.FloatGravityCut)
-		local v = math.sqrt(2 * g * JumpMath.launchHeight(j.RunMaxHeight, g, w, j.FloatGravityCut))
+		-- T-241: the running jump's own float
+		local w = JumpMath.windowFromTime(j.FloatTime, g, j.RunFloatGravityCut)
+		local v = math.sqrt(2 * g * JumpMath.launchHeight(j.RunMaxHeight, g, w, j.RunFloatGravityCut))
 		expect.truthy(FULL >= v, `FullVy {FULL} < running full launch {v}`)
 		expect.truthy(
 			FULL <= v + 5,

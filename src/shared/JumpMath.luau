@@ -27,6 +27,34 @@ function JumpMath.windowFromTime(T: number, g: number, c: number): number
 	return math.max(T, 0) * math.max(g, 0) * (1 - clampCut(c)) / 2
 end
 
+-- T-241: the float of a standing or a running jump. The human's hangs (standing full 1.000 s, running full 1.100 s) need
+-- two cuts (one shared float locks running / standing at sqrt of the apex ratio), so a running jump (JumpMath.isRunning
+-- at take-off) uses `runCut` for its whole flight and every other jump `cut`; the window is FloatTime `T` with that cut.
+-- Returns (window w, cut c). `running` nil = standing.
+function JumpMath.floatOf(
+	running: boolean?,
+	T: number,
+	g: number,
+	cut: number,
+	runCut: number
+): (number, number)
+	local c = if running then runCut else cut
+	return JumpMath.windowFromTime(T, g, c), c
+end
+
+-- T-241: the { g, w, c, rw, rc } gravity params (StillpointMath.Gravity) of both jump kinds: w / c standing, rw / rc
+-- running.
+function JumpMath.gravityOf(
+	T: number,
+	g: number,
+	cut: number,
+	runCut: number
+): { g: number, w: number, c: number, rw: number, rc: number }
+	local w, c = JumpMath.floatOf(false, T, g, cut, runCut)
+	local rw, rc = JumpMath.floatOf(true, T, g, cut, runCut)
+	return { g = g, w = w, c = c, rw = rw, rc = rc }
+end
+
 -- Extra rise (studs) the float adds to a launch faster than the window.
 function JumpMath.floatExtraHeight(g: number, w: number, c: number): number
 	c = clampCut(c)

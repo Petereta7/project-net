@@ -580,7 +580,8 @@ local function view(): { BotBrain.BotView }
 				position = BotTeam.courtPosition(b.slot, serverIdx[b.team], teamSize),
 				zoneUntil = zoneUntilOf(b.rig), -- R-148: the set is planned at the power it is built at
 				-- A-153(b): the visible vertical speed on the jump arc (MatchSim's view: the same)
-				vy = if b.air then BotBrain.vyAfter(b.air.vy0, now() - b.air.t0) else nil,
+				vy = if b.air then BotBrain.vyAfter(b.air.vy0, now() - b.air.t0, b.air.run) else nil,
+				run = if b.air then b.air.run else nil, -- T-241: the jump's own float
 			})
 		)
 	end
@@ -1272,6 +1273,7 @@ local function emitAttack(hitter: Body, traj: Traj)
 						hvel = air.hvel,
 						vy0 = air.vy0,
 						landAt = air.landAt,
+						run = air.run,
 						hold = air.hold,
 						accel = air.accel,
 					}
@@ -2225,6 +2227,17 @@ local function detect(
 	return kind, t
 end
 
+-- T-241: the floated jump's gravity params for the Stillpoint map (StillpointMath.Gravity): the standing float and the
+-- running one (rw / rc, for an entry with `run`). Humans' payload entries carry no `run`: they read as standing.
+local function floatGravity(): StillpointMath.Gravity
+	return JumpMath.gravityOf(
+		Tune.get("Jump.FloatTime"),
+		Workspace.Gravity,
+		Tune.get("Jump.FloatGravityCut"),
+		Tune.get("Jump.RunFloatGravityCut")
+	)
+end
+
 -- T-083: the opponents of `team` as the Stillpoint map sees them (Types.FreezeDefender): their bots' body models
 -- and the roots of the players not on `team` (teamOf; R-056: every human is team A). Used for the attack's block-box
 -- check.
@@ -2253,10 +2266,7 @@ local function opponentBoxes(team: Types.TeamId, gameT: number, side: number): {
 			}
 		end
 	end
-	local g = Workspace.Gravity
-	local cut = Tune.get("Jump.FloatGravityCut")
-	local w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut)
-	return StillpointMath.defendersFromPayload(raw, side, gameT, { g = g, w = w, c = cut })
+	return StillpointMath.defendersFromPayload(raw, side, gameT, floatGravity()) -- T-241: both jump kinds' floats
 end
 
 -- A-054 (T-090 part 8): the opponents of `team` (hitter on `side`) as the hitter reads them at game time `g`, carried
@@ -2282,7 +2292,7 @@ local function commitDefenders(
 			local tau = tc - air.t0
 			if tau < air.landAt then
 				pos = BotDriver.airRoot(air, tau)
-				local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+				local vy = BotBrain.vyAfter(air.vy0, tau, air.run)
 				local _, hv = BotDriver.airCarry(air, tau)
 				vel = hv + Vector3.new(0, vy, 0)
 				airborne = true
@@ -2303,6 +2313,7 @@ local function commitDefenders(
 			block = block,
 			zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
 			standY = STAND,
+			run = if airborne and air then air.run else nil, -- T-241
 			lean = if lean ~= 0 then lean else nil,
 			steer = steer,
 		}
@@ -2310,9 +2321,7 @@ local function commitDefenders(
 			then seen
 			else BotBrain.projectGrounded(seen, defending)
 	end
-	local g0 = Workspace.Gravity
-	local cut = Tune.get("Jump.FloatGravityCut")
-	local gravity = { g = g0, w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g0, cut), c = cut }
+	local gravity = floatGravity() -- T-241: both jump kinds' floats
 	-- R-056 addendum: every player not on the hitter's team (teamOf: humans are team A).
 	for _, player in Players:GetPlayers() do
 		local root = rootOf(player)
@@ -3017,8 +3026,8 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 			-- T-209: the arc as the body flies it (BotDriver.airRoot: stopped by the net wall, T-128), not the raw
 			-- carry: a running block jump pinned at the wall was drawn up to ~0.9 stud across the net plane.
 			local root = BotDriver.airRoot(air, tau)
-			pos = Vector3.new(root.X, STAND + BotBrain.rise(air.vy0, tau), root.Z)
-			local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+			pos = Vector3.new(root.X, STAND + BotBrain.rise(air.vy0, tau, air.run), root.Z)
+			local vy = BotBrain.vyAfter(air.vy0, tau, air.run)
 			vel = hv + Vector3.new(0, vy, 0)
 		end
 		-- T-090 / T-092: a diving bot (a pre-dive can be under way at the hitter's contact) has no receive box and no
@@ -3035,6 +3044,7 @@ function BotService:GetFreezeDefenders(): { [string]: Types.FreezeDefender }
 			block = TouchMath.blockActive(held, airborne, pos),
 			zoneUntil = if type(zoneUntil) == "number" then zoneUntil else 0,
 			standY = STAND,
+			run = if air then air.run else nil, -- T-241: the jump's own float
 			lean = if lean ~= 0 then lean else nil,
 			steer = steer,
 			dive = if dive and not dive.used
@@ -3067,14 +3077,11 @@ function BotService:OnFreeze(payload: Types.FreezePayload)
 		if not GameClock.isFrozen() or not table.find(bodies, body) then
 			return
 		end
-		local g = Workspace.Gravity
-		local cut = Tune.get("Jump.FloatGravityCut")
-		local w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut)
 		local defs = StillpointMath.defendersFromPayload(
 			payload.defenders,
 			side,
 			payload.gameT or now(),
-			{ g = g, w = w, c = cut }
+			floatGravity() -- T-241: both jump kinds' floats
 		)
 		local cellSize = Tune.get("Techniques.Stillpoint.CellSize")
 		-- R-182: the map and the pick's scoring run at most Bot.StillpointMapBudget of CPU a frame, raised only as far

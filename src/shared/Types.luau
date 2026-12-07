@@ -228,6 +228,7 @@ export type FreezeDefender = {
 	block: boolean?, -- R-048: block box active (TouchMath.blockActive on the server)
 	zoneUntil: number?, -- R-048: game time its Zone ends (0 / nil = none)
 	standY: number?, -- R-048: standing root height (an airborne one lands there)
+	run: boolean?, -- T-241: airborne on a running jump (its own float, Jump.RunFloatGravityCut); nil = standing
 	lean: number?, -- T-104 part 2: the block lean side held at the freeze (-1 / 0 / 1; nil = upright)
 	-- T-104 part 2: a bot's block glide after the freeze: the flat velocity steers toward each target from `at` s after
 	-- the freeze (JumpMath.steer, Bot.AirAccel); nil = vel kept (BotDriver.glideView)

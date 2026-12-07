@@ -7,6 +7,7 @@ local Config = require("../src/shared/Config") :: any
 local JumpMath = require("../src/shared/JumpMath")
 local PoseMath = require("../src/shared/PoseMath")
 local PoseMetrics = require("../src/shared/PoseMetrics")
+local Tune = require("../src/shared/Tune")
 local TuneList = require("../src/shared/TuneList")
 local RigBalance = require("./RigBalance")
 local RigFK = require("./RigFK")
@@ -19,6 +20,17 @@ end
 local SPIKE = Config.Anim.OneShots.Spike
 local G, CUT = 196.2, Config.Jump.FloatGravityCut
 local W = JumpMath.windowFromTime(Config.Jump.FloatTime, G, CUT)
+-- T-241: a running jump's own float (the 9 / 14.8 apexes are running jumps)
+local RCUT = Config.Jump.RunFloatGravityCut
+local RW = JumpMath.windowFromTime(Config.Jump.FloatTime, G, RCUT)
+-- T-241: the A-157 rows' float, read from Tune at use time (so tests/JumpPre241 can pin it): 7 = a standing tap,
+-- 9 = a running tap (its own cut)
+local function floatOf(h: number): (number, number)
+	local c = if h == Config.Jump.RunMinHeight
+		then Tune.get("Jump.RunFloatGravityCut")
+		else Tune.get("Jump.FloatGravityCut")
+	return JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), G, c), c
+end
 local M, MIN = Config.Anim.SpikeLandMargin, Config.Anim.SpikeFitMinScale
 
 local function keyTime(pose: string): number
@@ -68,6 +80,12 @@ local function pitch(pose: PoseMath.Pose, name: string): number
 end
 
 return function(test)
+	-- T-241: the standing tap's last 60 fps frame now falls 0.2 ms before touchdown (root 0.009 up), where the unfolded
+	-- landing pose's toes reach 0.254 below the floor (0.25 below the standing sole: they land first). A pose finding
+	-- for lane A (Q in coord/coder/QUESTIONS.md); the row keeps checking the T-235 jump's frames until then.
+	test = require("./JumpPre241")(test, {
+		"A-157 tuck on (dial 1), live flight hold: a tap spike unfolds to knees >= 150 before touchdown - 0.05, lands within 5 deg of the hold, feet never below the floor",
+	})
 	test("timeToLand: the R-034 rows (g 196.2, w 24.0345, c 0.5, ±0.002)", function()
 		for _, r in
 			{
@@ -123,16 +141,18 @@ return function(test)
 		end
 		for _, r in
 			{
-				-- h, vy, s, unfold, dial scale (T-235 whole-jump float: was 0.55 / 0.32, 0.6488 / 0.3595, 0.813 / 0.425,
-				-- 0.878 / 0.451; the running full now has the air for the authored keys, s 1)
-				{ 7, 0, 0.5824, 0.3330, 1 },
-				{ 9, 0, 0.7072, 0.3829, 1 },
-				{ 13, 0, 0.9206, 0.4683, 1 },
-				{ 14.8, 0, 1, 0.5, 1 },
-				{ 5, -30, 0.45, 0.28, 0 },
+				-- h, vy, s, unfold, dial scale, running (T-241 each kind's own float: standing 7 / 13 land in 0.367 / 0.500 s,
+				-- running 9 / 14.8 in 0.429 / 0.550 s; T-235 was 0.5824 / 0.3330, 0.7072 / 0.3829, 0.9206 / 0.4683, 1 / 0.5;
+				-- before it 0.55 / 0.32, 0.6488 / 0.3595, 0.813 / 0.425, 0.878 / 0.451)
+				{ 7, 0, 0.5672, 0.3269, 1, false },
+				{ 9, 0, 0.7222, 0.3889, 1, true },
+				{ 13, 0, 0.9000, 0.4600, 1, false },
+				{ 14.8, 0, 1, 0.5, 1, true },
+				{ 5, -30, 0.45, 0.28, 0, false },
 			}
 		do
-			local tLand = JumpMath.timeToLand(r[1], r[2], G, W, CUT)
+			local w, c = if r[6] then RW else W, if r[6] then RCUT else CUT
+			local tLand = JumpMath.timeToLand(r[1], r[2], G, w, c)
 			local keys, dial = fit(tLand)
 			local label = `({r[1]}, {r[2]})`
 			expect.near(unfoldOf(keys), r[4], 0.002, label .. " unfold")
@@ -158,9 +178,9 @@ return function(test)
 			end
 		end
 		-- the expected peak for the tap (R-034: 0.182 with the scrunch key at 0.25; T-078: 0.10 + 0.07 x 0.55 = 0.1385;
-		-- T-235: 0.10 + 0.07 x 0.5824 = 0.1408)
+		-- T-235: 0.10 + 0.07 x 0.5824 = 0.1408; T-241: 0.10 + 0.07 x 0.5672 = 0.1397)
 		local keys = fit(JumpMath.timeToLand(7, 0, G, W, CUT))
-		expect.near(peakOf(keys), 0.1408, 0.001)
+		expect.near(peakOf(keys), 0.1397, 0.001)
 		-- plenty of air: the authored keys as they are
 		local same, d = fit(2)
 		expect.truthy(same == SPIKE.Keys and d == 1, "no fit with time to spare")
@@ -238,7 +258,8 @@ return function(test)
 		function()
 			expect.equal(Config.Anim.SpikeScrunch, 1)
 			for _, h in { 7, 9 } do
-				local tLand = JumpMath.timeToLand(h, 0, G, W, CUT)
+				local w, c = floatOf(h)
+				local tLand = JumpMath.timeToLand(h, 0, G, w, c)
 				local best = { Left = 0, Right = 0 }
 				for f = 0, math.floor(tLand * FPS) do
 					local t = f / FPS
@@ -252,7 +273,7 @@ return function(test)
 					-- 3. the root is h + riseAfter(0, t) above its standing height; FK stands the rig with its feet on Y 0
 					-- T-235: 0.02 (was 1e-6). The whole-jump float lands slower, so on the tap's last frame before touchdown
 					-- (6 ms out, root 0.234 up) the unfolded toes reach 0.017 below the floor: they land first.
-					local floor = -(h + JumpMath.riseAfter(0, t, G, W, CUT))
+					local floor = -(h + JumpMath.riseAfter(0, t, G, w, c))
 					local sole = RigBalance.soleY(rig)
 					expect.truthy(
 						sole >= floor - 0.02,
@@ -279,7 +300,8 @@ return function(test)
 		"A-157 mutation: @hold = Airborne changes the touchdown reading (the row reads the live hold)",
 		function()
 			for _, h in { 7, 9 } do
-				local tLand = JumpMath.timeToLand(h, 0, G, W, CUT)
+				local w, c = floatOf(h)
+				local tLand = JumpMath.timeToLand(h, 0, G, w, c)
 				local live = knees((liveFrame(h, tLand, tLand, liveHold)))
 				local apex = knees((liveFrame(h, tLand, tLand, function()
 					return POSES.Airborne

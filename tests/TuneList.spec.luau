@@ -69,6 +69,7 @@ return function(test)
 			{
 				"Jump.FloatTime",
 				"Jump.FloatGravityCut",
+				"Jump.RunFloatGravityCut", -- T-241
 				"Anim.BlendIn", -- T-044 (replaces the placeholder *.PoseDuration)
 				"Anim.BlendOut",
 				"Anim.OneShots.Receive.Duration",
@@ -101,6 +102,9 @@ return function(test)
 		expect.equal(byPath["Jump.FloatTime"].max, 1.5) -- T-235: was 1.0 (default 1.085)
 		expect.equal(byPath["Jump.FloatTime"].step, 0.01)
 		expect.equal(byPath["Jump.FloatGravityCut"].label, "Float strength")
+		expect.equal(byPath["Jump.RunFloatGravityCut"].label, "Running float strength") -- T-241
+		expect.equal(byPath["Jump.RunFloatGravityCut"].min, 0)
+		expect.equal(byPath["Jump.RunFloatGravityCut"].max, 0.9)
 		expect.equal(byPath["Stamina.Max"], nil)
 	end)
 

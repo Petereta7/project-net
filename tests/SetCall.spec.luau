@@ -71,8 +71,8 @@ local function cacheKey(flag: number, seed: number): string
 	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get(
 		"BallFeel.Spike.Spin"
 	)}|{Tune.get("BallFeel.Spike.Drag")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get(
-		"Spike.ChargeTime"
-	)}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
+		"Jump.RunFloatGravityCut"
+	)}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
 end
 local function capture(flag: number, seed: number?): { Captured }
 	local sd = seed or 8402

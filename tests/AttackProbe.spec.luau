@@ -252,12 +252,12 @@ return function(test)
 				p1,
 				Vector3.new(
 					start.X + off.X,
-					BotBrain.STANDING_Y + BotBrain.rise(air.vy0, tau),
+					BotBrain.STANDING_Y + BotBrain.rise(air.vy0, tau, air.run),
 					start.Z + off.Z
 				),
 				1e-4
 			)
-			local vy = JumpMath.vyAfter(air.vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+			local vy = BotBrain.vyAfter(air.vy0, tau, air.run)
 			expect.truthy(math.abs(vy) > 1 and math.abs(vy - air.vy0) > 1, `vy {vy} is neither 0 nor vy0`)
 			expect.near(v1, vy, 1e-9)
 			local land = JumpMath.carry(air.hvel, air.landAt, air.hold, air.accel)

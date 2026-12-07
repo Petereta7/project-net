@@ -238,6 +238,7 @@ type CharState = {
 	flightPhase: number, -- T-076: per-character drift phase offset (cycles)
 	groundY: number, -- R-034: root Y on the last grounded frame
 	takeoffY: number, -- R-034: root Y at the last take-off edge (groundY then)
+	takeoffRun: boolean, -- T-241: that take-off was a running jump (JumpMath.isRunning of the flat root speed then)
 	lastBlockPressAt: number?, -- R-061: source:now() of the last BlockPress started on this character
 	lastSpikeAt: number?, -- R-062: source:now() of the last Spike / Feint one-shot started on this character
 	airVy: number, -- T-181 part 2: the root's vertical speed on the last airborne frame (the landing's impact)
@@ -570,6 +571,7 @@ local function newState(
 		flightPhase = PoseMath.breathPhaseOffset(character.Name .. "/flight"),
 		groundY = rootY,
 		takeoffY = rootY,
+		takeoffRun = false,
 		airVy = 0,
 		reachW = 0,
 		reachSolve = {},
@@ -659,7 +661,9 @@ local function fitToAir(st: CharState, shot: OneShot, fit: { Contact: string, Un
 		return
 	end
 	local g = Workspace.Gravity
-	local cut = Tune.get("Jump.FloatGravityCut")
+	local cut = if st.takeoffRun
+		then Tune.get("Jump.RunFloatGravityCut")
+		else Tune.get("Jump.FloatGravityCut") -- T-241
 	local tLand = JumpMath.timeToLand(
 		st.source:rootCFrame().Position.Y - st.takeoffY,
 		st.source:velocity().Y,
@@ -835,6 +839,9 @@ local function startTakeoff(st: CharState)
 	-- R-016: the hold here is JumpCharge (Space is held), so decide from the net range and the approach flag.
 	local shot = PoseMath.takeoffShot(TouchMath.blockInNetRange(st.source:rootCFrame().Position), st.approach)
 	st.takeoffY = st.groundY -- R-034
+	local v = st.source:velocity()
+	-- T-241: the jump's kind picks its float (any character: the flat speed at the take-off edge, as the jumper decided)
+	st.takeoffRun = JumpMath.isRunning(Vector3.new(v.X, 0, v.Z).Magnitude, Tune.get("Jump.RunSpeedThreshold"))
 	startOneShot(st, shot)
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
@@ -3047,6 +3054,7 @@ local CHECKPOINT_FIELDS = {
 	"flightPhase",
 	"groundY",
 	"takeoffY",
+	"takeoffRun", -- T-241
 	"airVy", -- T-181 part 2: a number, copied by value
 	"lastBlockPressAt",
 	"lastSpikeAt",

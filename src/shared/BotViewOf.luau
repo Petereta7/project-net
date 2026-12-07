@@ -27,6 +27,7 @@ export type Source = {
 	human: boolean?,
 	zoneUntil: number?,
 	vy: number?, -- A-153(b): vertical root speed (studs/s) while airborne; nil = not given
+	run: boolean?, -- T-241: that jump is a running jump (its own float); nil = standing
 }
 
 export type View = {
@@ -44,6 +45,7 @@ export type View = {
 	human: boolean?,
 	zoneUntil: number?,
 	vy: number?,
+	run: boolean?,
 }
 
 function BotViewOf.view(s: Source): View
@@ -63,6 +65,7 @@ function BotViewOf.view(s: Source): View
 		human = s.human,
 		zoneUntil = if z ~= nil and z > 0 then z else nil,
 		vy = if s.air then s.vy else nil,
+		run = if s.air and s.run then true else nil, -- T-241
 	}
 end
 

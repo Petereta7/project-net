@@ -88,7 +88,7 @@ end
 
 local function apexOf(charge: number, running: boolean): number
 	local vy = BotBrain.launchVy(charge, running)
-	return BotBrain.rise(vy, BotBrain.apexTime(vy))
+	return BotBrain.rise(vy, BotBrain.apexTime(vy, running), running) -- T-241: the kind's own float
 end
 
 return function(test)

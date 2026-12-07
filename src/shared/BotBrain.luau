@@ -37,15 +37,24 @@ local BotBrain = {}
 BotBrain.G = 196.2 -- character gravity (Workspace.Gravity)
 -- R-049: the float numbers are live-tuned (P menu), so read them at use time, never at load: bots, players and the
 -- Stillpoint map then share one jump.
-function BotBrain.cut(): number
-	return Tune.get("Jump.FloatGravityCut")
+-- T-241: a running jump (JumpMath.isRunning at take-off) floats with its own cut (Jump.RunFloatGravityCut); `running`
+-- nil / false = a standing jump (Jump.FloatGravityCut). Every reader of a jump's flight passes the jump's own kind.
+function BotBrain.cut(running: boolean?): number
+	return if running then Tune.get("Jump.RunFloatGravityCut") else Tune.get("Jump.FloatGravityCut")
 end
-function BotBrain.window(): number
-	return JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), BotBrain.G, BotBrain.cut())
+function BotBrain.window(running: boolean?): number
+	return JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), BotBrain.G, BotBrain.cut(running))
 end
--- { g, w, c } for JumpMath / StillpointMath gravity params.
-function BotBrain.gravityParams(): { g: number, w: number, c: number }
-	return { g = BotBrain.G, w = BotBrain.window(), c = BotBrain.cut() }
+-- { g, w, c } for JumpMath / StillpointMath gravity params (the standing jump's), with the running jump's window /
+-- cut as rw / rc (T-241: a defender whose payload says `run` uses them).
+function BotBrain.gravityParams(): { g: number, w: number, c: number, rw: number, rc: number }
+	return {
+		g = BotBrain.G,
+		w = BotBrain.window(),
+		c = BotBrain.cut(),
+		rw = BotBrain.window(true),
+		rc = BotBrain.cut(true),
+	}
 end
 function BotBrain.jumpHeights(): any
 	return {
@@ -104,28 +113,29 @@ function BotBrain.launchVy(charge: number, running: boolean): number
 		running,
 		BotBrain.jumpHeights(),
 		BotBrain.G,
-		BotBrain.window(),
-		BotBrain.cut()
+		BotBrain.window(running),
+		BotBrain.cut(running)
 	)
 	return math.sqrt(2 * BotBrain.G * math.max(h, 0))
 end
 
-function BotBrain.rise(vy0: number, tau: number): number
-	return JumpMath.riseAfter(vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+-- T-241: `running` = the jump's kind (its float); nil = standing.
+function BotBrain.rise(vy0: number, tau: number, running: boolean?): number
+	return JumpMath.riseAfter(vy0, tau, BotBrain.G, BotBrain.window(running), BotBrain.cut(running))
 end
 
 -- A-153(b): the vertical speed of a root `tau` s after a take-off at `vy0` (the phases of rise).
-function BotBrain.vyAfter(vy0: number, tau: number): number
-	return JumpMath.vyAfter(vy0, tau, BotBrain.G, BotBrain.window(), BotBrain.cut())
+function BotBrain.vyAfter(vy0: number, tau: number, running: boolean?): number
+	return JumpMath.vyAfter(vy0, tau, BotBrain.G, BotBrain.window(running), BotBrain.cut(running))
 end
 
-function BotBrain.airTime(vy0: number): number
-	return JumpMath.timeToLand(0, vy0, BotBrain.G, BotBrain.window(), BotBrain.cut())
+function BotBrain.airTime(vy0: number, running: boolean?): number
+	return JumpMath.timeToLand(0, vy0, BotBrain.G, BotBrain.window(running), BotBrain.cut(running))
 end
 
 -- Seconds from take-off to the apex (vy = 0): full gravity down to the window, the cut gravity inside it.
-function BotBrain.apexTime(vy0: number): number
-	local g, w, c = BotBrain.G, BotBrain.window(), BotBrain.cut()
+function BotBrain.apexTime(vy0: number, running: boolean?): number
+	local g, w, c = BotBrain.G, BotBrain.window(running), BotBrain.cut(running)
 	if vy0 <= w then
 		return vy0 / (g * (1 - c))
 	end
@@ -340,6 +350,7 @@ export type BotView = {
 	human: boolean?, -- R-074: a human's view (BotService humanViewOf): its task is never applied
 	zoneUntil: number?, -- R-148: the replicated Zone end (NetZoneUntil, game time); nil / 0 = no Zone
 	vy: number?, -- A-153(b): the root's vertical speed (studs/s) while airborne (visible); nil = not given
+	run: boolean?, -- T-241: that jump is a running jump (its own float, Jump.RunFloatGravityCut); nil = standing
 }
 
 export type Rally = {
@@ -644,19 +655,19 @@ local function attackCtx(running: boolean, descent: boolean?): AttackCtx
 	local jumps: { AttackJump } = {}
 	for i, charge in CHARGES do
 		local vy0 = BotBrain.launchVy(charge, running)
-		local ta = BotBrain.apexTime(vy0)
+		local ta = BotBrain.apexTime(vy0, running)
 		jumps[i] = {
 			charge = charge,
 			vy0 = vy0,
 			ta = ta,
-			apexRise = BotBrain.rise(vy0, ta),
-			land = BotBrain.airTime(vy0),
+			apexRise = BotBrain.rise(vy0, ta, running),
+			land = BotBrain.airTime(vy0, running),
 		}
 	end
 	return {
 		jumps = jumps,
-		w = BotBrain.window(),
-		c = BotBrain.cut(),
+		w = BotBrain.window(running), -- T-241: the jump kind's float
+		c = BotBrain.cut(running),
 		sprint = Tune.get("Movement.SprintSpeed"),
 		chargeTime = Tune.get("Jump.ChargeTime"),
 		descent = descent == true,
@@ -3095,8 +3106,8 @@ local function readScan(
 	local runRead = Tune.get("Bot.ReadRun") >= 0.5
 	local gate = runRead and Tune.get("Bot.ReadRunGate") >= 0.5
 	local vyR = BotBrain.launchVy(charge, true)
-	local tauR = BotBrain.apexTime(vyR)
-	local handR = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vyR, tauR)
+	local tauR = BotBrain.apexTime(vyR, true)
+	local handR = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vyR, tauR, true)
 	local offR, totalR = BotBrain.runCarry(facing, tauR)
 	local runup = facing * Tune.get("Movement.SprintSpeed") * BotBrain.RUNUP
 	local function power(airTau: number): number
@@ -6408,7 +6419,8 @@ function BotBrain.predictContact(
 	local handY = hitter.pos.Y + Tune.get("Spike.HandUp")
 	local sphere = Tune.get("Spike.HitboxRadius") + TouchMath.touchGrowth()
 	-- the jump's apex, to the nearest step of the scan
-	local apexAt = if vy ~= nil then now + BotBrain.apexTime(math.max(vy, 0)) - 1 / 120 else math.huge
+	local run = hitter.run == true -- T-241: the jump's own float
+	local apexAt = if vy ~= nil then now + BotBrain.apexTime(math.max(vy, 0), run) - 1 / 120 else math.huge
 	local bestT: number?, bestD = nil, math.huge
 	local reachT: number? = nil
 	local t = now
@@ -6419,7 +6431,7 @@ function BotBrain.predictContact(
 			bestT, bestD = t, d
 		end
 		if vy ~= nil and reachT == nil and d <= limit then
-			local gap = p.Y - (handY + BotBrain.rise(vy, t - now))
+			local gap = p.Y - (handY + BotBrain.rise(vy, t - now, run))
 			if gap <= BotBrain.APEX_REACH and gap >= -sphere then
 				reachT = t
 			elseif t >= apexAt then
@@ -6667,11 +6679,11 @@ function BotBrain.quickThreat(w: World, team: string, untilT: number, readTc: nu
 		return nil
 	end
 	local lastT = (readTc or math.huge) - Tune.get("Bot.QuickCommitLead")
-	local jumps: { { vy: number, ta: number } } = {}
+	local jumps: { { vy: number, ta: number, run: boolean } } = {}
 	for _, c in { 0, 1 } do
 		for _, running in { false, true } do
 			local vy = BotBrain.launchVy(c, running)
-			table.insert(jumps, { vy = vy, ta = BotBrain.apexTime(vy) })
+			table.insert(jumps, { vy = vy, ta = BotBrain.apexTime(vy, running), run = running })
 		end
 	end
 	local handBase = BotBrain.STANDING_Y + Tune.get("Spike.HandUp") + Config.Bot.ReadBand
@@ -6682,7 +6694,7 @@ function BotBrain.quickThreat(w: World, team: string, untilT: number, readTc: nu
 	local sprint = Tune.get("Movement.SprintSpeed")
 	local function canHit(
 		o: BotView,
-		jp: { vy: number, ta: number },
+		jp: { vy: number, ta: number, run: boolean },
 		t: number,
 		ball: Vector3,
 		root: Vector3
@@ -6692,7 +6704,7 @@ function BotBrain.quickThreat(w: World, team: string, untilT: number, readTc: nu
 			return false
 		end
 		local j = math.max(w.now, t - jp.ta)
-		return ball.Y <= handBase + BotBrain.rise(jp.vy, t - j)
+		return ball.Y <= handBase + BotBrain.rise(jp.vy, t - j, jp.run)
 			and flatDist(o.pos, root) <= sprint * (j - w.now) + slack
 	end
 	local function power(tau: number): number

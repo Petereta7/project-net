@@ -20,15 +20,15 @@ local STAND = BotBrain.STANDING_Y
 local hooks = BotBrain._r176ForTests
 
 -- The replaced code: risingTime on BotBrain.rise (window / cut read per call) and the old contactTau.
-local function oldRisingTime(vy0: number, need: number): number?
-	local ta = BotBrain.apexTime(vy0)
-	if need > BotBrain.rise(vy0, ta) then
+local function oldRisingTime(vy0: number, need: number, running: boolean?): number?
+	local ta = BotBrain.apexTime(vy0, running)
+	if need > BotBrain.rise(vy0, ta, running) then
 		return nil
 	end
 	local lo, hi = 0, ta
 	for _ = 1, 30 do
 		local m = (lo + hi) / 2
-		if BotBrain.rise(vy0, m) < need then
+		if BotBrain.rise(vy0, m, running) < need then
 			lo = m
 		else
 			hi = m
@@ -36,11 +36,17 @@ local function oldRisingTime(vy0: number, need: number): number?
 	end
 	return hi
 end
-local function oldContactTau(vy0: number, ta: number, apexRise: number, need: number): number?
+local function oldContactTau(
+	vy0: number,
+	ta: number,
+	apexRise: number,
+	need: number,
+	running: boolean?
+): number?
 	if math.abs(apexRise - need) <= 1.2 then
 		return ta
 	end
-	return oldRisingTime(vy0, need)
+	return oldRisingTime(vy0, need, running)
 end
 
 -- The replaced BotTeam.pathMargin.
@@ -122,14 +128,14 @@ return function(test)
 			for i, charge in { 0, 0.5, 1 } do
 				local j = ctx.jumps[i]
 				local vy0 = BotBrain.launchVy(charge, running)
-				local ta = BotBrain.apexTime(vy0)
+				local ta = BotBrain.apexTime(vy0, running)
 				expect.equal(j.charge, charge, "charge order 0, 0.5, 1")
 				expect.equal(j.vy0, vy0, `vy0 {charge} running {running}`)
 				expect.equal(j.ta, ta, "apex time")
-				expect.equal(j.apexRise, BotBrain.rise(vy0, ta), "apex rise")
+				expect.equal(j.apexRise, BotBrain.rise(vy0, ta, running), "apex rise")
 			end
-			expect.equal(ctx.w, BotBrain.window())
-			expect.equal(ctx.c, BotBrain.cut())
+			expect.equal(ctx.w, BotBrain.window(running)) -- T-241: the kind's own float
+			expect.equal(ctx.c, BotBrain.cut(running))
 			expect.equal(ctx.sprint, Tune.get("Movement.SprintSpeed"))
 			expect.equal(ctx.chargeTime, Tune.get("Jump.ChargeTime"))
 		end
@@ -139,12 +145,12 @@ return function(test)
 		"contactTau: accepts exactly what the old bisection accepted, with the same air time (incl. the minTau edge)",
 		function()
 			local checked, skipped = 0, 0
-			local w, c = BotBrain.window(), BotBrain.cut()
 			for _, running in { false, true } do
+				local w, c = BotBrain.window(running), BotBrain.cut(running) -- T-241: the kind's own float
 				for _, charge in { 0, 0.5, 1 } do
 					local vy0 = BotBrain.launchVy(charge, running)
-					local ta = BotBrain.apexTime(vy0)
-					local apexRise = BotBrain.rise(vy0, ta)
+					local ta = BotBrain.apexTime(vy0, running)
+					local apexRise = BotBrain.rise(vy0, ta, running)
 					for _, minTau in { 0.12, Tune.get("Spike.ChargeTime"), ta * 0.5, ta - 1e-7, ta + 0.01 } do
 						local needs: { number } = {}
 						for k = -20, math.floor(apexRise * 50) + 20 do
@@ -154,14 +160,14 @@ return function(test)
 						for _, d in { -2e-6, -1e-6, -1e-9, 0, 1e-9, 1e-6 } do
 							local t = minTau + d
 							if t > 0 and t < ta then
-								local y = BotBrain.rise(vy0, t)
+								local y = BotBrain.rise(vy0, t, running)
 								table.insert(needs, y)
 								table.insert(needs, up(y))
 								table.insert(needs, down(y))
 							end
 						end
 						for _, need in needs do
-							local old = oldContactTau(vy0, ta, apexRise, need)
+							local old = oldContactTau(vy0, ta, apexRise, need, running)
 							local new = hooks.contactTau(vy0, ta, apexRise, need, w, c, minTau)
 							local oldOk = old ~= nil and old >= minTau
 							local newOk = new ~= nil and new >= minTau

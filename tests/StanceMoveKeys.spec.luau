@@ -608,7 +608,7 @@ return function(test: any)
 				expect.near(J.MaxHeight, 13, 1e-9)
 				expect.equal(J.RunMinHeight, 9)
 				expect.equal(J.RunMaxHeight, 14.8)
-				expect.equal(J.FloatTime, 1.085) -- T-235 (was 0.49)
+				expect.equal(J.FloatTime, 1.12) -- T-241 (was 1.085 T-235, 0.49)
 				-- every src file that names the pose / one-shot tables is client pose, editor or tuning code
 				local allowed = {
 					["src/client/Controllers/BodyAnimator.luau"] = true,

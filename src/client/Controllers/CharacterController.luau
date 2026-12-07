@@ -15,7 +15,7 @@
 --     state is enabled for this one jump, and the Humanoid is put into Jumping. The charge is capped at what the
 --     reported stamina affords (T-012; 0 at 0 stamina).
 --   * Jump float (T-036): JumpHeight is JumpMath.launchHeight of that target, so the apex stays at the target while a
---     VectorForce on the root cancels Jump.FloatGravityCut of gravity whenever |vy| < floatWindow() (T-038: from Jump.FloatTime). Only for our
+--     VectorForce on the root cancels Jump.FloatGravityCut (T-241: Jump.RunFloatGravityCut on a running jump) of gravity whenever |vy| < floatWindow() (T-038: from Jump.FloatTime). Only for our
 --     own charged jump: armed on release, disarmed when the Humanoid leaves Jumping / Freefall (landed, died, ...) or a
 --     dive starts. Falls you did not jump into never float.
 --   * Recharge (held, on the ground): WalkSpeed 0, no jump, any jump charge is cancelled.
@@ -194,13 +194,15 @@ local function currentCharge(): number
 	)
 end
 
+-- T-241: the float cut of our last jump: a running jump (lastJumpRunning, decided at release) has its own
+-- (Jump.RunFloatGravityCut), every other jump Jump.FloatGravityCut. Read at use time.
+local function floatCut(): number
+	return if lastJumpRunning then Tune.get("Jump.RunFloatGravityCut") else Tune.get("Jump.FloatGravityCut")
+end
+
 -- T-038: the float speed window (studs/s) from the tuned float time and strength, read at use time.
 local function floatWindow(): number
-	return JumpMath.windowFromTime(
-		Tune.get("Jump.FloatTime"),
-		Workspace.Gravity,
-		Tune.get("Jump.FloatGravityCut")
-	)
+	return JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), Workspace.Gravity, floatCut())
 end
 
 local function releaseJump()
@@ -230,7 +232,7 @@ local function releaseJump()
 		MaxHeight = Tune.get("Jump.MaxHeight"),
 		RunMinHeight = Tune.get("Jump.RunMinHeight"),
 		RunMaxHeight = Tune.get("Jump.RunMaxHeight"),
-	}, Workspace.Gravity, floatWindow(), Tune.get("Jump.FloatGravityCut"))
+	}, Workspace.Gravity, floatWindow(), floatCut()) -- T-241: lastJumpRunning is set above
 	launchY0 = if root then root.Position.Y else 0
 	h.JumpHeight = launchHeight
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
@@ -275,7 +277,7 @@ local function stepFloat(dt: number)
 		return
 	end
 	local cancel = 0
-	local cut = Tune.get("Jump.FloatGravityCut")
+	local cut = floatCut() -- T-241: the jump's own kind
 	if floatArmed and h.Health > 0 and cut > 0 then
 		local vy = root.AssemblyLinearVelocity.Y
 		local g = Workspace.Gravity
