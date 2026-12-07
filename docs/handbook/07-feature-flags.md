@@ -71,6 +71,7 @@ experiment flag until then (A-169).
 | `Bot.CoverHold` (B, R-069 fix 4) | **FLIPPED** (B 021282d, A-199: one-team arm neutral, a visible behaviour fix; phase standard vs a1ba1027 SAME on side-out / kill / dig). **New default hash 5afd20dc** (was a1ba1027). |
 | `Bot.Reflex` (B, R-069 fix 2 + A-062) | **KILLED (kept)** (B 9e8ad59f, A-202's declared rule: mode 2's one-team arm dig +0.2 [−0.4, 0.8] doesn't rise; receiving side-out −0.0 [−1.0, 1.0], point share 50.0 %, 0 invariant fails; mode 1 alone was inert). Hash 5afd20dc unchanged. Dead branches → T-160 item 5 cleanup |
 | `Anim.ReceiveContact.Rigid` (A, T-208 part A) | **BUILT**, 0 (A 9fb30348): the rigid receive platform; decided by the human's with / without on T-208's re-shoot. Client pose only. **Undecided now 3 of 4** (`Bot.CommitMatch`, `Anim.RunSmear`, this) |
+| `Bot.PreDiveFromContact` (B, T-231 / A-218) | **FLIPPED** (B 414b0e2): the lane pre-dive's search samples from the contact; a correctness fix, bit-identical in today's play (one-team arm every diff 0.0; 0 of 459 real pre-dives changed); hash c266769b unchanged. Delete the 0 branch as standby work. |
 
 ## Ideas parked (not code)
 
