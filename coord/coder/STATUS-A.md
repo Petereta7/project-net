@@ -8943,3 +8943,73 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   - **Rebased over B 8d6f777 (T-235, hash c266769b → e24ba845):** `tools/default_hash.txt` conflict → took upstream, `default_hash --record` on the merged tree → **e24ba845** (inputs 7d3ad4532092; mine moves nothing), then `[check_all] PASS: all 7 checks (1451 s; step 4 local; cache + affected full)`.
   - **Second rebase over C 3bea49b..ba5f349f (T-239 BotPose, A-232 + A-230, T-240 part 0):** C had already taken **Q-182** (answered as A-234), so my question is **Q-184** (QUESTIONS: both kept). `default_hash.txt` → upstream, re-recorded **e24ba845** (unchanged), then `[check_all] PASS: all 7 checks (1500 s; step 4 local; cache + affected full)`.
 - **Next (A):** the Studio grid in the next session; then the flip (on the human's TiltSide pick) → the reach re-measure.
+
+### T-210 part A slice 1 — the set's pre-contact drive: SetContact on the touch (ContactSnap clock), SetReadyAir in the air, keys 0 / 0.06 / 0.20 (Coder A)
+- **Claim:** 9248dd90 (T-210 part A). Pick: A's order line (9:48 AM Dec 7): the flip still waits on the human's TiltSide pick
+  (`PICKS.json` has none), the Bots6 re-measure comes after the flip, T-202's 2-client strip needs the human, T-213 part A is in
+  (3dfc3a6) → **T-210 part A**. Part C is C's fa4174f2 (keys) and T-185 part C's `ContactSnap` (B df945787) is wired with it.
+- **Split:** this slice is the **set** (item 3's first half + item 1's `SetReadyAir`). **Next slice: the block** (BlockMotion.pressWeight
+  before the touch on ArmReach's predicted contact, `contactShot` BlockRecoil / BlockSoft on the touch over the held press, the hit-stop
+  on the pressed pose), then **one Studio session for both** (set + block with / without, gameplay camera + across the net, the set
+  strip at 30 fps: SetContact on the touch frame ± 1, SetExtend by frame 4, no yaw flip).
+- **What changed (client pose only):**
+  - **New `Poses.SetContact`** (set_block.md §2 row 3 / §8): S(138, 12, −55) E40 (elbow 140°), wrists {0, roll 35}, Neck 15.
+    FK: hands **2.33** apart (clear 1.33 < the ball), **0.73** above and **0.53** ahead of the head centre.
+    - **Knees −16 / −18** = **81 / 82 %** of SetReady → SetExtend's extension. The task says "~80 %"; the audit's −20 / −22 is only 69 / 70 %.
+    - **Hips fitted**, not the audit's 12 / 16 roll 15: L {10, 12.5, 4}, R {17, 12.5, 4}. With roll 15 the straighter legs threw the
+      ankles 0.08 wider than SetReady's.
+    - **Root** {pitch −3, roll 0.75, Y −0.16}, ankles 8. The soles stay within 0.011 of SetReady's. The 0.75° roll is needed because
+      SetReady's right ankle sits 0.02 higher, so with the re-pin the right knee only reached 67 % at roll 0.
+  - **New pure `shared/SetDrive`:**
+    - `observe(state, toContact, now, p)`: starts the drive the first frame ArmReach's predicted set contact is ≤ `Reach.Lead`
+      (0.1 s) out. It plays the Lead-long approach on **ContactSnap's clock**: `rate(Lead, toContact)`, clamped to 0.75–1.33×.
+    - `weight(state, now, p)`: linear in time, so the joint speed is constant. A lost prediction lets go linearly over
+      `Reach.Release` (0.15). A new prediction restarts from the drawn weight.
+    - `pose(hold, contact, w, airborne)`: grounded, every SetContact joint blends; in the air, the trunk / neck / arms only.
+  - **BodyAnimator:**
+    - `holdTarget` returns **`SetReadyAir`** while airborne. It has its own hold name, so take-off / touchdown blend over the hold
+      switch; ArmReach's `HOLD_MODE` maps it to "Set".
+    - `armReach` feeds the Set mode's `preContact` tau into `SetDrive.observe`. Off with `Anim.ArmReach` 0: the early return
+      drops it.
+    - New **`setDriveLayer`** runs after `pressAckLayer`. It blends the hold by the weight and re-pins the legs onto **the hold's own
+      ankles**, so the shuffle's feet are kept and the body rises over still feet: `PoseMath.pinFeet` (w 1) with
+      `feetPin(hold, FootPin.Reach)`. Any other hold drops the drive.
+    - The Set / BackSet touch drops the drive, and the shot plays from the driven pose (its `@from`).
+    - `setDrive` is in the replay checkpoint list.
+  - **Keys:** Set `SetFollow` and BackSet `BackSetFollow` at **0.20** (were 0.30), so both shots are 0 / 0.06 / 0.20 / 0.55 (§8).
+  - **Config / TuneList:** `Anim.SetDrive` 1 (0 / 1, the with / without switch).
+- **Rows (new `tests/SetDrive.spec`, 6):**
+  - **Row 1, SetContact:** window, elbows 140, knees 0.812 / 0.818, soles −0.004 / +0.011, PoseGuard clean.
+  - **Row 2, timing:** 36 runs (30 / 60 / 144 × touch 0.3 / 0.5 / 0.7 s × 4 frame phases). The weight is **1.000 on the touch**
+    whenever the prediction is first seen ≥ Lead / MaxRate = 0.075 s out. A later first sight reaches toContact × 1.33 / 0.1
+    (0.05 s out → 0.665, = `ContactSnap.miss`). The weight never falls while predicted and rises ≤ MaxRate · dt / Lead a frame.
+  - **Row 3, a lost prediction:** releases linearly ≤ dt / Release a frame to 0, then no state. A new prediction starts from the
+    drawn weight (no jump), full on its touch. nil / NaN / inf / > Lead start nothing.
+  - **Row 4, the drawn layer:**
+    - Ankles stay on the hold's (**0.00001**); without the re-pin they would slide 0.034.
+    - Knees at full weight after the re-pin: **0.805 / 0.814**.
+    - Worst joint rate over the drive: **403 / 449 / 518 °/s** at 30 / 60 / 144 (RightKnee; the IK near straight). All ≤ 720.
+    - PoseGuard is clean at w 0..1. In the air SetReadyAir's legs and Root are untouched.
+  - **Row 5, the shot:** both keys are 0 / 0.06 / 0.2 / 0.55. SetContact → SetExtend's worst is 571 °/s (LeftWrist roll). From the old
+    full crouch the elbows were 700.
+  - **Row 6, source needles:** SetReadyAir in holdTarget, the layer order, observe in the Set mode, the touch drop, the checkpoint,
+    the re-pin, ArmReach's map, Tune.
+  - **Mutants, 5 / 5 killed (hand-run, reverted):**
+    - m1, rate 1 (no ContactSnap): row 2.
+    - m2, no re-pin: row 4.
+    - m3, a lost prediction drops at once: row 3.
+    - m4, the audit's knees −20 / −22: row 1.
+    - m5, the air drive moves the legs: row 4.
+- **Checks:**
+  - The first `check_all` failed one row: ArmReach row 8 wants the only `Tune.get("Anim.ArmReach") >= 0.5` gate inside `armReach`.
+    `setDriveLayer` had a second one. Fixed: armReach's off branch drops `st.setDrive` instead.
+  - Then **`[check_all] PASS: all 7 checks (558 s; step 4 local; cache + affected full)`**.
+  - **Hash:** `lune run tools/default_hash` → **e24ba845 unchanged** (inputs 27a16e74a668; Config / TuneList are sim inputs, so it
+    was measured, then `--record`ed).
+  - **Rebased over B fba2b945** (T-234, hash e24ba845 → 3935439d): `default_hash.txt` conflict → took upstream, `default_hash --record`
+    on the merged tree → **3935439d** (inputs 7aa032bb78fe; mine moves nothing), then `[check_all] PASS: all 7 checks (1524 s; step 4
+    local; cache + affected full)`.
+- **Studio:** not run this slice (Studio is connected in Edit). The with / without set strip goes in one session with the block
+  slice, as above. The live question that session answers: does ArmReach's sphere entry land on the set touch? If it does, the drive
+  is full on the touch frame. A-172's Slack was fitted for the arms' reach the same way.
+- **Next (A):** T-210 part A slice 2 (the block), then the Studio session for the set + the block.

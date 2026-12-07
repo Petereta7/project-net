@@ -2149,6 +2149,9 @@ local Config = {
 		-- Dec 4, after the T-161 / A-172 captures), with Reach.Lean 10.
 		-- FLAG A made:T-161 decide:T-192 rule:none state:FLIPPED
 		ArmReach = 1, -- T-161 TUNE (discrete): 1 = the arm-reach layer on
+		-- T-210 part A: the set's pre-contact drive (shared/SetDrive, Poses.SetContact; on ArmReach's predicted contact, so
+		-- off with ArmReach 0 too). 0 = the set starts from the full SetReady crouch on the touch (the with / without captures).
+		SetDrive = 1, -- T-210 TUNE (discrete)
 		Reach = {
 			Lead = 0.1, -- T-161 TUNE, s before the predicted contact the reach starts (research: 80-120 ms)
 			Release = 0.15, -- T-161 TUNE, s after the touch (or after the ball passes untouched) the arms let go
@@ -2530,6 +2533,24 @@ local Config = {
 				Hips = { pitch = 0, roll = 11 },
 				Knees = { pitch = -35 },
 				Ankles = { pitch = -25 },
+			},
+			-- T-210 part A (set_block.md §2 row 3 / §8): the set at first touch, already rising. The pre-contact drive
+			-- (shared/SetDrive) blends SetReady toward it over the last Anim.Reach.Lead before ArmReach's predicted contact.
+			-- FK: hands 2.33 apart, 0.73 above and 0.53 ahead of the head centre, elbows 140 deg. Knees -16 / -18 (164 / 162
+			-- deg) = 81 / 82 % of SetReady -> SetExtend's extension (the task's ~80 %; the audit's -20 / -22 is 69 / 70 %);
+			-- Ankles 8, Root Y -0.16 and roll 0.75 keep SetReady's soles (within 0.011) and, with the drive's re-pin onto the
+			-- hold's own ankles (SetReady's right foot sits 0.02 higher), both knees at 80 / 81 % (tests/SetDrive rows 1 / 4).
+			SetContact = {
+				Root = { pitch = -3, roll = 0.75, offset = Vector3.new(0, -0.16, 0) },
+				Neck = { pitch = 15 },
+				Shoulders = { pitch = 138, roll = 12, yaw = -55 },
+				Elbows = { pitch = 40 },
+				Wrists = { pitch = 0, roll = 35 },
+				LeftHip = { pitch = 10, roll = 12.5, yaw = 4 }, -- the audit's 12 / 16, roll 15: fitted so each ankle stays on
+				RightHip = { pitch = 17, roll = 12.5, yaw = 4 }, -- SetReady's (<= 0.03; roll 15 threw the straighter legs 0.08 wider)
+				LeftKnee = { pitch = -16 },
+				RightKnee = { pitch = -18 },
+				Ankles = { pitch = 8 },
 			},
 			SetExtend = {
 				Neck = { pitch = 15 },
@@ -3267,7 +3288,7 @@ local Config = {
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.06, pose = "SetExtend", Easing = "Linear" }, -- as T-198's receive: QuadOut stepped the pinned legs 25.7 deg a 60 fps frame
-					{ t = 0.3, pose = "SetFollow" },
+					{ t = 0.2, pose = "SetFollow" }, -- T-210 part A (set_block.md §2 row 5 / §8): the follow-through at 0.20 (was 0.30)
 					{ t = 0.55, pose = "@hold" },
 				},
 				-- knees first, then elbows, wrists last; every joint at the extension by 0.06 (was 0.02 / 0.02 / 0.05, 0.12)
@@ -3283,7 +3304,7 @@ local Config = {
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.06, pose = "BackSetExtend", Easing = "Linear" },
-					{ t = 0.3, pose = "BackSetFollow" },
+					{ t = 0.2, pose = "BackSetFollow" }, -- T-210 part A (set_block.md §3 / §8): 0.20 (was 0.30)
 					{ t = 0.55, pose = "@hold" },
 				},
 				Delays = { Shoulders = 0.01, Elbows = 0.01, Wrists = 0.025 },

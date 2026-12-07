@@ -80,7 +80,7 @@ ArmReach.Arms =
 
 -- The hold that is waiting for a contact -> the contact it waits for (pre-contact reach only runs on these).
 local HOLD_MODE: { [string]: Mode } =
-	{ SetReady = "Set", Stance = "Receive", Block = "Block", SpikeCharge = "Spike" }
+	{ SetReady = "Set", SetReadyAir = "Set", Stance = "Receive", Block = "Block", SpikeCharge = "Spike" }
 -- A contact one-shot -> its mode (the post-contact release).
 local SHOT_MODE: { [string]: Mode } = {
 	Set = "Set",

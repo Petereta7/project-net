@@ -79,6 +79,7 @@ local Court = require(ReplicatedStorage.Shared.Court)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HighReceive = require(ReplicatedStorage.Shared.HighReceive)
+local SetDrive = require(ReplicatedStorage.Shared.SetDrive)
 local HitStop = require(ReplicatedStorage.Shared.HitStop)
 local PressAck = require(ReplicatedStorage.Shared.PressAck)
 local ReceiveContact = require(ReplicatedStorage.Shared.ReceiveContact)
@@ -265,6 +266,7 @@ type CharState = {
 	rcLand: number?, -- A-214 item 1: live time every foot of the plan is down (ReceiveContact.tiltLand)
 	rcTiltOut: number, -- A-214 item 1: the tilt's ease-out phase (ReceiveContact.tiltOut; 1 = held)
 	rcHigh: HighReceive.Live?, -- T-213 part A: the hands layer over a high receive (HighReceive.frame; replaced whole)
+	setDrive: SetDrive.State?, -- T-210 part A: the set's pre-contact drive (SetDrive.observe; replaced whole)
 	diveRc: ReceiveContact.DiveState, -- T-202 part 2c item 10: the dive's forearm contact, latched once per dive shot
 	diveSolve: { [string]: { number } }, -- T-202 part 2c item 10: the reaching arm's last solve (warm start, step limit)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
@@ -759,6 +761,9 @@ local function startOneShot(
 		st.character:SetAttribute("NetAnimLastShot", name) -- R-029 timing readout only
 		st.character:SetAttribute("NetAnimLastShotAt", st.source:now())
 	end
+	if name == "Set" or name == "BackSet" then
+		st.setDrive = nil -- T-210 part A: the touch; the shot plays from the driven pose (its "@from")
+	end
 	if name == "BlockPress" then
 		st.lastBlockPressAt = shot.start -- R-061
 	elseif name == "Spike" or name == "Feint" then
@@ -982,6 +987,11 @@ local function holdTarget(
 		-- (PoseMath.spikeWindupWeight), not with the charge (the charge's power and timing are unchanged)
 		return "SpikeCharge", { pose = POSES.SpikeCocked, w = 1 }, true
 	elseif netPose == "SetReady" then
+		if airborne then
+			-- T-210 part A (set_block.md §4): a jump set's hold, the body straight and the legs hanging (not the seated
+			-- SetReady crouch); its own name, so take-off / touchdown blend over the hold switch
+			return "SetReadyAir", { pose = POSES.SetReadyAir, w = 1 }, false
+		end
 		return "SetReady", { pose = POSES.SetReady, w = 1 }, false
 	elseif netPose == "Stance" and not airborne then
 		return "Stance", { pose = PoseMath.add(POSES.Stance, POSES.StanceCharge, charge), w = 1 }, false
@@ -1298,6 +1308,42 @@ local function pressAckLayer(st: CharState, hold: Layer, now: number): Layer
 	return { pose = PoseMath.addRaw(hold.pose, PoseMath.scale(delta, w)), w = hold.w, legW = hold.legW }
 end
 
+-- T-210 part A (shared/SetDrive): the set's pre-contact drive. Anim.Reach.Lead / Release with Anim.ContactSnap's band.
+local function setDriveParams(): SetDrive.Params
+	return {
+		Lead = Tune.get("Anim.Reach.Lead"),
+		Release = Tune.get("Anim.Reach.Release"),
+		MinRate = Tune.get("Anim.ContactSnap.MinRate"),
+		MaxRate = Tune.get("Anim.ContactSnap.MaxRate"),
+	}
+end
+
+-- T-210 part A: while the set hold waits, the body blends toward Poses.SetContact by the drive's weight (armReach's
+-- prediction started it), so the legs are ~80 % extended and the hands at the window on the touch. Grounded, the legs
+-- are re-solved onto the hold's own ankles (PoseMath.pinFeet, w 1): the body rises over still feet (the shuffle's
+-- included), the Root drops only if a leg can't reach (Anim.FootPin.Reach). In the air the upper body only. Off at
+-- Anim.SetDrive 0 or Anim.ArmReach 0 (no prediction); any other hold drops the drive (the Set one-shot plays from it).
+local SET_CONTACT = PoseMath.expand(POSES.SetContact)
+local function setDriveLayer(st: CharState, hold: Layer, name: string, airborne: boolean, now: number): Layer
+	if (name ~= "SetReady" and name ~= "SetReadyAir") or not (Tune.get("Anim.SetDrive") >= 0.5) then
+		st.setDrive = nil
+		return hold
+	end
+	local w = SetDrive.weight(st.setDrive, now, setDriveParams())
+	if w <= 0 or hold.w <= 0 then
+		return hold
+	end
+	local pose = SetDrive.pose(hold.pose, SET_CONTACT, w, airborne)
+	if not airborne then
+		pose = PoseMath.pinFeet(
+			pose,
+			PoseMath.feetPin(hold.pose, Tune.get("Anim.FootPin.Reach"), HIP_HALF_WIDTH, st.thigh, st.shin),
+			1
+		)
+	end
+	return { pose = pose, w = hold.w, legW = hold.legW }
+end
+
 -- T-161 (shared/ArmReach): the hands meet the drawn ball. While a hold waits for a contact (SetReady / Stance / Block /
 -- SpikeCharge), the drawn ball's first predicted entry into the reaching arms' reach spheres (A-172: the touch fires at the
 -- hitbox edge), else its closest pass within Anim.Reach.PredictRadius of the shoulders, over the next Anim.Reach.Lead s
@@ -1503,6 +1549,7 @@ local function armReach(
 ): Pose
 	if not (Tune.get("Anim.ArmReach") >= 0.5) then
 		st.reachW, st.reachHit = 0, nil
+		st.setDrive = nil -- T-210 part A: no prediction, no set drive
 		table.clear(st.reachSolve)
 		clearRc(st)
 		st.rcFeet = nil
@@ -1594,6 +1641,7 @@ local function armReach(
 			end
 		end
 	end
+	local setTau: number? = nil -- T-210 part A: s to the predicted set contact this frame (nil = none)
 	if not hit then
 		local mode = ArmReach.modeForHold(holdBase)
 		if mode ~= "Receive" or not rcP or not path then
@@ -1734,6 +1782,11 @@ local function armReach(
 				want = ArmReach.preWeight(tau, lead)
 				st.reachMode, st.reachBall = mode, at
 			end
+			setTau = tau
+		end
+		if mode == "Set" then
+			-- T-210 part A: the set's pre-contact drive starts on this prediction (setDriveLayer draws it next frame on)
+			st.setDrive = SetDrive.observe(st.setDrive, setTau, now, setDriveParams())
 		end
 	end
 	st.reachW = if hit then want else ArmReach.stepWeight(st.reachW, want, dt, release)
@@ -2355,6 +2408,7 @@ local function stepCharacter(
 	hold = shuffleLegs(st, hold, holdBase, airborne, velocity, speed, dt)
 	hold = idleBreath(st, hold, holdBase, airborne, isLocal, dt)
 	hold = pressAckLayer(st, hold, now)
+	hold = setDriveLayer(st, hold, name, airborne, now) -- T-210 part A
 	st.hold = hold
 
 	local out = hold
@@ -2957,6 +3011,7 @@ local CHECKPOINT_FIELDS = {
 	"rcLand",
 	"rcTiltOut",
 	"rcHigh", -- T-213 part A: replaced whole each frame (never mutated)
+	"setDrive", -- T-210 part A: replaced whole on every change (never mutated)
 	"diveRc", -- T-202 part 2c item 10: mutated in place by ReceiveContact.diveFrame (copied)
 	"diveSolve",
 	"runPhase",
