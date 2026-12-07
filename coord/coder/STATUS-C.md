@@ -2372,3 +2372,39 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   - one run at `IncomingReplicationLag 0.1`;
   - a call across a set-break side swap: the label follows to the new court.
 - **Next (C):** T-236 part C (`TouchMath.setLookAtCharge`).
+
+### T-236 part C — DONE @ (this commit): `TouchMath.setLookAtCharge`, the flattest look at a given set charge (Coder C)
+- **What:** new pure `TouchMath.setLookAtCharge(contact, target, charge, power?) -> (look?, flight?)` (`src/shared/TouchMath.luau`,
+  after `setLaunchFor`). For each flight time T the solved launch (Set feel gravity + drag, the same closed form as
+  `BallSim.solveLaunch`) has a pitch; `setLookPitch` gives the look that launches at it (the T-225 lift); the set's speed at that look is
+  `ballSpeed(setSpeed(charge, look)) x power`. A root of `|launch(T)| - that speed` is a look that passes the target; the scan goes up in T
+  (0.001 .. 8 s, step 0.01 s) and bisects the **first** sign change (60 halvings), so it returns the shortest flight = the flattest look.
+  `flight` = real seconds from the contact to the target. Scalar math until the returned unit look. Nil: power <= 0 / inf / NaN, NaN
+  charge, non-finite target, no horizontal distance (straight up / down), or no look at that charge reaches the target. Charge clamps 0..1
+  (as `setSpeed`). No caller changed: B's part B wires it into `tempoLaunch` / `humanSet` / `maxSet` (the "highest passing charge"
+  bisection over charge is B's, with this as the inner solve).
+- **Readout (charge 1, power 1, from a contact at y 9):** 6 studs out / +8 up **0.130 s** (look 54.7°), 6 / +12 0.179 s, 12 / +8 0.196 s
+  (30.0°), 12 / +12 0.228 s, 18 / +8 0.279 s (15.4°), 18 / +12 0.302 s: the Architect's 0.13–0.30 s estimate holds. Cost: 0.063 ms a
+  call in Lune (B's charge bisection multiplies it: ~20 calls = ~1.3 ms per Quick plan, Lune).
+- **Rows (new `tests/SetLookAtCharge.spec.luau`, 6):**
+  - round trip through the live `buildSet` (aim = facing = the look, F): 2 contacts × 3 yaws × distances 3..25 × rises −2..+16 × power
+    0.6 / 0.85 / 1 × charge 1 / 0.6 = 4320 cells, 3756 solved, **worst miss 8.3e-6 studs** (bar 1e-4); every charge-1 power-1 cell solves;
+  - flattest: an independent fine scan (1/400 s, `solveLaunch` + `setLookFor` + `setSpeed`) finds every root; the solver's flight = the first
+    (± 0.003 s) on 69 cells, all 69 also have a lofted root, which is later (> 0.01 s) and steeper (> 1°); a nil answer only where the scan
+    finds no root;
+  - reach: an independent sweep of every look (−89..89° by 0.02°, `buildSet` + `planeCrossTime`) gives the highest point at d 10 / 18 / 25 /
+    40 (charge / power 1 / 0.6 mixes): 0.05 above it → nil, 0.25 under it → solves;
+  - charge 0.5 → 0.7 → 0.85 → 1: the flight shrinks every step (full power is the fastest); charge 3 = charge 1;
+  - junk → nil (8 cases); power defaults to 1;
+  - client = server: the look as sent + `parseSetCharge(1)` build the same set (v0 and the point at the flight ≤ 1e-6).
+- **Mutants (all caught, by hand, restored from `.cache`):** the lofted root returned → round trip, flattest and fastest rows fail; the look =
+  the launch pitch (no lift inverse) → round trip + flattest fail; power ignored → round trip, flattest and reach fail.
+- **Hash:** **c266769b unchanged (measured**, `lune run tools/default_hash`, inputs a4811664783a; no caller yet).
+- **Checks:** `test_all: PASS  69 passed + 3577 cached + 0 unaffected + 2 pending = the plain count (3648)`, `[check_all] PASS: all 7
+  checks (173 s; step 4 local; cache + affected full)`. A first run stalled in the test step (no output for 30 min, killed by the
+  shell's limit); the identical re-run passed.
+- **Studio:** none (lane C, pure). The task's Studio look (a called Quick from spot 1–3) rides A's batch after B's part B.
+- **Note for B (part B):** the tangent case: a target within one 0.01 s scan step of the reach edge (both roots inside one step) reads as
+  nil; the reach row shows it solves at 0.25 under the top. If part B's highest-charge bisection needs the exact edge, bisect charge on
+  non-nil (the answer is then within that margin of the edge).
+- **Next (C):** T-239 (bots' `None` pose at a receive).

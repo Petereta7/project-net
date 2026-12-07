@@ -328,6 +328,91 @@ function TouchMath.setLaunchFor(
 	return look, charge
 end
 
+-- T-236 part C: the flight-time scan of setLookAtCharge (real seconds). The scan stops at the first sign change, so the
+-- step only has to be finer than the gap between the flat and the lofted roots; a tangent (the target right at the
+-- edge of the reach) narrower than one step can read as out of reach.
+local LOOK_AT_T_MIN = 1e-3
+local LOOK_AT_T_MAX = 8
+local LOOK_AT_STEP = 0.01
+local LOOK_AT_BISECT = 60
+
+-- T-236 part C (human 2:12 AM PST Dec 7: "a quick should always be a full power set ... as much charge as it can"):
+-- the flattest look (F, no mirror) whose set at `charge` (clamped 0..1) x `power` (default 1) from `contact` passes
+-- through `target`, and that set's flight time to `target` in real seconds; nil, nil when no look at that charge
+-- reaches it. The inverse of buildSet at a fixed charge: for each flight time T the solved launch (Set feel gravity +
+-- drag, BallSim.solveLaunch) has a pitch, setLookPitch gives the look that launches at it (the T-225 lift), and the
+-- set's speed at that look is ballSpeed(setSpeed(charge, look)) x power; the roots of |launch(T)| = that speed are the
+-- looks that pass the target, and the smallest T is the flattest (the fast set). Scalar math (no float32 Vector3)
+-- until the returned look. A target straight above / below the contact (no horizontal distance) returns nil.
+function TouchMath.setLookAtCharge(
+	contact: Vector3,
+	target: Vector3,
+	charge: number,
+	power: number?
+): (Vector3?, number?)
+	local p = power or 1
+	if not (p > 0) or p == math.huge or charge ~= charge then
+		return nil, nil
+	end
+	local dx, dz = target.X - contact.X, target.Z - contact.Z
+	local dist = math.sqrt(dx * dx + dz * dz)
+	local rise = target.Y - contact.Y
+	if not (dist > 1e-6) or dist == math.huge or rise ~= rise or math.abs(rise) == math.huge then
+		return nil, nil
+	end
+	local c = math.clamp(charge, 0, 1)
+	local g, k = BallSim.feelFor("Set")
+	local drag = k >= Trajectory.DRAG_EPSILON
+	-- the solved launch for flight T: (horizontal speed, vertical speed)
+	local function launch(t: number): (number, number)
+		if not drag then
+			return dist / t, rise / t + g * t / 2
+		end
+		local e = (1 - math.exp(-k * t)) / k
+		local vty = -g / k
+		return dist / e, vty + (rise - vty * t) / e
+	end
+	-- the look pitch for flight T and the speed excess (solved launch speed - the set's speed at that look); nil = no
+	-- look launches that steeply down
+	local function excess(t: number): (number?, number?)
+		local vh, vy = launch(t)
+		local look = TouchMath.setLookPitch(math.deg(math.atan2(vy, vh)))
+		if look == nil then
+			return nil, nil
+		end
+		local speed = BallSim.ballSpeed(TouchMath.setSpeed(c, look)) * p
+		return math.sqrt(vh * vh + vy * vy) - speed, look
+	end
+	local tLo = LOOK_AT_T_MIN
+	local fLo = excess(tLo)
+	local t = tLo
+	while t < LOOK_AT_T_MAX do
+		local tHi = math.min(t + LOOK_AT_STEP, LOOK_AT_T_MAX)
+		local fHi = excess(tHi)
+		if fLo ~= nil and fHi ~= nil and fLo > 0 and fHi <= 0 then
+			local a, b = tLo, tHi
+			for _ = 1, LOOK_AT_BISECT do
+				local m = (a + b) / 2
+				local fm = excess(m)
+				if fm ~= nil and fm > 0 then
+					a = m
+				else
+					b = m
+				end
+			end
+			local flight = (a + b) / 2
+			local _, look = excess(flight)
+			if look ~= nil then
+				local r = math.rad(look)
+				local h = Vector3.new(dx / dist, 0, dz / dist)
+				return h * math.cos(r) + Vector3.yAxis * math.sin(r), flight
+			end
+		end
+		tLo, fLo, t = tHi, fHi, tHi
+	end
+	return nil, nil
+end
+
 -- T-140 hook for the bot planner (lane B): the charge whose set launches at `speed` real studs/s before power (the
 -- inverse of buildSet's ballSpeed(setSpeed(charge))), clamped 0..1. T-225: `lookPitch` = the look's pitch in degrees
 -- (its full speed; nil = Set.MaxSpeed).
