@@ -37,6 +37,11 @@
 --  71. A-219 (pure, fast): legBar (720 deg/s by dt; FrameCap without dt), legStep, capLegs (a leg over the cap lags to
 --      it, one under it untouched), the body layer's leg rate (a 0.5 -> 1 weight jump turns the legs <= 12 at 60 fps,
 --      the far foot planted; no last weight: past 12) and the rigid hips' legs (carried legs: <= legBar; none: past).
+-- R-223 (rows 68c / 68d / 70, printed): on every frame, each foot the plan holds planted both frames: its skate (the
+--      drawn ankle's move minus its plan target's move; RigidDrive's `planted` / `plan`), the raw move, the frames each
+--      leg-rate fallback fired (body no-progress / let-go, rigid anchor-over / last guard), the most `layer` solves in
+--      one frame and the Lune ms of the body layer + rigidReceive. Printed, not asserted yet: the bar (<= 0.05) fails
+--      on Rigid 1 (the rigid hips' re-pin) and item 2's re-plant breaks HipSpeed at 144 fps (Q-172).
 -- 70a. the fixture's move: the logged contact, carried by ROOT * root:Inverse(), sits on the stored path at its time;
 --      every Receive enters the box at its logged touch; the facing dropped (translation only) moves contacts off.
 
@@ -176,6 +181,115 @@ local function split(frames: { RigidDrive.Frame }, fps: number, k0: number, k1: 
 		end
 	end
 	return out
+end
+
+type Skate = {
+	skate: number, -- the worst planted ankle's skate a frame (its drawn move minus its plan's; both frames planted)
+	raw: number, -- the worst planted ankle's drawn move a frame (the plan's own slide / give-way included)
+	rawName: string,
+	skateName: string,
+	onFallback: number, -- the same, on frames a leg-rate fallback fired
+	frames: number, -- frames with a fallback
+	noProgress: number,
+	letGo: number,
+	anchor: number,
+	guard: number,
+	layers: number, -- the most `layer` solves in one frame
+	ms: number, -- the worst body layer + rigidReceive Lune ms in one frame
+	msSum: number,
+	msN: number,
+}
+local function newSkate(): Skate
+	return {
+		skate = 0,
+		skateName = "-",
+		raw = 0,
+		rawName = "-",
+		onFallback = 0,
+		frames = 0,
+		noProgress = 0,
+		letGo = 0,
+		anchor = 0,
+		guard = 0,
+		layers = 0,
+		ms = 0,
+		msSum = 0,
+		msN = 0,
+	}
+end
+-- R-223 item 1: on every frame of a run, each foot the plan holds planted last frame and this frame (RigidDrive's
+-- `planted`: not lifted by the step-close, not the body layer's stepping near foot; the root unchanged): its skate =
+-- its drawn ankle's move (PoseMath.anklePoints on the drawn pose) minus its plan target's move (RigidDrive's `plan`:
+-- the body layer's far-foot slide / give-way is a planned move, printed apart as `raw`); with the leg-rate fallbacks
+-- counted per frame (item 3: the `layer` solves and the Lune ms per frame). Adds into `acc`.
+local function skateOf(frames: { RigidDrive.Frame }, label: string, acc: Skate): Skate
+	local L = RigidDrive.LEGS
+	local function ankles(f: RigidDrive.Frame): { [string]: Vector3 }
+		local a = PoseMath.anklePoints(f.pose, L.hipHalfWidth, L.thigh, L.shin) :: any
+		return { Left = f.root * a.Left, Right = f.root * a.Right }
+	end
+	local last: { [string]: Vector3 }? = nil
+	for i, f in frames do
+		local now = ankles(f)
+		local st = f.stats
+		local fell = st.noProgress + st.letGo + st.anchor + st.guard > 0
+		if fell then
+			acc.frames += 1
+		end
+		acc.noProgress += st.noProgress
+		acc.letGo += st.letGo
+		acc.anchor += st.anchor
+		acc.guard += st.guard
+		acc.layers = math.max(acc.layers, st.layers)
+		if f.ms > 0 then
+			acc.ms = math.max(acc.ms, f.ms)
+			acc.msSum += f.ms
+			acc.msN += 1
+		end
+		local prev = frames[i - 1]
+		if last and prev and prev.root == f.root then
+			for _, side in { "Left", "Right" } do
+				if prev.planted[side] and f.planted[side] then
+					local mv = now[side] - (last :: any)[side]
+					local r = mv.Magnitude
+					if r > acc.raw then
+						acc.raw, acc.rawName =
+							r, string.format("%s %s t %.3f", label, side, f.t - RigidDrive.T0)
+					end
+					local m = (mv - f.root:VectorToWorldSpace(f.plan[side] - prev.plan[side])).Magnitude
+					if m > acc.skate then
+						acc.skate, acc.skateName =
+							m, string.format("%s %s t %.3f", label, side, f.t - RigidDrive.T0)
+					end
+					if fell then
+						acc.onFallback = math.max(acc.onFallback, m)
+					end
+				end
+			end
+		end
+		last = now
+	end
+	return acc
+end
+local SKATE_68C: { [number]: Skate } = {}
+local function skateLine(fps: number, s: Skate): string
+	return string.format(
+		"%3d fps: planted ankles' skate %.4f a frame (%s), on fallback frames %.4f [raw move %.4f (%s)]; fallback frames %d (body no-progress %d, let-go %d, rigid anchor-over %d, last guard %d); layer solves <= %d a frame; body + rigidReceive %.3f ms worst, %.3f ms mean (Lune)",
+		fps,
+		s.skate,
+		s.skateName,
+		s.onFallback,
+		s.raw,
+		s.rawName,
+		s.frames,
+		s.noProgress,
+		s.letGo,
+		s.anchor,
+		s.guard,
+		s.layers,
+		s.ms,
+		if s.msN > 0 then s.msSum / s.msN else 0
+	)
 end
 
 -- A-209's flat balls (row 56 of ReceiveContact.spec): 20 studs/s through the sweet spot and 1.5 to either side.
@@ -878,8 +992,10 @@ return function(test)
 				local k16, k4 = math.ceil(16 * fps / 60), math.ceil(4 * fps / 60)
 				local worst, worstName, layW, layName, feetW, feetName = 0, "-", 0, "-", 0, "-"
 				local mBody, mRigid = 0, 0
+				local sk = newSkate()
 				for _, c in cases() do
 					local frames = RigidDrive.run(c[2], fps, c[3])
+					skateOf(frames, c[1], sk)
 					local sp = split(frames, fps, -k16, k4, c[1])
 					expect.truthy(sp.leg <= bar, `{c[1]} @ {fps}: {sp.leg} ({sp.legName})`)
 					if sp.leg > worst then
@@ -936,6 +1052,7 @@ return function(test)
 						)
 					end
 				end
+				SKATE_68C[fps] = sk
 				expect.truthy(mBody > bar, `{fps} fps: the body layer's bisection off fails ({mBody})`)
 				expect.truthy(
 					mRigid > bar,
@@ -963,6 +1080,17 @@ return function(test)
 					.. NL
 					.. table.concat(lines, NL)
 					.. NL
+					.. "  R-223 (every frame):"
+					.. NL
+					.. "  "
+					.. skateLine(30, SKATE_68C[30])
+					.. NL
+					.. "  "
+					.. skateLine(60, SKATE_68C[60])
+					.. NL
+					.. "  "
+					.. skateLine(144, SKATE_68C[144])
+					.. NL
 					.. "  the platform miss at the touch, 60 fps:"
 					.. NL
 					.. table.concat(reach, NL)
@@ -979,10 +1107,13 @@ return function(test)
 				local bar = ReceiveContact.legBar(1 / fps, Config.Anim.ReceiveContact) + 1e-3
 				local k16, k4 = math.ceil(16 * fps / 60), math.ceil(4 * fps / 60)
 				local worst, worstName, mBody = 0, "-", 0
+				local sk = newSkate()
 				for _, c in cases() do
 					local o = table.clone(c[3]) :: any
 					o.perHand = true
-					local sp = split(RigidDrive.run(c[2], fps, o), fps, -k16, k4, c[1])
+					local fr = RigidDrive.run(c[2], fps, o)
+					skateOf(fr, c[1], sk)
+					local sp = split(fr, fps, -k16, k4, c[1])
 					expect.truthy(sp.leg <= bar, `Rigid 0 {c[1]} @ {fps}: {sp.leg} ({sp.legName})`)
 					if sp.leg > worst then
 						worst, worstName = sp.leg, sp.legName
@@ -1002,6 +1133,7 @@ return function(test)
 						mBody
 					)
 				)
+				table.insert(lines, "  R-223 " .. skateLine(fps, sk))
 			end
 			print("[A-219] row 68d (Rigid 0):" .. NL .. table.concat(lines, NL))
 		end,
@@ -1080,8 +1212,10 @@ return function(test)
 				local k16, k4, k2 = math.ceil(16 * fps / 60), math.ceil(4 * fps / 60), math.ceil(2 * fps / 60)
 				local elbow, elbowN, guardN, lead, dive = 0, 0, 0, 0, 0
 				local hip, hipName, rest, restName, leg, legName = 0, "-", 0, "-", 0, "-"
+				local sk = newSkate()
 				for _, c in contacts do
 					local frames = RigidDrive.run(c.traj, fps, { span = c.span })
+					skateOf(frames, c.label, sk)
 					local touch: number? = nil
 					for _, f in frames do
 						touch = touch or f.touch
@@ -1148,6 +1282,7 @@ return function(test)
 						legName
 					)
 				)
+				table.insert(lines, "  R-223 " .. skateLine(fps, sk))
 			end
 			print(`[A-217] row 70 ({#contacts} real contacts):` .. NL .. table.concat(lines, NL))
 		end,

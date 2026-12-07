@@ -8521,3 +8521,35 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   HEAD d798140f), unchanged.
 - **Checks:** captures + coord files only. `lune run tools/check_all` -> `PASS: all 7 checks (34 s; step 4 local; cache + affected 6 of 313 specs)`; test_all 221 passed + 3329 cached + 5 unaffected + 2 pending = 3557.
 - **Next (A):** T-202's 2-client remote-human strip; then T-213 part A. Rigid stays 0 until the Architect / human decide on the re-shoot.
+
+### R-223 items 1 + 3 — the planted ankles measured every frame (rows 68c / 68d / 70), the fallback counts and the cost print; bar fails on Rigid 1 and item 2's re-plant breaks HipSpeed at 144 → Q-172 (Coder A)
+- **Measure (item 1):** RigidDrive frames now carry `root`, `planted` (the feet the plan holds down: not lifted by the step-close, not the
+  body layer's stepping near foot), `plan` (the body layer's targets `BodyInfo.feet`, else the step-close's / hold's own ankles), the
+  per-frame fallback counts and the Lune ms. Test readouts `ReceiveContact._bodyStatsForTests` (layer solves, no-progress, let-go) and
+  `ArmReach._rigidStatsForTests` (anchor-over, last guard): monotonic counters, diffed per frame; no behaviour change. Skate = a planted
+  foot's drawn ankle move minus its plan target's move (the far foot's designed slide / give-way moves the plan: printed apart as `raw`).
+
+  | row | 30 fps | 60 fps | 144 fps | on fallback frames (30 / 60 / 144) | fallback frames 30 / 60 / 144 |
+  |---|---|---|---|---|---|
+  | 68d Rigid 0 (live), 36 cases | 0.000 | 0.000 | 0.116 | 0 / 0 / 0.116 | 0 / 7 / 97 (all body no-progress) |
+  | 68c Rigid 1, 36 cases | 0.179 | 0.346 | 0.401 | 0.179 / 0.186 / 0.311 | 29 / 101 / 381 |
+  | 70 Rigid 1, 147 real contacts | 0.304 | 0.102 | 0.425 | 0.304 / 0.102 / 0.245 | 111 / 445 / 1836 |
+
+  Let-go capLegs fired 0 times everywhere. Raw moves (incl. the designed slide) up to 0.32 (Rigid 0, wide-right-waist armed, the far
+  foot's give-way unwinding at bw 0.26) and the near foot's last 0.21 when the layer ends at 30 fps: planned, printed only.
+  **Bar (0.05) fails.** On Rigid 1 the main source is the rigid hips' `hipsShifted` re-pin (anchor-over frames: hips Y −0.28 → −1.00 over 4
+  frames; the w = 0 let-go easing the shift back: 0.35 on a planted foot with the layered pose's foot still), not capLegs.
+- **Item 2 tried, backed out:** the no-progress fallback's re-plant (Root moved flat by minus the planted drift; `footPlant` after it
+  undid capLegs' ankle lag → 12.03° at 60, dropped). Rigid 0 → 0.000 / 0.000 / 0.048 (mutant 0.116), but the re-plant moved the Root
+  0.163 in one frame at 144 on the 13 balls and 1.151 on the real contacts (HipSpeed × dt = 0.083). R-223 says ask → **Q-172** (numbers,
+  proposal: Rigid 0 re-plant clamped to the hip room + the first frame from the plain ankles; Rigid 1's `hipsShifted` re-pin its own item).
+- **Cost (item 3):** exact cut in `ReceiveContact.body`: the progress bisection keeps the last fitting midpoint's layer (no second solve at
+  lo); outputs identical (68c / 68d / 70 numbers unchanged), layer solves ≤ **10** a frame (was 11). Body + rigidReceive per frame in Lune:
+  Rigid 0 0.18-0.20 ms mean (3.3-7.0 worst); Rigid 1 3.5-4.6 ms mean (13-18 worst; row 70 up to 212 on one frame), nearly all in
+  `rigidReceive` (A-217's golden section + Root bisection). Lune's userdata Vector3 overstates Studio. **Studio readout (bar 0.3 ms per
+  receiving character) owed** in the next batched session; item 3's other cuts wait for it.
+- **Rows:** 68c / 68d / 70 print the R-223 line per fps (skate, raw, fallback counts, layer solves, ms); nothing new asserted until Q-172.
+- **Hash:** default hash **c266769b unchanged** (`tools/default_hash`, inputs 74f93ad49800). Client pose only. **Studio:** none (readout owed).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (693 s; step 4 local; cache + affected 39 of 313 specs)`;
+  `test_all: PASS 478 passed + 3097 cached + 1 unaffected + 2 pending = the plain count (3578)`.
+- **Next (A):** T-202's 2-client remote-human strip (R-223 item 2 waits on Q-172).

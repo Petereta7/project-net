@@ -122,6 +122,17 @@ export type Frame = {
 	layered: Pose, -- feet + body layer + tilt (before the rigid solve)
 	afterFeet: Pose, -- A-219: the hold with the step-close drawn (footLayer), before the body layer
 	planned: boolean, -- a contact was ahead this frame (frame returned one)
+	-- R-223: the root this frame (the re-pick moves it), the feet the plan holds planted this frame (not lifted by the
+	-- step-close, not the body layer's stepping near foot), this frame's leg-rate fallbacks / `layer` solves (the
+	-- counters' deltas) and the body layer + rigidReceive's Lune time (ms)
+	root: CFrame,
+	planted: { [string]: boolean },
+	-- R-223: where the plan puts each ankle this frame (root frame): the body layer's targets (BodyInfo.feet) on a
+	-- layered frame, else the step-close's / the hold's own ankles (the let-go's plain pose); a planted foot's drawn
+	-- move minus its plan's move is its skate (the designed far-foot slide and give-way move the plan, not the skate)
+	plan: { [string]: Vector3 },
+	stats: { layers: number, noProgress: number, letGo: number, anchor: number, guard: number },
+	ms: number,
 }
 
 export type Opts = {
@@ -257,6 +268,10 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 		end
 		-- the step-shuffle's feet, then the body layer from the moved ankles
 		local feetBase: any = nil
+		local planted = { Left = true, Right = true }
+		local b0, r0 = ReceiveContact._bodyStatsForTests(), ArmReach._rigidStatsForTests()
+		local ms = 0
+		local plan: { [string]: Vector3 }? = nil
 		if rcFeet then
 			local feet = rcFeet
 			if feet.backAt == nil and not planLive then
@@ -276,13 +291,20 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				feet.base = keep
 				local at = ReceiveContact.footworkAt(feet.fw, tp, backAt, back)
 				pose, feetBase = ReceiveContact.footLayer(pose, at, legs, base, p)
+				for side, l in at.lift do
+					if l > 0 then
+						planted[side] = false
+					end
+				end
 			end
 		end
 		local afterFeet = pose
+		local plain = PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin) :: any
 		if rcBody and (bodyW > 1e-4 or rcBody.prev ~= nil) then
 			if rcBody.base == nil and feetBase == nil then
 				rcBody.base = PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin)
 			end
+			local c0 = os.clock()
 			local out, info = ReceiveContact.body(
 				pose,
 				rcBody.b,
@@ -294,6 +316,13 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				rcBody.prev,
 				dt
 			)
+			ms += (os.clock() - c0) * 1000
+			if info and info.near then
+				planted[info.near] = false
+			end
+			if info and info.w > 0 then
+				plan = { Left = (info.feet :: any).Left, Right = (info.feet :: any).Right }
+			end
 			rcBody.prev = if info
 				then {
 					shift = info.shift,
@@ -364,6 +393,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			layered = pose
 			local bodyShift = if rcBody and rcBody.prev then rcBody.prev.shift else nil
 			local bodyStep = if rcBody and rcBody.prev then rcBody.prev.step else nil
+			local c1 = os.clock()
 			local moved, s, info = ArmReach.rigidReceive(
 				root,
 				pose,
@@ -386,6 +416,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 						legBar = ReceiveContact.legBar(dt, p),
 					}
 			)
+			ms += (os.clock() - c1) * 1000
 			rcHip = if info.shift.Magnitude > 1e-6 then info.shift else nil
 			rcK, rcRoot = info.k, info.root
 			missOut = info.miss
@@ -405,6 +436,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			solvedOut = solved
 		end
 		rcLegs, rcLayered = pose, layered
+		local b1, r1 = ReceiveContact._bodyStatsForTests(), ArmReach._rigidStatsForTests()
 		table.insert(frames, {
 			i = i,
 			t = t,
@@ -419,6 +451,17 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			layered = layered,
 			afterFeet = afterFeet,
 			planned = planned,
+			root = root,
+			planted = planted,
+			plan = plan or { Left = plain.Left, Right = plain.Right },
+			stats = {
+				layers = b1.layers - b0.layers,
+				noProgress = b1.noProgress - b0.noProgress,
+				letGo = b1.letGo - b0.letGo,
+				anchor = r1.anchor - r0.anchor,
+				guard = r1.guard - r0.guard,
+			},
+			ms = ms,
 		})
 		if endAt and t >= (endAt :: number) and rcHip == nil and rcBody == nil and rcFeet == nil then
 			break

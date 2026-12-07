@@ -1088,6 +1088,13 @@ function ReceiveContact.legBar(dt: number?, p: Params): number
 	return math.max(p.FrameCap, 0)
 end
 local LEG_SEARCH = 8 -- A-219: bisection rounds for the body layer's kept progress (1 / 256)
+-- R-223 test readout (_bodyStatsForTests): running counts of the body layer's `layer` solves and of the frames each
+-- leg-rate fallback fired (noProgress: no fraction of the progress fit, the whole step with capLegs; letGo: the
+-- let-go's capLegs). Monotonic; callers diff them around a call.
+local bodyStats = { layers = 0, noProgress = 0, letGo = 0 }
+function ReceiveContact._bodyStatsForTests(): { layers: number, noProgress: number, letGo: number }
+	return table.clone(bodyStats)
+end
 
 -- A-219: each leg of `pose` (hip, knee, ankle) moved at most `cap` deg (each joint's whole turn) from `prev`'s: a leg
 -- over it is drawn at the largest fraction of the way from `prev`'s angles (one fraction for its three joints, by
@@ -1204,6 +1211,7 @@ function ReceiveContact.body(
 		out = PoseMath.footPlant(out)
 		if ReceiveContact.legStep(prev.pose, out) > cap + 1e-6 then
 			out = ReceiveContact.capLegs(out, prev.pose, cap)
+			bodyStats.letGo += 1
 		end
 		return out,
 			{
@@ -1225,6 +1233,7 @@ function ReceiveContact.body(
 	local goal = Vector3.new(want.X, math.clamp(want.Y, -math.max(p.DropMax, 0), 0), want.Z)
 	-- the layer at weight `lw` with the hips' rate-limited shift `shift` (before the far leg's give-way)
 	local function layer(lw: number, shift: Vector3): (Pose, BodyInfo)
+		bodyStats.layers += 1
 		local posed = PoseMath.add(pose, delta, lw)
 		local rootJ: PoseMath.JointPose = posed.Root or {}
 		local offset0 = rootJ.offset or Vector3.zero
@@ -1445,16 +1454,19 @@ function ReceiveContact.body(
 			end
 			if ReceiveContact.legStep(last.pose, (at(0))) <= bar then
 				local lo, hi = 0, 1
+				-- R-223 item 3: the last fitting midpoint's layer is kept (no second solve at lo)
+				local keptOut: Pose?, keptInfo: BodyInfo? = nil, nil
 				for _ = 1, LEG_SEARCH do
 					local m = (lo + hi) / 2
-					if ReceiveContact.legStep(last.pose, (at(m))) <= bar then
-						lo = m
+					local mo, mi = at(m)
+					if ReceiveContact.legStep(last.pose, mo) <= bar then
+						lo, keptOut, keptInfo = m, mo, mi
 					else
 						hi = m
 					end
 				end
-				if lo > 0 then
-					out, info = at(lo)
+				if lo > 0 and keptOut and keptInfo then
+					out, info = keptOut, keptInfo
 				end
 			end
 			-- no progress fits (f = 0 already over: the input pose moved the legs; or every f > 0 is: a step in the layer,
@@ -1463,6 +1475,7 @@ function ReceiveContact.body(
 			if ReceiveContact.legStep(last.pose, out) > bar then
 				out = ReceiveContact.capLegs(out, last.pose, bar - 1e-6)
 				info.pose = out
+				bodyStats.noProgress += 1
 			end
 		end
 	end

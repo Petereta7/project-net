@@ -1848,3 +1848,37 @@ delete tasks (or the decision) retag them.
   tempo / option pick (A-108 (b)'s "pin whose full-spike hand a tempo reaches", `SetValue` middle 1.2) never chooses a pin.
 - **Proposed:** a lane-B item: log the setter's option ranking on first-ball sets (seeds 8500–8509), name the gate that drops the pins,
   and either fix it behind a flag (one-team arm, A-187 rule) or re-cut the pin drills to start from the situations that do happen.
+
+### Q-172 — R-223 item 1: the planted feet skate up to 0.35-0.42 stud a frame on Rigid 1, mostly from the rigid hips' re-pin, not capLegs; item 2's re-plant fixes Rigid 0 but breaks HipSpeed at 144 fps (0.16 / 1.15 stud in one frame vs 0.083). Which fix? (Coder A, 2026-12-06 PST)
+- **Measured (rows 68c / 68d / 70, every frame; skate = a planted foot's drawn ankle move minus its plan target's move, so the body
+  layer's designed far-foot slide / give-way doesn't count; bar 0.05):**
+
+  | path | 30 fps | 60 fps | 144 fps | fallback frames (body no-progress / let-go, rigid anchor-over / guard) at 60 |
+  |---|---|---|---|---|
+  | 68d Rigid 0 (live), 36 cases | 0.000 | 0.000 | **0.116** (flat-left re-pick, first layer frame) | 7 / 0, - / - |
+  | 68c Rigid 1, 36 cases | 0.179 | 0.346 | 0.401 | 31 / 0, 73 / 30 |
+  | 70 Rigid 1, 147 real contacts | 0.304 | 0.102 | 0.425 | 146 / 0, 304 / 98 |
+
+  On Rigid 1 the worst skates are **not on fallback frames** (68c 60 fps: 0.346 overall, 0.186 on fallback frames). Frame by frame
+  (flat-left armed −0.28, 60 fps): the layered pose keeps the planted right foot still (0.000), and the rigid hips' `hipsShifted`
+  moves it: on the anchor-over frames the hips' Y goes −0.28 → −1.00 in 4 frames (the "Root drop the legs need" of the re-pin) and the
+  far foot skates 0.13-0.26; after the touch (w = 0) the let-go eases the rigid shift (−0.26, −0.63) back and the planted foot skates
+  0.35 in one frame. Row 70's 30 fps worst is the same (Dive spike bot 104). capLegs' own share is the smaller part.
+- **Item 2 tried (backed out, not committed):** in the body layer's no-progress fallback, after capLegs, the Root moved flat by minus
+  the planted feet's mean drift. (`footPlant` after it undid capLegs' ankle lag, so the ankles stepped 12.03° at 60 fps; I dropped it,
+  because a Root translation turns no segment.) Result: **Rigid 0 0.000 / 0.000 / 0.048** (mutant without the re-plant: 0.116) ✅; but the re-plant's
+  own move is **0.163 stud in one frame at 144 fps on the 13 balls (HipSpeed 12 × dt = 0.083), and 1.151 on the real contacts at 144**
+  (0.070 at 60, 0.038 at 30: within the cap). Rigid 1 unchanged (0.18 / 0.35 / 0.40). Per R-223, I'm asking before breaking the cap.
+- **Cost (item 3, Lune, the 36 cases):** layer solves ≤ **10** a frame (11 before this commit's exact cut: the bisection keeps its last
+  fitting midpoint's layer instead of solving at(lo) again; outputs unchanged, rows identical). Body layer + rigidReceive: **Rigid 0
+  0.18-0.20 ms mean, 3.3-7.0 worst; Rigid 1 3.5-4.6 ms mean, 13-18 worst** (row 70 up to 212 ms on one frame at 60). That is Lune with
+  `@lune/roblox` userdata Vector3 / CFrame (no native vector), so it overstates Studio. The time is `rigidReceive` (A-217's golden
+  section + Root bisection, each `hipsShifted` + a platform solve), not the A-219 body bisections. The Studio readout (bar 0.3 ms) is owed
+  in the next batched session; Rigid 1's Lune mean is ~12× the bar, so I expect it to fail there too.
+- **Proposed:** (1) **Rigid 0 (live):** the re-plant clamped to the frame's remaining hip room (HipSpeed·dt minus the layer's own hip
+  move), with the rest of the drift carried into the next frames. The 144 fps first-frame case (the legs re-pinned at LegReach from the plain
+  hold) instead starts the layer's first frame from the plain pose's own ankles, so there is nothing to re-plant. (2) **Rigid 1:** a separate item. `hipsShifted`
+  should keep both planted ankles exactly: its Root drop goes into the bisection's caps, not past them. The rigid let-go eases the shift and
+  re-pins each frame within HipStep. Then 68c / 70 assert ≤ 0.05 and the cost goes to the Studio readout with item 3's cuts. Rigid stays
+  0 until then.
+- **Until answered:** the rows print the skate and counts and assert nothing new. I take T-202's 2-client strip next.

@@ -68,6 +68,9 @@ local EMPTY: JointPose = table.freeze({}) :: any
 local BOTH: { Side } = table.freeze({ "Left", "Right" }) :: any
 local RIGHT_ONLY: { Side } = table.freeze({ "Right" }) :: any
 local lastIterations = 0 -- test readout (_iterationsForTests): the steps the last solve took
+-- R-223 test readout (_rigidStatsForTests): running counts of rigidReceive's leg-rate fallbacks (anchor: the anchor
+-- itself over the legs' cap, the Root cap alone picks the shift; guard: the last capLegs fired)
+local rigidStats = { anchor = 0, guard = 0 }
 
 -- Which arms reach in each mode (the spike's hitting hand is the right one: Poses.SpikeCocked).
 ArmReach.Arms =
@@ -1050,6 +1053,7 @@ function ArmReach.rigidReceive(
 				-- the anchor itself turns a leg past the cap (the layered legs and the kept Root disagree): the Root cap
 				-- alone picks the shift, and capLegs below holds the legs
 				withLegs = false
+				rigidStats.anchor += 1
 			end
 			if over(b0) <= 1e-9 then
 				local lo, hi = 0, 1
@@ -1071,11 +1075,17 @@ function ArmReach.rigidReceive(
 			-- A-219 (2), the last guard: each leg lags toward its re-pinned angles (one fraction per leg; the Root and the
 			-- torso stay, so the platform solve below is unchanged)
 			body = ReceiveContact.capLegs(body, legsPrev, legCap - 1e-6)
+			rigidStats.guard += 1
 		end
 	end
 	local torso1 = ArmReach.torsoFrame(rootCF, body, rig)
 	local solved, miss, step, _, skew = ArmReach.solveRigidPlatform(torso1, body, target, rig, proximal, true)
 	return body, solved, { shift = shift, miss = miss, step = step, skew = skew, k = k, root = rootY(body) }
+end
+
+-- R-223 test readout: the running counts of rigidReceive's leg-rate fallbacks (monotonic; diff around a call).
+function ArmReach._rigidStatsForTests(): { anchor: number, guard: number }
+	return table.clone(rigidStats)
 end
 
 -- Test readout: the Levenberg-Marquardt steps the last ArmReach.solve took.
