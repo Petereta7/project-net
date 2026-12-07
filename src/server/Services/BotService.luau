@@ -112,6 +112,7 @@ local BotBrain = require(ReplicatedStorage.Shared.BotBrain)
 local BotDriver = require(ReplicatedStorage.Shared.BotDriver)
 local BotLatency = require(ReplicatedStorage.Shared.BotLatency)
 local BotLimits = require(ReplicatedStorage.Shared.BotLimits)
+local BotPose = require(ReplicatedStorage.Shared.BotPose)
 local BotRootWrite = require(ReplicatedStorage.Shared.BotRootWrite)
 local BotTeam = require(ReplicatedStorage.Shared.BotTeam)
 local DecisionParity = require(ReplicatedStorage.Shared.DecisionParity)
@@ -209,6 +210,7 @@ type Body = {
 	dive: BotDriver.Dive?,
 	blockHeld: boolean, -- BotDriver: the arc in the air is a block (mirrored on bot.blockHeld)
 	stance: boolean,
+	receiveAt: number?, -- T-239: the contact time of its last own Receive touch (BotPose's receive hold)
 	press: BotDriver.Press?,
 	task: Task?,
 	sent: { [string]: boolean }, -- request kinds sent on the current trajectory
@@ -1096,6 +1098,7 @@ local function autoPlace(serving: string)
 			local p = Vector3.new(spot.X, STAND, spot.Z)
 			b.pos, b.prevPos, b.vel = p, p, Vector3.zero
 			b.air, b.dive, b.chargeFrom, b.spikeFrom, b.press, b.stance = nil, nil, nil, nil, nil, false
+			b.receiveAt = nil -- T-239: no receive hold carried onto the spot
 			b.facing = BotBrain.netFacing(b.side)
 			writeRoot(b, true)
 			placed += 1
@@ -1205,6 +1208,7 @@ local function startRally(serving: string)
 	)
 	landBot(b, g) -- (a rally started while this bot was in the air, e.g. BotDebug "rally")
 	b.pos, b.prevPos, b.air, b.dive, b.chargeFrom, b.press, b.stance = spot, spot, nil, nil, nil, nil, false
+	b.receiveAt = nil -- T-239: no receive hold carried into the new rally
 	b.facing = BotBrain.netFacing(b.side)
 	ServeService:GiveBall(b.bot)
 	local other = Rules.other(b.team :: any)
@@ -2003,32 +2007,10 @@ end
 
 -- Body -------------------------------------------------------------------------------------------------------------
 
+-- T-239: the pose rule is pure (BotPose.of: a live receive task in its stance window and the hold after its own
+-- Receive touch are drawn "Stance", so the client's receive layer runs to the drawn contact).
 local function poseOf(b: Body): (string, number)
-	if b.dive then
-		return "Dive", 0
-	end
-	local air = b.air
-	if air then
-		if air.block then
-			return "Block", 0
-		end
-		if air.spike then
-			return "SpikeCharge",
-				math.clamp((now() - (b.spikeFrom or now())) / Tune.get("Spike.ChargeTime"), 0, 1)
-		end
-		return "None", 0
-	end
-	if b.chargeFrom then
-		return "JumpCharge", math.clamp((now() - b.chargeFrom) / Tune.get("Jump.ChargeTime"), 0, 1)
-	end
-	if b.stance then
-		return "Stance", 0
-	end
-	local task = b.task
-	if task and task.pressKind == "Set" then
-		return "SetReady", 0
-	end
-	return "None", 0
+	return BotPose.of(b :: any, now()) -- (Body is wider than BotPose.View; the rule reads only the View fields)
 end
 
 local function sendAction(b: Body, g: number, extra: { [string]: any }?)
@@ -2603,6 +2585,9 @@ local function detectAll(gPrev: number, g: number)
 				b.sent[kind] = true
 				if kind ~= "Block" and kind ~= "Dive" then
 					b.press = nil
+				end
+				if kind == "Receive" then
+					b.receiveAt = te -- T-239: BotPose holds the receive pose past the drawn contact
 				end
 				local task = b.task
 				if kind == "Spike" and task and task.stillpoint then

@@ -2462,3 +2462,40 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   - a human setter's teammate sees the disc at the called spot while our pass is up, and the label only after the set;
   - a soft block's tip-back reads at 0.05 s.
 - **Next (C):** T-239 (bots' `None` pose at a receive).
+
+### T-239 — DONE (Coder C)
+- **Cause (traced headless, `tools/receive_pose`):** at the bot's touch frame the pose was already "Stance" (475 of 475). The `None` comes
+  **after** the touch: with `Bot.VirtualLatency` 0 (T-116) the server takes the touch the frame it is made and replans the next frame (the
+  receiver's task becomes a base / cover: `b.stance` false → pose "None"), while a client draws a remote touch up to
+  `Ball.RemoteDrawDelayMax` (0.25 s) behind real time (A-064 / A-195). So at the **drawn** contact the rig read "None" and
+  `ArmReach.modeForHold` gave no receive layer. Second, smaller cause before the touch: `b.stance` is the R-063 late stance entry (a bot
+  still sprinting in holds it only once the trip fits at stance speed), so the layer often got the hold late.
+- **Fix (server, pose only):** new pure `src/shared/BotPose.luau` (`BotPose.of(b, g)`, BotService's `poseOf` now calls it). Same order as
+  before, plus two "Stance" rules: (1) a live receive task inside its stance window (`BotBrain.inStance`, from `stanceFrom`); (2) the hold
+  after the bot's own Receive touch: `receiveAt` (stamped in `detectAll` at the touch's contact time `te`, cleared on the spot reset and the
+  rally start) for `BotPose.receiveHold()` = `Ball.RemoteDrawDelayMax` + 1/30 = 0.283 s (derived, no new Config key). A dive, the air, a jump
+  charge still win. **Movement, the speed cap, `bumpStance` and the touches read `b.stance` as before**: nothing the server or the sim
+  computes changes.
+- **Measured** (`lune run tools/receive_pose 20 20`: seeds 1–20, 6v6, 60 fps, 475 bot Receive touches; before = the old rule on the
+  same bodies):
+
+  | | at the touch | None at +0.05 / +0.10 / +0.15 / +0.20 / +0.25 s | None frames in the 0.45 s before (after the previous touch) |
+  |---|---|---|---|
+  | before | Stance 475 | 475 / 475 / 475 / 475 / 475 | 2311 of 12034 (257 touches) |
+  | after | Stance 475 | 0 / 0 / 0 / 0 / 0 | 552 of 12034 (83 touches) |
+
+  The 552 left: 245 on an `attack` task (no Receive press to read), 239 on `backup` tasks (`stanceFrom` deliberately late, 0.15 s),
+  64 `base` (the replan frame after the previous touch), 3 `free`, 1 `receive`. Asked as **Q-182** (proposed: keep as built).
+- **Rows (`tests/BotPose.spec`, 6):** the receive-task states (standing, arriving at speed, after a dive recovery, after a retime, reflex)
+  → Stance; after the touch Stance at +0 … +0.25 and hold − 1e-6, None after; frames −3 … +3 around the stance start, the contact and the
+  hold's end at 30 / 60 / 144 and never None in between; priorities (Dive / Block / air None / SpikeCharge 0.5 / JumpCharge 1 / SetReady);
+  the hold = RemoteDrawDelayMax + 1/30 with BallRenderer's cap pinned to the same key; BotService source pins (poseOf, the stamp, 2 resets).
+  **Mutants (run on the module, reverted):** the task rule off → 2 rows fail; the hold off → 2 rows fail; the old `b.stance`-only rule is
+  also checked in-spec (4 of 5 states None, None one frame after the touch).
+- **Hash:** `lune run tools/default_hash` → **e24ba845, unchanged** (cache hit, inputs 99a788766289: the sim never reads BotPose).
+- **Checks:** `test_all: PASS  529 passed + 3145 cached + 1 unaffected + 2 pending = the plain count (3677)`,
+  `[check_all] PASS: all 7 checks (171 s; step 4 local; cache + affected 55 of 322 specs)`. One earlier run failed at analyze (Body vs the
+  sealed `BotPose.View`: `b :: any` at the call).
+- **Studio:** none (lane C). **Owed lane A** (next Bots6 session): the count of NetPose "None" at bot receive contacts, 0 of n expected
+  (was 4 of 12, A 290c564), and the receive layer present at the drawn contact.
+- **Next (C):** the SHARED POOL (T-186 part C slice 2, or the next unclaimed item) → T-177.
