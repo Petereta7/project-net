@@ -13,7 +13,6 @@
 
 local BallSim = require("../src/shared/BallSim")
 local BotTeam = require("../src/shared/BotTeam")
-local Config = require("../src/shared/Config")
 local Court = require("../src/shared/Court")
 local Drills = require("./Drills")
 local MatchSim = require("./MatchSim")
@@ -61,24 +60,9 @@ local function sameStart(a: Drills.Spec, b: Drills.Spec): boolean
 end
 
 return function(test)
-	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
-	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
-	-- T-229 part 2: NO LIVE SCENE for either row. Both need the attacking team's first ball after the serve to be a pin
-	-- attack (|contact Z| >= Bot.SealPinZ); on today's Config (no ReceivePre227, no BallTime1) it never is:
-	-- pinLine seeds 1-40 x index 1-6 = 240 served drills, 0 played (passes are good, 0.96-0.99; the first attack comes
-	-- from |Z| 5-8); pinCross / deepCorner seeds 1-20 x 6: 0 of 120 played each (8 / 3 voided on the pass, the rest no pin attack); with Bot.HumanLimits 1, seeds 11-16 x 4: pinLine /
-	-- pinCross / deepCorner 0 valid, tip 0-1, the *Cell drills 1-3, receive / outOfSystem 4 of 4. Full 6v6 matches
-	-- (seeds 8500-8509, 12 rallies): 0 of 118 first-ball spikes from a pin (pre-T-227 receive at today's TimeScale: 0 of
-	-- 119; TimeScale 1 alone: 0 of 57; both pins together: 58 of 59). So the pins stay and these rows keep checking the
-	-- logic on the old scene; why the first ball never goes to a pin today is Q-171 (QUESTIONS.md).
-	test = require("./ReceivePre227")(test, {
-		"A-090 item 2: served drills play the serve, void a pass under PASS_MIN, sample the defence at contact",
-		"every library drill plays clean; a forced attack lands in its class; a run replays its hash",
-	})
-	test = require("./BallTime1")(test, {
-		"A-090 item 2: served drills play the serve, void a pass under PASS_MIN, sample the defence at contact",
-		"every library drill plays clean; a forced attack lands in its class; a run replays its hash",
-	})
+	-- A-225 (was pinned to ReceivePre227 + BallTime1 since T-227 / T-229: on today's Config the first ball is never a pin,
+	-- 0 of 240 pinLine drills played): the drills' gate and the classes start at Drills.SIDE_Z, so the served drills
+	-- play today's first ball (the swap's outside at |Z| 3-8) on the live Config.
 	test("Drills.build is deterministic; another index / seed gives another start", function()
 		for _, name in Drills.LIBRARY do
 			for index = 1, 4 do
@@ -203,8 +187,15 @@ return function(test)
 							)
 						end
 					end
-					-- a middle attack is no pin shot
-					local mid = Vector3.new(side * 4, 16.5, zs * (Config.Bot.SealPinZ - 1))
+					-- A-225: the swap's outside (|Z| 5) has the classes too; a quick inside Drills.SIDE_Z has none
+					local swap = Vector3.new(side * 4, 16.5, zs * 5)
+					for _, shot in { "pinLine", "pinCross" } do
+						local target = Drills.shotTarget(shot, team, zs, 0.5, 0.5)
+						local path = TouchMath.buildSpikeTo(swap, target, 1, side)
+						local v0 = if path then path.v0 else (target - swap).Unit
+						expect.equal(Drills.shotOf(swap, v0, "Spike", side), shot, `{team} swap {zs} {shot}`)
+					end
+					local mid = Vector3.new(side * 4, 16.5, zs * (Drills.SIDE_Z - 0.5))
 					expect.equal(
 						Drills.shotOf(mid, Vector3.new(-side * 100, -20, 0), "Spike", side),
 						nil,

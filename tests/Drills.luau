@@ -8,8 +8,9 @@
 -- set, plan, move, jump, block and dig on their own; only the forced attack's landing spot is the drill's.
 --
 -- Library v1 (Drills.LIBRARY). Team A attacks by default, team B defends (Drills.build's `attacking` flips it):
---   pinLine     a good pass to the setter in a pin rotation (Drills.PIN_ROTATIONS); the first attack, if from a pin, is
---               forced to the line CLASS (a middle / pipe attack = void). A-087: the hitter picks the cell itself, the
+--   pinLine     a good pass to the setter in a pin rotation (Drills.PIN_ROTATIONS); the first attack, if from |Z| >=
+--               Drills.SIDE_Z (A-225: the swap's outside at |Z| 3-8 today, or a pin), is forced to the line CLASS (a
+--               quick inside SIDE_Z = void). The names keep "pin" (CRN keys); the classes are by landing. A-087: the hitter picks the cell itself, the
 --               first of its own BotBrain.targets ranking whose path Drills.shotOf calls pinLine (the same covered-path
 --               skip). No open line cell = classDenied: the hitter keeps its own aim and the drill plays on and scores
 --               (the defence took the line away; voiding it would drop exactly the runs it defended well).
@@ -260,9 +261,18 @@ function Drills.shotTarget(shot: string, team: string, zs: number, ux: number, u
 	return Vector3.new(-sideOf(team) * x, BallSim.floorContactY(), z)
 end
 
--- Is `contact` a pin attack (|Z| >= Bot.SealPinZ, T-090 part 9d's pin rule)?
+-- Is `contact` a pin attack (|Z| >= Bot.SealPinZ, T-090 part 9d's pin rule)? (Drills.pinOf / the heatmap labels)
 function Drills.isPin(contact: Vector3): boolean
 	return math.abs(contact.Z) >= Config.Bot.SealPinZ
+end
+
+-- A-225 (Q-173): the attack drills' situation and the shot classes start at |Z| >= SIDE_Z, not at the pins. On today's
+-- Config the first ball is the swap: the outside runs into the middle set and hits from |Z| 3-8 (seeds 8500-8503 x 12
+-- rallies: 47 of 48 first-ball attacks at |Z| 3-8, one at 1; 0 of 118 from a pin on 8500-8509, T-233), so a pin-only
+-- gate voided every guarded drill. A contact inside SIDE_Z (a quick over the setter) has no line / cross class.
+Drills.SIDE_Z = 3
+function Drills.isSide(contact: Vector3): boolean
+	return math.abs(contact.Z) >= Drills.SIDE_Z
 end
 
 export type AttackParams = {
@@ -449,7 +459,7 @@ function Drills.build(name: string, seed: number, index: number, attacking: stri
 		index = index,
 		attacking = team,
 		targetFor = function(contact: Vector3): Vector3?
-			if not Drills.isPin(contact) then
+			if not Drills.isSide(contact) then
 				return nil
 			end
 			-- (a class drill: only the situation gate; the sim picks the cell from the hitter's own list)
@@ -591,10 +601,10 @@ end
 
 -- The shot class of an attack by the team on `side` (its court's X sign) from `contact` with `v0`: "tip" (a feint),
 -- "deepCorner" (lands >= 48 deep and >= 18 wide, cross), "pinLine" (same Z sign as the contact, >= 15 wide),
--- "pinCross"; nil for a contact inside Bot.SealPinZ of the centre line (not a pin attack) or a ball that stays on
--- our side.
+-- "pinCross"; nil for a contact inside Drills.SIDE_Z of the centre line (A-225: was Bot.SealPinZ, the pins only) or a
+-- ball that stays on our side.
 function Drills.shotOf(contact: Vector3, v0: Vector3, kind: string, side: number): string?
-	if math.abs(contact.Z) < Config.Bot.SealPinZ then
+	if not Drills.isSide(contact) then
 		return nil
 	end
 	if kind == "Feint" then

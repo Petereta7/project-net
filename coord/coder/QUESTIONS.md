@@ -1916,3 +1916,17 @@ delete tasks (or the decision) retag them.
   **Landed (0, 0, −0.2):** pelvis 0.13 above ReceiveContact's and level with it (was 0.05 above, 0.06 behind).
 - **Proposed:** keep all three as landed. The full research numbers need the human's OK to relax T-076's off-arm-vertical and
   heel-behind-hip checks for the off leg, or a Balance `KNOWN` entry for ReceiveHard (I'd rather not).
+
+### Q-175 — A-225: on the re-cut situation (first ball from |Z| ≥ 3, the swap), the realism guard refuses pinLine (drill kills 82.6 % vs the matches' 66.3 %); pinCross passes, deepCorner is too rare. Leave pinLine refused? (Coder B, 2026-12-06 PST)
+- **Guard at its size** (`lune run tools/drill realism=40`: 40 matches × 25 rallies, seeds 1–40, n 200 per drill, live Config c266769b
+  + the re-cut): **pinLine REFUSE**: filtered kill match 66.3 % / drill 82.6 % (+16.3 [+8.1, +24.0]), dug 32.5 / 17.4 (−15.1
+  [−22.8, −7.0]); match n 246, drill forced 195 / 200, 0 classDenied, defenders at contact 11.91 / 11.70 (within 1 stud).
+  **pinCross PASS** (kill +1.9 [−6.8, +10.4], blocked +4.8 [+2.1, +8.9], dug −6.8 [−15.0, +1.8]; n 257 / 186), but its defenders at
+  contact are 10.11 vs 11.81 (NOT within 1 stud; the verdict doesn't use it). **deepCorner UNGUARDED** (0 filtered first-ball deep
+  corners in 40 matches; 23 unfiltered).
+- **Reading (a guess, not measured):** same defenders' spread, so not the start state. The forced line takes the hitter's first line cell on its own ranking
+  every time; in matches the hitter goes line only when its ranking already puts it first. The drill measures "line on demand",
+  which kills more than "line when chosen". That's what the guard is for.
+- **Proposed:** leave it refused (the tuner refuses a run listing pinLine until a pass; pinCross and the unguarded cells run). No
+  drill-side fudge. If the tuner needs the line class, a follow-up could force the line only on runs where it's in the hitter's top
+  k (a matched-selection drill), measured with the same guard. Not doing it without a task.

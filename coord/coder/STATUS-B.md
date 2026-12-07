@@ -3106,3 +3106,22 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (666 s; test_all 1242 passed + 2363 cached + 2 pending = 3607).
   `lune run tools/default_hash`: **c266769b** (inputs aa09e5306a5f): **hash unchanged** (poses are client only).
 - **Studio owed (lane A, part A):** the §8 six-view captures with / without, and the remote-spike wind-up code.
+
+### A-225 drill re-cut — DONE (the attack drills' situation starts at |Z| ≥ 3, the first-ball swap; the 4 pinned rows run the live Config) (Coder B)
+- **Claim:** b8e386a5. Pick: B order line (10:41 PM Dec 6): T-183 part C done (0ed020a1) → A-225's drill re-cut.
+- **Scan (live Config c266769b):** first-ball attacks in seeds 8500-8503 × 12 rallies: 47 of 48 at contact |Z| 3–8 (one at 1), all
+  classed nil by the old pin-only `shotOf`; non-first-ball attacks spread 0–25.
+- **Change (tests / tools only):** `tests/Drills.luau` new `Drills.SIDE_Z = 3` + `Drills.isSide`; the attack drills' gate
+  (`Drills.build`'s `targetFor`) and `Drills.shotOf` use it (was `Bot.SealPinZ` 10); `Drills.isPin` / `pinOf` (heatmap labels) stay
+  at the pins. Drill names keep "pin" (CRN keys). `DrillRealism.VERSION` 3 → 4 (old caches stale). `tools/bot_tune`'s report
+  prints the A-225 line under the drill table (the pin-only gate voided every guarded drill before this).
+- **Rows:** the ReceivePre227 + BallTime1 pins are gone from `Drills.spec` (served drills play / void; every library drill plays
+  clean) and `DrillRealism.spec` (class-shut plays on; mechanics at a small size). All four pass on the live Config. `shotOf` row:
+  a swap contact (|Z| 5) classes line / cross; inside SIDE_Z (2.5) has none.
+  **Mutant killed:** `SIDE_Z` 10 (the old pin gate) → 0 / 6 played, pinLine 0 / 4 valid, 0 / 6 class-shut played on, 0 drill runs
+  cross-checked, and the shotOf swap row fail.
+- **Realism guard on that situation** (`lune run tools/drill realism=40`, 112 s): **pinCross PASS**, **pinLine REFUSE** (kill +16.3
+  [+8.1, +24.0], dug −15.1), **deepCorner UNGUARDED** (0 filtered match situations). Q-175 proposes leaving pinLine refused.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (108 s; affected 31 of 317 specs; test_all 129 passed + 3474 cached + 2 pending = 3605). The first run hit my tool's 10-min background limit and was re-run. **Hash:** no `src/` change, so c266769b is unchanged.
+- **No Studio** (tests / tools only).
+- **Next (B):** the SHARED POOL (top unclaimed item).

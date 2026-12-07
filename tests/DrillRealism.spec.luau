@@ -82,20 +82,8 @@ local function passCache(fp: string, verdict: string?): { [string]: any }
 end
 
 return function(test)
-	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
-	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
-	-- T-229 part 2: NO LIVE SCENE for either row: both need a guarded drill (pinLine / pinCross / deepCorner) whose first
-	-- attack is from a pin, and on today's Config none is (the scan is in tests/Drills.spec's header: 0 of 240 pinLine
-	-- drills played; pinCross / deepCorner 0 of 120 each; 0 of 118 first-ball spikes from a pin in 6v6 matches). Unpinned,
-	-- the class-shut row reads 0 / 6 played and the mechanics row 0 drill runs cross-checked. Q-171 asks why.
-	test = require("./ReceivePre227")(test, {
-		"a class drill whose class is shut plays on and scores (classDenied, not void)",
-		"realism mechanics at a small size: same classifier both ways, verdict table, cache key",
-	})
-	test = require("./BallTime1")(test, {
-		"a class drill whose class is shut plays on and scores (classDenied, not void)",
-		"realism mechanics at a small size: same classifier both ways, verdict table, cache key",
-	})
+	-- A-225 (was pinned to ReceivePre227 + BallTime1: no guarded drill had a pin first ball on today's Config): the
+	-- class-shut and mechanics rows run the live Config, the drills gated at Drills.SIDE_Z (the first-ball swap).
 	test("Paired.newcombe matches A-087's hand values; Wilson edges", function()
 		local d, lo, hi = Paired.newcombe(40, 100, 50, 100)
 		expect.near(d * 100, -10, 1e-9, "difference")
@@ -400,7 +388,7 @@ return function(test)
 				expect.truthy(r.outcome ~= "void", `#{index} scored ({r.outcome})`)
 				expect.truthy(r.score == r.score, "a real score")
 			else
-				expect.equal(r.outcome, "void", `#{index}: no pin attack = void`)
+				expect.equal(r.outcome, "void", `#{index}: no side attack = void`)
 			end
 		end
 		expect.truthy(played >= 4, `{played} / 6 class-shut drills played on`)

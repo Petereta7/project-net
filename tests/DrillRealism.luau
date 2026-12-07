@@ -34,8 +34,9 @@ DrillRealism.CACHE = ".cache/drills/realism.json"
 DrillRealism.PASS_MIN = Drills.PASS_MIN -- A-090: the drill's pass is a good one (a served drill voids the rest)
 DrillRealism.DEFENCE_TOL = 1 -- studs: A-090 item 2's defenders-at-contact row (drill median vs the filtered matches')
 -- 2: the verdicts compare the filtered situations (A-090 item 1); 3: the guarded drills start from a real serve and the
--- table carries the defenders-at-contact medians (A-090 item 2). An older cache is stale.
-DrillRealism.VERSION = 3
+-- table carries the defenders-at-contact medians (A-090 item 2); 4: the classes and the drills' gate start at
+-- Drills.SIDE_Z (A-225: the first-ball swap), not at the pins. An older cache is stale.
+DrillRealism.VERSION = 4
 
 export type Situation = Drills.Situation
 

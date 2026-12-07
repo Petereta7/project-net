@@ -38,6 +38,7 @@ local BotTune = require("../tests/BotTune")
 local VisibleStateGuard = require("../tests/VisibleStateGuard")
 local CommitGuard = require("../tests/CommitGuard")
 local DrillRealism = require("../tests/DrillRealism")
+local Drills = require("../tests/Drills")
 local GuardDeps = require("./GuardDeps")
 local Paired = require("../tests/Paired")
 
@@ -410,6 +411,14 @@ local function writeReport(dir: string, st: BotTune.State)
 			table.insert(
 				lines,
 				"  drill        training  validation  held-out (n, 95 % CI)   (* = unguarded: no realism guard, A-087)"
+			)
+			table.insert(
+				lines,
+				string.format(
+					"  (A-225: the attack drills' situation is the first ball from |Z| >= %g, the swap's outside; "
+						.. "before it, the pin-only gate voided every guarded drill on the c266769b Config)",
+					Drills.SIDE_Z
+				)
 			)
 			for _, name in BotTune.drillNames(run) do
 				local s = h.perDrill[name]
