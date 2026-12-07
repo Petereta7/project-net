@@ -704,3 +704,4 @@
 - **2:41 PM PST Dec 6 — LANDED (B ddf0e37):** the court-spot lock is complete: the bots treat you as your spot's role (left outside, middle middle, right opposite), never the setter.
 - **4:51 PM PST Dec 6 — LANDED (C a166c4f):** the blue call marker now sits where the set will actually come down (tight to the net), and moves if the setter re-aims.
 - **2:05 AM PST Dec 7 — your charge timing → T-234 (lane B, next):** spike, set and receive all take 0.57 s to reach full charge (were 0.4 / 0.35 / 0.35). Jump charge (0.5 s) unchanged until you time it.
+- **2:10 AM PST Dec 7 — your jump timings → T-235 (lane B, after the charge change):** standing full 1.00 s / running full 1.10 s in the air (today 0.93 / 0.98); the hang at the top gets longer, jump heights unchanged.
