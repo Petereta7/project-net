@@ -2007,3 +2007,39 @@ delete tasks (or the decision) retag them.
   - routes the charged block's hand-over through the way-point (audit row 3b), then retries roll −8;
   - wires per the notes in STATUS-C.
   If you'd rather keep T-186's original post-touch press / BlockFall, it's a Config revert plus dropping rows 3 and 5.
+
+### Q-179 — T-232: measured, the bots' receive plan is already on the drawn clock (tc = the server contact ± 0.002 s); the 4-stud gap is the reach (bot contacts at the box face, 1.5-5.4 flat / 1.2-3.0 up) plus the drawn clock's jump at the echo. Re-scope T-232? (Coder A, 2026-12-07 PST)
+- **Session (Studio, test spike, Play Solo, code = ccf24e3a, Rojo synced: stamp + 8 key scripts by FNV):** `BotDebug mode Bots6`, me spectating,
+  `stillpoint never`, Rigid 0 (live default). Two recordings (~105 s, 22 bot Receive / Dive touches; ~100 s, 10 bot Receives) of every
+  frame at RenderStep Last + 5 (drawn ball, the nearby bot rigs' root + LowerArm mid), the BallTrajectory payloads, the server's bot roots
+  every Heartbeat, and in the second one a temporary Studio-only readout of each bot's receive plan (drawn-path time, IK weight, `rcTc`,
+  `rcTarget`, hold), removed afterwards (not committed).
+- **The clock is right.** Each bot's planned contact is the server contact: `rcTc - t0` = **-0.002 ... +0.000 s** on every frame of
+  every receive. The client's `ReceiveContact.entryTime` on the incoming path from the bot's drawn root lands **exactly on t0** (+0.000 on
+  6 / 6 standing receives; the server's box-entry rule, R-066's press clamp never moved one). The bot rig is drawn **0.040 s** behind
+  server time on every touch (BotRenderDelay 1/30 + ~1 frame; 13-27 matched frames each); the drawn ball 0.033-0.069 s behind before the
+  echo. So the rig and the drawn ball are within ~0.03 s of each other.
+- **What makes the gap (10 receives, at the contact frame):**
+  1. **Reach.** Bots touch at the box face: root -> p0 **1.5-5.4 studs flat, +1.2-3.0 up**. The forearm mid stays **0.6-5.2 studs from the
+     plan's own target** on every frame of the approach (w 0.88-1.0); mid -> target ≈ root -> p0 on the far ones (5.31 -> 5.01, 5.37 -> 3.96,
+     5.23 -> 5.05, 5.42 -> 5.20). Rigid 0 doesn't step to them; Rigid 1's step-close needs `ShuffleTime` of lead (the re-shoot's 4.1 was
+     on Rigid 1).
+  2. **The drawn ball skips p0 at the echo.** The echo arrives 0.019-0.043 s after the contact; `BallTimebase.adopt` sets the delay to that
+     lateness from the 0.033-0.069 s the ball was drawn behind, so the drawn clock jumps 0.016-0.05 s forward in one frame. At these
+     balls' 85-163 studs/s that is the `Remote Receive: catch-up 1.0-5.6 studs` line, and the drawn ball's nearest approach to p0 is
+     **0.07-5.9 studs** (median ~2).
+  - First recording, the whole set: forearm mid to drawn ball at the drawn contact **median 3.78 (n 22)**; 4 receives had NetPose `None`
+    at the contact (no receive layer at all: gaps 2.8-8.6).
+- **Proposed (pick or amend):**
+  - (a) **Reach (the main one):** the bot / remote receive layer gets the body budget toward the contact (Rigid 1's step-close + lunge,
+    which A-216 / the flip deliver for everyone), and T-232's bar is re-measured **after the flip** on the same Bots6 rows. Until then a
+    bot's box-face contact can't be met by arms alone.
+  - (b) **The echo jump (small, BallRenderer, lane A):** when the echo of a bot / remote touch arrives and the drawn clock is behind the
+    contact, keep the drawn delay and let the drawn ball reach p0 on the old path before turning (the catch-up then starts at the drawn
+    contact, as the R-072 header says it should); or close the delay over `RemoteDrawCatchUp` instead of adopting at once. Row: lateness
+    0.02 / delay 0.04 / 0.07 at 30 / 60 / 144: the drawn ball passes within 0.3 of p0. Needs care with the own-reach rule (A-195 (b) said no
+    faster catch-up near us), so it's your call.
+  - (c) The `None`-pose receives (4 / 12 in recording 1): the bot's NetPose isn't `Stance` at the touch, so `modeForHold` gives no layer;
+    a lane-B look at why a receiving bot is out of stance (or the client treats a bot's live receive task as the hold).
+  - T-232 as written ("plan `entryT` on the drawn clock") would change nothing: it already is.
+- **Until answered:** T-232 BLOCKED on this (STATUS-A); I take the next lane A item.

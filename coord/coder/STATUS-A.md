@@ -8739,3 +8739,35 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   30 vs 60 printed with the tag (0.118 / 0.135, Q-177). Spec header documents row 62's A-228 bars and fixes the m80 note (first fail
   at |d| 2.75 lead 0.6, owed from A-216). No mutant run for these bars (OneStepClose 0's own built gaps, 1.53–1.79 printed beside them, would fail the low / waist bar).
 - **Hash / Studio:** tests only (src unchanged), hash c266769b unchanged by construction. No Studio.
+
+### T-232 — BLOCKED on Q-179: the bots' receive plan is already on the drawn clock (tc = t0 ± 0.002 s); the gap is reach + the echo's clock jump (Coder A)
+- **Studio session (test spike, Play Solo, code = ccf24e3a):** Rojo serving; sync stamp `ccf24e3a…-20261207T110902Z` + SyncStamp,
+  ReceiveContact, ArmReach, Config, BotInterp, BodyAnimator, BallRenderer, BotLocomotion, BotService matched by length + FNV-1a. `BotDebug
+  mode Bots6` (12 bots), human **spectating** (his character not driven: no input lock needed), `stillpoint never`, Rigid 0.
+  - Recording 1 (~105 s): every frame at RenderStep Last + 5: drawn ball, each bot rig within 14 studs (root, LowerArm mid, NetPose);
+    BallTrajectory payloads with arrival time; server bot roots every Heartbeat (rig lag by matching moving samples).
+  - Recording 2 (~110 s, 8 standing bot receives): the client's `ReceiveContact.entryTime` on the incoming path from the bot's drawn
+    root vs the server t0.
+  - Recording 3 (~100 s, 10 bot receives): a **temporary** Studio-only readout in BodyAnimator (rig attribute: drawn-path time, reach
+    weight, `rcTc`, `rcTarget`, hold), gated on a workspace attribute; Play restarted to load it, **removed after** (src unchanged in this
+    commit). Play stopped at the end; nothing saved in Studio.
+- **Numbers:**
+
+  | measure | value |
+  |---|---|
+  | planned tc − server t0 (every frame, 10 receives) | −0.002 … +0.000 s |
+  | client box entry (from the drawn root) − t0 (6 standing receives) | +0.000 s on all 6 |
+  | bot rig drawn behind server time | 0.040 s (0.037–0.074; 22 touches) |
+  | drawn ball behind real time before the echo | 0.033–0.069 s |
+  | echo lateness | 0.018–0.044 s |
+  | root → p0 (10 receives) | 1.5–5.4 flat, +1.2–3.0 up |
+  | forearm mid → the plan's own target at the contact | 0.6–5.2 (≈ root → p0 on the far ones) |
+  | drawn ball's nearest approach to p0 | 0.07–5.9 (`Remote Receive: catch-up 1.0–5.6 studs`) |
+  | forearm mid → drawn ball at the drawn contact, recording 1 | **median 3.78, n 22** (receives + dives); 4 receives at NetPose `None` (no layer) |
+
+- **Reading:** the plan already runs on the drawn clock and times the contact exactly; the forearms don't reach the plan's own target
+  (bots touch at the box face, beyond the arms' reach with Rigid 0's body), and the drawn ball skips p0 when the echo pulls the drawn
+  clock forward 0.016–0.05 s. Proposals (a) body budget after the flip, (b) the echo jump in BallRenderer, (c) the `None`-pose bots: Q-179.
+- **Code / hash:** none committed (coord files only); `default_hash` c266769b unchanged by construction.
+- **Checks:** coord files only; `lune run tools/check_all` -> `PASS: all 7 checks (500 s; step 4 local; cache + affected 6 of 319 specs)` (its default-hash WARN is the Config / TuneList edits since 54cc635a, not this commit).
+- **Next (A):** T-232 waits on Q-179; next in A's order (3:12 AM line): **A-229** (FrameCap as 720°/s + the Rigid 1 k cap), then the flip.
