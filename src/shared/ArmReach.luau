@@ -15,6 +15,7 @@
 -- elbow never bends backwards (§8 elbow 0..150); a target the arm can't reach ends on the nearest point it can (the
 -- research's "clamp the reach and let it visibly miss").
 
+local PoseGuard = require("./PoseGuard")
 local PoseMath = require("./PoseMath")
 local ReceiveContact = require("./ReceiveContact")
 
@@ -692,12 +693,66 @@ end
 -- format of solvePlatform), the platform point's miss (studs, by FK), `d` (degrees), (T-208 item 3) the solved pose and
 -- (R-211) the pivots' skew (ArmReach.pivotSkew): the rigid step is exact only while it is ~0; each arm turns about its
 -- own pivot, so a skew s bends the hand difference by 2 sin(d / 2) s off the carried shape.
+-- A-217 item 2: the body boxes and the arm parts the guard reads (T-062 rig: tests/RigFK T062_SIZES / T062_JOINTS' Neck).
+local GUARD_SIZE = table.freeze({
+	UpperTorso = V(2, 1.6, 1),
+	LowerTorso = V(2, 0.4001, 1),
+	Head = V(1.1962, 1.2029, 1.1979),
+	UpperArm = V(1, 1.1687, 1),
+	LowerArm = V(1, 1.0519, 1),
+	Hand = V(1, 0.3001, 1),
+})
+local GUARD_NECK = att(V(0, 0.8, 0), V(0, -0.586, 0))
+ArmReach.ChestTol = 0.1 -- A-217 item 2: studs an arm part's centre line may run inside the torso / head (PoseGuard's 0.15 - a margin)
+local CHEST_SCAN = 8 -- A-217 item 2: samples along the shared step (the sweep from the pose's own pitch is clear up to the first bad one)
+local CHEST_REFINE = 6 -- bisection rounds inside the first bad sample's interval
+
+-- A-217 item 2: the deepest an arm part (upper arm, forearm, hand) runs inside the UpperTorso, LowerTorso or Head for
+-- `pose` on the torso `torsoCF` (studs, 0 = none; PoseGuard.penetration on those parts, the guard's own test).
+function ArmReach.armPenetration(torsoCF: CFrame, pose: Pose, rig: ArmRig): (number, string)
+	local parts: PoseGuard.Rig = {
+		UpperTorso = { cf = torsoCF, size = GUARD_SIZE.UpperTorso },
+		LowerTorso = {
+			cf = torsoCF * CFrame.new(rig.waist.a1) * PoseMath.toCFrame("Waist", pose.Waist or EMPTY)
+				:Inverse() * CFrame.new(-rig.waist.a0),
+			size = GUARD_SIZE.LowerTorso,
+		},
+		Head = {
+			cf = torsoCF
+				* CFrame.new(GUARD_NECK.a0)
+				* PoseMath.toCFrame("Neck", pose.Neck or EMPTY)
+				* CFrame.new(-GUARD_NECK.a1),
+			size = GUARD_SIZE.Head,
+		},
+	}
+	for _, side in BOTH do
+		local s, e, w = rig.shoulder[side], rig.elbow[side], rig.wrist[side]
+		local upper = torsoCF
+			* CFrame.new(s.a0)
+			* PoseMath.toCFrame(SHOULDER[side], pose[SHOULDER[side]] or EMPTY)
+			* CFrame.new(-s.a1)
+		local lower = upper
+			* CFrame.new(e.a0)
+			* PoseMath.toCFrame(ELBOW[side], pose[ELBOW[side]] or EMPTY)
+			* CFrame.new(-e.a1)
+		local hand = lower
+			* CFrame.new(w.a0)
+			* PoseMath.toCFrame(WRIST[side], pose[WRIST[side]] or EMPTY)
+			* CFrame.new(-w.a1)
+		parts[side .. "UpperArm"] = { cf = upper, size = GUARD_SIZE.UpperArm }
+		parts[side .. "LowerArm"] = { cf = lower, size = GUARD_SIZE.LowerArm }
+		parts[side .. "Hand"] = { cf = hand, size = GUARD_SIZE.Hand }
+	end
+	return PoseGuard.penetration(parts, "arm")
+end
+
 function ArmReach.solveRigidPlatform(
 	torsoCF: CFrame,
 	pose: Pose,
 	target: Vector3,
 	rig: ArmRig,
-	proximal: number
+	proximal: number,
+	guard: boolean?
 ): ({ [Side]: { number } }, number, number, Pose, number)
 	local p0 = ArmReach.platformPoint(torsoCF, pose, rig, proximal)
 	local axis = torsoCF.RightVector
@@ -730,14 +785,50 @@ function ArmReach.solveRigidPlatform(
 		end
 	end
 	local step = d or (if missAt(lo) <= missAt(hi) then lo else hi)
+	local function posed(st: number): Pose
+		local o = pose
+		for _, side in BOTH do
+			local s: JointPose = pose[SHOULDER[side]] or EMPTY
+			local e: JointPose = pose[ELBOW[side]] or EMPTY
+			o = ArmReach.apply(o, side, (s.pitch or 0) + st, s.roll or 0, s.yaw or 0, e.pitch or 0, 1)
+		end
+		return o
+	end
+	if guard and step ~= 0 then
+		-- A-217 item 2 (no limb through the body): the shared step's range ends before the first step on the sweep from
+		-- the pose's own pitch that puts an arm part inside the torso / head; the platform stops short over the chest.
+		-- A pose already inside at step 0 keeps the step (the sweep can only leave it).
+		local function bad(st: number): boolean
+			return (ArmReach.armPenetration(torsoCF, posed(st), rig)) > ArmReach.ChestTol
+		end
+		if not bad(0) then
+			local good = 0
+			for i = 1, CHEST_SCAN do
+				local f = i / CHEST_SCAN
+				if bad(step * f) then
+					local okF, badF = good, f
+					for _ = 1, CHEST_REFINE do
+						local m = (okF + badF) / 2
+						if bad(step * m) then
+							badF = m
+						else
+							okF = m
+						end
+					end
+					step = step * okF
+					break
+				end
+				good = f
+			end
+		end
+	end
 	local solved: { [Side]: { number } } = {}
-	local out = pose
 	for _, side in BOTH do
 		local s: JointPose = pose[SHOULDER[side]] or EMPTY
 		local e: JointPose = pose[ELBOW[side]] or EMPTY
 		solved[side] = { (s.pitch or 0) + step, s.roll or 0, s.yaw or 0, e.pitch or 0 }
-		out = ArmReach.apply(out, side, (s.pitch or 0) + step, s.roll or 0, s.yaw or 0, e.pitch or 0, 1)
 	end
+	local out = posed(step)
 	local miss = (target - ArmReach.platformPoint(torsoCF, out, rig, proximal)).Magnitude
 	return solved, miss, step, out, skew
 end
@@ -805,7 +896,11 @@ end
 local RIGID_FOOT = 0.03 -- studs: a planted ankle moved further than this by the hip shift = the shift is refused
 local RIGID_SEARCH = 8 -- golden-section rounds for the hip shift's kept fraction (0.618^8: k to ~0.02)
 export type RigidLegs = { hipHalfWidth: number, thigh: number, shin: number, reach: number }
-export type RigidInfo = { shift: Vector3, miss: number, step: number, skew: number }
+export type RigidInfo = { shift: Vector3, miss: number, step: number, skew: number, k: number, root: Vector3 }
+-- A-217 item 3: last frame's rigid state the next frame carries: `k` (the kept fraction of the wanted shift; it moves at
+-- most kMove / |want| a frame) and `root` (last frame's final Root offset: the layered pose's + the shift + the legs'
+-- re-pin drop; this frame's moves at most maxMove from it).
+export type RigidCarry = { k: number?, kMove: number?, root: Vector3? }
 -- `pose` with the hips moved by `shift` (root axes, studs, added to the Root offset) over planted feet: both ankles stay
 -- where `pose` has them (PoseMath.feetPin at legs.reach / pinFeet; a Root drop the legs need is taken), then footPlant.
 -- A ~zero shift returns `pose` itself. Also the rigid layer's let-go (BodyAnimator eases the last shift back to zero).
@@ -834,7 +929,8 @@ function ArmReach.rigidReceive(
 	legs: RigidLegs,
 	w: number,
 	prevShift: Vector3?,
-	maxMove: number?
+	maxMove: number?,
+	carry: RigidCarry?
 ): (Pose, { [Side]: { number } }, RigidInfo)
 	w = math.clamp(if w == w then w else 0, 0, 1)
 	local torso0 = ArmReach.torsoFrame(rootCF, pose, rig)
@@ -865,11 +961,21 @@ function ArmReach.rigidReceive(
 			ArmReach.solveRigidPlatform(ArmReach.torsoFrame(rootCF, b, rig), b, target, rig, proximal)
 		return m
 	end
-	local k = 1
+	-- A-217 item 3 (a): k is carried frame to frame, |dk| <= kMove / |want| (the search runs inside that window), so a
+	-- small input change can't flip the hips between two solutions of the walled miss
+	local kLo, kHi = 0, 1
+	local c: RigidCarry = carry or {} :: RigidCarry
+	local prevK, kMove = c.k, c.kMove
+	if prevK and kMove and prevK == prevK and want.Magnitude > 1e-6 then
+		local dk = math.max(kMove, 0) / want.Magnitude
+		kLo, kHi = math.clamp(prevK - dk, 0, 1), math.clamp(prevK + dk, 0, 1)
+	end
+	local k = kHi
 	if want.Magnitude > 1e-6 then
-		local m1, m0 = missAt(1), missAt(0)
-		if m1 > 1e-3 then
-			local lo, hi = 0, 1
+		local mHi = missAt(kHi)
+		if mHi > 1e-3 and kHi - kLo > 1e-9 then
+			local mLo = missAt(kLo)
+			local lo, hi = kLo, kHi
 			local g = (math.sqrt(5) - 1) / 2
 			local a, b = hi - g * (hi - lo), lo + g * (hi - lo)
 			local ma, mb = missAt(a), missAt(b)
@@ -884,27 +990,60 @@ function ArmReach.rigidReceive(
 					mb = missAt(b)
 				end
 			end
-			local best, mBest = 1, m1
-			for _, c in { { 0, m0 }, { a, ma }, { b, mb } } do
-				if c[2] < mBest - 1e-6 then
-					best, mBest = c[1], c[2]
+			local best, mBest = kHi, mHi
+			for _, cand in { { kLo, mLo }, { a, ma }, { b, mb } } do
+				if cand[2] < mBest - 1e-6 then
+					best, mBest = cand[1], cand[2]
 				end
 			end
-			k = best
+			-- the whole window walled (every k moves a planted foot / drops too far): the low end, toward no shift
+			k = if mBest == math.huge then kLo else best
 		end
+	else
+		k = prevK or 1
+	end
+	local function rootY(p: Pose): Vector3
+		return (p.Root or EMPTY).offset or Vector3.zero
 	end
 	local shift = want * (k * w)
+	local body = ArmReach.hipsShifted(pose, shift, legs)
 	if prevShift and maxMove then
-		local move = shift - prevShift
+		-- A-217 item 3 (b): the final Root offset (the layered pose's + the shift + the legs' re-pin drop) moves <= maxMove
+		-- from last frame's; the shift is taken back toward the one that cancels the layered pose's own move (bisection on
+		-- the fraction kept) until it does. With no carried Root: from the layered pose + prevShift.
 		local cap = math.max(maxMove, 0)
-		if move.Magnitude > cap then
-			shift = prevShift + (if cap > 0 then move.Unit * cap else Vector3.zero)
+		local prevRoot = c.root or (rootY(pose) + prevShift)
+		local function over(b: Pose): number
+			return (rootY(b) - prevRoot).Magnitude - cap
+		end
+		if over(body) > 1e-9 then
+			-- the anchor: the shift that keeps last frame's Root (as far as the shift can: the legs' drop may add)
+			local hold = prevRoot - rootY(pose)
+			local function at(f: number): (Vector3, Pose)
+				local sh = hold + (shift - hold) * f
+				return sh, ArmReach.hipsShifted(pose, sh, legs)
+			end
+			local s0, b0 = at(0)
+			if over(b0) <= 1e-9 then
+				local lo, hi = 0, 1
+				for _ = 1, RIGID_SEARCH + 2 do
+					local m = (lo + hi) / 2
+					local _, bm = at(m)
+					if over(bm) <= 1e-9 then
+						lo = m
+					else
+						hi = m
+					end
+				end
+				shift, body = at(lo)
+			else
+				shift, body = s0, b0
+			end
 		end
 	end
-	local body = ArmReach.hipsShifted(pose, shift, legs)
 	local torso1 = ArmReach.torsoFrame(rootCF, body, rig)
-	local solved, miss, step, _, skew = ArmReach.solveRigidPlatform(torso1, body, target, rig, proximal)
-	return body, solved, { shift = shift, miss = miss, step = step, skew = skew }
+	local solved, miss, step, _, skew = ArmReach.solveRigidPlatform(torso1, body, target, rig, proximal, true)
+	return body, solved, { shift = shift, miss = miss, step = step, skew = skew, k = k, root = rootY(body) }
 end
 
 -- Test readout: the Levenberg-Marquardt steps the last ArmReach.solve took.

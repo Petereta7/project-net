@@ -87,6 +87,7 @@ local FloorGuard = require(ReplicatedStorage.Shared.FloorGuard)
 local JointWriter = require(ReplicatedStorage.Shared.JointWriter)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PoseGuard = require(ReplicatedStorage.Shared.PoseGuard)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
 local RunCycle = require(ReplicatedStorage.Shared.RunCycle)
 local RunSmear = require(ReplicatedStorage.Shared.RunSmear)
@@ -251,7 +252,10 @@ type CharState = {
 	rcReal: Vector3?,
 	rcNudge: { key: any, gap: Vector3, tc: number }?,
 	rcBody: RcBody?, -- T-202 part 2b: the body layer's inputs (budget, zones, weight, the planted ankles it steps from)
-	rcHip: Vector3?, -- T-208 part A step 1: the rigid platform's hip shift last frame (root axes; the HipSpeed cap's start)
+	rcHip: Vector3?, -- T-208 part A step 1: the rigid platform's hip shift last frame (root axes; the HipStep cap's start)
+	rcK: number?, -- A-217 item 3 (a): the rigid hips' kept fraction last frame (carried, |dk| <= HipSpeed dt / |want|)
+	rcRoot: Vector3?, -- A-217 item 3 (b): the rigid layer's final Root offset last frame (moves <= HipStep a second)
+	rcApplied: { [string]: { number } }?, -- A-217 item 3 (c): the arms' applied angles last frame (ReceiveContact.capArms)
 	rcFeet: RcFeet?, -- T-208 part A step 2: the step-shuffle's feet (outlives the contact while stepping back)
 	rcCommit: number?, -- A-214 item 1: live time of the receive plan's first frame
 	rcLand: number?, -- A-214 item 1: live time every foot of the plan is down (ReceiveContact.tiltLand)
@@ -1407,6 +1411,7 @@ local function clearRc(st: CharState, keepBody: boolean?)
 	if not keepBody then
 		st.rcBody = nil
 		st.rcHip = nil
+		st.rcK, st.rcRoot, st.rcApplied = nil, nil, nil
 	end
 end
 
@@ -1487,8 +1492,9 @@ local function armReach(
 	local skip = rcP ~= nil and throttled(st)
 	local rig = ArmReach.T062
 	-- T-208 part A step 1: the rigid platform (Anim.ReceiveContact.Rigid) moves the hips over planted feet; a frame
-	-- without its solve eases the last shift back to zero at HipSpeed (a hold change, the contact gone: no hip pop)
+	-- without its solve eases the last shift back to zero at HipStep (A-217; a hold change, the contact gone: no hip pop)
 	local hipSpeed: number = if rcP then rcP.HipSpeed else ANIM.ReceiveContact.HipSpeed
+	local hipStep: number = if rcP then rcP.HipStep else ANIM.ReceiveContact.HipStep
 	local function rigidLegs(): ArmReach.RigidLegs
 		return {
 			hipHalfWidth = HIP_HALF_WIDTH,
@@ -1502,8 +1508,9 @@ local function armReach(
 		if last == nil then
 			return p
 		end
-		local s = if skip then last else ReceiveContact.rateLimit(last, Vector3.zero, hipSpeed, dt)
+		local s = if skip then last else ReceiveContact.rateLimit(last, Vector3.zero, hipStep, dt)
 		st.rcHip = if s.Magnitude > 1e-6 then s else nil
+		st.rcK, st.rcRoot, st.rcApplied = nil, nil, nil
 		return ArmReach.hipsShifted(p, s, rigidLegs())
 	end
 	local torso: CFrame? = nil
@@ -1801,6 +1808,21 @@ local function armReach(
 			pose, torso = ArmReach.hipsShifted(pose, st.rcHip or Vector3.zero, rigidLegs()), nil
 			t = torsoCF()
 		elseif rcP.Rigid >= 0.5 then
+			-- A-217 item 1: both elbows ease from the hold's bend to ElbowSet by tc - ElbowBy (one shared value), at w
+			local elbows = ReceiveContact.setElbows(
+				pose,
+				ReceiveContact.elbowSet(
+					ReceiveContact.elbowHold(pose),
+					if path then path.t else now,
+					st.rcTc,
+					rcP
+				),
+				w
+			)
+			if elbows ~= pose then
+				pose, torso = elbows, nil
+				t = torsoCF()
+			end
 			local bodyNow = st.rcBody
 			local bodyShift = if bodyNow and bodyNow.prev then bodyNow.prev.shift else nil
 			-- A-214 item 2: the hips may sit over the feet's mean (the body layer's step widens the side cap by half)
@@ -1815,9 +1837,11 @@ local function armReach(
 				rigidLegs(),
 				w,
 				st.rcHip or Vector3.zero,
-				if skip then 0 else hipSpeed * dt
+				if skip then 0 else hipStep * dt,
+				{ k = st.rcK, kMove = hipSpeed * dt, root = st.rcRoot }
 			)
 			st.rcHip = if info.shift.Magnitude > 1e-6 then info.shift else nil
+			st.rcK, st.rcRoot = info.k, info.root
 			warnSkew(st, info.skew)
 			if moved ~= pose then
 				pose, torso = moved, nil
@@ -1843,10 +1867,22 @@ local function armReach(
 				end
 			end
 		end
+		local preArms = if rcP.Rigid >= 0.5 then ReceiveContact.armAngles(pose) else nil
 		for _, side in ArmReach.Arms.Receive do
 			local a = solved[side]
 			st.reachSolve[side] = a
 			pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)
+		end
+		if rcP.Rigid >= 0.5 then
+			-- A-217 item 3 (c): the applied arms (the weight's ramp and the layered pose included) move <= min(stepLimit,
+			-- STEP_MAX) a frame, one fraction for both arms; a throttled frame repeats last frame's pose
+			if not skip then
+				local cap =
+					ReceiveContact.stepLimit(dt, if path then path.t else now, st.rcTc or math.huge, rcP)
+				pose =
+					ReceiveContact.capArms(pose, st.rcApplied or preArms, math.min(cap, PoseGuard.STEP_MAX))
+			end
+			st.rcApplied = ReceiveContact.armAngles(pose) -- (the arms only: the torso frame t is unchanged)
 		end
 		-- T-202 item 7: what the lunge + hips + spine + arms leave is asked of the drawn ball (BallRenderer, draw-only,
 		-- <= CheatMax): the solved platform point against the platform target of the ball's real contact point. Only
@@ -2786,6 +2822,9 @@ local CHECKPOINT_FIELDS = {
 	"rcNudge",
 	"rcBody", -- T-202 part 2b: the body layer's inputs (base / shift set in place: copied)
 	"rcHip", -- T-208 part A step 1: a Vector3 (immutable)
+	"rcK", -- A-217 item 3: a number, a Vector3 and a table replaced (never mutated) each frame
+	"rcRoot",
+	"rcApplied",
 	"rcFeet", -- T-208 part A step 2: backAt / base set in place (copied); fw is never mutated
 	"rcCommit", -- A-214 item 1: numbers
 	"rcLand",

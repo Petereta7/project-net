@@ -1783,3 +1783,24 @@ delete tasks (or the decision) retag them.
   audits use it. Play still calls it without `ballFrom` (bit-identical, hash unchanged). How often this hits real reads, from the T-204
   probe, is in STATUS-B. **Proposed:** a small lane-B item: `preDive` passes `ballFrom = o.traj.t0`, behind a flag `Bot.PreDiveFromContact`
   (TuneList 0 / 1), with a one-team arm (A-187 rule: flip if dig doesn't drop).
+
+### Q-168 — A-217 fixes: the elbows, the chest and the arms / hips pass at 30 / 60 / 144; the legs still step > 12° a frame around the touch, from two sources. How should the legs meet 12°? (Coder A, 2026-12-06 PST)
+- **Where it stands (rows 66b / 67b / 68b green on the rigid path):** elbows ≤ 4.6° bend from tc − 0.15 (ElbowSet 0); PoseGuard **0 failures**
+  on every layer frame of the 13 balls and T-214's whole 72-ball grid at 30 / 60 / 144 (the y ≥ 1.8 balls too, before T-213); hips
+  ≤ 0.100 stud a 60 fps frame (0.200 / 0.042 at 30 / 144: the HipStep 6 studs/s cap); every joint but the legs ≤ 12.00° a frame over
+  touch −16 … +4 (5.0° at 144).
+- **What's left: the legs (hips / knees / ankles), row 68c pending.** Worst over the 36 cases, touch −16 … +4, at 30 / 60 / 144:
+  **33.5 / 23.9 / 17.0°**. Split frame by frame against the layered pose's own step of the same joint:
+  1. **The layered pose under the rigid solve** (the step-close footwork + the body layer, Rigid 1 path, before any rigid hip): up to
+     **22° a frame at 60** on the flat balls (flat-left armed −0.28 LeftAnkle, re-pick LeftAnkle 22.0; wide-left-5.0 LeftHip 17.0). These are
+     the step / plant frames of `footLayer` and the body layer's step-out: not A-217 code, and the same at Rigid 0 minus the rigid hips.
+  2. **What the rigid hips add:** a 0.1-stud Root move with both ankles pinned turns a near-straight knee up to **19.2° at 60** (wide-right-5.5
+     LeftKnee k−14, its own step 0.0), 26.0 at 30, 9.3 at 144.
+- **Tried (2 attempts, both backed out):** (a) the same bisection that caps the Root offset also capping each leg joint at min(12, LastRate·dt)
+  from last frame's legs: when the layered legs already move > 12 (source 1), the "hold" end is over too, and holding the shift makes the
+  knees jump more (30 fps worst 38.9°). (b) only the rigid contribution: same failure on those frames.
+- **Proposed:** (1) the body layer / footLayer get the same per-frame leg cap at the source (their plant / step-out frames ease over ≥ 2
+  frames: a lane A body-layer change, Rigid 0 too, so asking first); (2) then the rigid hips' bisection caps the legs' step **over the
+  layered pose's own step** (it only owns what it adds), which with (1) keeps the total ≤ 12. Or, smaller: leave source 1 to its own task and
+  have 68c assert only what the rigid hips add (≤ 12° over the layered step), with (2) alone.
+- **Until answered:** Rigid stays 0; I take the re-shoot prep / T-202's 2-client strip next.

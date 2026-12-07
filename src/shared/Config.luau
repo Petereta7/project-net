@@ -1938,6 +1938,15 @@ local Config = {
 			-- A-214 item 2 lever 2: the pelvis rolls the near hip down by PelvisRoll x s x the side share (the Waist carries
 			-- the shoulder line back, so item 1's tilt still shows; legs re-pinned). 0 = off (row 62's table: STATUS A-214).
 			PelvisRoll = 0, -- deg [I: OUT_OF_REACH.md / out-of-reach/report.md §5.1, up to 12]
+			-- A-217 item 1 (REAL TECHNIQUE FIRST: straight, locked arms on the platform, SIDE_RECEIVE.md §1 item 2): with
+			-- Rigid on, both elbows move together (one shared value: the joined shape stays whole) from the hold's bend
+			-- toward ElbowSet over tc - ElbowFrom ... tc - ElbowBy (ReceiveContact.elbowSet), each frame <= stepLimit.
+			ElbowSet = 0, -- deg elbow bend at contact (A-206 row 2: >= 170 deg straight)
+			ElbowFrom = 0.6, -- s before tc the elbows start straightening
+			ElbowBy = 0.15, -- s before tc they are set (T-208 item 6: "angle set by tc - 0.15")
+			-- A-217 item 3 (b): the rigid hips' final Root offset (the shift + the legs' re-pin drop) moves at most HipStep
+			-- studs/s (0.1 stud a 60 fps frame, class F), replacing HipSpeed for the rigid hips and their let-go.
+			HipStep = 6,
 			ZoneKeys = {
 				-- T-205 (human 4:15 PM Dec 5): the trunk stays square to the root's look (the camera with ShiftLock): no Waist
 				-- yaw, no near-hip turn-out; the side reach is the sideways lean (Waist roll, inside shoulder down), the wide

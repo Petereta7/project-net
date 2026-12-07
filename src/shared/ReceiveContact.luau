@@ -109,6 +109,7 @@
 --     ArmReach.hipsForRigidPlatform (item 3) puts the hips where the rigid platform needs them inside per-axis caps.
 
 local BallSim = require("./BallSim")
+local PoseGuard = require("./PoseGuard")
 local PoseMath = require("./PoseMath")
 local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
@@ -194,6 +195,10 @@ export type Params = {
 	TiltSide: number, -- A-214 item 1: deg of ball-side-up Waist roll at full side share (|side| 1), on top of the normal's
 	TiltIn: number, -- A-214 item 1: s the tilt eases in over once the feet are planted (and out over at the hold's end)
 	PelvisRoll: number, -- A-214 item 2 lever 2: deg the pelvis rolls the near hip down at full side share (0 = off)
+	ElbowSet: number, -- A-217 item 1: deg both elbows bend at contact under Rigid (the hold's bend eases to it)
+	ElbowFrom: number, -- A-217 item 1: s before tc the elbows start toward ElbowSet
+	ElbowBy: number, -- A-217 item 1: s before tc the elbows reach ElbowSet
+	HipStep: number, -- A-217 item 3: studs/s cap on the rigid hips' final Root offset (shift + the legs' drop)
 	TcEase: number, -- T-202 part 2d (A-207): s the envelope's tc read eases over after a switch (capped by the new tc)
 	TcJump: number, -- T-202 part 2d: s a frame's raw tc must move by to count as a switch (arming, an entry re-pick)
 }
@@ -990,6 +995,44 @@ function ReceiveContact.applyPelvis(pose: Pose, roll: number, legs: Legs, p: Par
 	return PoseMath.footPlant(o)
 end
 
+-- A-217 item 1: the shared elbow bend (deg) at time `t` for a contact at `tc`: the hold's bend `hold` eased (smoothstep)
+-- to ElbowSet over tc - ElbowFrom ... tc - ElbowBy, ElbowSet from then on (through the contact and the hold after it).
+-- A nil / non-finite tc keeps the hold's bend.
+function ReceiveContact.elbowSet(hold: number, t: number, tc: number?, p: Params): number
+	if tc == nil or not finite(tc) or not finite(t) then
+		return hold
+	end
+	local u = ReceiveContact.ramp(t, tc - p.ElbowFrom, tc - p.ElbowBy)
+	return hold + (p.ElbowSet - hold) * u
+end
+
+-- A-217 item 1: the pose's shared elbow bend (the mean of both elbows' pitch: one value, the shape stays joined).
+function ReceiveContact.elbowHold(pose: Pose): number
+	local l = ((pose.LeftElbow or {}) :: PoseMath.JointPose).pitch or 0
+	local r = ((pose.RightElbow or {}) :: PoseMath.JointPose).pitch or 0
+	return (l + r) / 2
+end
+
+-- A-217 item 1: `pose` with both elbows' pitch moved toward `e` by the weight `w` (one shared value for both arms;
+-- pose itself when nothing moves).
+function ReceiveContact.setElbows(pose: Pose, e: number, w: number): Pose
+	w = math.clamp(if w == w then w else 0, 0, 1)
+	if not finite(e) or w <= 0 then
+		return pose
+	end
+	local out: Pose? = nil
+	for _, name in { "LeftElbow", "RightElbow" } do
+		local j: PoseMath.JointPose = pose[name] or {}
+		local p0 = j.pitch or 0
+		local p1 = p0 + (e - p0) * w
+		if math.abs(p1 - p0) > 1e-9 then
+			out = out or table.clone(pose);
+			(out :: Pose)[name] = { pitch = p1, roll = j.roll, yaw = j.yaw, offset = j.offset }
+		end
+	end
+	return out or pose
+end
+
 -- T-208 item 2: `pose` with the Waist rolled by `roll` x `w` degrees on top of its own roll (pose itself when ~0).
 function ReceiveContact.applyTilt(pose: Pose, roll: number, w: number): Pose
 	local r = roll * math.clamp(if w == w then w else 0, 0, 1)
@@ -1694,6 +1737,68 @@ function ReceiveContact.limitPair(
 		return arm
 	end
 	return { Left = step(l0, l1), Right = step(r0, r1) }
+end
+
+local ARM_JOINTS = { "LeftShoulder", "RightShoulder", "LeftElbow", "RightElbow" }
+-- A-217 item 3 (c): the arms' angles as `pose` applies them ({ pitch, roll, yaw, elbow } per side), for capArms.
+function ReceiveContact.armAngles(pose: Pose): { [string]: { number } }
+	local out: { [string]: { number } } = {}
+	for _, side in { "Left", "Right" } do
+		local s: PoseMath.JointPose = pose[side .. "Shoulder"] or {}
+		local e: PoseMath.JointPose = pose[side .. "Elbow"] or {}
+		out[side] = { s.pitch or 0, s.roll or 0, s.yaw or 0, e.pitch or 0 }
+	end
+	return out
+end
+
+-- A-217 item 3 (c): the arms as applied this frame (the solve at the layer's weight over the layered pose) move at most
+-- `cap` degrees per angle from last frame's applied angles `prev` (one fraction for both arms, as limitPair: the joined
+-- shape never splits). The weight's own ramp (the arming, the let-go) and the layered pose's move count, not only the
+-- solve's step. nil prev: the pose as is.
+function ReceiveContact.capArms(pose: Pose, prev: { [string]: { number } }?, cap: number): Pose
+	if prev == nil then
+		return pose
+	end
+	local now = ReceiveContact.armAngles(pose)
+	local lim = ReceiveContact.limitPair(prev, now, cap)
+	local function posed(f: number): Pose
+		local out = table.clone(pose)
+		for _, side in { "Left", "Right" } do
+			local a, a0 = lim[side], prev[side]
+			local function at(i: number): number
+				return a0[i] + (a[i] - a0[i]) * f
+			end
+			local s: PoseMath.JointPose = pose[side .. "Shoulder"] or {}
+			local e: PoseMath.JointPose = pose[side .. "Elbow"] or {}
+			out[side .. "Shoulder"] = { pitch = at(1), roll = at(2), yaw = at(3), offset = s.offset }
+			out[side .. "Elbow"] = { pitch = at(4), roll = e.roll, yaw = e.yaw, offset = e.offset }
+		end
+		return out
+	end
+	-- the joint's whole turn (pitch, roll and yaw together, as PoseGuard.maxStep reads it) <= cap too: one more shared
+	-- fraction, by bisection (each angle <= cap alone can still turn a shoulder ~1.7 x cap)
+	local from = posed(0)
+	local function worst(q: Pose): number
+		local m = 0
+		for _, name in ARM_JOINTS do
+			m = math.max(m, PoseGuard.jointStep(name, from[name], q[name]))
+		end
+		return m
+	end
+	local full = posed(1)
+	if not (worst(full) > cap + 1e-6) then
+		return full
+	end
+	local lo, hi = 0, 1
+	for _ = 1, 12 do
+		local m = (lo + hi) / 2
+		if worst(posed(m)) <= cap then
+			lo = m
+		else
+			hi = m
+		end
+	end
+	return posed(lo)
 end
 
 -- One frame of the pre-contact layer on the drawn path `traj` at its time `t` (the drawn ball's server time): predict,

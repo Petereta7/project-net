@@ -5,8 +5,10 @@
 --   ReceiveContact.frame (an armed press's box entry = the contact) -> the step-shuffle plan's first frame, the commit and
 --   the tilt's land -> the reach weight (stepWeight, Reach.Release) -> the body layer's release -> footLayer (the step-close,
 --   the step back after the hold) -> ReceiveContact.body (the lunge / hips / zone trunk) -> tiltOut -> applyTilt
---   (tiltRoll x tiltShare; PelvisRoll 0) -> ArmReach.rigidReceive (hips <= HipSpeed inside rigidCaps + step / 2) ->
---   limitPair (stepLimit) -> apply at w; a frame with no weight lets the rigid hips go at HipSpeed.
+--   (tiltRoll x tiltShare; PelvisRoll 0) -> ArmReach.rigidReceive (the final Root offset <= HipStep inside rigidCaps + step / 2) ->
+--   limitPair (stepLimit) -> apply at w -> A-217: capArms (the applied arms <= min(stepLimit, 12) a frame); a frame with
+--   no weight lets the rigid hips go at HipStep. A-217: the elbows ease to ElbowSet before the solve (setElbows), the
+--   rigid hips carry k and their final Root offset (<= HipStep a second) frame to frame.
 -- No one-shot is sampled (the Receive shot is a separate layer): this is the procedural layer's own motion, what the
 -- 12° / shape / PoseGuard rows hold to (A-205: every procedural layer is held to 12° on every frame).
 -- `touch` fires the touch on the first frame whose drawn move crosses the receive box (TouchMath, the client's own test,
@@ -14,6 +16,7 @@
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
+local PoseGuard = require("../src/shared/PoseGuard")
 local PoseMath = require("../src/shared/PoseMath")
 local ReceiveContact = require("../src/shared/ReceiveContact")
 local TouchMath = require("../src/shared/TouchMath")
@@ -68,6 +71,7 @@ export type Frame = {
 	touch: number?, -- the touch time, once it fired
 	pose: Pose, -- the layer's output (what BodyAnimator writes, before the §8 clamp)
 	hip: Vector3, -- the rigid hips' shift (root frame)
+	miss: number?, -- the rigid platform point's miss at full weight (studs, by FK; nil: no rigid solve)
 	solved: { [string]: { number } }?, -- the arms' angles this frame (nil: no platform)
 	layered: Pose, -- feet + body layer + tilt (before the rigid solve)
 	planned: boolean, -- a contact was ahead this frame (frame returned one)
@@ -83,6 +87,12 @@ export type Opts = {
 	span: number?, -- seconds from T0 the run may last (default 1.6)
 	pose: Pose?, -- the hold pose (default the Stance with its soles planted, as stepCharacter hands it to armReach)
 	perHand: boolean?, -- Rigid 0 (today's live path): no footwork, the spine lean, per-hand solvePlatform + limitAngles
+	-- A-217 mutants / before readouts (each turns one fix off): the hold's elbows kept; k not carried; the old HipSpeed
+	-- cap on the shift instead of HipStep on the final Root offset
+	holdElbows: boolean?,
+	noCarry: boolean?,
+	hipSpeedCap: boolean?,
+	noAppliedCap: boolean?,
 }
 
 -- One run of the layer on `traj` at `fps`. Returns every frame from T0 (frames with no layer at all still listed, w 0).
@@ -103,6 +113,8 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 	local rcCommit: number?, rcLand: number? = nil, nil
 	local rcTiltOut = 1
 	local rcHip: Vector3? = nil
+	local rcApplied: { [string]: { number } }? = nil -- A-217: last frame's applied arm angles (capArms)
+	local rcK: number?, rcRoot: Vector3? = nil, nil -- A-217 item 3: the rigid hips' carried k and final Root offset
 	local rcTarget: Vector3?, rcTc: number?, rcN: Vector3? = nil, nil, nil
 	local reachW = 0
 	local reachSolve: { [string]: { number } } = {}
@@ -114,7 +126,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 		rcTarget, rcTc, rcN = nil, nil, nil
 		rcCommit, rcLand, rcTiltOut = nil, nil, 1
 		if not keepBody then
-			rcBody, rcHip = nil, nil
+			rcBody, rcHip, rcK, rcRoot = nil, nil, nil, nil
 		end
 	end
 	local span = o.span or 1.6
@@ -243,10 +255,12 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 		local w = reachW
 		local layered = pose
 		local solvedOut: { [string]: { number } }? = nil
+		local missOut: number? = nil
 		if w <= 1e-3 or rcTarget == nil then
 			table.clear(reachSolve)
+			rcK, rcRoot, rcApplied = nil, nil, nil
 			if rcHip then
-				local s = ReceiveContact.rateLimit(rcHip :: Vector3, Vector3.zero, p.HipSpeed, dt)
+				local s = ReceiveContact.rateLimit(rcHip :: Vector3, Vector3.zero, p.HipStep, dt)
 				rcHip = if s.Magnitude > 1e-6 then s else nil
 				pose = ArmReach.hipsShifted(pose, s, legs)
 			end
@@ -282,6 +296,14 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			local tiltS = ReceiveContact.tiltShare(t, rcLand, rcTiltOut, p)
 			local tiltSd = if rcBody then ReceiveContact.tiltSide(rcBody.b, p) else 0
 			pose = ReceiveContact.applyTilt(pose, ReceiveContact.tiltRoll(rcN, root, tiltSd, tiltS, p), w)
+			-- A-217 item 1: both elbows toward ElbowSet by tc - ElbowBy (one shared value), at the layer's weight
+			if not o.holdElbows then
+				pose = ReceiveContact.setElbows(
+					pose,
+					ReceiveContact.elbowSet(ReceiveContact.elbowHold(pose), t, rcTc, p),
+					w
+				)
+			end
 			layered = pose
 			local bodyShift = if rcBody and rcBody.prev then rcBody.prev.shift else nil
 			local bodyStep = if rcBody and rcBody.prev then rcBody.prev.step else nil
@@ -295,17 +317,25 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				legs,
 				w,
 				rcHip or Vector3.zero,
-				p.HipSpeed * dt
+				(if o.hipSpeedCap then p.HipSpeed else p.HipStep) * dt,
+				if o.noCarry then nil else { k = rcK, kMove = p.HipSpeed * dt, root = rcRoot }
 			)
 			rcHip = if info.shift.Magnitude > 1e-6 then info.shift else nil
+			rcK, rcRoot = info.k, info.root
+			missOut = info.miss
 			pose = moved
 			local cap = ReceiveContact.stepLimit(dt, t, rcTc or math.huge, p)
 			local solved = ReceiveContact.limitPair(reachSolve, s, cap)
+			local preArms = ReceiveContact.armAngles(pose) -- the first weighted frame starts from the arms under it
 			for _, side in ArmReach.Arms.Receive do
 				local a = solved[side]
 				reachSolve[side] = a
 				pose = ArmReach.apply(pose, side, a[1], a[2], a[3], a[4], w)
 			end
+			if not o.noAppliedCap then
+				pose = ReceiveContact.capArms(pose, rcApplied or preArms, math.min(cap, PoseGuard.STEP_MAX))
+			end
+			rcApplied = ReceiveContact.armAngles(pose)
 			solvedOut = solved
 		end
 		table.insert(frames, {
@@ -317,6 +347,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			touch = touchT,
 			pose = pose,
 			hip = rcHip or Vector3.zero,
+			miss = missOut,
 			solved = solvedOut,
 			layered = layered,
 			planned = planned,

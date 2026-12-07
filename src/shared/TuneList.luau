@@ -348,6 +348,31 @@ add(
 	20,
 	"Receive contact: pelvis roll, near hip down (deg)"
 ) -- A-214
+add(
+	"Animation",
+	"Anim.ReceiveContact.ElbowSet",
+	1,
+	0,
+	20,
+	"Receive contact: rigid elbow bend at contact (deg)"
+) -- A-217
+add(
+	"Animation",
+	"Anim.ReceiveContact.ElbowFrom",
+	0.01,
+	0,
+	1.2,
+	"Receive contact: elbows start straightening (s before tc)"
+) -- A-217
+add("Animation", "Anim.ReceiveContact.ElbowBy", 0.01, 0, 0.6, "Receive contact: elbows set by (s before tc)") -- A-217
+add(
+	"Animation",
+	"Anim.ReceiveContact.HipStep",
+	0.5,
+	0,
+	24,
+	"Receive contact: rigid hips' Root move cap (studs/s)"
+) -- A-217
 add("Animation", "Anim.ReceiveContact.TcEase", 0.01, 0, 0.2, "Receive contact: tc switch ease (s)") -- T-202 2d
 add("Animation", "Anim.ReceiveContact.TcJump", 0.005, 0, 0.1, "Receive contact: tc switch threshold (s)") -- T-202 2d
 add(

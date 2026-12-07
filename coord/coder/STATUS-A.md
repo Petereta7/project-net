@@ -8310,3 +8310,43 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
   Also REVIEWS 31.4 KB.
 - **Next (A):** Q-166's fix once answered (the rigid hips' k carry + the Root-offset rate, the elbow set, the chest guard), then the
   re-shoot; meanwhile T-202's 2-client remote-human strip (Studio).
+
+### A-217 items 1–3 — IN CODE behind Rigid 0: straight elbows at contact, the platform stops short of the torso, the rigid hips carry k and their final Root at HipStep, the applied arms capped; rows 66b / 67b / 68b green; the legs still step > 12° → Q-168 (Coder A)
+- **Item 1 (elbows):** pure `ReceiveContact.elbowSet(hold, t, tc, p)` (the hold's bend → `ElbowSet` 0, smoothstep over tc − `ElbowFrom` 0.6 …
+  tc − `ElbowBy` 0.15), `elbowHold(pose)` (both elbows' mean: one value), `setElbows(pose, e, w)`. Applied before `rigidReceive` (BodyAnimator
+  and `tests/RigidDrive`), so the solve carries the straightened shape; `limitPair` / `capArms` keep each frame ≤ stepLimit. **Row 66b
+  live:** worst bend **4.56°** from tc − 0.15 through the contact over 446 frames at 30 / 60 / 144 (bar 10; the touch fires at the box
+  entry, a little before tc). In-row mutant: the hold's elbows kept → 12.0 (fails). Row 66's spacing / V reference = the Stance / layered
+  pose with the frame's elbow bend (A-217: "the straightened sheet"); row 66 still 0.0000 / 0.000° / 0.00 / 0.00.
+- **Item 2 (chest):** `ArmReach.armPenetration(torsoCF, pose, rig)` = `PoseGuard.penetration` on the upper arms / forearms / hands vs
+  UpperTorso / LowerTorso / Head (T-062 sizes, the guard's own test; equal to the FK rig's within 0.02, row 69). `solveRigidPlatform(...,
+  guard)`: the shared step's sweep from the pose's own pitch ends before its first sample with an arm part > `ArmReach.ChestTol` 0.10 inside
+  (8 samples + 6 bisections; a pose already inside keeps the step). Only the final solve in `rigidReceive` is guarded (the k search's
+  solves aren't: cost). **Row 67b live:** **0 failures** on every layer frame of the 13 balls + the 54 grid balls below y 1.8 at 30 / 60 /
+  144 (1976 / 3806 / 9086 frames); the 18 y ≥ 1.8 grid balls (T-213's): **0 / 18** too. Row 67 readout, Rigid 1 vs Rigid 0 at 60: 13 balls
+  0 / 13 vs 7 / 13; grid **0 / 72** vs 39 / 72 (was 13 / 72). Hand-run mutant: guard off → 67b fails (left-high @ 30, LeftHand / LowerTorso
+  0.19), reverted.
+- **Item 3 (touch pops):** (a) `rigidReceive(..., carry)`: k searched inside prevK ± kMove / |want| (kMove = HipSpeed · dt); a fully walled
+  window takes its low end. (b) `maxMove` now caps the **final Root offset** (the layered pose's + the shift + the legs' re-pin drop) from
+  last frame's (`carry.root`), by bisection on the shift between the one that holds last frame's Root and the wanted one; BodyAnimator
+  passes `HipStep` 6 studs/s (Config + TuneList), the let-go eases at HipStep too. (c) re-run: the arms still stepped 17–24° a frame
+  (the weight's own ramp at arming / let-go × the solve-to-layered gap, which limitPair doesn't see; and the first weighted frame had no
+  previous) → new pure `ReceiveContact.capArms(pose, prev, cap)` / `armAngles`: the applied arms move ≤ min(stepLimit, 12) a frame, one
+  fraction for both arms, with each joint's whole turn (PoseGuard.jointStep) ≤ cap by bisection; the first weighted frame starts from the
+  arms under it. **Row 68b live** (36 cases, touch −2 … +4 hips, −16 … +4 joints): hips **0.200 / 0.100 / 0.042** stud a frame at 30 / 60 /
+  144 (bar 0.1 × 60 / fps; HipSpeed-cap mutant 0.400 / 0.200 / 0.083 fails); every joint but the legs **12.00 / 12.00 / 5.00°** (uncapped
+  arms mutant 43.9 / 24.1 fail; 7.1 at 144 is printed, not asserted). The carried k alone isn't pinned by a row (the Root cap holds the bar
+  without it); kept per A-217 (a).
+- **Not met: the legs → Q-168, row 68c pending.** Legs 33.5 / 23.9 / 17.0° at 30 / 60 / 144: the layered pose's own footwork / body-layer
+  steps (up to 22° at 60, not rigid code) and what the rigid hips' 0.1-stud Root move adds to a near-straight knee (19.2° at 60). Two
+  leg-cap attempts made it worse (30 fps 38.9°), backed out. Proposal in Q-168.
+- **Not done: T-206's 140 real contacts in rows 67 / 68.** The adapter needs match_record logs; none are on this machine and the T-226 spike
+  fit changed the sim since C's. Next A item with the re-shoot prep (record 3 × 20 rallies, then drive RigidDrive per touch).
+- **Other rows:** row 69 (new, fast; pure: elbowSet / setElbows / capArms one fraction / the chest guard on the scan's deepest target /
+  the carried k / the Root cap). ArmReach row 16: the rate-limit assert reads the final Root (0.1998 of 0.2: bisection). ReceiveContact
+  row 53 needles follow the new wiring; row 62's pipeline runs the A-217 wiring (elbows, HipStep, carry): cross-rate worst **0.0203** (was
+  0.0569), bound 0.10.
+- **Hash:** default hash **c266769b unchanged** (measured, inputs 6ba9de25368b on af943647; record refreshed): client pose only, Rigid 0.
+- **Studio:** none (behind Rigid 0).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (465 s; cache + affected full); test_all 362 passed + 3105 cached + 3 pending = 3470. Warning: REVIEWS 31.6 KB.
+- **Next (A):** Q-168's answer for the legs; meanwhile the re-shoot prep (incl. T-206's contacts) / T-202's 2-client strip.

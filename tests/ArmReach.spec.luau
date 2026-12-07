@@ -1195,7 +1195,9 @@ return function(test)
 			-- the rate limit: from zero at most maxMove
 			local _, _, lim =
 				ArmReach.rigidReceive(root, p, target, RIG, PROX, caps, legs, 1, Vector3.zero, 0.2)
-			expect.near(lim.shift.Magnitude, 0.2, 1e-6, "maxMove 0.2 from zero")
+			-- A-217 item 3 (b): the final Root offset moves at most maxMove (bisection: within 2^-10 of it)
+			local movedR = (lim.root - ((p.Root or {}).offset or Vector3.zero)).Magnitude
+			expect.truthy(movedR <= 0.2 + 1e-9 and movedR >= 0.2 - 0.002, `maxMove 0.2 from zero ({movedR})`)
 			local _, _, held =
 				ArmReach.rigidReceive(root, p, target, RIG, PROX, caps, legs, 1, Vector3.new(0.3, 0, 0), 0)
 			expect.near(

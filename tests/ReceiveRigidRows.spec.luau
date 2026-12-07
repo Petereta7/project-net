@@ -9,14 +9,21 @@
 --      the elbows' midpoint to the wrists' midpoint and the torso's right: the two forearms' in-plane angles to the axis
 --      and their signed elevations out of the plane each agree within 3°, each elevation <= 5°). The row sees what it
 --      pins: a 5° pitch on one arm fails row 4 (elevations -2.1 / +2.1); the per-hand solve fails rows 1 + 4.
---      Row 2 (elbows >= 170°, <= 10° bend, from tc - 0.15 through the contact) is printed: the rigid solve carries the
---      hold's elbows (Stance 12°), not the ReceiveContact sheet's 0 (Q-166).
+--      A-217 item 1: row 1's reference is the straightened sheet (the Stance with the frame's shared elbow bend).
+-- 66b. A-206 row 2: elbows >= 170° (<= 10° bend) from tc - 0.15 through the contact (A-217 item 1: they ease to ElbowSet 0
+--      by tc - ElbowBy); the hold's elbows kept (the mutant) fail it.
 --  67. PoseGuard.check on every frame: the 13 balls and T-214's 72-ball grid (9 sides x 8 heights) at 30 / 60 / 144,
---      Rigid 1 vs Rigid 0: failing frames and balls printed (Q-166; the 0-failure row is 67b, pending).
+--      Rigid 1 vs Rigid 0: failing frames and balls printed.
+-- 67b. 0 PoseGuard failures on every layer frame of the 13 balls and the grid below y 1.8 (A-217 item 2: the rigid step
+--      stops short of the torso; y >= 1.8 grid balls are T-213's overhead pose, printed).
 --  68. the joints' step a frame and the hips' move a frame around the touch, Rigid 1 vs Rigid 0: touch -16 ... -4 on an
 --      armed (pre-started) run and touch -2 ... +4, the 13 balls unarmed and armed early, A-209's three flat balls armed
---      at -0.17 / -0.28 and the earlier re-pick (a root step forward) on each, 30 / 60 / 144: printed per case (Q-166; the
---      12° / 0.1-stud rows are 68b, pending).
+--      at -0.17 / -0.28 and the earlier re-pick (a root step forward) on each, 30 / 60 / 144: printed per case, with the
+--      legs split into what the layered pose (footwork + body layer) steps on its own and what the rigid hips add.
+-- 68b. A-217 item 3: hips <= 0.1 stud a 60 fps frame (HipStep 6 studs/s) over touch -2 ... +4, and every joint but the
+--      legs (Root, Waist, Neck, shoulders, elbows, wrists) <= 12° a frame over touch -16 ... +4, at 30 / 60 / 144; the
+--      old HipSpeed cap and the applied arms uncapped (the mutants) fail it.
+-- 68c. the legs (hips, knees, ankles) <= 12° a frame there: pending Q-168.
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -88,6 +95,68 @@ end
 -- The worst joint step between two frames (degrees, this frame's own step) and its joint.
 local function stepOf(a: PoseMath.Pose, b: PoseMath.Pose): (number, string)
 	return PoseGuard.maxStep(a, b)
+end
+
+local LEGS: { [string]: boolean } = {
+	LeftHip = true,
+	RightHip = true,
+	LeftKnee = true,
+	RightKnee = true,
+	LeftAnkle = true,
+	RightAnkle = true,
+}
+-- A-217: the worst step of the legs' joints and of every other joint between two frames (degrees, joint names).
+local function stepSplit(a: PoseMath.Pose, b: PoseMath.Pose): (number, string, number, string)
+	local leg, legName, rest, restName = 0, "-", 0, "-"
+	for _, name in PoseMath.Joints do
+		if a[name] ~= nil or b[name] ~= nil then
+			local st = PoseGuard.jointStep(name, a[name], b[name])
+			if LEGS[name] then
+				if st > leg then
+					leg, legName = st, name
+				end
+			elseif st > rest then
+				rest, restName = st, name
+			end
+		end
+	end
+	return leg, legName, rest, restName
+end
+
+type Split =
+	{ leg: number, legName: string, rest: number, restName: string, added: number, addedName: string }
+-- A-217: over the frames k in [k0, k1] from the touch: the worst leg step, the worst other joint's step, and the most a
+-- leg's step beats the layered pose's own step of that joint at that frame (what the rigid hips add).
+local function split(frames: { RigidDrive.Frame }, fps: number, k0: number, k1: number, label: string): Split
+	local out: Split = { leg = 0, legName = "-", rest = 0, restName = "-", added = 0, addedName = "-" }
+	local touch: number? = nil
+	for _, f in frames do
+		touch = touch or f.touch
+	end
+	for i = 2, #frames do
+		local f, last = frames[i], frames[i - 1]
+		if touch then
+			local k = math.floor((f.t - touch) * fps + 0.5)
+			if k >= k0 and k <= k1 then
+				local leg, legName, rest, restName = stepSplit(last.pose, f.pose)
+				if leg > out.leg then
+					out.leg, out.legName = leg, `{label} {legName} k{k}`
+				end
+				if rest > out.rest then
+					out.rest, out.restName = rest, `{label} {restName} k{k}`
+				end
+				if leg > 1e-9 then
+					local own = PoseGuard.jointStep(legName, last.layered[legName], f.layered[legName])
+					if leg - own > out.added then
+						out.added, out.addedName =
+							leg - own,
+							string.format("%s %s k%d (%.1f over its own %.1f)", label, legName, k, leg, own)
+					end
+				end
+			end
+		end
+	end
+	return out
 end
 
 -- A-209's flat balls (row 56 of ReceiveContact.spec): 20 studs/s through the sweet spot and 1.5 to either side.
@@ -186,6 +255,10 @@ return function(test)
 		"row 66 (T-208 part A, A-206): the rigid platform's shape on every frame: spacing, V, flat",
 		function()
 			local sheet = shapeOf(RigidDrive.STANCE)
+			-- A-217 item 1: row 1's reference is the straightened sheet (the Stance with this frame's shared elbow bend)
+			local function sheetAt(pose: PoseMath.Pose): Shape
+				return shapeOf(ReceiveContact.setElbows(RigidDrive.STANCE, ReceiveContact.elbowHold(pose), 1))
+			end
 			local lines = {}
 			local seenPitch, seenPerHand = false, false
 			for _, fps in FPS do
@@ -198,11 +271,14 @@ return function(test)
 						if f.w >= 0.5 then
 							n += 1
 							local s = shapeOf(f.pose)
-							wSp = math.max(wSp, math.abs(s.spacing - sheet.spacing))
+							wSp = math.max(wSp, math.abs(s.spacing - sheetAt(f.pose).spacing))
 							wSym = math.max(wSym, s.sym)
 							wCop = math.max(wCop, s.coplanar)
 							if f.w >= 1 - 1e-6 then
-								wV = math.max(wV, math.abs(s.v - shapeOf(f.layered).v))
+								-- the V against the layered pose with the elbows the frame applied (A-217: they move together)
+								local ref =
+									ReceiveContact.setElbows(f.layered, ReceiveContact.elbowHold(f.pose), 1)
+								wV = math.max(wV, math.abs(s.v - shapeOf(ref).v))
 							end
 							local tc = f.touch or f.tc
 							if tc and f.t >= tc - 0.15 - 1e-9 and f.t <= tc + 1e-9 then
@@ -244,7 +320,7 @@ return function(test)
 				table.insert(
 					lines,
 					string.format(
-						"%3d fps (%d frames at w >= 0.5): spacing drift %.4f (per-hand %.3f), V carried %.3f deg, symmetric (in-plane, elevation) %.2f (per-hand %.1f), coplanar %.2f (per-hand %.1f); elbow bend tc - 0.15 .. tc %.1f deg (row 2's bar 10, Q-166)",
+						"%3d fps (%d frames at w >= 0.5): spacing drift %.4f (per-hand %.3f), V carried %.3f deg, symmetric (in-plane, elevation) %.2f (per-hand %.1f), coplanar %.2f (per-hand %.1f); elbow bend tc - 0.15 .. tc %.1f deg (row 2: <= 10, A-217)",
 						fps,
 						n,
 						wSp,
@@ -267,9 +343,113 @@ return function(test)
 		end
 	)
 
+	test("row 69 (A-217): elbowSet / setElbows / capArms / the chest guard / the carried k (pure)", function()
+		local P = RigidDrive.params()
+		-- elbowSet: the hold's bend until tc - ElbowFrom, ElbowSet from tc - ElbowBy on, smooth between; nil tc keeps it
+		local tc = 10
+		expect.near(ReceiveContact.elbowSet(12, tc - P.ElbowFrom - 0.01, tc, P), 12, 1e-9)
+		expect.near(ReceiveContact.elbowSet(12, tc - P.ElbowBy, tc, P), P.ElbowSet, 1e-9)
+		expect.near(ReceiveContact.elbowSet(12, tc + 0.3, tc, P), P.ElbowSet, 1e-9)
+		local mid = ReceiveContact.elbowSet(12, tc - (P.ElbowFrom + P.ElbowBy) / 2, tc, P)
+		expect.near(mid, (12 + P.ElbowSet) / 2, 1e-9)
+		expect.equal(ReceiveContact.elbowSet(12, tc, nil, P), 12)
+		expect.equal(ReceiveContact.elbowSet(12, tc, 0 / 0, P), 12)
+		-- setElbows: both elbows to one value by w; pose itself at w 0 / NaN
+		local stance = RigidDrive.STANCE
+		local half = ReceiveContact.setElbows(stance, 0, 0.5)
+		expect.near((half.LeftElbow :: any).pitch, (half.RightElbow :: any).pitch, 1e-9)
+		expect.near((half.LeftElbow :: any).pitch, ReceiveContact.elbowHold(stance) / 2, 1e-9)
+		expect.equal(ReceiveContact.setElbows(stance, 0, 0), stance)
+		expect.equal(ReceiveContact.setElbows(stance, 0, 0 / 0), stance)
+		-- capArms: one fraction for both arms, <= cap per angle; nil prev = as is
+		local prev = ReceiveContact.armAngles(stance)
+		local moved = ArmReach.apply(stance, "Left", -60, 0, 0, 0, 1)
+		moved = ArmReach.apply(moved, "Right", -40, 0, 0, 0, 1)
+		local capped = ReceiveContact.armAngles(ReceiveContact.capArms(moved, prev, 6))
+		for _, side in { "Left", "Right" } do
+			for i = 1, 4 do
+				expect.truthy(math.abs(capped[side][i] - prev[side][i]) <= 6 + 1e-9, `{side} {i} capped`)
+			end
+		end
+		local fl = (capped.Left[1] - prev.Left[1]) / (-60 - prev.Left[1])
+		local fr = (capped.Right[1] - prev.Right[1]) / (-40 - prev.Right[1])
+		expect.near(fl, fr, 1e-9) -- one fraction: the joined shape never splits
+		expect.equal(ReceiveContact.capArms(moved, nil, 6), moved)
+		-- the chest guard: a target through the chest stops the shared step short (<= ChestTol inside), never past it
+		local torso = ArmReach.torsoFrame(ROOT, stance, RIG)
+		-- the target on a grid in front of / below the chest whose unguarded step runs deepest into the body
+		local through, deepest = torso.Position, -1
+		for y = -1.6, 1.2, 0.2 do
+			for z = -1.6, 0.4, 0.2 do
+				local tgt = torso * Vector3.new(0, y, z)
+				local _, _, _, o = ArmReach.solveRigidPlatform(torso, stance, tgt, RIG, 0.25)
+				local d = ArmReach.armPenetration(torso, o, RIG)
+				if d > deepest then
+					through, deepest = tgt, d
+				end
+			end
+		end
+		local _, _, stepFree, outFree = ArmReach.solveRigidPlatform(torso, stance, through, RIG, 0.25)
+		local _, _, stepG, outG = ArmReach.solveRigidPlatform(torso, stance, through, RIG, 0.25, true)
+		local penFree = ArmReach.armPenetration(torso, outFree, RIG)
+		local penG = ArmReach.armPenetration(torso, outG, RIG)
+		expect.truthy(penFree > ArmReach.ChestTol, `the unguarded step goes through the body ({penFree})`)
+		expect.truthy(penG <= ArmReach.ChestTol + 1e-6, `the guarded step stops short ({penG})`)
+		expect.truthy(math.abs(stepG) < math.abs(stepFree), `shorter step ({stepG} vs {stepFree})`)
+		-- the guard's own test agrees with PoseGuard on the full FK (the rows' check) within 0.02
+		local fkPen = PoseGuard.penetration(RigFK.fk(outFree, nil, nil, nil, nil, true) :: any, "arm")
+		local rootPen =
+			ArmReach.armPenetration(ArmReach.torsoFrame(RigFK.rootCFrame(), outFree, RIG), outFree, RIG)
+		expect.near(rootPen, fkPen, 0.02)
+		-- the carried k: |dk| <= kMove / |want|; the info carries k and the final Root
+		local legs = RigidDrive.LEGS
+		local caps = ReceiveContact.rigidCaps(nil, P, nil)
+		local target = ROOT * Vector3.new(2.5, 0.2, -1.4)
+		local _, _, i0 =
+			ArmReach.rigidReceive(ROOT, RigidDrive.HOLD, target, RIG, 0.25, caps, legs, 1, nil, nil)
+		local _, _, i1 = ArmReach.rigidReceive(
+			ROOT,
+			RigidDrive.HOLD,
+			target,
+			RIG,
+			0.25,
+			caps,
+			legs,
+			1,
+			nil,
+			nil,
+			{ k = 0, kMove = 0.05 }
+		)
+		expect.truthy(i0.k > 0.2, `free k ({i0.k})`)
+		expect.truthy(
+			i1.k >= 0 and i1.k <= 0.05 / math.max(i0.shift.Magnitude / i0.k, 1e-6) + 1e-6,
+			`carried k ({i1.k})`
+		)
+		-- the final Root offset moves <= maxMove from the carried root
+		local base = ((RigidDrive.HOLD.Root or {}) :: any).offset or Vector3.zero
+		local _, _, i2 = ArmReach.rigidReceive(
+			ROOT,
+			RigidDrive.HOLD,
+			target,
+			RIG,
+			0.25,
+			caps,
+			legs,
+			1,
+			Vector3.zero,
+			0.1,
+			{ root = base }
+		)
+		expect.truthy(
+			(i2.root - base).Magnitude <= 0.1 + 1e-6,
+			`Root move capped ({(i2.root - base).Magnitude})`
+		)
+	end)
+
 	test(
 		"row 66b (T-208 part A, A-206 row 2): elbows >= 170 deg from tc - 0.15 through the contact",
 		function()
+			local worst, n, mutant = 0, 0, 0
 			for _, fps in FPS do
 				for _, ball in BALLS do
 					local frames =
@@ -277,13 +457,41 @@ return function(test)
 					for _, f in frames do
 						local tc = f.touch or f.tc
 						if f.w >= 0.5 and tc and f.t >= tc - 0.15 - 1e-9 and f.t <= tc + 1e-9 then
-							expect.truthy(shapeOf(f.pose).elbow <= 10, `{ball[1]} @ {fps}: elbow bend <= 10`)
+							local e = shapeOf(f.pose).elbow
+							worst = math.max(worst, e)
+							n += 1
+							expect.truthy(e <= 10, `{ball[1]} @ {fps}: elbow bend {e} <= 10`)
 						end
+					end
+					-- the mutant: the hold's elbows kept (no setElbows) fails the bar
+					if fps == 60 and ball[1] == "centre-waist" then
+						local held = RigidDrive.run(
+							RigidDrive.studioPath(ball[2] :: number, ball[3] :: number),
+							fps,
+							{ holdElbows = true }
+						)
+						local bend = 0
+						for _, f in held do
+							local tc = f.touch or f.tc
+							if f.w >= 0.5 and tc and f.t >= tc - 0.15 - 1e-9 and f.t <= tc + 1e-9 then
+								bend = math.max(bend, shapeOf(f.pose).elbow)
+							end
+						end
+						expect.truthy(bend > 10, `the hold's elbows fail row 2 ({bend})`)
+						mutant = bend
 					end
 				end
 			end
-		end,
-		{ pending = "T-208 part A, Q-166 item 1 (the rigid solve carries the hold's 12 deg elbows)" }
+			expect.truthy(n > 30, `frames measured ({n})`)
+			print(
+				string.format(
+					"[A-217] row 66b: worst elbow bend tc - 0.15 .. tc %.2f deg over %d frames (bar 10; the hold's elbows %.1f)",
+					worst,
+					n,
+					mutant
+				)
+			)
+		end
 	)
 
 	test(
@@ -356,17 +564,59 @@ return function(test)
 		{ slow = true }
 	)
 
-	test("row 67b (T-208 part A): PoseGuard 0 failures on every layer frame (13 balls + grid)", function()
-		for _, fps in FPS do
-			for _, ball in BALLS do
-				for _, f in RigidDrive.run(RigidDrive.studioPath(ball[2] :: number, ball[3] :: number), fps) do
-					expect.equal(#PoseGuard.check(RigFK.fk(f.pose) :: any), 0, `{ball[1]} @ {fps}`)
+	test(
+		"row 67b (T-208 part A, A-217 item 2): PoseGuard 0 failures on every layer frame (13 balls + the grid below y 1.8)",
+		function()
+			local set = table.clone(BALLS)
+			local high = {}
+			for _, side in { -3, -2.5, -2, -1, 0, 1, 2, 2.5, 3 } do
+				for _, y in { -2, -1, -0.5, 0, 0.5, 1, 2, 3 } do
+					table.insert(if y < 1.8 then set else high, { `grid {side} {y}`, side, y })
 				end
 			end
-		end
-	end, {
-		pending = "T-208 part A, Q-166 item 2 (left-high: the right hand / forearm into the torso, 0.16-0.19)",
-	})
+			local lines = {}
+			for _, fps in FPS do
+				local frames, highBad, highBalls = 0, 0, 0
+				for _, ball in set do
+					for _, f in
+						RigidDrive.run(RigidDrive.studioPath(ball[2] :: number, ball[3] :: number), fps)
+					do
+						if f.w > 1e-3 or f.bw > 1e-4 then
+							frames += 1
+							local g = PoseGuard.check(RigFK.fk(f.pose) :: any)
+							expect.equal(#g, 0, `{ball[1]} @ {fps} t {f.t - T0}: {table.concat(g, "; ")}`)
+						end
+					end
+				end
+				for _, ball in high do
+					local bad = false
+					for _, f in
+						RigidDrive.run(RigidDrive.studioPath(ball[2] :: number, ball[3] :: number), fps)
+					do
+						if (f.w > 1e-3 or f.bw > 1e-4) and #PoseGuard.check(RigFK.fk(f.pose) :: any) > 0 then
+							highBad += 1
+							bad = true
+						end
+					end
+					highBalls += if bad then 1 else 0
+				end
+				table.insert(
+					lines,
+					string.format(
+						"%d fps: %d balls, %d layer frames, 0 failures; grid y >= 1.8 (T-213's): %d / %d balls, %d frames",
+						fps,
+						#set,
+						frames,
+						highBalls,
+						#high,
+						highBad
+					)
+				)
+			end
+			print("[A-217] row 67b:\n" .. table.concat(lines, "\n"))
+		end,
+		{ slow = true }
+	)
 
 	test(
 		"row 68 (T-208 part A): the joints' step and the hips' move a frame around the touch, Rigid 1 vs Rigid 0 (readout)",
@@ -439,20 +689,94 @@ return function(test)
 	)
 
 	test(
-		"row 68b (T-208 part A, A-204 item 2 / A-207 item 2 / A-209): <= 12 deg a frame, hips <= 0.1 stud a frame",
+		"row 68b (T-208 part A, A-217 item 3): hips <= 0.1 stud a 60 fps frame, every joint but the legs <= 12 deg a frame",
+		function()
+			local lines = {}
+			local all = cases()
+			for _, fps in FPS do
+				local hipBar = 0.1 * 60 / fps + 1e-6 -- HipStep 6 studs/s: 0.1 a 60 fps frame (class F)
+				local k16, k4, k2 = math.ceil(16 * fps / 60), math.ceil(4 * fps / 60), math.ceil(2 * fps / 60)
+				local worstHip, hipName, worstRest, restName = 0, "-", 0, "-"
+				local worstLeg, legName, worstAdded, addedName = 0, "-", 0, "-"
+				for _, c in all do
+					local frames = RigidDrive.run(c[2], fps, c[3])
+					local h = window(frames, fps, -k2, k4, c[1])
+					expect.truthy(h.hip <= hipBar, `{c[1]} @ {fps}: hips {h.hip} ({h.hipName})`)
+					local sp = split(frames, fps, -k16, k4, c[1])
+					expect.truthy(sp.rest <= 12 + 1e-3, `{c[1]} @ {fps}: {sp.rest} ({sp.restName})`)
+					if h.hip > worstHip then
+						worstHip, hipName = h.hip, h.hipName
+					end
+					if sp.rest > worstRest then
+						worstRest, restName = sp.rest, sp.restName
+					end
+					if sp.leg > worstLeg then
+						worstLeg, legName = sp.leg, sp.legName
+					end
+					if sp.added > worstAdded then
+						worstAdded, addedName = sp.added, sp.addedName
+					end
+				end
+				-- the mutants (each one fix off) fail the row: the old HipSpeed 12 cap on the hips, the applied arms uncapped
+				local mHip, mArm = 0, 0
+				for _, c in all do
+					local o = table.clone(c[3]) :: any
+					o.hipSpeedCap = true
+					mHip = math.max(mHip, window(RigidDrive.run(c[2], fps, o), fps, -k2, k4, c[1]).hip)
+					local o2 = table.clone(c[3]) :: any
+					o2.noAppliedCap = true
+					mArm = math.max(mArm, split(RigidDrive.run(c[2], fps, o2), fps, -k16, k4, c[1]).rest)
+				end
+				expect.truthy(mHip > hipBar, `{fps} fps: the HipSpeed cap fails the hips ({mHip})`)
+				if fps <= 60 then -- at 144 fps the uncapped arms stay under 12 a frame (printed)
+					expect.truthy(mArm > 12 + 1e-3, `{fps} fps: the uncapped arms fail ({mArm})`)
+				end
+				table.insert(
+					lines,
+					string.format(
+						"%3d fps: hips %.3f (bar %.3f; %s) [HipSpeed mutant %.3f]; non-leg joints %.2f deg (%s) [uncapped arms %.1f]; legs %.1f (%s), the most the rigid hips add to a leg %.1f (%s)",
+						fps,
+						worstHip,
+						hipBar,
+						hipName,
+						mHip,
+						worstRest,
+						restName,
+						mArm,
+						worstLeg,
+						legName,
+						worstAdded,
+						addedName
+					)
+				)
+			end
+			print(
+				"[A-217] row 68b (touch -2..+4 hips, -16..+4 joints; 36 cases):"
+					.. string.char(10)
+					.. table.concat(lines, string.char(10))
+			)
+		end,
+		{ slow = true }
+	)
+
+	test(
+		"row 68c (T-208 part A): the legs (hips, knees, ankles) <= 12 deg a frame over touch -16 .. +4",
 		function()
 			for _, fps in FPS do
 				for _, c in cases() do
-					local frames = RigidDrive.run(c[2], fps, c[3])
-					local w = window(frames, fps, -math.ceil(16 * fps / 60), math.ceil(4 * fps / 60), c[1])
-					expect.truthy(w.step <= 12, `{c[1]} @ {fps}: {w.stepName}`)
-					local h = window(frames, fps, -math.ceil(2 * fps / 60), math.ceil(4 * fps / 60), c[1])
-					expect.truthy(h.hip <= 0.1, `{c[1]} @ {fps}: {h.hipName}`)
+					local sp = split(
+						RigidDrive.run(c[2], fps, c[3]),
+						fps,
+						-math.ceil(16 * fps / 60),
+						math.ceil(4 * fps / 60),
+						c[1]
+					)
+					expect.truthy(sp.leg <= 12 + 1e-3, `{c[1]} @ {fps}: {sp.leg} ({sp.legName})`)
 				end
 			end
 		end,
 		{
-			pending = "T-208 part A, Q-166 item 3 (the rigid hips' kept fraction flips + the legs' drop at the touch)",
+			pending = "T-208 part A, Q-168 (the layered footwork / body layer's own leg steps up to 22 deg, and the rigid hips' Root move adds up to 19 deg on a near-straight knee)",
 		}
 	)
 end

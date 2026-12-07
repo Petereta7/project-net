@@ -4367,7 +4367,13 @@ return function(test)
 			has("if rcP.Rigid >= 0.5 then")
 			has("ArmReach.rigidReceive(")
 			has("ReceiveContact.rigidCaps(bodyShift, rcP, bodyStep)")
-			has("if skip then 0 else hipSpeed * dt")
+			has("if skip then 0 else hipStep * dt") -- A-217 item 3 (b): the final Root offset <= HipStep a second
+			has("{ k = st.rcK, kMove = hipSpeed * dt, root = st.rcRoot }") -- A-217 item 3 (a): k carried
+			has("ReceiveContact.rateLimit(last, Vector3.zero, hipStep, dt)") -- A-217: the let-go at HipStep
+			has("ReceiveContact.capArms(pose, st.rcApplied or preArms, math.min(cap, PoseGuard.STEP_MAX))") -- A-217 item 3 (c)
+			has("ReceiveContact.elbowHold(pose),") -- A-217 item 1
+			has('"rcK", -- A-217')
+			has("st.rcK, st.rcRoot, st.rcApplied = nil, nil, nil")
 			has("return letGoHips(pose)")
 			has("warnSkew(st, info.skew)")
 			has("st.rcHip = nil")
@@ -6117,6 +6123,7 @@ return function(test)
 					local st: ReceiveContact.FrameState = {}
 					local prev: ReceiveContact.BodyPrev? = nil
 					local hip = Vector3.zero
+					local carryK: number?, carryRoot: Vector3? = nil, nil -- A-217 item 3
 					local solvedPrev: { [string]: { number } } = {}
 					local base0 = ankles(STANCE)
 					local feetT0: number? = nil
@@ -6204,6 +6211,12 @@ return function(test)
 									f.w
 								)
 							end
+							-- A-217 (as BodyAnimator): the elbows ease to ElbowSet; k and the final Root are carried at HipStep
+							leaned = ReceiveContact.setElbows(
+								leaned,
+								ReceiveContact.elbowSet(ReceiveContact.elbowHold(leaned), t, f.tc, P),
+								f.w
+							)
 							local body, solved, ri = ArmReach.rigidReceive(
 								ROOT,
 								leaned,
@@ -6218,9 +6231,11 @@ return function(test)
 								legsR,
 								f.w,
 								hip,
-								P.HipSpeed * dt
+								P.HipStep * dt,
+								{ k = carryK, kMove = P.HipSpeed * dt, root = carryRoot }
 							)
 							hip = ri.shift
+							carryK, carryRoot = ri.k, ri.root
 							solved = ReceiveContact.limitPair(
 								solvedPrev,
 								solved,
