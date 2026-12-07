@@ -216,7 +216,13 @@ local function setScene(
 	}
 end
 
-local function quickScene(sim: Sim): Scene
+-- `start` (optional): the middle's start as (X, Z) in team A's own frame (default (12, 1), the scene as built for
+-- T-148; T-234's live twin starts it elsewhere, ThreatScenes.quickFrom)
+local function quickScene(sim: Sim, start: { number }?): Scene
+	local sx, sz = 12, 1
+	if start then
+		sx, sz = start[1], start[2]
+	end
 	local side = sideOf("A")
 	local setter = byRole(sim, "A", "setter")
 	local mid = frontOf(sim, "A", "middle") :: Bot
@@ -237,10 +243,10 @@ local function quickScene(sim: Sim): Scene
 		end
 	end
 	return {
-		name = "quick",
+		name = if start then `quick@{sx},{sz}` else "quick",
 		place = {
 			[setter.id] = Vector3.new(contact.X, STAND, contact.Z),
-			[mid.id] = Vector3.new(side * 12, STAND, -side * 1),
+			[mid.id] = Vector3.new(side * sx, STAND, -side * sz),
 			[passer.id] = Vector3.new(passFrom.X, STAND, passFrom.Z),
 		},
 		lead = {
@@ -559,7 +565,12 @@ for _, tempo in { "Medium", "Quick" } do
 		})
 	end
 end
-table.insert(list, { name = "quick", build = quickScene })
+table.insert(list, {
+	name = "quick",
+	build = function(sim)
+		return quickScene(sim)
+	end,
+})
 for _, f in { 0.4, 0.55, 0.7 } do
 	table.insert(list, {
 		name = `ape{math.floor(f * 10 + 0.5)}`,
@@ -583,6 +594,22 @@ for _, f in { 0.4, 0.55, 0.7 } do
 			return apeScene(sim, f, true)
 		end,
 	})
+end
+
+-- T-234 re-pin pass: scenes outside the list (the list's rows and counts stay as they are), for live twins and scans.
+-- The quick scene with the middle starting at (x, z) in team A's frame (the list's "quick" = (12, 1)).
+function ThreatScenes.quickFrom(x: number, z: number): (sim: Sim) -> Scene?
+	return function(sim)
+		return quickScene(sim, { x, z })
+	end
+end
+
+-- The decoy scene (A's middle standing on the set's path at `f` of its flight, the pin hitter hits) for any tempo
+-- (the list's decoyF = decoy(F, "Medium")).
+function ThreatScenes.decoy(f: number, tempo: string): (sim: Sim) -> Scene?
+	return function(sim)
+		return setScene(sim, `decoy{f}{tempo}`, tempo, nil, "pin", f)
+	end
 end
 
 return ThreatScenes

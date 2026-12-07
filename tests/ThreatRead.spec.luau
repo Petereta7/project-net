@@ -32,11 +32,18 @@ local expect = require("./expect")
 
 local SEED = 14800
 
+-- T-234 re-pin pass: the quick scene's live twin (outside ThreatScenes.list; see the twins' comment below)
+local QUICK_LIVE = "quick@16,-1"
+local EXTRA: { [string]: (any) -> any } = { [QUICK_LIVE] = ThreatScenes.quickFrom(16, -1) }
+
 local function scene(name: string): (any) -> any
 	for _, sc in ThreatScenes.list do
 		if sc.name == name then
 			return sc.build
 		end
+	end
+	if EXTRA[name] then
+		return EXTRA[name]
 	end
 	error(`no scene {name}`)
 end
@@ -108,7 +115,7 @@ local function allUp(names: { string }, chargedPeak: number?)
 end
 
 return function(test)
-	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); tests/ChargePre234; live twins: T-234 re-pin pass
 	test = require("./ChargePre234")(test, {
 		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",
 		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked",
@@ -124,7 +131,7 @@ return function(test)
 		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",
 		"T-229 mutation: Bot.MinBlockValue 0 fails the out-of-reach row",
 	})
-	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
+	-- T-241: scenes found on the T-235 jump (one shared float); tests/JumpPre241; live twins: T-234 re-pin pass
 	test = require("./JumpPre241")(test, {
 		"R-184 / A-155: at the default the middle's Quick is blocked by a charged box",
 	})
@@ -341,33 +348,62 @@ return function(test)
 	-- R-184 item 2: the middle's own Quick (the set read's charge start is about the set contact on the faster ball):
 	-- the middle blocker charges as high as fits from its arrival (Bot.ChargedPeak) and touches the quick; with the
 	-- pre-R-184 options (plan / uncharged peak / late) no option is worth Bot.MinBlockValue and nobody blocks.
-	test("R-184 / A-155: at the default the middle's Quick is blocked by a charged box", function()
-		local r = run("quick", 60, 1)
+	local function quickBlockedRow(name: string)
+		local r = run(name, 60, 1)
 		local b = upAtContact(r)
 		assert(b, "a blocker in the air at the contact")
 		expect.equal(r.after, `Block by {b.id}`, "block touch")
+	end
+	local QUICK_BLOCKED = "R-184 / A-155: at the default the middle's Quick is blocked by a charged box"
+	test(QUICK_BLOCKED, function()
+		quickBlockedRow("quick")
 	end)
 
 	-- A-155 step 3 mutation: the set read places the middle's contact at the set's destination (not a quick), so with
 	-- the quick gate from the read's contact time alone (no A-151 threat) the narrowed cpeak never goes up on it.
-	test(
-		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked",
-		function()
-			BotBrain._cpeakReadOnlyForTests = true
-			local ok, err = pcall(function()
-				local r = run("quick", 60, 1, nil, 1)
-				assert(upAtContact(r) == nil, "mutation: nobody in the air at the contact")
-			end)
-			BotBrain._cpeakReadOnlyForTests = false
-			assert(ok, err)
-		end
-	)
+	local function cpeakGateMutant(name: string)
+		BotBrain._cpeakReadOnlyForTests = true
+		local ok, err = pcall(function()
+			local r = run(name, 60, 1, nil, 1)
+			assert(upAtContact(r) == nil, "mutation: nobody in the air at the contact")
+		end)
+		BotBrain._cpeakReadOnlyForTests = false
+		assert(ok, err)
+	end
+	local CPEAK_MUTANT =
+		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked"
+	test(CPEAK_MUTANT, function()
+		cpeakGateMutant("quick")
+	end)
 
 	-- R-186 item 4, re-stated on A-155's flip: the contrast, pre-R-184 options only (Bot.ChargedPeak 0)
-	test("R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick", function()
-		local o = run("quick", 60, 1, nil, 0)
+	local function noPeakContrast(name: string)
+		local o = run(name, 60, 1, nil, 0)
 		expect.equal(#o.blockers, 0, "flag 0: no block task")
 		assert(not string.find(o.after or "", "^Block"), `flag 0: no block touch ({o.after})`)
+	end
+	local NO_PEAK = "R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick"
+	test(NO_PEAK, function()
+		noPeakContrast("quick")
+	end)
+
+	-- T-234 re-pin pass: live twins of the three quick rows above (they keep their ChargePre234 / JumpPre235 / JumpPre241
+	-- pins). On today's Config the list's "quick" (the middle from (12, 1)) puts blocker 103 in the air but the spike
+	-- passes it (Dive by 104), and someone goes up under the mutant and at ChargedPeak 0 too, on every seed 14800-14809
+	-- (the seed doesn't change the scene). Scan (Dec 7, ThreatScenes.quickFrom, seed 14800): the middle's start X 8-16 x
+	-- Z -3..3 x the Quick point Z -2 / 0 / 2 x the set's flight 0.8-1.2 of the Quick tempo: 118 of 300 starts are
+	-- blocked at the default, 13 also pass the mutant and the contrast. At the real Quick flight (scale 1) and point
+	-- (Z 0), start X 14-18 step 1 x Z -2..1 step 0.5: 5 of 35 blocked, 2 pass all three ((16, -1) and (15, 0)): a narrow
+	-- scene. The twins use (16, -1). Each twin is the others' mutant: the gate mutant / ChargedPeak 0 leave this
+	-- Quick unblocked, and the default blocks it, so the three rows assert three different outcomes of one scene.
+	test(`{QUICK_BLOCKED} (live ball)`, function()
+		quickBlockedRow(QUICK_LIVE)
+	end)
+	test(`{CPEAK_MUTANT} (live ball)`, function()
+		cpeakGateMutant(QUICK_LIVE)
+	end)
+	test(`{NO_PEAK} (live ball)`, function()
+		noPeakContrast(QUICK_LIVE)
 	end)
 
 	test("A-147: glideReach is the driver's glide arc; crossSlack signs", function()

@@ -144,11 +144,11 @@ return function(rawTest)
 	local test = require("./JumpPre235")(flagTest :: any, {
 		"A-153(b): every scene's take-off read lands on the real contact (quick included)",
 	})
-	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); tests/ChargePre234; live twins: T-234 re-pin pass
 	test = require("./ChargePre234")(test, {
 		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
 	})
-	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
+	-- T-241: scenes found on the T-235 jump (one shared float); tests/JumpPre241; live twins: T-234 re-pin pass
 	test = require("./JumpPre241")(test, {
 		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
 	})
@@ -162,36 +162,45 @@ return function(rawTest)
 		end)
 	end)
 
-	test(
-		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
-		function()
-			local r: any = nil
-			Tune.withOverrides({ ["Bot.ThreatRead"] = 1 }, function()
-				for _, sc in ThreatScenes.list do
-					if sc.name == "quick" then
-						r = ThreatScenes.run(sc.build, 60, 14800)
-					end
-				end
-			end)
-			assert(r, "the quick scene ran")
-			local up: any = nil
-			for _, b in r.blockers do
-				if b.apexIn ~= nil then
-					up = b
+	local QUICK_BOX_ROW =
+		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)"
+	local function quickBoxRow()
+		local r: any = nil
+		Tune.withOverrides({ ["Bot.ThreatRead"] = 1 }, function()
+			for _, sc in ThreatScenes.list do
+				if sc.name == "quick" then
+					r = ThreatScenes.run(sc.build, 60, 14800)
 				end
 			end
-			assert(up, "a blocker in the air at the contact")
-			expect.truthy(up.crossTop > r.crossY + 2, `box top {up.crossTop} over the ball {r.crossY}`)
-			expect.truthy(
-				up.readGap <= BotBrain.blockHalfSpan() + 0.5,
-				`box on the read crossing: {up.readGap}`
-			)
-			expect.truthy(
-				math.abs(r.crossZ - r.readCrossZ) > BotBrain.blockHalfSpan() + 0.5,
-				`the angled spike crosses off the read crossing: {r.crossZ} vs {r.readCrossZ}`
-			)
+		end)
+		assert(r, "the quick scene ran")
+		local up: any = nil
+		for _, b in r.blockers do
+			if b.apexIn ~= nil then
+				up = b
+			end
 		end
-	)
+		assert(up, "a blocker in the air at the contact")
+		expect.truthy(up.crossTop > r.crossY + 2, `box top {up.crossTop} over the ball {r.crossY}`)
+		expect.truthy(up.readGap <= BotBrain.blockHalfSpan() + 0.5, `box on the read crossing: {up.readGap}`)
+		expect.truthy(
+			math.abs(r.crossZ - r.readCrossZ) > BotBrain.blockHalfSpan() + 0.5,
+			`the angled spike crosses off the read crossing: {r.crossZ} vs {r.readCrossZ}`
+		)
+	end
+	test(QUICK_BOX_ROW, quickBoxRow)
+	-- T-234 re-pin pass: the same row on today's Config (the row above keeps its ChargePre234 / JumpPre241 pins); the
+	-- quick scene (tests/ThreatScenes, seed 14800) passes as is.
+	test(`{QUICK_BOX_ROW} (live ball)`, quickBoxRow)
+	-- the flat pass (BotBrain._flatContactForTests) moves the read: on today's Config the hitter's angled spike then
+	-- crosses on the read crossing (2.44 vs -1.33, Dec 7), so the row's third check catches it
+	test("T-234 mutation: the flat pass fails the flag-1 quick box row (live ball)", function()
+		BotBrain._flatContactForTests = true
+		local ok, err = pcall(quickBoxRow)
+		BotBrain._flatContactForTests = false
+		expect.truthy(not ok, "the flat-pass mutant is caught")
+		expect.truthy(string.find(tostring(err), "read crossing", 1, true) ~= nil, tostring(err))
+	end)
 
 	test(
 		"A-153(b): a set over the column while the hitter rises is read where the hand comes up to it",

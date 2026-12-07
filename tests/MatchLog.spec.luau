@@ -113,7 +113,7 @@ local function recordR070(noSticky: boolean): MatchRecord.Recording
 end
 
 return function(test)
-	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); tests/ChargePre234; live twins: T-234 re-pin pass
 	test = require("./ChargePre234")(test, {
 		"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",
 		"R-074 / R-065: owners that never press (ownersMiss): backups are assigned, and nothing is refused (no stale backup)",
@@ -556,37 +556,41 @@ return function(test)
 		end,
 		{ slow = true }
 	)
-	test(
-		"R-074 / R-065: owners that never press (ownersMiss): backups are assigned, and nothing is refused (no stale backup)",
-		function()
-			-- seed 8502, 20 rallies: 10 set / 2 receive backups. Each backup decides at the owner's press + 2 x latency +
-			-- one frame (BotBrain.backupDecideAt), so it presses only if its box still meets the ball from then. Today
-			-- none does: the ball is past every box by then (Q-025), and the backup stays as cover.
-			local rec = MatchRecord.record({
-				fps = 60,
-				teamSize = 6,
-				seed = 8502,
-				difficulty = 1,
-				ownersMiss = true,
-				tune = { ["Ball.TimeScale"] = 1 }, -- T-140: the rallies this row was counted on
-			}, 20, "t")
-			local logs = {}
-			local skipped = 0
-			for _, line in rec.lines do
-				local e = MatchLog.decode(line)
-				table.insert(logs, e)
-				if e.ev == "decision" and e.action == "skip_press" then
-					skipped += 1
-				end
+	local R074_ROW =
+		"R-074 / R-065: owners that never press (ownersMiss): backups are assigned, and nothing is refused (no stale backup)"
+	local function r074Row()
+		-- seed 8502, 20 rallies: 10 set / 2 receive backups. Each backup decides at the owner's press + 2 x latency +
+		-- one frame (BotBrain.backupDecideAt), so it presses only if its box still meets the ball from then. Today
+		-- none does: the ball is past every box by then (Q-025), and the backup stays as cover.
+		local rec = MatchRecord.record({
+			fps = 60,
+			teamSize = 6,
+			seed = 8502,
+			difficulty = 1,
+			ownersMiss = true,
+			tune = { ["Ball.TimeScale"] = 1 }, -- T-140: the rallies this row was counted on
+		}, 20, "t")
+		local logs = {}
+		local skipped = 0
+		for _, line in rec.lines do
+			local e = MatchLog.decode(line)
+			table.insert(logs, e)
+			if e.ev == "decision" and e.action == "skip_press" then
+				skipped += 1
 			end
-			local c = MatchRecord.summarise({ logs }).counts
-			expect.truthy(skipped > 0, "owners skipped their presses")
-			expect.truthy((c.backupsSet or 0) + (c.backupsReceive or 0) > 0, "backups assigned")
-			expect.equal(c.rejected or 0, 0, "no refused touch (no stale backup)")
-			expect.equal(c.invariantFails or 0, 0)
-		end,
-		{ slow = true }
-	)
+		end
+		local c = MatchRecord.summarise({ logs }).counts
+		expect.truthy(skipped > 0, "owners skipped their presses")
+		expect.truthy((c.backupsSet or 0) + (c.backupsReceive or 0) > 0, "backups assigned")
+		expect.equal(c.rejected or 0, 0, "no refused touch (no stale backup)")
+		expect.equal(c.invariantFails or 0, 0)
+	end
+	test(R074_ROW, r074Row, { slow = true })
+	-- T-234 re-pin pass: the same row on today's Config (the row above keeps its ChargePre234 pin). Seed 8502 passes as
+	-- is. Mutant (by hand, Dec 7, on this twin): BotBrain.backupWorth always false fails "backups assigned". (A
+	-- backupDecideAt with no 2 x latency wait still passes here: with ownersMiss no owner touch lands for a backup to
+	-- be stale behind.)
+	test(`{R074_ROW} (live ball)`, r074Row, { slow = true })
 
 	test(
 		"R-069 fix 2 / A-062: ownersMiss with Bot.Reflex 2: the backup dives for the visibly missed ball and saves more than at 0",

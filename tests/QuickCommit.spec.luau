@@ -53,7 +53,7 @@ local function blockTouch(r: { [string]: any }): boolean
 end
 
 return function(test)
-	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); tests/ChargePre234; no live scene (T-234 re-pin pass scan below)
 	test = require("./ChargePre234")(test, {
 		"A-151: the trade-off: a decoy pulls the commit and the pin's block touch is lost",
 	})
@@ -62,6 +62,10 @@ return function(test)
 	test = require("./JumpPre235")(test, {
 		"A-151: the trade-off: a decoy pulls the commit and the pin's block touch is lost",
 	})
+	-- T-234 re-pin pass: no live scene for the trade-off, so the pins stay. Scan (Dec 7, today's Config, seed 14800,
+	-- ThreatScenes.decoy(F, tempo), F 0.15-0.85 step 0.05, Bot.DiveSearch 1 and 0): Medium: flag 0 never block-touches
+	-- the pin (landed / ended at every F, both dive paths), so there is no block touch for a commit to lose (flag 1 even
+	-- gains one, Block by 102, at F 0.25 / 0.3 / 0.4, and 0.15 on the old dive path); Quick: the pin hitter never spikes.
 	test("A-151: flag 0 (default) commits nobody in any scene", function()
 		expect.equal(Config.Bot.QuickCommit, 0, "default off")
 		for _, sc in ThreatScenes.list do

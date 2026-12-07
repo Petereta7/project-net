@@ -3553,3 +3553,31 @@ twins: a pin on a twin means no row checks that logic on today's ball. Each one 
 - **Checks:** the six specs (`--select`, 98 rows) **PASS** (290 s). `lune run tools/check_all` **PASS: all 7 checks** (274 s; cache + affected 27 of 327 specs). Hash 1cb2ec23 unchanged (tests only).
 - **Next (B):** slice 2 (the three live-as-is twins + the ThreatScenes rows), then slice 3 (RunAttack, SetPredictsHitter, the MatchLog
   re-scan), then T-236 part B.
+
+### T-234 re-pin pass, slice 2 — DONE: live twins for MatchLog R-074, TakeoffContact A-153(b), VisibleStateGuard Q-054 and the three ThreatRead quick rows; QuickCommit's trade-off has no live scene (Coder B)
+Tests only: `default_hash` **1cb2ec23 unchanged** (no `src/` change). No Studio. The pinned originals keep their pins; each twin is the
+same body registered as `<name> (live ball)` with no Pre pin.
+| Row (spec) | Pins on the original | Live twin | Mutant on the twin |
+|---|---|---|---|
+| MatchLog R-074 / R-065 (ownersMiss backups) | ChargePre234 | seed 8502 **passes as is** | `BotBrain.backupWorth` always false (by hand): fails "backups assigned". (`backupDecideAt` with no latency wait still passes: with ownersMiss no owner touch lands for a backup to be stale behind; noted in the comment) |
+| TakeoffContact A-153(b) flag 1 (the Quick meets a box on the read crossing) | ChargePre234, JumpPre241 | the list's "quick" scene **passes as is** | new row "T-234 mutation: the flat pass fails the flag-1 quick box row (live ball)": `_flatContactForTests` fails it on the read-crossing check (2.44 vs −1.33) |
+| VisibleStateGuard Q-054 (vacuous for the tuner) | JumpPre235 (+ BallTime1, kept on both) | **passes as is** | `checkInvariance`'s `vacuous` never cleared (by hand): fails "the opposite scene still blocks" (line 110) on pinned and twin |
+| ThreatRead R-184 / A-155 "Quick blocked by a charged box" | JumpPre241 | **re-found:** `ThreatScenes.quickFrom(16, -1)` | the A-155 gate mutant twin (nobody up) |
+| ThreatRead A-155 mutation (gate without the threat) | ChargePre234, JumpPre235 | same scene | it is the mutant of the row above; the default (blocked) is its contrast |
+| ThreatRead R-184 contrast (ChargedPeak 0) | ChargePre234, JumpPre235 | same scene | ditto |
+- **Why the quick scene was re-found:** on today's Config the list's "quick" (middle from (12, 1)) puts blocker 103 in the air but the
+  spike gets past (Dive by 104); someone also goes up under the gate mutant and at ChargedPeak 0. Identical on seeds 14800–14809 (the seed
+  doesn't change the scene). **Scan** (seed 14800, middle start X 8–16 × Z −3..3 × Quick point Z −2/0/2 × set flight 0.8–1.2 of the
+  Quick tempo = 300 scenes): 118 blocked at the default, 13 also pass the mutant and the contrast. At the real Quick flight and point, X
+  14–18 step 1 × Z −2..1 step 0.5: 5 of 35 blocked, **2 pass all three ((16, −1), (15, 0))**: a narrow scene, said in the comment. Worth
+  knowing: on today's ball the middle's Quick is **not block-touched from most starts** (a measurement, no bot change here).
+- **`tests/ThreatScenes`:** `quickScene` takes an optional start; new `ThreatScenes.quickFrom(x, z)` and `ThreatScenes.decoy(f, tempo)`
+  builders **outside** `ThreatScenes.list`, so the list's rows, the "n ≥ 10 scenes" count and block_trace are unchanged.
+- **No live scene (pins stay):** QuickCommit "A-151: the trade-off" — scan `ThreatScenes.decoy(F, tempo)`, F 0.15–0.85 step 0.05,
+  DiveSearch 1 and 0: Medium: **flag 0 never block-touches the pin** (landed / ended at every F), so there is no touch for the commit to
+  lose; flag 1 even gains one (Block by 102 at F 0.25 / 0.3 / 0.4); Quick: the pin hitter never spikes. ThreatRead "R-184 mid0.3 Medium"
+  already has T-229's live twin (mid0.5 Quick, no pins, passing): nothing owed.
+- **Checks:** the six specs PASS (rows above, `--select`). `lune run tools/check_all` **PASS: all 7 checks** (222 s; cache + affected
+  25 of 327 specs; 3747 tests). Hash 1cb2ec23 unchanged (tests only).
+- **Next (B):** slice 3 = RunAttack ×3 (A-077 item 1, R-093, R-184 item 1), SetPredictsHitter A-178 (69.2 % vs the 70 % bar), the
+  MatchLog R-070 re-scan on today's Config; then T-236 part B.

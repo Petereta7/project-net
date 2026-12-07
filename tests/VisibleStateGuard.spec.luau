@@ -61,6 +61,7 @@ return function(test)
 		"Q-052: the defaults pass the moved R-075 check",
 		"Q-052: a param layer passes through Tune.withOverrides (defaults as a layer, and a tunable moved)",
 		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",
+		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row (live ball)",
 		"A-089: the defaults are non-vacuous in both scenes, and the scenes are a different set and attack",
 		"Q-052 mutation: a defence plan that reads the hitter's hidden choice fails the check",
 	})
@@ -81,53 +82,57 @@ return function(test)
 		end
 	)
 
-	test(
-		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",
-		humanLimits(function()
-			-- bot_tune smoke gen 1 #1 (seed 1): the defence doesn't block the row's set at difficulty 0 with these params.
-			-- T-127 (Block box 5.8 x 6.8, up 0.2): at its MinBlockValue 0.807 neither scene blocks any more (vacuous, both
-			-- notes), so the bar is re-pinned to 0.25 (default 0.1): outside still loses its block (it does from 0.1 up),
-			-- opposite still blocks (it does up to ~0.34), i.e. exactly one scene's precondition is broken again.
-			-- A-155: pinned at Bot.ChargedPeak 0 (the scene's pre-A-155 block options; with the narrowed charged block the
-			-- outside scene blocks again at 0.25, so neither precondition breaks).
-			local set = {
-				["Bot.ChargedPeak"] = 0,
-				["Bot.MinBlockValue"] = 0.25,
-				["Bot.ReadSpreadTc"] = 0.217533971943425,
-				["Bot.ReadTemperature"] = 0.32271835264212578,
-			}
-			local strict = Tune.withOverrides(set, VisibleStateGuard.check)
-			expect.truthy(
-				strict ~= nil and string.find(strict, "the defence blocks", 1, true) ~= nil,
-				tostring(strict)
-			)
-			local why, notes, both = Tune.withOverrides(set, VisibleStateGuard.checkInvariance)
-			expect.equal(why, nil)
-			expect.equal(#notes, 1)
-			expect.truthy(string.sub(notes[1], 1, 8) == "outside ", notes[1])
-			-- A-089: the opposite scene still blocks, so the set is not vacuous (vacuous = every scene failed)
-			expect.equal(both, false)
-			local g, vacuous = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)(set)
-			expect.equal(g, nil)
-			expect.equal(vacuous, false)
-			-- with the outside scene alone (the pre-A-089 guard) the same set is vacuous
-			local outside = { VisibleStateGuard.SCENES[1] }
-			local g1, vacuous1 = BotTune.visibleGuard(function()
-				return VisibleStateGuard.checkInvariance(outside)
-			end)(set)
-			expect.equal(g1, nil)
-			expect.equal(vacuous1, true)
-			-- and a set fails both only when each scene's precondition fails: the outside scene twice stands in for it
-			local _, n2, both2 = Tune.withOverrides(set, function()
-				return VisibleStateGuard.checkInvariance({ outside[1], outside[1] })
-			end)
-			expect.equal(#n2, 2)
-			expect.equal(both2, true)
-			expect.equal(select(2, BotTune.visibleGuard(VisibleStateGuard.checkInvariance)({})), false)
-			-- the message carries no machine path
-			expect.truthy(string.sub(strict :: string, 1, 6) == "tests/", strict)
+	local Q054_ROW =
+		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row"
+	local q054Row = humanLimits(function()
+		-- bot_tune smoke gen 1 #1 (seed 1): the defence doesn't block the row's set at difficulty 0 with these params.
+		-- T-127 (Block box 5.8 x 6.8, up 0.2): at its MinBlockValue 0.807 neither scene blocks any more (vacuous, both
+		-- notes), so the bar is re-pinned to 0.25 (default 0.1): outside still loses its block (it does from 0.1 up),
+		-- opposite still blocks (it does up to ~0.34), i.e. exactly one scene's precondition is broken again.
+		-- A-155: pinned at Bot.ChargedPeak 0 (the scene's pre-A-155 block options; with the narrowed charged block the
+		-- outside scene blocks again at 0.25, so neither precondition breaks).
+		local set = {
+			["Bot.ChargedPeak"] = 0,
+			["Bot.MinBlockValue"] = 0.25,
+			["Bot.ReadSpreadTc"] = 0.217533971943425,
+			["Bot.ReadTemperature"] = 0.32271835264212578,
+		}
+		local strict = Tune.withOverrides(set, VisibleStateGuard.check)
+		expect.truthy(
+			strict ~= nil and string.find(strict, "the defence blocks", 1, true) ~= nil,
+			tostring(strict)
+		)
+		local why, notes, both = Tune.withOverrides(set, VisibleStateGuard.checkInvariance)
+		expect.equal(why, nil)
+		expect.equal(#notes, 1)
+		expect.truthy(string.sub(notes[1], 1, 8) == "outside ", notes[1])
+		-- A-089: the opposite scene still blocks, so the set is not vacuous (vacuous = every scene failed)
+		expect.equal(both, false)
+		local g, vacuous = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)(set)
+		expect.equal(g, nil)
+		expect.equal(vacuous, false)
+		-- with the outside scene alone (the pre-A-089 guard) the same set is vacuous
+		local outside = { VisibleStateGuard.SCENES[1] }
+		local g1, vacuous1 = BotTune.visibleGuard(function()
+			return VisibleStateGuard.checkInvariance(outside)
+		end)(set)
+		expect.equal(g1, nil)
+		expect.equal(vacuous1, true)
+		-- and a set fails both only when each scene's precondition fails: the outside scene twice stands in for it
+		local _, n2, both2 = Tune.withOverrides(set, function()
+			return VisibleStateGuard.checkInvariance({ outside[1], outside[1] })
 		end)
-	)
+		expect.equal(#n2, 2)
+		expect.equal(both2, true)
+		expect.equal(select(2, BotTune.visibleGuard(VisibleStateGuard.checkInvariance)({})), false)
+		-- the message carries no machine path
+		expect.truthy(string.sub(strict :: string, 1, 6) == "tests/", strict)
+	end)
+	test(Q054_ROW, q054Row)
+	-- T-234 re-pin pass: the same row on today's jump (the row above keeps its JumpPre235 pin; both keep BallTime1, which
+	-- this pass doesn't touch). Both scenes pass as is. Mutant (by hand, Dec 7, on this twin): checkInvariance's
+	-- `vacuous` never cleared (always true) fails "the opposite scene still blocks".
+	test(`{Q054_ROW} (live ball)`, q054Row)
 
 	test(
 		"A-089: the defaults are non-vacuous in both scenes, and the scenes are a different set and attack",
