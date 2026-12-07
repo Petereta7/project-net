@@ -1,4 +1,11 @@
 {
+  "env": {
+    "BASH_DEFAULT_TIMEOUT_MS": "14400000",
+    "BASH_MAX_TIMEOUT_MS": "14400000",
+    "BASH_DEFAULT_BACKGROUND_TIMEOUT_MS": "14400000",
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "14400000",
+    "MCP_TOOL_TIMEOUT": "900000"
+  },
   "permissions": {
     "allow": [
       "Read",
