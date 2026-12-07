@@ -309,7 +309,7 @@ local function inStance(): boolean
 end
 
 local function receiveCharge(): number
-	return math.clamp((GameClock.localNow() - st.receiveChargeStart) / Tune.get("Receive.ChargeTime"), 0, 1)
+	return TouchMath.receiveCharge(GameClock.localNow() - st.receiveChargeStart)
 end
 
 local function hitboxMult(): number

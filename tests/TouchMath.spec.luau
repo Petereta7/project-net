@@ -1127,6 +1127,19 @@ return function(test)
 		expect.near(TouchMath.spikeCharge(1), 1, 1e-12, "capped")
 	end)
 
+	-- T-234 prep: the receive charge is a pure helper (ActionController's was inline), held time / Receive.ChargeTime
+	test("T-234: receiveCharge = held / Receive.ChargeTime, clamped 0..1, read live", function()
+		local ct = Tune.get("Receive.ChargeTime")
+		expect.near(TouchMath.receiveCharge(0), 0, 1e-12, "no hold")
+		expect.near(TouchMath.receiveCharge(ct / 2), 0.5, 1e-12, "half the charge time")
+		expect.near(TouchMath.receiveCharge(ct), 1, 1e-12, "full at Receive.ChargeTime")
+		expect.near(TouchMath.receiveCharge(ct + 5), 1, 1e-12, "capped")
+		expect.near(TouchMath.receiveCharge(-1), 0, 1e-12, "a negative hold is 0")
+		Tune.withOverrides({ ["Receive.ChargeTime"] = 0.5 }, function()
+			expect.near(TouchMath.receiveCharge(0.25), 0.5, 1e-12, "reads the live tune")
+		end)
+	end)
+
 	test("T-052: LMB held from the ground starts the spike charge at our take-off", function()
 		expect.truthy(
 			TouchMath.spikeStartFromGround(true, false, true),

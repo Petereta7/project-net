@@ -83,6 +83,11 @@ function TouchMath.receiveDistance(pitchDeg: number): number
 	return short + (long - short) * (1 - p / 90)
 end
 
+-- T-234: receive charge (0..1) after holding the bump `heldSeconds` (0 -> 1 over Receive.ChargeTime, clamped).
+function TouchMath.receiveCharge(heldSeconds: number): number
+	return math.clamp(heldSeconds / Tune.get("Receive.ChargeTime"), 0, 1)
+end
+
 -- T-033: fraction of the pass distance at `charge` (clamped 0..1): lerp(Receive.DistanceAtZeroCharge, 1, charge).
 function TouchMath.receiveChargeFactor(charge: number): number
 	local low = Tune.get("Receive.DistanceAtZeroCharge")

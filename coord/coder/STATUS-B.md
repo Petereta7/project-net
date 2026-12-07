@@ -3247,3 +3247,23 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (168 s, cache + affected full: 241 passed + 3388 cached + 2 pending =
   3631). The first run failed on the Balance pin above (fixed); a background-time-limit kill of an earlier run is not a failure.
 - **Next (B):** the SHARED POOL (top unclaimed item), unless the human answers `spike-fit-defence` with option 1.
+
+### T-234 — BLOCKED on Q-181 (the 0.57 s charge is ready, but no bot spike can be full: every bot contact is at or before its apex, 0.36–0.49 s); only the behaviour-neutral receive-charge helper lands (Coder B)
+- **Built and checked (not on main):** `Spike.ChargeTime` 0.4, `Set.ChargeTime` 0.35, `Receive.ChargeTime` 0.35 → **0.57** with the
+  human's comment; a T-234 row per action (full 1 ± 0.001 at 0.57 s, half at 0.285, one 60 fps frame short not full, the old hold not
+  full, each reads its tune; mutation = any one back to its old value fails); a HumanSet row (`fullHitY` / `humanHitY` = the hand 0.57 s
+  after a full standing take-off, read live); 3 literal pins updated. `check_all` on it: **FAIL, 20 rows** (3 literal pins I fixed + 17 bot
+  scenes, listed in Q-181). The patch is kept locally (`.cache/wip/T-234-B.patch`) and lands with Q-181's answer.
+- **Why it stopped:** `BotBrain.contactTau` meets the ball only on the rising branch or at the apex. The apex comes at 0.465 s (standing
+  full) / 0.491 s (running full), before 0.57, so a bot's best spike is charge 0.82 / 0.86 = quality **0.873 / 0.904** (was 1.0 from 0.4 s),
+  and the `RunRetryFull` retry (default 1) finds **0 of 38** plans on RunAttack's rescue grid (38 of 38 at 0.4). `fullHitY` 18.79 → 18.46,
+  now on the descent. Q-181 proposes letting bots meet the ball after the apex in the float (behind a flag) and re-pinning the 17 rows once.
+- **In this commit (no gameplay change):** `TouchMath.receiveCharge(heldSeconds)` (held / `Receive.ChargeTime`, clamped), used by
+  `ActionController`'s receive charge (was inline), so T-234's receive row tests the real path; TouchMath row "T-234: receiveCharge …"
+  (0 / half / full / capped / negative / reads the live tune). Q-181 in QUESTIONS.md.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (624 s, on the tree rebased onto 21e00b9c; 1431 passed + 2210 cached + 2
+  pending = 3643). `lune run tools/default_hash --record` on the earlier base cc6b040a: **c266769b** (inputs 1ff595596285, a fresh 60 x set
+  run): **unchanged** (a new pure function; the receive charge is the same math). Two pushes landed while I measured, so
+  `tools/default_hash.txt` stays upstream's (6ed1dfe3); check_all's only WARN is TouchMath (this commit's new function), not re-measured.
+- **Studio owed (lane A):** none from this commit (same math, same tune).
+- **Next (B):** T-238 (doesn't read `Spike.ChargeTime`), then back to T-234 on Q-181's answer.

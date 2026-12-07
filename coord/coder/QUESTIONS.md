@@ -2053,3 +2053,35 @@ delete tasks (or the decision) retag them.
 - **Proposed:** keep it. The label still sits at the called spot. If you want the old disc back for a human setter, the server could work out whether the setter
   is human. It could send a `human = true` flag, and the marker would draw the disc at `SetCall.target` for that case. That is a few lines plus
   a row.
+
+### Q-181 — T-234: at 0.57 s no bot spike can be full: every bot contact is at or before its jump's apex (0.36–0.49 s). Let bots meet the ball after the apex (in the float) so they can wait for a full charge? (Coder B, 2026-12-07 PST)
+- **Found while doing T-234** (the three ChargeTime 0.57 values, the helper and the rows are ready; the patch is kept locally, not on main).
+  `BotBrain.contactTau` plans a contact only on the rising branch or at the apex (`APEX_REACH` 1.2), and the spike charge starts at
+  take-off (T-052). Apex times on today's Config (`BotBrain.apexTime(launchVy(c, running))`):
+
+  | jump | ta (s) | charge at ta (0.57) | quality (speed / MaxSpeed) | at 0.4 |
+  |---|---|---|---|---|
+  | standing tap / half / full | 0.360 / 0.417 / 0.465 | 0.63 / 0.73 / 0.82 | 0.745 / 0.815 / **0.873** | full from 0.4 s |
+  | running tap / half / full | 0.400 / 0.449 / 0.491 | 0.70 / 0.79 / 0.86 | 0.793 / 0.853 / **0.904** | full from 0.4 s |
+
+  So the best bot spike is 0.90 of `Spike.MaxSpeed` (175 vs 194 studs/s), and `Bot.RunRetryFull` (default 1) can never find its plan:
+  on RunAttack's rescue grid the full-charge running scan finds **38 of 38 at 0.4 → 0 of 38 at 0.57** (`minTau` 0.57 > every `ta`).
+  `BotBrain.fullHitY` (A-116, "the full spike's hand") becomes a point **past** the standing apex (18.79 → 18.46), on the descent,
+  where the planner never meets the ball; T-223's human set height (`humanHitY`) follows it down 0.33.
+- **check_all on the patch: 20 rows red** (fast 13, slow 7). 3 are literal 0.4 / 0.35 pins (fixed in the patch: SetByTempo 18.79,
+  SetInput's 144 fps hold, TouchMath T-052). The other 17 are bot scenes that move with weaker / differently timed spikes:
+  RunAttack ×2 (RunRetryFull rescues 0; R-184 item 1's canonical run → stand), ThreatRead ×2 + TakeoffContact + QuickCommit (the
+  middle's Quick read / commit scenes), BlockAudit ×2 + BlockGlide (live-ball block scenes), JumpSet (tight passes jump-set 6 of 9),
+  SetCall ×2 (no call falls back any more), MatchLog ×2 (the R-070 scene is gone), MatchFormat ×2 (seeds 2 / 4 no longer go to 3
+  sets), EngineParity (block / share metrics off). Re-pinning those before the planner rule is settled would be wasted work, so
+  T-234 is not on main yet.
+- **Proposed:** (1) the human's own spike works this way: charge from take-off, so a full spike lands only after 0.57 s in the air,
+  in the float or on the way down. Give the bots the same option: `contactTau` also returns a **post-apex** time `tau >= minTau` while
+  the hand is still within `APEX_REACH` of the need (the float keeps a full running jump 0.31 below its apex at 0.57 s: 14.49 of
+  14.80), used by the `fullSpike` retry and by a new choice "wait for the full charge when the descent contact is no more than
+  `Bot.RunTie` lower" (same gate as `runBeatsStand`). Behind a flag `Bot.DescentSpike` (default 0 first, measured 60 × set vs the
+  T-234 hash, then the flip). (2) `fullHitY` stays "the hand when a full charge is reached" (now on the descent), since that is where
+  a full spike happens; T-223's human set height follows it. (3) Then re-pin the 17 scene rows on the final rule in one go.
+  Alternative: land T-234 as is (bots max 0.87 / 0.90) and re-pin the 17 rows now; (1) later. **I'd do (1) as part of T-234** unless
+  you prefer the alternative. T-235 (more hang, apexes / gravity kept) lengthens the float around the apex, so `ta` moves later, but I haven't measured whether a full running jump's `ta` reaches 0.57 s (a +0.08 s total hang adds at most ~0.04 s before the apex, so probably not); I'll print it in T-235.
+- Meanwhile I take T-238 next (it doesn't read `Spike.ChargeTime`).
