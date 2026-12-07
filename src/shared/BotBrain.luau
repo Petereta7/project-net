@@ -3511,6 +3511,23 @@ function BotBrain.setPredictsHitterOn(): boolean
 	return Tune.get("Bot.SetPredictsHitter") >= 0.5
 end
 
+-- T-233 (Bot.BlockersFromSet): the set choice counts an option's blockers from the set's contact, not from now.
+function BotBrain.blockersFromSetOn(): boolean
+	return Tune.get("Bot.BlockersFromSet") >= 0.5
+end
+
+-- T-233: the seconds of `left` (from now until the hitter meets the set) the opponents' block can use: all of it at
+-- Bot.BlockersFromSet 0 (before T-233); at 1 only the part after the set's contact at `setAt` (they read the set
+-- when it is made). Never more than `left`.
+function BotBrain.setBlockWindow(left: number, setAt: number, now: number): number
+	if BotBrain._setBlockWindowNowForTests or not BotBrain.blockersFromSetOn() then
+		return left
+	end
+	return left - math.max(setAt - now, 0)
+end
+
+BotBrain._setBlockWindowNowForTests = false -- T-233 mutation: the window always from now
+
 BotBrain._predictPlannedForTests = false -- A-178 mutation: predictAttacker plans the option's own hitter only
 
 -- A-178: the touch-3 attacker on a planned set path `setTraj` whose set contact is at `at` (our side `side`, the setter
@@ -4599,7 +4616,17 @@ local function chooseSet(
 			local pin = BotTeam.attackPoint(side, opt, p.Z)
 			-- one candidate per tempo (T-096 part 3), or the one legacy set; `point` = its contact point (a pin may
 			-- slide toward the setter, T-096 part 3 step 3), `slide` its studs
-			local candidates: { { left: number, plan: TempoPlan?, point: Vector3, slide: number, path: Trajectory.Trajectory? } } =
+			-- T-233: `at` = the set's contact time (the block's window starts there at Bot.BlockersFromSet 1)
+			local candidates: {
+				{
+					left: number,
+					at: number,
+					plan: TempoPlan?,
+					point: Vector3,
+					slide: number,
+					path: Trajectory.Trajectory?,
+				}
+			} =
 				{}
 			local tight = BotBrain.humanHitter(h) and opt ~= "pipe" -- (a local: no refinement of `opt` below)
 			if tight then
@@ -4623,10 +4650,13 @@ local function chooseSet(
 						BotBrain.humanSet(w.traj, tc, contact, pin.Z, tempo, power, side, math.abs(pin.X))
 					if plan then
 						local point = Vector3.new(plan.target.X, pin.Y, plan.target.Z)
-						table.insert(
-							candidates,
-							{ left = tc + plan.flight - w.now, plan = plan, point = point, slide = 0 }
-						)
+						table.insert(candidates, {
+							left = tc + plan.flight - w.now,
+							at = tc,
+							plan = plan,
+							point = point,
+							slide = 0,
+						})
 					end
 				end
 			elseif byTempo then
@@ -4642,15 +4672,18 @@ local function chooseSet(
 					if plan then
 						plan.at, plan.power = tc, power
 						local point = Vector3.new(plan.target.X, pin.Y, plan.target.Z)
-						table.insert(
-							candidates,
-							{ left = tc + plan.flight - w.now, plan = plan, point = point, slide = slide }
-						)
+						table.insert(candidates, {
+							left = tc + plan.flight - w.now,
+							at = tc,
+							plan = plan,
+							point = point,
+							slide = slide,
+						})
 					end
 				end
 			else
 				local left, path = setArrival(w, t, p, pin, side)
-				table.insert(candidates, { left = left, point = pin, slide = 0, path = path })
+				table.insert(candidates, { left = left, at = t, point = pin, slide = 0, path = path })
 			end
 			for _, c in candidates do
 				local left = c.left
@@ -4669,14 +4702,27 @@ local function chooseSet(
 					if pick and path then
 						predicted = pick.bot.id
 						local contact = Trajectory.positionAt(path, pick.plan.tc)
-						blockers = BotBrain.blockersFor(w, team, contact, pick.plan.tc - w.now, r)
+						blockers = BotBrain.blockersFor(
+							w,
+							team,
+							contact,
+							BotBrain.setBlockWindow(pick.plan.tc - w.now, c.at, w.now),
+							r
+						)
 						ready = ready or pick.bot.id ~= h.id
 					else
-						blockers = BotBrain.blockersFor(w, team, point, left, r)
+						blockers = BotBrain.blockersFor(
+							w,
+							team,
+							point,
+							BotBrain.setBlockWindow(left, c.at, w.now),
+							r
+						)
 						ready = false
 					end
 				else
-					blockers = BotBrain.blockersFor(w, team, point, left, r)
+					blockers =
+						BotBrain.blockersFor(w, team, point, BotBrain.setBlockWindow(left, c.at, w.now), r)
 				end
 				local tempo = if c.plan then c.plan.tempo else nil
 				table.insert(

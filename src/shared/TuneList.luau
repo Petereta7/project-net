@@ -647,6 +647,14 @@ add(
 ) -- A-178
 add(
 	"Bots",
+	"Bot.BlockersFromSet",
+	1,
+	0,
+	1,
+	"Bot set choice: count blockers from the set's contact, not the pass (1 = on)"
+) -- T-233
+add(
+	"Bots",
 	"Bot.DirectionRead",
 	1,
 	0,

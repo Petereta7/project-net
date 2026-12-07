@@ -799,6 +799,18 @@ local Config = {
 		-- A-180 (Q-131): neutral -> KILLED (kept); stays 0.
 		-- FLAG B made:A-178 decide:A-180 rule:A-178 state:KILLED
 		SetPredictsHitter = 0, -- A-178 TUNE (0 / 1)
+		-- T-233 (Q-171 / A-222): the set choice (chooseSet) counts an option's blockers over the time from the SET's contact
+		-- to the hitter's (the opponents read the set when it is made, plus their reaction), not from now (the pass). On
+		-- the T-225 / T-227 pass (≈ 2.2 s to the set) the count from now gives every option the whole front row (3), so the
+		-- middle's SetValue 1.2 always beats the pins' 1.0: 0 of 118 first-ball attacks from a pin (old pass: pins 2,
+		-- middle 3). 0 = from now (before T-233).
+		-- T-233 phase standard (flag 1 both teams vs c266769b, 60 x set x 4 phases, seeds 8500-8559): the pins come back
+		-- (seeds 8500-8509: 118 of 118 first-ball spikes from a pin, was 0) but first-ball side-out 73.9 -> 49.2 (-24.7
+		-- [-26.1, -23.3]), side-out -18.0 [-19.3, -16.7], kill -20.9 [-22.0, -19.8], dig +12.8 [11.7, 13.9]: today's
+		-- middle set, met first by an outside running in (the R-192 swap), kills 72 % of first balls, a pin set 51 %.
+		-- A-222's rule (pins return AND first-ball side-out doesn't fall) fails -> KILLED (kept), Q-173.
+		-- FLAG B made:T-233 decide:T-233 rule:A-222 state:KILLED
+		BlockersFromSet = 0, -- T-233 TUNE (0 / 1)
 		-- A-165 (Q-120): the block read's spike direction from visible state (BotBrain.directionCells): a hitter facing off
 		-- its net normal by more than DirectionFacingDeg (a human with shift lock faces its aim) is read along its facing;
 		-- else the read's window aims at the DirectionTop most open cells as the defence sees them (BotBrain.topTargets on

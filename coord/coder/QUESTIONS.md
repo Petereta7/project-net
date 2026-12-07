@@ -1882,3 +1882,23 @@ delete tasks (or the decision) retag them.
   re-pins each frame within HipStep. Then 68c / 70 assert ≤ 0.05 and the cost goes to the Studio readout with item 3's cuts. Rigid stays
   0 until then.
 - **Until answered:** the rows print the skate and counts and assert nothing new. I take T-202's 2-client strip next.
+
+### Q-173 — T-233: the pins drop out because the set choice charges every option the whole front row on today's long pass; counting blockers from the set's contact brings them back, but first-ball side-out falls 24.7 pts, because today's middle set (hit first by an outside running in) kills far more than a pin set. KILLED by A-222's rule. Keep the bots' current first ball and re-cut the pin drills? (Coder B, 2026-12-06 PST)
+- **Cause (found):** `chooseSet` runs at the pass and counts each option's blockers (`BotBrain.blockersFor`) over "now until the hitter
+  meets the set". On the T-225 / T-227 pass (≈ 2.2 s receive → set, ≈ 1.1 s set → hit) that window lets all three front-row opponents
+  reach every option: seeds 8500-8509, 120 first-ball plans, **every option 3 blockers**, so SetValue middle 1.2 − 1.8 beats a pin's
+  1.0 − 1.8: **the middle 120 of 120**. On the old pass (old receive + TimeScale 1) the pins drew 2 and the middle 3, so the pins won
+  (59 of 60). Then the earliest-contact rule (R-192, `Bot.PlannedHitter` 0) gives that middle set to an outside / pipe running in:
+  113 of 118 first-ball spikes are "off-plan", contact |Z| 3–8, none from a pin.
+- **Fix built (`Bot.BlockersFromSet`, T-233):** the opponents read the set when it is made, so the window starts at the set's contact
+  (`BotBrain.setBlockWindow`). It works: pins 1 blocker, middle 2.4–2.6; **118 of 118 first-ball spikes from a pin** (seeds 8500-8509).
+- **But it loses badly** (phase standard, flag 1 both teams vs c266769b, 60 × set × 4): first-ball side-out **73.9 → 49.2 (−24.7
+  [−26.1, −23.3])**, side-out −18.0 [−19.3, −16.7], kill −20.9 [−22.0, −19.8], dig +12.8 [11.7, 13.9]. First-ball split (seeds
+  8500-8509): today the middle-swap play kills + tools **71 %** (defenders moving 0.65 at contact); the pin sets 51 % (outside 58 %,
+  opposite 43 %; defenders moving 1.4–2.0). So under A-222's rule the flag is **KILLED (kept)**, default 0, hash c266769b unchanged.
+- **So the "regression" is the planner landing, by a saturated count, on the play that wins** (the defence reads the planned middle and
+  the outside running in beats it). PERFECT BOTS says keep the winning play; real volleyball says pins first.
+- **Proposed:** keep today's first ball (no change); **re-cut the 4 pin drills** (T-229's pinned Drills ×2 / DrillRealism ×2) to start
+  from the attacks that happen (the swap's outside at |Z| 3–8), or run them under `Bot.BlockersFromSet` 1 as a drill-only setting (the
+  drill measures a pin attack; the realism guard checks the drill, not the bots). Alternative if you want pins in play: a value term for
+  the swap (A-178's predicted attacker is KILLED neutral; a refit of SetValue on today's outcomes) — a bigger item, needs its own sweep.

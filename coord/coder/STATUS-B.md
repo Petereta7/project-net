@@ -3042,3 +3042,42 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
   selection since Config moved). `lune run tools/default_hash`: **c266769b** (inputs b14afd7cb015, 60 × set ran): **hash unchanged**
   (nothing in the sim reads `Anim.AccelLean`).
 - **No Studio** (pure; Studio strip owed lane A with part A).
+
+### T-233 — DONE (KILLED by A-222's rule; Q-173): the cause of the missing first-ball pins, the fix behind `Bot.BlockersFromSet`, and why it loses (Coder B)
+- **Claim:** 6fe04eda.
+- **Reproduced:** seeds 8500-8509 × 12 rallies (today's Config): 0 of 118 first-ball spikes from a pin (`tools/firstball_split`: 113
+  off-plan, 5 middle).
+- **Cause:** `chooseSet` charges each option `BotBrain.blockersFor(…, left, r)` with `left` = now (the pass) → the hitter's contact. On
+  today's ≈ 2.2 s pass every option gets the whole front row: 120 first-ball plans, outside / opposite / middle / pipe **3.00** blockers
+  each, so the middle (SetValue 1.2) wins every one; the earliest-contact rule then gives that set to an outside / pipe running in
+  (|Z| 3–8). Old pass (receive 52.9 / 16.3 / 16 + TimeScale 1, seeds 8500-8504): pins 2, middle 3 → outside 30 / opposite 29 / middle 1.
+  Not the jump set, the tempo order or `pinSlideTarget` (Bot.SetByTempo is 0: legacy sets).
+- **Fix built (flag, FLAG B made:T-233 decide:T-233 rule:A-222):** `Bot.BlockersFromSet` (Config + TuneList 0 / 1).
+  `BotBrain.setBlockWindow(left, setAt, now)`: flag 1 → `left − max(setAt − now, 0)` (the block reads the set at its contact); each
+  chooseSet candidate carries `at` (the legacy set's `t`, the tempo / human set's `tc`), used at all three `blockersFor` calls (the A-178
+  predicted path too). Flag 0 bit-identical: the baseline sweep's phase-0 hash is **c266769b**.
+- **Phase standard (flag 1 vs flag 0, 60 × set × 4 phases, seeds 8500-8559, both teams):**
+
+  | metric | flag 0 | flag 1 | diff [95 % CI] |
+  |---|---|---|---|
+  | side-out % | 80.5 | 62.5 | −18.0 [−19.3, −16.7] |
+  | first-ball side-out % | 73.9 | 49.2 | **−24.7 [−26.1, −23.3]** |
+  | dig % | 26.5 | 39.3 | +12.8 [11.7, 13.9] |
+  | kill % | 67.7 | 46.8 | −20.9 [−22.0, −19.8] |
+  | pass quality | 0.793 | 0.793 | −0.000 |
+
+  Denominators moved (rallies −7.5 %, attacks +34.4 %: longer rallies, the expected effect of fewer kills). First-ball split (seeds
+  8500-8509, flag 1): 118 of 118 from a pin, outside 62 (kill + tool 58.1 %), opposite 56 (42.9 %), all 50.8 % vs flag 0's 71.2 %.
+- **Decision:** pins return but first-ball side-out falls → **KILLED (kept)** by A-222's rule; default 0, hash **c266769b unchanged**.
+  Q-173 asks what to do with the pin drills (proposed: re-cut them, or run them at flag 1 as a drill setting). T-229's 4 pinned rows keep
+  their pins (no live twin on today's default).
+- **Rows (`tests/BlockersFromSet.spec.luau`, new):** (1) `setBlockWindow` at 0 / 1, a past contact, relative to now, mutation
+  `_setBlockWindowNowForTests`; (2, slow) seeds 8500-8501 × 12: flag 0 pinned (24 plans, all middle, 3.00 blockers everywhere, 0 pin
+  spikes), flag 1 (opposite 9 / outside 15, outside 1.00 vs middle 2.62 blockers, 24 of 24 pin spikes), mutation = flag 0. **Mutant killed.**
+- **Files:** `src/shared/BotBrain.luau` (`blockersFromSetOn`, `setBlockWindow`, chooseSet's candidate `at`), `src/shared/Config.luau`
+  (`Bot.BlockersFromSet` 0 + FLAG tag KILLED), `src/shared/TuneList.luau`, `tests/BlockersFromSet.spec.luau` (new),
+  `tools/default_hash.txt`, `coord/coder/QUESTIONS.md` (Q-173).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (92 s; test_all 59 passed + 3541 cached + 2 pending = 3602; full
+  selection since Config moved). `lune run tools/default_hash --record`: **c266769b** (inputs eac20d8cbbb6, on the final tree after
+  stylua): **hash unchanged** at flag 0. Flag ledger: 43 tagged (BUILT 2, KILLED 16).
+- **No Studio** (bot planner only; nothing to see at flag 0).
