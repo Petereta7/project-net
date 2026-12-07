@@ -338,6 +338,14 @@ add("Animation", "Anim.ReceiveContact.StepReach", 0.05, 0, 2, "Receive contact: 
 add("Animation", "Anim.ReceiveContact.PassRise", 0.25, 0, 8, "Receive contact: nominal pass rise (up : 1)") -- T-202
 add("Animation", "Anim.ReceiveContact.Travel", 0.1, 0, 5, "Receive contact: shuffle travel cap (studs)") -- T-208
 add("Animation", "Anim.ReceiveContact.Rigid", 1, 0, 1, "Receive contact: rigid platform (1 = on)") -- T-208 part A
+add(
+	"Animation",
+	"Anim.ReceiveContact.OneStepClose",
+	1,
+	0,
+	1,
+	"Receive contact: one-step balls step-close (1 = on)"
+) -- A-216 item 2
 add("Animation", "Anim.ReceiveContact.TiltMax", 1, 0, 40, "Receive contact: platform tilt max (deg)") -- T-208 item 2
 add("Animation", "Anim.ReceiveContact.TiltSide", 1, 0, 25, "Receive contact: ball-side-up tilt (deg)") -- A-214
 add("Animation", "Anim.ReceiveContact.TiltIn", 0.01, 0, 0.5, "Receive contact: tilt ease in / out (s)") -- A-214

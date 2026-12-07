@@ -102,8 +102,8 @@
 --     the dive is done (nil) until a new key. nil = no entry ahead (nothing latched).
 --   * footwork(d, lead, p) / footworkAt(fw, t, backAt?, backStep?) (T-208 item 4, part C; wired by part A step 2 behind
 --     Rigid: frame latches the plan, footLayer draws it, BodyAnimator steps back): the feet by the contact's
---     sideways distance and the time to it: none (|d| <= NoStep), one lateral step (<= OneStep, or < ShuffleTime s left),
---     else a step-shuffle moving the drawn body min(|d| - NoStep, Travel) out: step-close pairs (A-212: ball-side foot
+--     sideways distance and the time to it: none (|d| <= NoStep), one lateral step (< ShuffleTime s left, or <= OneStep
+--     with OneStepClose 0), one step-close pair (<= OneStep, OneStepClose 1: A-216 item 2), else a step-shuffle moving the drawn body min(|d| - NoStep, Travel) out: step-close pairs (A-212: ball-side foot
 --     out to `wide`, far foot closes, never narrower than the hips; stanceOf / NominalStance), the feet planted between
 --     steps and still from StepStop s before contact, stepping back mirrored (far foot leads home) after the hold.
 --     ArmReach.hipsForRigidPlatform (item 3) puts the hips where the rigid platform needs them inside per-axis caps.
@@ -183,6 +183,7 @@ export type Params = {
 	-- T-208 items 3 + 4: the feet by distance and time (footwork / footworkAt) and the hips' room for the rigid platform
 	NoStep: number,
 	OneStep: number,
+	OneStepClose: number?, -- A-216 item 2 (discrete, Rigid only): 1 = a one-step ball with the lead takes one step-close pair
 	ShuffleTime: number,
 	Travel: number,
 	ShuffleStep: number,
@@ -922,7 +923,7 @@ end
 -- A-214 item 1 (technique.md §2 item 5: "the shoulders are level while moving and tilted at contact"): the time the
 -- receive plan's feet are all down, from which the tilt eases in. The later of the plan's commit (its first frame),
 -- the step-shuffle's last plant (`plant`, nil = no shuffle) and the body layer's own step landing: its near foot is
--- lifted StepLift x sin(pi bw) until bw is full at tc - IkFull (bodyWeight; `tc` = the eased tc that weight reads). Exact in
+-- lifted StepLift x sin(pi x the ungated ramp, A-216 item 3) until the ramp is full at tc - IkFull (bodyWeight; `tc` = the eased tc that weight reads). Exact in
 -- time (no frame quantization), so the tilt is the same at every frame rate. NaN parts are skipped.
 function ReceiveContact.tiltLand(commit: number, plant: number?, tc: number, p: Params): number
 	local land = if finite(commit) then commit else -math.huge
@@ -1111,7 +1112,8 @@ function ReceiveContact._bodyStatsForTests(): { layers: number, noProgress: numb
 end
 -- R-223 item 2 mutants (tests only; both false in play): `depthJump` = the near foot's old target (the far foot's
 -- depth at once), `replantFree` = the fallbacks' re-plant without its hip-room clamp.
-local mutants = { depthJump = false, replantFree = false }
+-- A-216 item 3: `liftOnBw` = the body layer's step lift on the gated weight (the hovering near foot).
+local mutants = { depthJump = false, replantFree = false, liftOnBw = false }
 function ReceiveContact._mutateForTests(name: string, on: boolean)
 	assert((mutants :: any)[name] ~= nil, `no mutant {name}`)
 	local m: any = mutants
@@ -1234,7 +1236,8 @@ function ReceiveContact.body(
 	base: PoseMath.FeetPin?,
 	p: Params,
 	prev: BodyPrev?,
-	dt: number?
+	dt: number?,
+	gate: number? -- A-216 item 3: the reach gate `w` carries (w = the bodyWeight ramp x gate); nil = 1
 ): (Pose, BodyInfo?)
 	local cap = ReceiveContact.legBar(dt, p)
 	local function limitLeg(out: Pose, side: string, from: Pose): boolean
@@ -1439,7 +1442,14 @@ function ReceiveContact.body(
 			end
 			nearFrom, nearFull = from, target
 		end
-		local lift = Vector3.yAxis * (math.max(p.StepLift, 0) * math.sin(math.pi * lw))
+		-- A-216 item 3: the step's lift reads the ungated ramp (lw / gate), so the near foot is down once the ramp is
+		-- full (tc - IkFull, before the last StepStop) whatever the reach gate: on the gated weight a ball at gate 0.5
+		-- held the foot at its full lift through the contact (SIDE_RECEIVE.md §1 item 5: the feet stop before contact)
+		local liftU = lw
+		if not mutants.liftOnBw and gate and finite(gate) and gate > 1e-4 then
+			liftU = math.clamp(lw / gate, 0, 1)
+		end
+		local lift = Vector3.yAxis * (math.max(p.StepLift, 0) * math.sin(math.pi * liftU))
 		local function solve(drop: number, k: number): (Pose, number, number)
 			if near then
 				targets[near] = (nearFrom :: Vector3):Lerp(nearFull :: Vector3, k) + lift
@@ -1681,8 +1691,10 @@ end
 
 -- T-208 item 4 (part C): the feet by distance and time. `d` = the contact's sideways distance from the sweet spot (root
 -- X, studs, signed), `lead` = s from now (the plan's time 0) to the contact. "None" (|d| <= NoStep): no step. "Step"
--- (|d| <= OneStep, or lead < ShuffleTime: no time to move the body): the one lateral step ReceiveContact.body already
--- makes; travel 0. "Shuffle" (A-212, a real step-close, SIDE_RECEIVE.md §1 item 5): the ball-side foot steps out to
+-- (lead < ShuffleTime: no time to move the body; or |d| <= OneStep with OneStepClose 0): the one lateral step
+-- ReceiveContact.body already makes; travel 0. A-216 item 2 (OneStepClose 1): a one-step ball (|d| <= OneStep) with
+-- the lead is a "Shuffle" of exactly one pair (pairs = 1).
+-- "Shuffle" (A-212, a real step-close, SIDE_RECEIVE.md §1 item 5): the ball-side foot steps out to
 -- `wide`, the far foot closes to `wide - g` (never narrower than the hips: the feet never cross or touch), the ball-side
 -- foot out again ...: `pairs` step-close pairs of g = travel / pairs each, the last ball-side step back to the stance
 -- width, so the hips (the feet's mean) end `travel` out and every planted foot stays <= StepFlat flat from its hip.
@@ -1760,8 +1772,15 @@ function ReceiveContact.footwork(d: number, lead: number, p: Params, stance: Sta
 	local far = if sign < 0 then "Right" else "Left"
 	local window = (if finite(lead) then lead else 0) - math.max(p.StepStop, 0)
 	local travel = math.min(ad - p.NoStep, math.max(p.Travel, 0))
-	if ad <= p.OneStep or not (lead >= p.ShuffleTime) or travel <= 1e-6 or window <= 1e-6 then
+	if not (lead >= p.ShuffleTime) or travel <= 1e-6 or window <= 1e-6 then
 		return noSteps("Step", side)
+	end
+	-- A-216 item 2 (SIDE_RECEIVE.md §1 item 5: "about 1 m: one step with the ball-side foot, the far foot closes"): a
+	-- one-step ball (|d| <= OneStep) with the lead for it takes a single step-close pair, travel <= |d| - NoStep (one
+	-- pair's room; the budget keeps the rest)
+	local one = ad <= p.OneStep
+	if one and not ((p.OneStepClose or 0) >= 0.5) then
+		return noSteps("Step", side) -- OneStepClose 0: the body layer's one lateral step (before A-216)
 	end
 	local s = stance or ReceiveContact.NominalStance
 	local width = if finite(s.width) then s.width else 0
@@ -1780,7 +1799,7 @@ function ReceiveContact.footwork(d: number, lead: number, p: Params, stance: Sta
 		local big = math.max(g, wide - width, width - (wide - g))
 		return g, st, wide, big
 	end
-	local k = math.max(math.ceil(travel / room - 1e-9), 1)
+	local k = if one then 1 else math.max(math.ceil(travel / room - 1e-9), 1)
 	local g, st, wide, big = plan(k)
 	while k > 1 and p.HipSpeed > 0 and 0.75 * big / st > p.HipSpeed + 1e-9 do
 		k -= 1
@@ -1978,6 +1997,7 @@ export type FrameOut = {
 	real: Vector3, -- T-202 item 7: the ball's centre at tc on the path (pc is the smoothed one)
 	miss: number,
 	bw: number,
+	gate: number, -- A-216 item 3: the reach gate in bw (bw = bodyWeight x gate); body's step lift reads bw / gate
 	b: Budget,
 	zones: Zones,
 	fw: Footwork?, -- T-208 part A step 2: the latched footwork plan (nil unless Rigid)
@@ -2222,6 +2242,7 @@ function ReceiveContact.frame(
 		real = goal,
 		miss = miss,
 		bw = bw,
+		gate = gate,
 		b = b,
 		zones = zones,
 		fw = fw,

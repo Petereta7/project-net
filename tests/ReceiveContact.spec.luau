@@ -332,6 +332,14 @@
 --   (m74) the side term's sign flipped: row 64b ("a right ball: + roll"). (m75) tiltLand without the body step: row 64b
 --         ("tc - IkFull"). (m76) rigidCaps without step / 2: row 64b ("lever 1"). (m77) the normal's term not x share: row
 --         64b ("the normal's term x share"). (m78) BodyAnimator without bodyStep: row 64b (source). Hand-run 2026-12-06.
+--   46b. A-216 item 2 (OneStepClose 1; built at 0, Q-176): every one-step ball (NoStep < |d| <= OneStep, 12 distances x 3 leads) with the lead takes exactly one
+--      step-close pair (out, close, back to the stance width), travel <= |d| - NoStep, HipSpeed, planted / never crossing /
+--      still from lead - StepStop / stepped back home at 30 / 60 / 144; no lead: the lunge.
+--   64c. A-216 item 3: the body layer's step lift reads the ungated ramp (body's `gate`), so no foot is in the air over the
+--      last StepStop before tc on 15 balls (the gated wide ones included), Rigid 0 and 1, 30 / 60 / 144; row 64b asserts
+--      no hovering near foot. (m79, built into row 64c) `liftOnBw` (the lift on the gated weight): the row requires it to
+--      put a foot >= 0.05 up. (m80) footwork without the one-pair cap (k from the travel): row 46b ("one pair" at |d| 3.0),
+--      hand-run 2026-12-07, reverted.
 
 local ArmReach = require("../src/shared/ArmReach")
 local BallSim = require("../src/shared/BallSim")
@@ -1518,7 +1526,7 @@ return function(test)
 						local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P)
 						-- as BodyAnimator: a prediction that ends (the ball passed) releases over BodyRelease
 						if f and f.bw > 1e-4 then
-							last = { b = f.b, zones = f.zones, bw = f.bw }
+							last = { b = f.b, zones = f.zones, bw = f.bw, gate = f.gate }
 						elseif last then
 							last.bw = ReceiveContact.releaseStep(last.bw, dt, P)
 						end
@@ -1538,7 +1546,8 @@ return function(test)
 								base,
 								P,
 								prevBody,
-								dt
+								dt,
+								last.gate
 							)
 						end
 						if info then
@@ -1613,7 +1622,7 @@ return function(test)
 		local solve = at("ArmReach.solvePlatform(t, pose, rcTarget")
 		expect.truthy(body < lean and lean < solve, "body layer, then the lean, then the platform solve")
 		at(
-			"ReceiveContact.body(pose, body.b, body.zones, w, legs, feetBase or body.base, rcP, body.prev, dt)"
+			"\t\trcP,\n\t\tbody.prev,\n\t\tdt,\n\t\tbody.gate\n\t)" -- A-216 item 3: the gate reaches the step lift
 		)
 		at("bodyW = body.bw * ReceiveContact.bodyWeight(now, hit.at, dt, rcP)")
 		at("leanDeg = rcP.MaxLean * need")
@@ -1694,7 +1703,8 @@ return function(test)
 			local t = T0 + i * dt
 			local f = ReceiveContact.frame(st, traj, t, dt, root, R, P)
 			if f then
-				local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+				local pose, info =
+					ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt, f.gate)
 				prev = if info
 					then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 					else nil
@@ -1962,7 +1972,8 @@ return function(test)
 			local f = ReceiveContact.frame(st, traj, t, dt, root, R, P, entryT)
 			local pose = STANCE
 			if f then
-				local posed, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+				local posed, info =
+					ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt, f.gate)
 				prev = if info
 					then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 					else nil
@@ -2344,7 +2355,8 @@ return function(test)
 			local f = ReceiveContact.frame(st, traj, t, dt, root, R, P, entryT)
 			ask = nil
 			if f then
-				local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+				local pose, info =
+					ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt, f.gate)
 				prev = if info
 					then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 					else nil
@@ -3295,7 +3307,25 @@ return function(test)
 		-- the kinds
 		expect.equal(ReceiveContact.footwork(0.5, 1, P).kind, "None", "inside NoStep: no step")
 		expect.equal(ReceiveContact.footwork(0 / 0, 1, P).kind, "None", "NaN: no step")
-		expect.equal(ReceiveContact.footwork(2, 1, P).kind, "Step", "inside OneStep: the lunge")
+		expect.equal(
+			ReceiveContact.footwork(2, 1, P).kind,
+			"Step",
+			"inside OneStep (OneStepClose 0): the lunge"
+		)
+		-- A-216 item 2: with OneStepClose 1, inside OneStep with the lead: one step-close pair (row 46b); no lead: the lunge
+		local Po: ReceiveContact.Params = table.clone(P)
+		Po.OneStepClose = 1
+		expect.equal(
+			ReceiveContact.footwork(2, 1, Po).kind,
+			"Shuffle",
+			"OneStepClose 1, with time: one step-close"
+		)
+		expect.equal(ReceiveContact.footwork(2, 1, Po).pairs, 1, "OneStepClose 1, with time: one pair")
+		expect.equal(
+			ReceiveContact.footwork(2, P.ShuffleTime - 0.01, Po).kind,
+			"Step",
+			"OneStepClose 1, no time: the lunge"
+		)
 		expect.equal(
 			ReceiveContact.footwork(4, P.ShuffleTime - 0.01, P).kind,
 			"Step",
@@ -3382,6 +3412,134 @@ return function(test)
 		end
 		print(`[T-208] footwork: {cases} shuffle runs (6 distances x 3 leads x 30 / 60 / 144)`)
 	end)
+	-- A-216 item 2 (SIDE_RECEIVE.md §1 item 5: "about 1 m: one step with the ball-side foot, the far foot closes"): every
+	-- one-step ball (NoStep < |d| <= OneStep) with the lead takes exactly one step-close pair on footwork's own path
+	-- (ball-side out, far foot closes, ball-side back to the stance width), travel <= |d| - NoStep and the whole pair's
+	-- room when it fits at HipSpeed; planted, never crossing, still from lead - StepStop, the step back home; no lead:
+	-- the lunge. Mutant (A-216 m1): the pair count not forced to 1 -> |d| 3.0 plans 2 pairs (this row fails).
+	test(
+		"row 46b (A-216 item 2): with OneStepClose 1 one-step balls take a single step-close pair at 30 / 60 / 144",
+		function()
+			expect.equal(Config.Anim.ReceiveContact.OneStepClose, 0, "built at 0 (Q-176)")
+			expect.equal(ReceiveContact.footwork(2.0, 1.2, P).kind, "Step", "OneStepClose 0: the lunge")
+			local P: ReceiveContact.Params = table.clone(P)
+			P.OneStepClose = 1
+			local S = ReceiveContact.NominalStance
+			local room = S.wide - S.narrow
+			local cases, lines = 0, {}
+			for _, d in { 1.05, -1.05, 1.5, -1.5, 2.0, -2.0, 2.5, -2.5, 2.75, -2.75, 3.0, -3.0 } do
+				expect.equal(
+					ReceiveContact.footwork(d, P.ShuffleTime - 1e-3, P).kind,
+					"Step",
+					`d {d}: no lead -> the lunge`
+				)
+				for _, lead in { P.ShuffleTime, 0.8, 1.2 } do
+					local f = ReceiveContact.footwork(d, lead, P)
+					local tag0 = `d {d} lead {lead}`
+					expect.equal(f.kind, "Shuffle", `{tag0}: step-close`)
+					expect.equal(f.pairs, 1, `{tag0}: one pair`)
+					expect.equal(#f.steps, 3, `{tag0}: out, close, back to the stance width`)
+					expect.equal(f.side, if d < 0 then "Left" else "Right", `{tag0}: side`)
+					expect.equal(f.steps[1].foot, f.side, `{tag0}: ball-side foot first`)
+					expect.equal(
+						f.steps[2].foot,
+						if d < 0 then "Right" else "Left",
+						`{tag0}: far foot closes`
+					)
+					expect.truthy(math.sign(f.travel) == math.sign(d), `{tag0}: travel toward the ball`)
+					local want = math.min(math.abs(d) - P.NoStep, room)
+					expect.truthy(
+						math.abs(f.travel) <= math.abs(d) - P.NoStep + 1e-9,
+						`{tag0}: travel <= |d| - NoStep`
+					)
+					-- the whole pair (or |d| - NoStep) unless HipSpeed shortens it (k = 1: g <= HipSpeed x st / 0.75)
+					expect.truthy(
+						math.abs(f.travel) >= math.min(want, P.HipSpeed * f.stepTime / 0.75) - 1e-9,
+						`{tag0}: travel {f.travel} (want {want})`
+					)
+					expect.truthy(
+						0.75 * f.stride / f.stepTime <= P.HipSpeed + 1e-6,
+						`{tag0}: the hips <= HipSpeed (peak {0.75 * f.stride / f.stepTime})`
+					)
+					expect.truthy(
+						f.steps[#f.steps].t1 <= lead - P.StepStop + 1e-9,
+						`{tag0}: still by lead - StepStop`
+					)
+					expect.truthy(
+						f.close >= S.narrow - 1e-9,
+						`{tag0}: the close never narrower than the hips`
+					)
+					if lead == 0.8 then
+						table.insert(
+							lines,
+							string.format(
+								"  d %+5.2f: travel %+.3f (|d| - NoStep %.3f) wide %.3f close %.3f stride %.3f step %.3f s",
+								d,
+								f.travel,
+								math.abs(d) - P.NoStep,
+								f.wide,
+								f.close,
+								f.stride,
+								f.stepTime
+							)
+						)
+					end
+					local backAt = lead + 0.3
+					local done = backAt + #f.back * f.stepTime
+					for _, fps in FPS do
+						cases += 1
+						local dt = 1 / fps
+						local prev: ReceiveContact.FeetAt? = nil
+						local t = 0
+						while t <= done + 0.2 do
+							local a = ReceiveContact.footworkAt(f, t, backAt)
+							local tag = `{tag0} @ {fps} t {string.format("%.3f", t)}`
+							expect.truthy(
+								a.lift.Left <= 0 or a.lift.Right <= 0,
+								`{tag}: one foot in the air at a time`
+							)
+							local gap = S.width + a.feet.Right - a.feet.Left
+							expect.truthy(
+								gap >= S.narrow - 1e-9 and gap <= S.wide + 1e-9,
+								`{tag}: the feet never cross (gap {gap})`
+							)
+							if prev then
+								for _, foot in { "Left", "Right" } do
+									if prev.lift[foot] <= 0 and a.lift[foot] <= 0 then
+										expect.truthy(
+											math.abs(a.feet[foot] - prev.feet[foot]) <= 0.03,
+											`{tag} {foot}: the planted foot never skates`
+										)
+									end
+								end
+								expect.truthy(
+									math.abs(a.hips - prev.hips) <= P.HipSpeed * dt + 1e-6,
+									`{tag}: the hips move <= HipSpeed`
+								)
+							end
+							if t >= lead - P.StepStop and t <= backAt then
+								expect.truthy(
+									a.planted,
+									`{tag}: planted from lead - StepStop to the hold's end`
+								)
+								expect.near(a.hips, f.travel, 1e-9, `{tag}: the body is travel out`)
+							end
+							if t >= done then
+								expect.near(a.feet.Left, 0, 1e-9, `{tag}: stepped back (Left)`)
+								expect.near(a.feet.Right, 0, 1e-9, `{tag}: stepped back (Right)`)
+							end
+							prev = a
+							t += dt
+						end
+					end
+				end
+			end
+			print(
+				`[A-216] row 46b: {cases} one-step runs (12 distances x 3 leads x 30 / 60 / 144); lead 0.8:\n`
+					.. table.concat(lines, "\n")
+			)
+		end
+	)
 	test("row 45 (T-202 part 2c replay path): the wiring", function()
 		local ba = fs.readFile("src/client/Controllers/BodyAnimator.luau")
 		local rc = fs.readFile("src/client/Controllers/ReplayController.luau")
@@ -3886,8 +4044,18 @@ return function(test)
 							local t = T0 + i * dt
 							local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P)
 							if f then
-								local pose, info =
-									ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+								local pose, info = ReceiveContact.body(
+									STANCE,
+									f.b,
+									f.zones,
+									f.bw,
+									LEGS,
+									base,
+									P,
+									prev,
+									dt,
+									f.gate
+								)
 								prev = if info
 									then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 									else nil
@@ -4178,8 +4346,18 @@ return function(test)
 						local t = T0 + i * dt
 						local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P)
 						if f then
-							local pose, info =
-								ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+							local pose, info = ReceiveContact.body(
+								STANCE,
+								f.b,
+								f.zones,
+								f.bw,
+								LEGS,
+								base,
+								P,
+								prev,
+								dt,
+								f.gate
+							)
 							prev = if info
 								then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 								else nil
@@ -4323,8 +4501,18 @@ return function(test)
 						local t = T0 + i * dt
 						local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, P)
 						if f then
-							local pose, info =
-								ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+							local pose, info = ReceiveContact.body(
+								STANCE,
+								f.b,
+								f.zones,
+								f.bw,
+								LEGS,
+								base,
+								P,
+								prev,
+								dt,
+								f.gate
+							)
 							prev = if info
 								then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 								else nil
@@ -5060,6 +5248,11 @@ return function(test)
 								expect.equal(fw.kind, want.kind, `{side}: the plan = footwork(d, lead)`)
 								expect.near(fw.travel, want.travel, 1e-9, `{side}: travel`)
 								kinds[fw.kind] = (kinds[fw.kind] or 0) + 1
+								-- A-216 item 2: a one-step ball with the lead is one step-close pair
+								if math.abs(d.X) <= P1.OneStep and fw.kind == "Shuffle" then
+									expect.equal(fw.pairs, 1, `{side}: a one-step ball takes one pair`)
+									kinds.OnePair = (kinds.OnePair or 0) + 1
+								end
 							else
 								expect.truthy(fw == fw0, `{side}: latched (the same plan every frame)`)
 							end
@@ -5084,13 +5277,15 @@ return function(test)
 					expect.truthy(st1.fw == nil and st1.fwT0 == nil, `{side}: cleared with the contact`)
 				end
 				expect.truthy((kinds.Shuffle or 0) >= 4, "the wide balls shuffle")
+				-- OneStepClose 0 (A-216 item 2 built at 0, Q-176): the +-2.5 balls step (with 1 they step-close: row 46b)
 				expect.truthy((kinds.Step or 0) >= 2 and (kinds.None or 0) >= 3, "the near ones step / don't")
 				print(
 					string.format(
-						"[T-208 A2] row 59: plans None %d, Step %d, Shuffle %d",
+						"[T-208 A2] row 59: plans None %d, Step %d, Shuffle %d (one pair, A-216: %d)",
 						kinds.None or 0,
 						kinds.Step or 0,
-						kinds.Shuffle or 0
+						kinds.Shuffle or 0,
+						kinds.OnePair or 0
 					)
 				)
 			end
@@ -5420,8 +5615,18 @@ return function(test)
 									worstStep = math.max(worstStep, math.abs(roll - lastRoll))
 								end
 								lastRoll = roll
-								local layered, info =
-									ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, nil, P1, prev, dt)
+								local layered, info = ReceiveContact.body(
+									STANCE,
+									f.b,
+									f.zones,
+									f.bw,
+									LEGS,
+									nil,
+									P1,
+									prev,
+									dt,
+									f.gate
+								)
 								prev = if info
 									then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 									else nil
@@ -5445,7 +5650,8 @@ return function(test)
 									nil,
 									P,
 									prev0,
-									dt
+									dt,
+									f0.gate
 								)
 								prev0 = if i0
 									then { shift = i0.shift, want = i0.want, pose = i0.pose }
@@ -5696,22 +5902,36 @@ return function(test)
 									at = ReceiveContact.footworkAt(fw, t - (feetT0 :: number))
 									pose, base = ReceiveContact.footLayer(pose, at :: any, LEGS, base0, Pt)
 								end
-								local layered, info =
-									ReceiveContact.body(pose, f.b, f.zones, f.bw, LEGS, base, Pt, prev, dt)
+								local layered, info = ReceiveContact.body(
+									pose,
+									f.b,
+									f.zones,
+									f.bw,
+									LEGS,
+									base,
+									Pt,
+									prev,
+									dt,
+									f.gate
+								)
 								prev = if info
 									then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 									else nil
-								-- a foot in the air, measured: a shuffle foot swinging, or the body layer's near foot (lifted
-								-- StepLift x sin(pi bw) while 0 < bw < 1)
 								-- a foot of the plan in the air, measured: a shuffle foot swinging, or the body layer's near foot
-								-- on its ramp (lifted StepLift x sin(pi bw) while the ungated body weight is < 1). A reach gate
-								-- < 1 caps bw below 1 and leaves the near foot hovering after the ramp (the body layer's own,
-								-- Rigid 0 too: STATUS A-214 / Q-165): printed as `hover`, not counted here
+								-- on its ramp (lifted StepLift x sin(pi x the ungated ramp) while the ramp is < 1). A-216 item
+								-- 3: `hover` = the near foot drawn above its plant after the ramp is full (a reach gate < 1
+								-- held it at the gated weight's lift before: 0.27 at 144); asserted 0 below
 								local ramp = ReceiveContact.bodyWeight(t, f.tcRead, dt, Pt)
 								local stepping = info ~= nil and info.near ~= nil and f.bw > 1e-4
 								local aired = (at ~= nil and not (at :: ReceiveContact.FeetAt).planted)
 									or (stepping and ramp < 1 - 1e-6)
-								local hover = stepping and not aired and f.bw < 1 - 1e-6
+								local hover = false
+								if stepping and not aired and info and info.near then
+									local nearSide = info.near :: string
+									local up = (ankles(layered)[nearSide] :: Vector3).Y
+										- ((base :: any)[nearSide] :: Vector3).Y
+									hover = up > 1e-3
+								end
 								commit = commit or t
 								local last = if fw and fw.kind == "Shuffle" then fw.steps[#fw.steps] else nil
 								local land = ReceiveContact.tiltLand(
@@ -5787,10 +6007,12 @@ return function(test)
 						worstAir <= 0.03,
 						`{fps} fps: level while a foot is in the air ({worstAir})`
 					)
+					-- A-216 item 3: no near foot hovers after the ramp, so the tilt never runs with a foot in the air
+					expect.equal(hovers, 0, `{fps} fps: no hovering near foot (worst |dy| {worstHover})`)
 					table.insert(
 						lines,
 						string.format(
-							"%d fps: worst step %.2f deg, worst |dy| in the air %.4f, worst rise / command %.2f, worst full-s rise %s; gate hover (pre-contact) %d frames, worst |dy| %.3f",
+							"%d fps: worst step %.2f deg, worst |dy| in the air %.4f, worst rise / command %.2f, worst full-s rise %s; hovering near foot (pre-contact, A-216 item 3) %d frames, worst |dy| %.3f",
 							fps,
 							worstStep,
 							worstAir,
@@ -5833,6 +6055,124 @@ return function(test)
 						`{k} listed`
 					)
 				end
+			end
+		)
+
+		-- A-216 item 3 (SIDE_RECEIVE.md §1 item 5: the feet stop before contact): the body layer's step lift reads the
+		-- ungated ramp (bodyWeight; `gate` = the reach gate in bw), so over the last StepStop before tc no foot is in the air
+		-- on any ball, the gated wide balls included, Rigid 0 (live) and Rigid 1, at 30 / 60 / 144. Built in: the mutant
+		-- `liftOnBw` (the lift on the gated weight, the old code) must put a foot back in the air (the row checks it fails).
+		test(
+			"row 64c (A-216 item 3): the near foot is down over the last StepStop before contact on every ball, gated "
+				.. "ones included (Rigid 0 and 1, 30 / 60 / 144); the lift-on-bw mutant fails",
+			function()
+				local balls = table.clone(STUDIO_BALLS)
+				for _, w in
+					{ { "wide-right-4.5", 4.5 }, { "wide-left-5.0", -5.0 }, { "wide-right-5.5", 5.5 } }
+				do
+					table.insert(balls, { w[1], w[2], 0.2 })
+				end
+				table.insert(balls, { "wide-left-6.5", -6.5, 0.2 })
+				table.insert(balls, { "wide-right-low-5.5", 5.5, -1.2 })
+				local base0 = ankles(STANCE)
+				-- the worst foot height (above the ankle point the layer planted it from) over [tc - StepStop, tc]
+				local function run(
+					params: ReceiveContact.Params,
+					fps: number,
+					ball: any
+				): (number, number, number)
+					local dt = 1 / fps
+					local traj = ballTraj(ball[2] :: number, ball[3] :: number)
+					local st: ReceiveContact.FrameState = {}
+					local prev: ReceiveContact.BodyPrev? = nil
+					local feetT0: number? = nil
+					local worst, gated, frames = 0, 0, 0
+					for i = 0, math.floor(1.1 * fps) do
+						local t = T0 + i * dt
+						local f = ReceiveContact.frame(st, traj, t, dt, ROOT, R, params)
+						if f then
+							local pose, base = STANCE, base0
+							local fw = f.fw
+							if fw and fw.kind == "Shuffle" then
+								feetT0 = feetT0 or f.fwT0
+								local at = ReceiveContact.footworkAt(fw, t - (feetT0 :: number))
+								pose, base = ReceiveContact.footLayer(pose, at, LEGS, base0, params)
+							end
+							local layered, info = ReceiveContact.body(
+								pose,
+								f.b,
+								f.zones,
+								f.bw,
+								LEGS,
+								base,
+								params,
+								prev,
+								dt,
+								f.gate
+							)
+							prev = if info
+								then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
+								else nil
+							if t >= f.tc - params.StepStop - 1e-9 and t <= f.tc + 1e-9 then
+								frames += 1
+								if f.gate < 1 - 1e-6 then
+									gated += 1
+								end
+								local a = ankles(layered)
+								for _, side in { "Left", "Right" } do
+									worst = math.max(
+										worst,
+										(a[side] :: Vector3).Y - ((base :: any)[side] :: Vector3).Y
+									)
+								end
+							end
+						end
+					end
+					return worst, gated, frames
+				end
+				local lines = {}
+				local allGated = 0
+				for _, rig in { { "Rigid 0", P }, { "Rigid 1", P1 } } do
+					for _, fps in FPS do
+						local worst, worstName, gatedBalls, frames, mut = 0, "-", 0, 0, 0
+						for _, ball in balls do
+							local h, g, n = run(rig[2], fps, ball)
+							frames += n
+							expect.truthy(n >= 1, `{rig[1]} {ball[1]} @ {fps}: frames in the last StepStop`)
+							expect.truthy(h <= 1e-3, `{rig[1]} {ball[1]} @ {fps}: no foot in the air ({h})`)
+							if h > worst then
+								worst, worstName = h, ball[1]
+							end
+							if g > 0 then
+								gatedBalls += 1
+								allGated += 1
+								ReceiveContact._mutateForTests("liftOnBw", true)
+								local hm = run(rig[2], fps, ball)
+								ReceiveContact._mutateForTests("liftOnBw", false)
+								mut = math.max(mut, hm)
+							end
+						end
+						expect.truthy(
+							mut > 0.05,
+							`{rig[1]} @ {fps}: the liftOnBw mutant puts a foot in the air ({mut})`
+						)
+						table.insert(
+							lines,
+							string.format(
+								"  %s @ %3d fps: worst foot height %.4f (%s) over %d frames; gated balls %d; mutant liftOnBw %.3f",
+								rig[1],
+								fps,
+								worst,
+								worstName,
+								frames,
+								gatedBalls,
+								mut
+							)
+						)
+					end
+				end
+				expect.truthy(allGated >= 6, `gated balls in the window (>= 1 per rig x fps): {allGated}`)
+				print("[A-216] row 64c (the last StepStop before tc):\n" .. table.concat(lines, "\n"))
 			end
 		)
 
@@ -6198,7 +6538,8 @@ return function(test)
 								base,
 								if tilted then P1 else P,
 								prev,
-								dt
+								dt,
+								f.gate
 							)
 							prev = if info
 								then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
@@ -6392,6 +6733,36 @@ return function(test)
 						end
 					end
 				end
+				-- A-216 item 2 (Q-176): OneStepClose 1 on the one-step balls, printed next to today's built path (OneStepClose 0;
+				-- A-216's target: each ball's lean number (Q-165) + 0.10)
+				local osc = {}
+				P1.OneStepClose = 1
+				for _, ball in balls do
+					local ad = math.abs(ball[2] :: number)
+					if ad > P1.NoStep and ad <= P1.OneStep then
+						local row = {}
+						for _, fps in FPS do
+							local g1 = run(ball, fps, true)
+							local g4 = run(ball, fps, true, true, { side = 12, lever = true })
+							table.insert(
+								row,
+								string.format(
+									"%d fps lean %.2f built %.2f (OneStepClose 0: %.2f)",
+									fps,
+									g1,
+									g4,
+									at[ball[1] :: string][fps][6]
+								)
+							)
+						end
+						table.insert(osc, `  {ball[1]}: ` .. table.concat(row, " | "))
+					end
+				end
+				P1.OneStepClose = 0
+				print(
+					"[A-216] row 62, OneStepClose 1 (one-step balls; contact gap):\n"
+						.. table.concat(osc, "\n")
+				)
 				print(
 					string.format(
 						"[A-214] row 62: comparison-only pipelines, worst cross-rate difference %.4f",

@@ -275,7 +275,7 @@ function ReceiveCoverage.measure(
 		local f = ReceiveContact.frame(st, traj, t, dt, root, R, p, entryT)
 		local pose = STANCE
 		if f then
-			local out, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, p, prev, dt)
+			local out, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, p, prev, dt, f.gate)
 			prev = if info
 				then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 				else nil

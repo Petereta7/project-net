@@ -1937,14 +1937,17 @@ local Config = {
 			LegReach = 0.95, -- legs reach at most this x (thigh + shin) under the layer (a bent knee: no knee snap near straight)
 			-- T-208 items 3 + 4 TUNE (SIDE_RECEIVE.md §4.4 + the 8:15 PM addendum, human pick "Body goes to ball"): the feet by
 			-- the contact's sideways distance d from the sweet spot and the time to it. |d| <= NoStep: no step (platform tilt +
-			-- a small hip shift); <= OneStep, or less than ShuffleTime s to contact: one lateral step (the lunge); else a
-			-- step-shuffle that moves the drawn body min(|d| - NoStep, Travel) studs off the root: step-close pairs (A-212: the
+			-- a small hip shift); less than ShuffleTime s to contact: one lateral step (the lunge); <= OneStep: the lunge, or one
+			-- step-close pair with OneStepClose 1 (A-216 item 2, built at 0: Q-176); else a step-shuffle that moves the drawn
+			-- body min(|d| - NoStep, Travel) studs off the root: step-close pairs (A-212: the
 			-- ball-side foot out until a foot is StepFlat from its hip, the far foot closes, never narrower than the hips),
 			-- each step ShuffleStep s (shorter when the time is short), the feet planted between steps and still from StepStop
 			-- s before contact; it steps back mirrored (the far foot leads home) after the hold. HipBack / HipUp: the hips' room
 			-- behind / above the stance for the rigid platform (ArmReach.hipsForRigidPlatform; down = DropMax, fore = ForeHips).
 			NoStep = 1.0,
 			OneStep = 3.0,
+			-- FLAG A made:A-216 decide:Q-176 rule:none state:BUILT
+			OneStepClose = 0, -- A-216 item 2 (discrete, Rigid only): 1 = one step-close pair on a one-step ball; 0 = the lunge (Q-176)
 			ShuffleTime = 0.6,
 			Travel = 3.0, -- human pick (8:15 PM Dec 5): the travel cap S is 3.0 (was 1.5)
 			ShuffleStep = 0.15,

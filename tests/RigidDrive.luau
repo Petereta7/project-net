@@ -303,6 +303,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 					b = f.b,
 					zones = f.zones,
 					bw = f.bw,
+					gate = f.gate,
 					base = if rcBody then rcBody.base else nil,
 					prev = if rcBody then rcBody.prev else nil,
 				}
@@ -379,7 +380,8 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 				feetBase or rcBody.base,
 				p,
 				bprev,
-				dt
+				dt,
+				rcBody.gate
 			)
 			ms += (os.clock() - c0) * 1000
 			if info and info.near then

@@ -177,6 +177,7 @@ type RcBody = {
 	b: ReceiveContact.Budget,
 	zones: ReceiveContact.Zones,
 	bw: number, -- the body weight on the last predicted frame (the release starts from it)
+	gate: number?, -- A-216 item 3: the reach gate in bw (the layer's step lift reads the ungated ramp bw / gate)
 	base: PoseMath.FeetPin?, -- the ankles the layer plants from (the first layered frame's)
 	prev: ReceiveContact.BodyPrev?, -- last frame's shift and output (the HipSpeed / stepping-leg caps)
 }
@@ -1443,8 +1444,18 @@ local function rcBodyLayer(
 		body.base = PoseMath.anklePoints(pose, HIP_HALF_WIDTH, st.thigh, st.shin)
 	end
 	-- T-208 part A step 2: while the step-shuffle is drawn, the layer plants from the feet it moved this frame
-	local out, info =
-		ReceiveContact.body(pose, body.b, body.zones, w, legs, feetBase or body.base, rcP, body.prev, dt)
+	local out, info = ReceiveContact.body(
+		pose,
+		body.b,
+		body.zones,
+		w,
+		legs,
+		feetBase or body.base,
+		rcP,
+		body.prev,
+		dt,
+		body.gate
+	)
 	body.prev = if info
 		then {
 			shift = info.shift,
@@ -1668,6 +1679,7 @@ local function armReach(
 						b = f.b,
 						zones = f.zones,
 						bw = f.bw,
+						gate = f.gate,
 						base = if keep and last then last.base else nil,
 						prev = if keep and last then last.prev else nil,
 					}

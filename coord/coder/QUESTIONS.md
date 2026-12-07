@@ -1930,3 +1930,34 @@ delete tasks (or the decision) retag them.
 - **Proposed:** leave it refused (the tuner refuses a run listing pinLine until a pass; pinCross and the unguarded cells run). No
   drill-side fudge. If the tuner needs the line class, a follow-up could force the line only on runs where it's in the hitter's top
   k (a matched-selection drill), measured with the same guard. Not doing it without a task.
+
+### Q-176 — A-216 item 2: one step-close pair on the one-step balls brings the built path's gap down ~1 stud on every one of them (1.53–1.89 → 0.55–1.02), but three still miss "lean + 0.10" and the two high balls break R-220's cross-rate bar at 30 fps (0.12 / 0.14 vs 0.10). Built behind `OneStepClose` 0; flip it as is, or a high-ball fix first? (Coder A, 2026-12-07 PST)
+- **Built:** `ReceiveContact.footwork` gives a one-step ball (NoStep < |d| ≤ OneStep) with lead ≥ ShuffleTime exactly one step-close
+  pair (out, close, back to the stance width; travel = min(|d| − NoStep, the pair's room 1.703), HipSpeed-checked, StepStop kept) on
+  the same footLayer path, behind the new discrete `Anim.ReceiveContact.OneStepClose` (Config 0, TuneList 0–1). Rigid only, so nothing
+  live moves either way. Row 46b proves the plan (12 distances × 3 leads × 30 / 60 / 144: one pair, never crossing, no skate, still from
+  lead − StepStop, home after the step back).
+- **Row 62 with OneStepClose 1** (contact gap; "built" = TiltSide 12 + lever 1 = what BodyAnimator runs on Rigid 1; target = Q-165's
+  lean number + 0.10):
+
+  | ball | target | built, OneStepClose 0 (60) | **built, 1: 30 / 60 / 144** | lean pipeline 0 → 1 (60) |
+  |---|---|---|---|---|
+  | left-low | 0.90 | 1.57 | **0.61 / 0.61 / 0.61** ✅ | 0.80 → 0.22 |
+  | right-low | 0.60 | 1.53 | **0.55 / 0.55 / 0.55** ✅ | 0.51 → 0.25 |
+  | left-waist | 0.92 | 1.74 | **0.74 / 0.74 / 0.74** ✅ | 0.82 → 0.42 |
+  | right-waist | 0.46 | 1.79 | **0.70 / 0.70 / 0.70** ❌ | 0.36 → 0.41 |
+  | left-high | 0.68 | 1.85 | **0.97 / 0.85 / 0.85** ❌ | 0.59 → 0.90 |
+  | right-high | 0.69 | 1.89 | **1.02 / 0.89 / 0.87** ❌ | 0.60 → 0.85 |
+
+  (The OneStepClose 0 numbers moved from Q-165's 1.41–1.93 to 1.53–1.89 with the R-223 / A-220 / item 3 work since; that column is today's.)
+- **Two bars break with it on**, which is why it isn't on: (a) row 62's "the shuffle never widens the lean pipeline's gap": right-waist
+  0.36 → 0.41, left-high 0.59 → 0.90, right-high 0.60 → 0.85; (b) R-220's cross-rate bound (≤ 0.10) on the BodyAnimator pipelines:
+  left-high 0.117 / 0.118, right-high 0.144 / 0.135 (30 vs 60 fps, T0+L and T12+L). Everything else (46b, 59, 64b, 64c) passes with
+  it on.
+- **Reading (not yet measured frame by frame):** on a high ball the travel puts the hips under the ball, so the platform has to go up
+  over the head instead of out to the side, where the arms reach further; the 30 fps outlier is on those same two balls only.
+- **Proposed:** (1) flip `OneStepClose` to 1 together with the Rigid flip (it is a clear win on every one-step ball on the built path,
+  and the step-close is the technique); (2) before that, one fix for the high balls: travel scaled down by the High zones' share (as the
+  body layer already does with its sideways shift on high balls, A-197 / T-205), then re-measure row 62 so (a) and (b) hold; (3) keep
+  the "lean + 0.10" target on the low / waist balls only, since the high ones were reached by the side lunge, which the technique replaces.
+  I'll take (2) next unless you say otherwise.

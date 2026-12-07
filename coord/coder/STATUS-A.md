@@ -8682,3 +8682,42 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
 - **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (1311 s; step 4 local; cache + affected 40 of 317 specs)`;
   `test_all: PASS 494 passed + 3116 cached + 1 unaffected + 2 pending = the plain count (3613)`.
 - **Next (A):** A-216 items 2 + 3 (one-step step-close; near foot on the ungated ramp), per the order line.
+
+### A-216 items 2 + 3 — item 3 live (the near foot is down before contact on every ball, the gated wide balls included); item 2 built behind `OneStepClose` 0 with its numbers → Q-176 (Coder A)
+- **Item 3 (live, Rigid 0 and 1): the step lift reads the ungated ramp.** `ReceiveContact.body` takes an optional `gate` (the reach gate
+  inside `w`; `FrameOut.gate`, carried on `RcBody.gate` in BodyAnimator and `RigidDrive`). The near foot's lift is StepLift ·
+  sin(π · clamp(lw / gate, 0, 1)): with a gate < 1 it used to stop at sin(π · gate) of its lift, so it hovered through the contact.
+  Now it is down once the ramp is full (tc − IkFull, inside the last StepStop), whatever the gate. The hips / weights are unchanged; only
+  the lift reads the ramp. On the release it reads bw / gate going 1 → 0, so the foot lifts and lands continuously (no jump at the
+  let-go). nil gate = 1 (the old lift, for any other caller).
+  - **Row 64c (new):** 15 balls (the 10 Studio balls, wide 4.5 / −5.0 / 5.5, −6.5, low 5.5) × Rigid 0 / 1 × 30 / 60 / 144. Worst foot
+    height over [tc − StepStop, tc] is **0.0000 everywhere**, with 3 gated balls per rig × fps in the window. The built-in mutant
+    `liftOnBw` (the old lift on the gated weight) puts a foot **0.109** up (row requires > 0.05).
+  - **Row 64b:** the hover is measured from the drawn near ankle, and the row asserts 0 hovering frames: **0 / 0 / 0** at 30 / 60 / 144
+    (was up to 0.27 stud of tilt with that foot up at 144). Level-in-the-air worst 0.0000; rise / command 0.98.
+  - Callers that model the live pipeline pass `f.gate` (ReceiveContact spec rows on `frame` → `body`, ReceiveCoverage); row 26's wiring
+    pin includes `body.gate`.
+- **Item 2: one step-close pair on the one-step balls, built behind the new discrete `Anim.ReceiveContact.OneStepClose` (Config 0,
+  TuneList 0–1, FLAG A BUILT, decide Q-176).** With 1, `footwork` gives NoStep < |d| ≤ OneStep with lead ≥ ShuffleTime exactly one pair
+  (k = 1; travel = min(|d| − NoStep, the pair's room 1.703), the HipSpeed shortening and StepStop as for the shuffle) on the same
+  footLayer path. Rigid only, so nothing live moves either way.
+  - **Row 46b (new):** 12 distances (±1.05 … ±3.0) × 3 leads × 30 / 60 / 144 = 108 runs with OneStepClose 1. One pair, ball-side out /
+    far foot closes, travel ≤ |d| − NoStep, hips ≤ HipSpeed, never crossing, no skate, still from lead − StepStop, home after the step back;
+    no lead gives the lunge; OneStepClose 0 gives the lunge. Lead 0.8 travel 0.05 / 0.50 / 1.00 / 1.50 / 1.703 / 1.703 at |d| 1.05 / 1.5 /
+    2 / 2.5 / 2.75 / 3. Mutant m80 (k from the travel, no one-pair cap) → "d 2.75 lead 0.6: one pair: expected 1, got 2", reverted.
+    (The m80 line in the spec header still says `"one pair" at |d| 3.0`; the first failing case is 2.75. I'll fix that comment next commit.)
+  - **Row 62 with OneStepClose 1** (printed every run, beside today's OneStepClose 0). Built path (TiltSide 12 + lever 1), 60 fps:
+    left-low 1.57 → **0.61**, right-low 1.53 → **0.55**, left-waist 1.74 → **0.74**, right-waist 1.79 → **0.70**, left-high 1.85 →
+    **0.85**, right-high 1.89 → **0.89**. Against A-216's target (Q-165's lean + 0.10): left-low / right-low / left-waist pass;
+    right-waist (0.46), left-high (0.68) and right-high (0.69) miss.
+  - **Why it's not on:** with 1, two existing bars break. (a) Row 62 "the shuffle never widens the lean pipeline's gap": right-waist
+    0.36 → 0.41, left-high 0.59 → 0.90, right-high 0.60 → 0.85. (b) R-220's cross-rate bound ≤ 0.10 on the BodyAnimator pipelines:
+    left-high 0.117 / 0.118, right-high 0.144 / 0.135 (30 vs 60). No bar widened; the numbers and a proposed fix (travel scaled by the High
+    zones' share) are in **Q-176**. Rows 46b / 59 / 64b / 64c all pass with it on.
+  - Row 59 / row 46 keep the OneStepClose 0 plans (the ±2.5 balls Step) and check the flag-1 kinds.
+- **Hash / Studio:** client pose only (the body layer's foot lift + a Rigid-only switch at 0). Default hash: see the check line below.
+  No Studio (the live look rides the re-shoot / flip).
+- **Checks:** `lune run tools/check_all` → `[check_all] PASS: all 7 checks (641 s; step 4 local; cache + affected full)`;
+  `test_all: PASS 298 passed + 3315 cached + 0 unaffected + 2 pending = the plain count (3615)`. `lune run tools/default_hash` →
+  **c266769b unchanged** (inputs 78d9451e8f11; dig 27.2 / kill 67.1 / pass 0.794, Δ 0).
+- **Next (A):** Q-176's high-ball fix (2) if you agree, else the order line (re-measure the one-step balls live → the flip → T-232).

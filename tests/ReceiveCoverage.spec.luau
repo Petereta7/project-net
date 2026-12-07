@@ -83,7 +83,8 @@ local function oracle(root: CFrame, traj: Trajectory.Trajectory, fps: number): (
 		local t = T0 + i * dt
 		local f = ReceiveContact.frame(st, traj, t, dt, root, R, P)
 		if f then
-			local pose, info = ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt)
+			local pose, info =
+				ReceiveContact.body(STANCE, f.b, f.zones, f.bw, LEGS, base, P, prev, dt, f.gate)
 			prev = if info
 				then { shift = info.shift, want = info.want, pose = info.pose, w = info.w }
 				else nil
