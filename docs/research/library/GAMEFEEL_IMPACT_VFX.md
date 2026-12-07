@@ -150,7 +150,7 @@ Roblox has no true invert effect [U].
 | Item | Cap |
 |---|---|
 | Instances made per touch | **0** (pooled at Init) |
-| Particles per touch | ≤ 10 (1 flipbook quad, ≤ 8 sparks, 1 ring) |
+| Particles per touch | ≤ 12 (1 burst quad + 1 white core, ≤ 8 sparks, ≤ 2 rings) *(A-223, 9:07 PM PST Dec 6: was ≤ 10 (1 flipbook quad, ≤ 8 sparks, 1 ring), replaced when the core and the FloorRing became their own layers; the phone PerfProbe decides, sparks 8 → 6 first if over)* |
 | Live particles | ≤ 40 |
 | Flipbook sheets | ≤ 2 at 1024², shared; the old puff is the fallback |
 | Trails | 1, Lifetime 0.12 s, `Clear()` on every teleport |
