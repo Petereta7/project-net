@@ -1,6 +1,6 @@
 --!strict
 -- T-070 offline check of the serve keys (lune run tools/serve_fit): R15 forward kinematics (tests/RigFK) of ServeHold,
--- the floater toss (ServeTossRelease / ServeTossUp), the punch (ServePunch / ServeFollow) and the jump-serve toss
+-- the floater toss (ServeTossRelease / ServeTossUp), the punch (ServePunch / ServeStop) and the jump-serve toss
 -- (JumpTossRelease / JumpTossUp), printing the ball-on-hand fit against Anim.ServeCarry and the toss start
 -- (TouchMath.serveHoldPoint), the soles after the foot plant, the foot stagger, §8 clamps, the bow and the follow-through
 -- hand. Not part of the game build.
@@ -62,7 +62,7 @@ print(
 	)}`
 )
 report("ServePunch")
-rig = report("ServeFollow")
+rig = report("ServeStop")
 hand = rig.RightHand.cf.Position - ROOT.Position
 print(`  follow: right hand (root space) {f(hand.X)} {f(hand.Y)} {f(hand.Z)}`)
 report("JumpTossRelease", TOSS, { "Left", "Right" })

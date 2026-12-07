@@ -188,8 +188,20 @@ return function(test)
 			-- contact stays at 0.10: pelvis and trunk on the SpikeAction yaw there
 			local contact =
 				PoseMath.sampleKeys(swingKeys(), 0.1, SPIKE.Delays, SPIKE.Easing, SPIKE.Ends, SPIKE.Slerp)
-			expect.near((contact.Root :: PoseMath.JointPose).yaw :: number, 15, 1e-6, "Root yaw at contact")
-			expect.near((contact.Waist :: PoseMath.JointPose).yaw :: number, 10, 1e-6, "Waist yaw at contact")
+			-- (T-211 part C: the SpikeAction yaws are 5 / 0 now, read from Config)
+			local want = POSES.SpikeAction :: any
+			expect.near(
+				(contact.Root :: PoseMath.JointPose).yaw :: number,
+				want.Root.yaw,
+				1e-6,
+				"Root yaw at contact"
+			)
+			expect.near(
+				(contact.Waist :: PoseMath.JointPose).yaw :: number,
+				want.Waist.yaw,
+				1e-6,
+				"Waist yaw at contact"
+			)
 		end
 	)
 

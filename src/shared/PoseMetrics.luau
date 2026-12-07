@@ -243,6 +243,11 @@ function PoseMetrics.bow(rig: Rig, sideName: string, joints: { [string]: Vector3
 end
 
 -- §3 bow limits for the cocked hitting arm (ANIMATION_RESEARCH §3). Returns the names of the failed checks (empty = fits).
+-- T-211 part C (attack_serve.md S6, "don't drop your elbow"): the elbow lifted to the shoulder line and above it (world
+-- +0.22) takes the hand up to head-centre height and the elbow a little forward, so three bars widen by the margin that
+-- lift needs on this rig: elbowBack >= 0.25 (was 0.3), forearm <= 35 (was 30), handUp -0.5..0.6 (was +-0.5; [GT22]'s
+-- bow-and-arrow high has the wrist above the forehead). The pre-T-211 dropped elbow still passes them; the world
+-- "elbow at or above the shoulder" row is in tests/AttackServeKeys.
 function PoseMetrics.bowFails(b: Bow): { string }
 	local fails = {}
 	local function check(ok: boolean, label: string)
@@ -252,11 +257,11 @@ function PoseMetrics.bowFails(b: Bow): { string }
 	end
 	check(b.elbowUp >= 0.2 and b.elbowUp <= 0.6, "elbowUp")
 	check(b.elbowOut >= 0.6, "elbowOut")
-	check(b.elbowBack >= 0.3 and b.elbowBack <= 0.7, "elbowBack")
-	check(b.forearm <= 30, "forearm")
+	check(b.elbowBack >= 0.25 and b.elbowBack <= 0.7, "elbowBack")
+	check(b.forearm <= 35, "forearm")
 	check(b.forearmBack >= 0, "forearmBack")
 	check(b.handOut >= 0.6, "handOut")
-	check(math.abs(b.handUp) <= 0.5, "handUp")
+	check(b.handUp >= -0.5 and b.handUp <= 0.6, "handUp")
 	check(b.handBack > 0, "handBack")
 	return fails
 end
@@ -429,7 +434,9 @@ end
 
 -- T-058 limits (TASKS T-058 "world-space checks"), legs per T-076. phase "cocked" (c = 1): pelvis -35..-25 (right hip
 -- back), shoulders -60..-50, separation 15..30, both heels >= 0.6 behind their hips and above their knees, head within
--- 15 deg of the ball (when measured). "contact": pelvis +10..+20 (rotated through), shoulders +20..+30, right knee level
+-- 15 deg of the ball (when measured). "contact": pelvis 0..+15, shoulders 0..+15 (T-211 part C, attack_serve.md S9: square
+-- to the net at contact [AVCA], shoulder-hip separation 1.6 +- 10 deg [C-JS]; was pelvis +10..+20 / shoulders +20..+30,
+-- 25 deg over-rotated), separation within 10, right knee level
 -- with or ahead of the left (kneeLead <= 0.1), both feet >= 1.5 below the hips, knees included >= 160. "landing": knees within 0.3 along the facing, feet >= 1.6 apart (`stanceWidth`).
 -- Returns the failed check names (empty = fits).
 function PoseMetrics.spikeFails(t: SpikeTwist, phase: string, stanceWidth: number?): { string }
@@ -450,8 +457,9 @@ function PoseMetrics.spikeFails(t: SpikeTwist, phase: string, stanceWidth: numbe
 		end
 		check(t.headToBall == nil or t.headToBall <= 15, "headToBall")
 	elseif phase == "contact" then
-		check(t.pelvisYaw >= 10 and t.pelvisYaw <= 20, "pelvisYaw")
-		check(t.shoulderYaw >= 20 and t.shoulderYaw <= 30, "shoulderYaw")
+		check(t.pelvisYaw >= 0 and t.pelvisYaw <= 15, "pelvisYaw")
+		check(t.shoulderYaw >= 0 and t.shoulderYaw <= 15, "shoulderYaw")
+		check(math.abs(t.shoulderYaw - t.pelvisYaw) <= 10, "contactSeparation")
 		check(t.kneeLead <= 0.1, "kneeLead")
 		for _, s in { "Left", "Right" } do
 			local leg: SpikeLeg = (t :: any)[s]

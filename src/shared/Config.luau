@@ -2481,8 +2481,13 @@ local Config = {
 				-- T-181 §3.7: pitch +6 hands back most of the standing Dip's new -18 lean (this adds onto the scaled Dip), so the
 				-- approach plant stays a braking plant behind the body: heel-to-toe COM 24.5 / 26.6 / 34.0 % at dip depth min / mid / full
 				Root = { pitch = 6, yaw = -20 },
-				LeftHip = { pitch = 25 }, -- T-181 §3.7: both hips +10 (15 -> 25, -5 -> 5), the plant lands ahead
-				RightHip = { pitch = 5 },
+				-- T-211 part C (attack_serve.md S3): hips 25 / 5 -> 0 / 0 and the left knee opened 28 put the floating left
+				-- sole (+0.27 / +0.28 / +0.33 at dip depth 0.25 / 0.625 / 1) on the floor (-0.02 / -0.01 / +0.02); knees 118 / 90
+				-- at full depth (measured 116-121 / 90-96, [F19]); left foot 0.95-1.05 ahead; COM 29.8 / 29.2 / 34.3 % (braking).
+				-- T-181 §3.7 had both hips +10 (15 -> 25, -5 -> 5). At depth 0.25 the knee's +5.5 clamps to straight (§8 0).
+				LeftHip = { pitch = 0 },
+				RightHip = { pitch = 0 },
+				LeftKnee = { pitch = 28 },
 				Shoulders = { roll = 10 },
 			},
 			Takeoff = {
@@ -2546,11 +2551,15 @@ local Config = {
 				-- T-078: the build's extra depth at 100 %: pelvis -8 more (-30 -> -38), so the shoulders -55 -> -63; trunk tilted
 				-- 8 toward the non-hitting side (roll -8) and 6 more arch (15 -> 21); the neck +8 keeps the eyes where they were.
 				Root = { pitch = 5, yaw = -38 }, -- T-058: pelvis turned away, right hip back (was yaw -10)
-				Waist = { pitch = 21, yaw = -25, roll = -8 },
+				-- T-211 part C (attack_serve.md S6): roll -8 -> -4 (T-184's planned -12 dropped the hitting shoulder further)
+				Waist = { pitch = 21, yaw = -25, roll = -4 },
 				Neck = { pitch = 25, yaw = 63 }, -- T-058: eyes stay on the ball after the pelvis + trunk turn (was yaw 25)
 				-- R-018 §3 "bow": out to the side (roll), drawn back (pitch < 0), external rotation stands the forearm up behind
 				-- the elbow. Was pitch 150 / roll 20 / yaw 120 / elbow 100 (forward-up flexion folded the forearm over the head).
-				RightShoulder = { pitch = -20, roll = 110, yaw = 115 },
+				-- T-211 part C (attack_serve.md S6, "don't drop your elbow"): roll 110 -> 140 lifts the elbow from 0.20 below
+				-- the hitting shoulder to 0.22 above it, the wrist 0.86 above it, the hand at head-centre height: bow-and-arrow
+				-- low ([GT22]); the upper arm 33 deg above horizontal. Was 110 (R-018).
+				RightShoulder = { pitch = -20, roll = 140, yaw = 115 },
 				RightElbow = { pitch = 80 },
 				RightWrist = { pitch = -40 },
 				-- T-076 (real slow-mo spike): the left arm straight up, reaching for the ball (was 155 / elbow 15)
@@ -2575,11 +2584,14 @@ local Config = {
 				Ankles = { pitch = -30 },
 			},
 			SpikeAction = { -- §10.5 action (contact ~0.10)
-				Root = { pitch = -5, yaw = 15 }, -- T-058: pelvis turned through first (was yaw 10)
-				Waist = { pitch = -3, yaw = 10 }, -- T-076: trunk straight at contact (was -10)
+				-- T-211 part C (attack_serve.md S9, the contact reach): the right shoulder lifts over the left (Waist roll +20:
+				-- shoulder line -0.09 -> +0.65, the see-saw from the cock's -0.57), the arm 162 -> 138 deg to the trunk ([R10]
+				-- 130 +- 8), the hand 0.05 below -> 0.36 above the head top and 0.44 ahead of the shoulder; the shoulders 9 deg
+				-- past parallel (were 25). Was Root -5 / yaw 15 (T-058), Waist yaw 10, RightShoulder 170 / roll 15 (T-076).
+				Root = { pitch = -8, yaw = 5 },
+				Waist = { pitch = -3, yaw = 0, roll = 20 }, -- T-076: trunk straight at contact (was -10)
 				Neck = { pitch = 15 },
-				-- T-076: hitting arm fully extended above / slightly in front of the head (was 160 / roll 20 / elbow 25)
-				RightShoulder = { pitch = 170, roll = 15, yaw = -20 },
+				RightShoulder = { pitch = 155, roll = 35, yaw = -20 },
 				RightElbow = { pitch = 10 },
 				RightWrist = { pitch = 40 },
 				LeftShoulder = { pitch = 15 }, -- T-076: pulled down to the side (was 30 / elbow 60)
@@ -2649,12 +2661,29 @@ local Config = {
 				Knees = { pitch = -10 },
 				Ankles = { pitch = -20 },
 			},
-			Feint = { -- §10.5 feint: arm straight up, soft wrist flick, no trunk snap
-				Waist = { pitch = -5 },
+			-- §10.5 feint. T-211 part C (attack_serve.md F3, [VC-T]: the arm extends toward the ball, the fingers push): the
+			-- hand in front of the hitting shoulder (0.05 -> 0.32 ahead) and 0.34 above the head top (was 0.13), the right
+			-- shoulder lifted (Waist roll +10: line +0.35), elbow soft 15, the wrist behind the ball (-10) at contact, then
+			-- FeintPush. Was RightShoulder 178 / roll 5 (T-046), elbow 5, wrist +30 (a block-like locked arm over the shoulder).
+			Feint = {
+				Waist = { pitch = -5, roll = 10 },
 				Neck = { pitch = 15 },
-				RightShoulder = { pitch = 178, roll = 5 }, -- T-046: 170 / roll 10 measured 162 (target 172)
-				RightElbow = { pitch = 5 },
-				RightWrist = { pitch = 30 },
+				RightShoulder = { pitch = 165, roll = 10 },
+				RightElbow = { pitch = 15 },
+				RightWrist = { pitch = -10 },
+				LeftShoulder = { pitch = 40 },
+				LeftElbow = { pitch = 20 },
+				Hips = { pitch = 10, roll = 11.5 }, -- T-056: feet 1.7 apart
+				Knees = { pitch = -20 },
+				Ankles = { pitch = -25 },
+			},
+			-- T-211 part C (F3): the push after the tip, the wrist +15 by 0.18 (the fingers follow the ball)
+			FeintPush = {
+				Waist = { pitch = -5, roll = 10 },
+				Neck = { pitch = 15 },
+				RightShoulder = { pitch = 165, roll = 10 },
+				RightElbow = { pitch = 15 },
+				RightWrist = { pitch = 15 },
 				LeftShoulder = { pitch = 40 },
 				LeftElbow = { pitch = 20 },
 				Hips = { pitch = 10, roll = 11.5 }, -- T-056: feet 1.7 apart
@@ -2964,15 +2993,18 @@ local Config = {
 				LeftKnee = { pitch = -22 },
 				RightKnee = { pitch = -8 },
 			},
-			ServeFollow = { -- floater follow-through: short, stops with the hand in front of the chest
+			-- T-211 part C (attack_serve.md V7, [VI-S] / [STONE]: "the hand stays high, palm open toward the target"): the
+			-- punch with the arm left long, 1.45 ahead of the shoulder at 4.38 high, held 0.10-0.30. Replaces ServeFollow
+			-- (RightShoulder 50 / yaw -60, elbow 100: the arm folded to the chest in 0.15 s).
+			ServeStop = {
 				Root = { yaw = 10, offset = Vector3.new(0, -0.09, -0.12) },
-				Waist = { pitch = -10, yaw = 5 },
-				Neck = { pitch = 15 },
-				RightShoulder = { pitch = 50, yaw = -60 }, -- the hand stops in front of the chest
-				RightElbow = { pitch = 100 },
-				RightWrist = { pitch = 0 },
-				LeftShoulder = { pitch = 30, roll = 10 },
-				LeftElbow = { pitch = 60 },
+				Waist = { pitch = -8, yaw = 5 },
+				Neck = { pitch = 25 },
+				RightShoulder = { pitch = 120, roll = 10, yaw = 0 },
+				RightElbow = { pitch = 15 },
+				RightWrist = { pitch = -10 },
+				LeftShoulder = { pitch = 60, roll = 10 },
+				LeftElbow = { pitch = 70 },
 				LeftHip = { pitch = 24, roll = 8 },
 				RightHip = { pitch = -12, roll = 8 },
 				LeftKnee = { pitch = -22 },
@@ -2990,16 +3022,21 @@ local Config = {
 				LeftKnee = { pitch = -12 },
 				RightKnee = { pitch = -6 },
 			},
-			JumpTossUp = { -- jump-serve toss follow-through: both arms up ~150
-				Root = { offset = Vector3.new(0, -0.06, 0) },
+			-- jump-serve toss follow-through. T-211 part C (attack_serve.md J2, [GMS] "step, toss"): the toss ends on the
+			-- first step of the run, the right foot ahead (0.88), the weight onto it; the right arm follows the ball up (150),
+			-- the left drops. Was both arms 150 / roll 5, elbows 10, left foot ahead (a standing two-hand chest push).
+			JumpTossUp = {
+				Root = { offset = Vector3.new(0, -0.08, -0.15) },
 				Waist = { pitch = 3 },
 				Neck = { pitch = 30 },
-				Shoulders = { pitch = 150, roll = 5 },
-				Elbows = { pitch = 10 },
-				LeftHip = { pitch = 18, roll = 8 },
-				RightHip = { pitch = -8, roll = 8 },
+				RightShoulder = { pitch = 150, roll = 5 },
+				RightElbow = { pitch = 10 },
+				LeftShoulder = { pitch = 40 },
+				LeftElbow = { pitch = 20 },
+				LeftHip = { pitch = -10, roll = 8 },
+				RightHip = { pitch = 24, roll = 8 },
 				LeftKnee = { pitch = -12 },
-				RightKnee = { pitch = -6 },
+				RightKnee = { pitch = -20 },
 			},
 		},
 
@@ -3189,16 +3226,24 @@ local Config = {
 				-- distal joint whose end ties (or comes before) the one above it in the chain waits for the next frame.
 				FastJointsScaleDelays = true,
 			},
+			-- T-211 part C (attack_serve.md F2): the contact key 0.20 -> 0.10 (the ball has left by <= 0.1 s, the hand
+			-- trailed it), the push key at 0.18, Duration 0.4 -> 0.35; Cocking + the shoulder slerp as the spike (the first
+			-- frame popped 15 deg). No elbow-lead key: on a tip the hand leads ([VC-T]).
 			Feint = {
-				Duration = 0.4,
+				Duration = 0.35,
 				Easing = "QuadOut",
+				Cocking = true,
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.2, pose = "Feint" },
-					{ t = 0.4, pose = "@hold" },
+					{ t = 0.1, pose = "Feint" },
+					{ t = 0.18, pose = "FeintPush" },
+					{ t = 0.35, pose = "@hold" },
 				},
 				Delays = { RightWrist = 0.05 },
-				Ends = { RightWrist = 0.2 }, -- T-046 pass 2: §10.5 the wrist flick lands at contact (0.20), not 0.05 after
+				-- T-046 pass 2: the wrist lands at contact, not after (T-211: 0.20 -> 0.10). T-211: the neck and legs keep
+				-- their old 0.2 s swing (from the cock's Neck yaw 63 / right knee -107 a 0.1 s key steps 19 / 27 deg a frame).
+				Ends = { RightWrist = 0.1, Neck = 0.2, Hips = 0.2, Knees = 0.2 },
+				Slerp = { RightShoulder = true },
 			},
 			-- T-070 floater toss (LMB while holding): release at 0.1 (Anim.ServeTossRelease = that key), then the arm follows
 			-- the ball up and the hitting arm draws back; held until the hit (the Serve one-shot takes over) or 1.2 s.
@@ -3214,16 +3259,17 @@ local Config = {
 					{ t = 1.2, pose = "ServeTossUp" },
 					{ t = 1.4, pose = "@hold" },
 				},
-				-- the trunk turn and the right arm's draw start as the ball leaves the hand
-				Delays = { Root = 0.1, Waist = 0.1, RightShoulder = 0.05, RightElbow = 0.05 },
-				Ends = { Root = 0.3, Waist = 0.3, RightShoulder = 0.3, RightElbow = 0.3 },
+				-- the trunk turn starts as the ball leaves the hand. T-211 part C (attack_serve.md V2, [KES2] "get the contact
+				-- hand back before serving"): the right arm's draw from 0 (was 0.05) to 0.12 (was 0.3), back as the ball leaves.
+				Delays = { Root = 0.1, Waist = 0.1, RightShoulder = 0, RightElbow = 0 },
+				Ends = { Root = 0.3, Waist = 0.3, RightShoulder = 0.12, RightElbow = 0.12 },
 				Slerp = { RightShoulder = true },
 			},
 			-- T-070 floater hit (our Serve contact / a remote "Serve" broadcast): §9 chain pelvis 0, trunk, right shoulder,
 			-- elbow / wrist, all at the contact key. A-044: the contact key is 0.033 (2 frames at 60 fps, snap-then-settle) so
-			-- the hand meets the ball within 2 frames of the hit (was 0.1, 0.08 s after the ball left); ServeFollow / @hold
+			-- the hand meets the ball within 2 frames of the hit (was 0.1, 0.08 s after the ball left); ServeFollow (T-211: ServeStop) / @hold
 			-- moved by the same -0.067 (follow-through length unchanged) and the chain delays scaled x 1/3 so every joint
-			-- still lands on the contact key in the same order. A short punch that stops in front of the chest.
+			-- still lands on the contact key in the same order. The punch, then the arm held long toward the target (T-211: was a short punch that stopped in front of the chest).
 			Serve = {
 				Duration = 0.533,
 				Easing = "QuadOut",
@@ -3233,7 +3279,10 @@ local Config = {
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.033, pose = "ServePunch" },
-					{ t = 0.183, pose = "ServeFollow" },
+					-- T-211 part C (V7): the hand stays high and long toward the target 0.10-0.30, then the hold (was
+					-- ServeFollow at 0.183, the arm folded to the chest)
+					{ t = 0.1, pose = "ServeStop" },
+					{ t = 0.3, pose = "ServeStop" },
 					{ t = 0.533, pose = "@hold" },
 				},
 				Delays = { Waist = 0.007, RightShoulder = 0.01, RightElbow = 0.017, RightWrist = 0.017 },

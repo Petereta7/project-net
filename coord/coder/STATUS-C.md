@@ -1947,8 +1947,61 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Mutants (hand-run, reverted; backups in `.cache/r222-*`):** impactKind returns `kind` → 2 rows fail; the floater keeps its grade
   (`kind == "Serve" and grade == "float"`) → 3 rows fail; Set Top back to 55 → the set-share row fails (c 0.70 reads perfect). 3 / 3 killed.
 - **Hash:** none (feedback only, not in the sim; `default_hash` not run, per the review).
-- **Checks:** CHECKS_LINE
+- **Checks:** `check_all` PASS (quoted in 447457cc's message; this line was left as a placeholder there, filled in by T-211 part C)
 - **Owed (A):** R-222 item 4: BodyAnimator `touchHold`'s two payload callers pass `FeedbackMath.impactKind(kind, payload.serve)` (the
   helper is in place; a remote jump serve then holds 3 / 2 / 2, not the spike's power hold). Studio eyeball (optional, A's batch): one
   floater (1.5-stud ring) and one jump serve (3-stud star, no white core).
 - **Next (C):** T-211 part C → T-212 part C → T-188 part A views → the SHARED POOL (T-229 first) → T-177.
+
+### T-211 part C — DONE: spike and serve keys by real technique (contact reach, elbow up, plant, feint, serve finish, jump toss) (Coder C)
+- **Claim** c72b6c61, under the 4:52 PM C order line ("R-222 → **T-211 part C** → T-212 part C …"). The section's "1:05 AM: part C moves
+  back to lane A" line is the T-208 note pasted under T-210 / T-211 / T-213 (it names ReceiveContact; C did T-210 / T-213 part C after it), so
+  I took the order line. A had no T-211 claim or STATUS line.
+- **Keys (`Config.Anim.Poses` / `OneShots`, technique-audit/attack_serve.md; FK on T062 by the repo's RigFK, before → after; the audit's
+  numbers reproduced first: cocked elbow −0.20, contact hand −0.05 vs the head top, shoulders −0.09, feint 0.05 ahead, plant soles
+  +0.27 / +0.28 / +0.33):**
+
+  | row | key | change | FK before → after |
+  |---|---|---|---|
+  | S6 | `SpikeCocked` | RightShoulder roll 110 → **140**, Waist roll −8 → **−4** | elbow −0.20 → **+0.22** vs the shoulder; wrist +0.48 → **+0.86**; hand −0.39 → **+0.08** vs the head centre; upper arm 33° above horizontal; shoulder line −0.68 → −0.57 |
+  | S9 | `SpikeAction` | Root (−5, yaw 15) → **(−8, yaw 5)**; Waist yaw 10 → **0**, roll **+20**; RightShoulder (170, 15, −20) → **(155, 35, −20)** | hand −0.05 → **+0.36** over the head top, 0.44 ahead of the shoulder; shoulder line −0.09 → **+0.65** (see-saw 1.22); arm 162 → **138°** to the trunk; pelvis / shoulders 15 / 25 → **5 / 9** past square |
+  | S3 | `Approach` | LeftHip 25 → **0**, RightHip 5 → **0**, new **LeftKnee +28** | left sole +0.27 / +0.28 / +0.33 → **−0.02 / −0.01 / +0.02** (depth 0.25 / 0.625 / 1); right −0.03 / 0.00 / +0.12 → −0.08 / −0.06 / +0.05; knees 90 / 90 → **118 / 90** at full depth; left foot 0.95–1.05 ahead; COM 29.8 / 29.2 / 34.3 % (Balance's 20–35 braking bar holds) |
+  | F3 | `Feint` + new `FeintPush` | RightShoulder (178, 5) → **(165, 10)**, elbow 5 → **15**, wrist +30 → **−10**, Waist roll **+10**; FeintPush = Feint with wrist **+15** | hand 0.05 → **0.32** ahead of the shoulder, 0.13 → **0.34** over the head top; shoulder line 0 → +0.35 |
+  | F2 | `OneShots.Feint` | contact key 0.20 → **0.10**, FeintPush **0.18**, Duration 0.4 → **0.35**, `Cocking`, `Slerp.RightShoulder`, Ends RightWrist 0.2 → **0.1**; **Neck / Hips / Knees Ends 0.2** (deviation: keeps the old 0.2 s neck / leg swing; at 0.10 the cock's Neck yaw 63 and right knee −107 stepped 19 / 27° a frame) | hitting arm's biggest 60 fps step 28.0° (frame 1, the old pop) → 22.9° (frame 12, the return to the hold) |
+  | V7 | `ServeStop` replaces `ServeFollow`; `OneShots.Serve` | ServePunch with RightShoulder **(120, 10, 0)**, elbow **15**, wrist **−10**; keys ServePunch 0.033 → **ServeStop 0.10 and 0.30** → @hold 0.533 (the 0.183 fold key gone) | finish hand 1.45 ahead of the shoulder at 4.38 high, arm straight (was folded to the chest) |
+  | V2 | `OneShots.ServeToss` | RightShoulder / RightElbow Delays 0.05 → **0**, Ends 0.3 → **0.12** | the hitting arm reaches the full ServeTossUp draw at **0.317 s** (was 0.469: Ends is the time to keys[2], the release key, so the old 0.3 put the draw's end at 0.47); biggest arm step ≤ 12.5° a frame |
+  | J2 | `JumpTossUp` | Root offset (0, −0.06, 0) → **(0, −0.08, −0.15)**; hips L 18 / R −8 → **L −10 / R 24** (roll 8 kept), RightKnee −6 → **−20**; arms: right **150 / roll 5**, elbow 10; left **40**, elbow **20** (was both 150 / 5) | right foot **0.88** ahead (was the left 0.68 ahead), soles within 0.05 (ServeAnim row) |
+
+  **Not done (outside part C's list, or code):** S4's per-foot heel windows (and the interim `HeelPlantAnkle` 25 → 15), S7's optional
+  Waist yaw −32, S2's optional −70, V3's toss wrist, V5's `ServeTossStep` (needs `PinFeet` to release the left foot: code), J1 (nothing
+  to change: the spike-hit jump serve keeps `Spike`; T-184's swap is not done), J2 (c) the crouch-then-rise, S10 (today's off arm already
+  matches; T-184's roll 25 not applied). **Kept as the human picked them (flag only, unchanged):** the SPIKED tuck (`SpikeScrunch` 1), the
+  ×2.5 whip, the slow-sink landing, the instant minimum wind-up.
+- **Bars widened (please review; newer audit vs older research bars):** `PoseMetrics.bowFails` (§3 bow, test / tool only): elbowBack
+  ≥ 0.3 → **≥ 0.25**, forearm ≤ 30 → **≤ 35**, handUp ±0.5 → **−0.5 … 0.6**. The audit's 140 / −4 measure 0.28 / 30.9 / 0.52 there; I swept
+  roll 110–140 × yaw 70–125 × elbow 70–110 × pitch −35 … 0 and no cocked arm has the elbow ≥ 0.15 over the shoulder and passes the old three
+  together (the lift brings the hand to head height and the elbow a little forward). The pre-T-211 dropped elbow still passes the bow;
+  the new world row ("elbow at or above the shoulder") is what fails it. `PoseMetrics.spikeFails` "contact": pelvis +10…+20 → **0…+15**,
+  shoulders +20…+30 → **0…+15**, new **separation ≤ 10** (S9: square to the net [AVCA], separation 1.6 ± 10° [C-JS]; the old window
+  was the 25° over-rotation the audit flags).
+- **Rows:** new `tests/AttackServeKeys.spec.luau` (8): the cocked elbow (S6); the contact reach + see-saw (S9); the plant soles / knees /
+  lead at the three dip depths (S3); the feint (hand, contact key 0.10, wrist ends at contact, Cocking, slerp, the push; trunk / neck
+  ≤ 12° per 60 fps frame at 30 / 60 / 144; the legs on the old 0.2 s swing frame for frame); the serves (draw by 0.34 s with ≤ 12.5° arm
+  steps, the finish ≥ 1.2 ahead and near shoulder height, ServeStop keys 0.10 / 0.30, ServeFollow gone, the jump toss's right foot
+  ≥ 0.6 ahead); timing (Spike contact 0.10, Serve contact 0.033 / Duration 0.533, toss releases 0.1 / 0.08 and their keys); PoseGuard
+  clean on every changed key incl. the plant at three depths; mutation rows (every pre-T-211 value fails its row).
+  **Changed rows:** `tests/ServeAnim` (SERVE_POSES ServeFollow → ServeStop; the punch row's "follow-through stops in front of the chest" →
+  the finish high and long; the jump toss "both arms ~150" → the right arm 150, the left ≤ 60); `tests/SpikeTwist` kinetic-chain row reads
+  the SpikeAction yaws from Config (was the literals 15 / 10). `tools/serve_fit` reports ServeStop.
+  **Re-run, unchanged and green:** Balance (27), SpikeBow (8), SpikeFit, SpikeArm, SpikeWindup, SpikeScrunch, HitboxBody, LegSpread,
+  PoseGuard, PoseMath, ArmReach, AngleSpikes, SpikeBallFit, Flight, FloorGuard, ServeHold.
+- **Mutants (hand-run on Config, reverted from `.cache/t211c-config.bak`): 8 / 8 killed:** cock roll 140 → 110 (S6 row); contact Waist roll
+  20 → 0 (S9); no plant LeftKnee (S3); feint key 0.10 → 0.20 (F2); feint without the body Ends (F2 frame step); ServeStop back to the fold
+  (V7); the draw back to 0.05 / 0.3 (V2); the jump toss's right hip back to −8 / knee −6 (J2).
+- **Hash:** `default_hash --record` → **c266769b, unchanged** (inputs a285bb8157e0; on the rebase over A 0792816 + B 2b4f0ed / e38924b: c266769b, inputs f5db9dfd8cf7; client pose only, Config is in the sim closure so it was measured).
+- **Checks:** full run (Config change: 313 of 313 specs): `test_all: PASS  3337 passed + 160 cached + 0 unaffected + 5 pending = the plain count (3502)`, then `[check_all] PASS: all 7 checks (765 s; step 4 local; cache + affected full)`. WARN (not mine): REVIEWS 38.1 KB > 30 KB. After the rebase over A 0792816 (A-217) + B 2b4f0ed / e38924b (T-229 slices 3a / 3b): `test_all: PASS  3351 passed + 174 cached + 0 unaffected + 3 pending = the plain count (3528)`, `[check_all] PASS: all 7 checks (972 s)`.
+- **Studio:** none run. **Owed (lane A, part A):** `JumpCharge` in `SHUFFLE_HOLDS`, the timed step-close (S1 b) and the forward-speed
+  gate (S1 c); the captures with / without: every serve pose, the moving approach plant from the side at depth 0.25 / 0.5 / 1 (is the left
+  sole down in Studio?), the cock and contact from the game camera, the feint; ANSWERS' serve one-frame 110° elbow snap next to a 2-frame
+  version for the human.
+- **Next (C):** T-212 part C → T-188 part A views → the SHARED POOL (T-229 first) → T-177.

@@ -24,7 +24,7 @@ local SERVE_POSES = {
 	"ServeTossRelease",
 	"ServeTossUp",
 	"ServePunch",
-	"ServeFollow",
+	"ServeStop",
 	"JumpTossRelease",
 	"JumpTossUp",
 }
@@ -132,20 +132,26 @@ return function(test)
 		end
 	end)
 
-	test("jump-serve toss: both hands under the toss start at the release key, then arms up ~150", function()
-		local release = Config.Anim.ServeTossRelease.JumpServeToss
-		local pose = sampleShot("JumpServeToss", POSES.ServeHold, POSES.ServeHold, release)
-		local rig = fk(pose)
-		for _, side in { "Left", "Right" } do
-			local b = PoseMetrics.ballOnHand(rig, side, tossStart(), RADIUS) :: PoseMetrics.BallOnHand
-			expect.truthy(b.horizontal <= 0.5 and math.abs(b.gap) <= 0.5, `{side}: {b.horizontal} / {b.gap}`)
+	test(
+		"jump-serve toss: both hands under the toss start at the release key, then the right arm up ~150",
+		function()
+			local release = Config.Anim.ServeTossRelease.JumpServeToss
+			local pose = sampleShot("JumpServeToss", POSES.ServeHold, POSES.ServeHold, release)
+			local rig = fk(pose)
+			for _, side in { "Left", "Right" } do
+				local b = PoseMetrics.ballOnHand(rig, side, tossStart(), RADIUS) :: PoseMetrics.BallOnHand
+				expect.truthy(
+					b.horizontal <= 0.5 and math.abs(b.gap) <= 0.5,
+					`{side}: {b.horizontal} / {b.gap}`
+				)
+			end
+			-- T-211 part C (attack_serve.md J2): the right arm follows the ball up, the left drops (was both ~150)
+			local m = PoseMetrics.measure((fk(POSES.JumpTossUp)))
+			local a = m.Right.upperArm :: number
+			expect.truthy(math.abs(a - 150) <= 10, `Right upper arm {a}`)
+			expect.truthy((m.Left.upperArm :: number) <= 60, `Left upper arm {m.Left.upperArm} dropped`)
 		end
-		local m = PoseMetrics.measure((fk(POSES.JumpTossUp)))
-		for _, side in { "Left", "Right" } do
-			local a = m[side].upperArm :: number
-			expect.truthy(math.abs(a - 150) <= 10, `{side} upper arm {a}`)
-		end
-	end)
+	)
 
 	test(
 		"toss up: left arm straight up, smaller bow (elbow high, hand beside the head), weight back, pelvis -15 / shoulders -30",
@@ -171,7 +177,7 @@ return function(test)
 	)
 
 	test(
-		"punch: pelvis +10 / shoulders +15, weight forward, flat wrist, follow-through stops in front of the chest",
+		"punch: pelvis +10 / shoulders +15, weight forward, flat wrist; the finish stays high and long toward the target",
 		function()
 			local rig, joints = fk(POSES.ServePunch)
 			local t = PoseMetrics.spikeTwist(rig, joints, Vector3.new(0, 0, -1)) :: PoseMetrics.SpikeTwist
@@ -181,18 +187,28 @@ return function(test)
 				((POSES.ServePunch.Root :: PoseMath.JointPose).offset :: Vector3).Z < 0,
 				"onto the left foot"
 			)
-			for _, name in { "ServePunch", "ServeFollow" } do
-				local w: PoseMath.JointPose = POSES[name].RightWrist or {}
-				expect.equal(w.pitch or 0, 0, `{name}: no wrist snap`)
-			end
+			-- no snap: the punch's wrist flat, the finish's wrist held back (T-211: -10, the palm to the target)
+			expect.equal(
+				(POSES.ServePunch.RightWrist :: PoseMath.JointPose).pitch or 0,
+				0,
+				"ServePunch: no wrist snap"
+			)
+			expect.truthy(
+				((POSES.ServeStop.RightWrist :: PoseMath.JointPose).pitch or 0) <= 0,
+				"ServeStop: no wrist snap"
+			)
 			local m = PoseMetrics.measure(rig)
 			expect.truthy((m.Right.upperArm :: number) > 150, `punch reaches up {m.Right.upperArm}`)
-			local hand = local_(fk(POSES.ServeFollow).RightHand.cf.Position)
-			expect.truthy(
-				hand.Z < -0.8 and hand.Y > 0 and hand.Y < 1.2,
-				`follow hand ({hand.X}, {hand.Y}, {hand.Z})`
-			)
-			expect.truthy(math.abs(hand.X) < 0.6, "follow hand across the front of the chest")
+			-- T-211 part C (attack_serve.md V7): the hand stays high and long toward the target (was ServeFollow's fold
+			-- to the chest, hand 0.2 off the centre line at 1.2 below the root top)
+			local stopRig, stopJ = fk(POSES.ServeStop)
+			local hand = stopRig.RightHand.cf.Position
+			local ahead = stopJ.RightShoulder.Z - hand.Z
+			expect.truthy(ahead >= 1.2, `finish hand {ahead} ahead of the shoulder (>= 1.2)`)
+			expect.truthy(hand.Y >= stopJ.RightShoulder.Y - 0.6, `finish hand {hand.Y} near shoulder height`)
+			expect.truthy(local_(hand).X > 0.6, "finish hand on the hitting side, not across the chest")
+			local sm = PoseMetrics.measure(stopRig)
+			expect.truthy((sm.Right.elbow :: number) >= 160, `finish arm straight {sm.Right.elbow}`)
 		end
 	)
 
