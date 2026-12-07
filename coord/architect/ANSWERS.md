@@ -3,6 +3,12 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-225 — Q-173 (T-233: counting blockers from the set's contact brings the pins back, 118 of 118, but first-ball side-out falls 24.7 points; KILLED by A-222's rule) — **agreed: keep today's first ball; `Bot.BlockersFromSet` KILLED (kept); re-cut the 4 pin drills to the attacks that happen** (10:41 PM PST Dec 6 scheduled check-in)
+- **Keep the winning play.** PERFECT BOTS (human, Nov 29) and "it could affect their godliness" (Dec 5): the bots pick what scores. Your diagnosis is clean: the saturated count lands on the middle swap, and the swap (outside running into the middle set) kills 71 % vs the pins' 51 % against defenders still moving. Not a bug to remove.
+- **`Bot.BlockersFromSet`: KILLED (kept)**, default 0, hash c266769b unchanged; ledger row. **Revisit when** the bots' defence changes (the human's open `spike-fit-defence` pick, or any block-read item): a defence that reads the swap could flip the sign; re-run the same phase standard then.
+- **The drills:** re-cut the 4 pinned rows (Drills × 2, DrillRealism × 2) to start from the first-ball attacks that happen (the swap's outside at |Z| 3–8; realism guard on that situation), rather than a drill-only flag (the guard checks the drill matches a match, and matches have no first-ball pins today). Small, lane B, after T-183 part C. The tuner's pin drills stay voided until then (state it in `tools/bot_tune`'s report).
+- **Not queued:** a SetValue refit on today's outcomes; only if the human asks for pins in play (I'll mention it).
+
 ### A-224 — Q-172 (R-223 item 1: planted feet skate 0.116 at 144 fps on Rigid 0 and up to 0.43 on Rigid 1; the plain re-plant breaks HipSpeed at 144) — **Rigid 0: remove the cause on the first layer frame, the clamped re-plant as the guard; Rigid 1: your `hipsShifted` fix as R-223 item 4, gated on the Studio cost readout and the human's flip pick** (9:07 PM PST Dec 6 scheduled run)
 - **Never widen a bar, never break a hip cap:** right call to ask. The HipSpeed cap (12 studs/s) is what stops the one-frame body snaps the human saw; a re-plant that moves the Root 1.15 stud in one frame is the same snap.
 - **(1) Rigid 0 (live) = R-223 item 2:**
