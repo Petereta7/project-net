@@ -3147,21 +3147,23 @@ local Config = {
 				FootPlant = false,
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.1, pose = "Takeoff" },
+					{ t = 0.1, pose = "Takeoff", Easing = "Linear" }, -- A-221: legs <= 720 deg/s (T-214's 12 deg a frame)
 					{ t = 0.15, pose = "Takeoff" },
 					{ t = 0.35, pose = "@hold" },
 				},
 				-- T-212 part C (stance_movement §7: knee 174 / hip 172 deg at toe-off; the launch is instant, so the drawn legs
-				-- catch up fast): hips / hip height 0-0.04, knees 0.01-0.05, ankles 0.02-0.06 (were hips 0-0.10, knees 0.03-0.13,
-				-- ankles 0.06-0.15); the arms keep 0-0.15 (still rising as the feet leave).
+				-- catch up fast), held to T-214's guard by A-221 (legs <= 720 deg/s = 12 deg a 60 fps frame): the first segment
+				-- is Linear, and from the full dip (hip ~94 deg, knee 85, ankle 50 of travel) hips / hip height run 0-0.14,
+				-- knees 0.01-0.14, ankles 0.02-0.145 (T-212's 0.04 / 0.05 / 0.06 under QuadOut stepped 62 deg in one 60 fps
+				-- frame; before T-212: hips 0-0.10, knees 0.03-0.13, ankles 0.06-0.15); the arms keep 0-0.15 (still rising).
 				-- The Root's offset (hip height) rides the legs' clock (RootOffset, R-021); its rotation keeps the shot's 0.10, so
 				-- the approach take-off holds its pelvis turn (Root yaw -20) as long as before (tests/SpikeTwist).
 				Delays = { Knees = 0.01, Ankles = 0.02, RootOffset = 0 }, -- hips (and arms) 0, knees 0.01, ankles last
 				Ends = {
-					Hips = 0.04,
-					RootOffset = 0.04,
-					Knees = 0.05,
-					Ankles = 0.06,
+					Hips = 0.14,
+					RootOffset = 0.14,
+					Knees = 0.14,
+					Ankles = 0.145,
 					Shoulders = 0.15,
 					Elbows = 0.15,
 				},
@@ -3191,16 +3193,18 @@ local Config = {
 				FootPlant = false,
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.1, pose = "BlockTakeoff" },
+					{ t = 0.1, pose = "BlockTakeoff", Easing = "Linear" }, -- A-221: as Takeoff
 					{ t = 0.15, pose = "BlockTakeoff" },
 					{ t = 0.35, pose = "@hold" },
 				},
 				Delays = { Knees = 0.01, Ankles = 0.02, RootOffset = 0 },
+				-- A-221: Linear, legs <= 720 deg/s from BlockReady (hip 30 deg, knee 35, ankle 50 of travel): hips / hip
+				-- height 0-0.06, knees 0.01-0.07, ankles 0.02-0.10 (T-212's 0.04 / 0.05 / 0.06 stepped 28 deg in a frame).
 				Ends = {
-					Hips = 0.04,
-					RootOffset = 0.04,
-					Knees = 0.05,
-					Ankles = 0.06,
+					Hips = 0.06,
+					RootOffset = 0.06,
+					Knees = 0.07,
+					Ankles = 0.1,
 					Shoulders = 0.15,
 					Elbows = 0.15,
 				}, -- T-046: as Takeoff (T-212 part C)
@@ -3772,10 +3776,10 @@ do
 	pose.Hips = { pitch = poses.Takeoff.Hips.pitch, roll = 14 }
 	poses.ApproachTakeoff = pose
 	local shot = table.clone(shots.Takeoff)
-	local keys: { { t: number, pose: string } } = table.clone(shots.Takeoff.Keys)
+	local keys: { { t: number, pose: string, Easing: string? } } = table.clone(shots.Takeoff.Keys)
 	for i, key in keys do
 		if key.pose == "Takeoff" then
-			keys[i] = { t = key.t, pose = "ApproachTakeoff" }
+			keys[i] = { t = key.t, pose = "ApproachTakeoff", Easing = key.Easing } -- A-221: keeps the Linear
 		end
 	end
 	shot.Keys = keys

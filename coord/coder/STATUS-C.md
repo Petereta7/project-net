@@ -2118,3 +2118,34 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   marker from a teammate's perfect dig, Reduce flashing on (no rim, half fill), and the ball never covered.
 - **Next (C):** the SHARED POOL (T-229 part 2 if B leaves any; else T-182 part C) → T-177; T-188 part A slice 2 (shapes) if the Architect
   wants it in C.
+
+### A-221 — DONE: the take-off legs held to 720°/s (Linear; Takeoff / ApproachTakeoff straight by 0.145 s, BlockTakeoff by 0.10 s), row 5 rewritten (Coder C)
+- **Pick:** lane C's order (8:48 PM line): **A-221** (Q-170 answer) → T-188 part A views. Claimed 53a7b084.
+- **Measured travel from the full dip** (`PoseMath.dipPose(Dip, 1)`, axis-angle per joint): Takeoff / ApproachTakeoff hips **93.5°**
+  (`ToAxisAngle` prints 266.5, i.e. 360 − 93.5), knees 85°, ankles 50°, hip height 0.83; BlockTakeoff from BlockReady hips 30°, knees 35°,
+  ankles 50°, hip height 0.125.
+- **Config (`OneShots.Takeoff` / `BlockTakeoff`):** the first key (t 0.1) is `Easing = "Linear"` (the segment's easing, so the arms are linear
+  too); Takeoff Ends hips / RootOffset **0.14**, knees **0.14** (delay 0.01), ankles **0.145** (delay 0.02), arms 0.15 unchanged; BlockTakeoff
+  hips / RootOffset **0.06**, knees **0.07**, ankles **0.10** (its legs travel less, so it keeps a shorter clock and its arms still rise).
+  Hips at 0.13 measured 1.002–1.004 × 720·dt at 30 / 60 / 144 (the Euler lerp isn't uniform in angle), so 0.14 (0.93 ×). The ApproachTakeoff
+  clone now copies each key's `Easing` (it rebuilt keys as `{ t, pose }` and would have dropped the Linear).
+- **Largest leg step a 60 fps frame** (was 61.7° / 61.7° / 27.8° at T-212): Takeoff **11.19°**, ApproachTakeoff **11.10°**, BlockTakeoff **10.42°**;
+  the same share of 720·dt at 30 and 144. The arm as the hips straighten: Takeoff 14.2° from its key, Block 33.2° (still rising).
+- **Rows (`tests/StanceMoveKeys`):** row 5 is now "legs (Root / hips / knees / ankles) within 5° and hip height within 0.05 of the key by the
+  legs' Ends (first frame at or after the latest of Hips / RootOffset / Knees / Ankles, ≤ 0.15 s), the arm ≥ 10° from its key at the hips'
+  End, every leg step ≤ 720·dt over the whole shot from the full dip at 30 / 60 / 144" for the three shots. Row 7 also asserts the pre-T-212
+  take-off steps > 720·dt. New **7b**: T-212's QuadOut 0.04 / 0.05 / 0.06 (share > 4), today's Ends under QuadOut (> 1.2), Linear with the legs at
+  0.12 (> 1.05), and the approach clone without the Linear key all fail the step.
+- **Mutants (hand-run on Config, `.cache/a221_mut.py`, reverted): 8 / 8 killed** by row 5: Takeoff key not Linear, Block key not Linear,
+  the approach clone dropping `Easing`, Takeoff hips 0.12, knees 0.11, Block ankles 0.06, Takeoff hip height 0.2 (past the legs), Block ankles
+  0.16 (past the arms' 0.15).
+- **Hash:** `default_hash --record` → **c266769b, unchanged** on my tree (inputs b82efadaa4c7) and again on the tree merged over B 91b45ff1 /
+  A 430ea9b8 / the 9:07 PM architect check-in (inputs eaae05afea89), and over B 61169f2c (T-233, Config / BotBrain) at the rebase stop
+  (inputs 4ed8e03d9dc1). Client pose only.
+- **Checks:** first run: stylua (formatting of the new spec lines; fixed). Then `test_all: PASS  3416 passed + 174 cached + 0 unaffected +
+  2 pending = the plain count (3592)`, `[check_all] PASS: all 7 checks (1692 s)`; on the merged tree: `test_all: PASS  3425 passed + 174 cached
+  + 0 unaffected + 2 pending = the plain count (3601)`, `[check_all] PASS: all 7 checks (1114 s)`; over T-233: `test_all: PASS  3427 passed
+  + 174 cached + 0 unaffected + 2 pending = the plain count (3603)`, `[check_all] PASS: all 7 checks (1375 s; step 4 local; cache + affected full)`.
+- **Studio:** none run. **Owed (lane A, part A's take-off strip):** the 60 fps side strip (tap and full charge) now shows the Linear take-off;
+  if it reads weak, A-221 allows an arm whip or a camera kick, not a leg snap.
+- **Next (C):** **R-224** (major, my T-188 part A slice 1: the own flash / rim never show) → T-188 part A views → the SHARED POOL.

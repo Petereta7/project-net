@@ -15,10 +15,13 @@
 --      <= 12 deg a frame at 30 / 60 / 144;
 --   4. landings (item 5): feet at shoulder width (1.8 .. 1.95) at the key at every LandScale, soles within 0.05, the
 --      fall already >= 1.8 wide; the low point at 0.19 +- 0.02 s at 30 / 60 / 144 and the rise >= 0.2 s after it;
---   5. take-off (item 5): hips / Root / knees / ankles within 5 deg and the hip height within 0.05 of the key by 0.06 s (Takeoff, ApproachTakeoff,
---      BlockTakeoff) while the arms are still rising; the largest leg step a frame is printed (info: authored, Q-154);
+--   5. take-off (item 5, A-221): hips / Root / knees / ankles within 5 deg and the hip height within 0.05 of the key by the
+--      legs' Ends (the first frame at or after the latest of Hips / RootOffset / Knees / Ankles, <= 0.15 s: Takeoff,
+--      ApproachTakeoff, BlockTakeoff), the arm >= 10 deg from its key at the hips' End (still rising), and every
+--      leg step <= 720 deg/s (T-214's 12 deg a 60 fps frame) over the whole shot from the full dip at 30 / 60 / 144;
 --   6. source: the movement speeds and jump heights pinned, and Config.Anim's poses / one-shots read only by pose code;
---   7. mutation rows: the pre-T-212 values fail rows 1, 3, 4 and 5; a cue on our own side / any hold fails row 2.
+--   7. mutation rows: the pre-T-212 values fail rows 1, 3, 4 and 5; a cue on our own side / any hold fails row 2; A-221:
+--      T-212's QuadOut 0.04 / 0.05 / 0.06, today's Ends under QuadOut and Linear with the hips at 0.12 fail row 5's step.
 -- Mutations by hand (each seen failing, then reverted): see the STATUS-C entry for T-212 part C.
 
 local fs = require("@lune/fs")
@@ -87,6 +90,23 @@ local OLD = {
 	TakeoffShot = with(SHOTS.Takeoff, {
 		Delays = { Knees = 0.03, Ankles = 0.06 },
 		Ends = { Knees = 0.13, Ankles = 0.15, Shoulders = 0.15, Elbows = 0.15 },
+	}),
+	-- A-221's mutants: T-212 part C's take-off (QuadOut, legs straight by 0.04 / 0.05 / 0.06)
+	T212Takeoff = with(SHOTS.Takeoff, {
+		Keys = {
+			{ t = 0, pose = "@from" },
+			{ t = 0.1, pose = "Takeoff" },
+			{ t = 0.15, pose = "Takeoff" },
+			{ t = 0.35, pose = "@hold" },
+		},
+		Ends = {
+			Hips = 0.04,
+			RootOffset = 0.04,
+			Knees = 0.05,
+			Ankles = 0.06,
+			Shoulders = 0.15,
+			Elbows = 0.15,
+		},
 	}),
 }
 
@@ -479,72 +499,98 @@ return function(test: any)
 			end
 		)
 
-		-- Row 5: the legs' worst distance from the take-off key by 0.06 s (the first frame at or after it), and the arms'.
+		-- Row 5: the legs' worst distance from the take-off key at `at` (the first frame at or after it), the arm's, and
+		-- the hip height's.
 		local LEGS = { "Root", "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
 		local function takeoffAt(
 			def: any,
 			keyName: string,
 			from: Pose,
-			fps: number
+			fps: number,
+			at: number
 		): (number, string, number, number)
 			local key = E(POSES[keyName])
-			local t = math.ceil(0.06 * fps - 1e-9) / fps
+			local t = math.ceil(at * fps - 1e-9) / fps
 			local p = sampleShot(def, from, E(POSES.Airborne), t)
-			local worst, at = 0, ""
+			local worst, joint = 0, ""
 			for _, j in LEGS do
 				local a = jointAngle(j, p, key)
 				if a > worst then
-					worst, at = a, j
+					worst, joint = a, j
 				end
 			end
 			local function offsetOf(q: Pose): Vector3
 				return ((q.Root or {}) :: any).offset or Vector3.zero
 			end
-			return worst, at, jointAngle("RightShoulder", p, key), (offsetOf(p) - offsetOf(key)).Magnitude
+			return worst, joint, jointAngle("RightShoulder", p, key), (offsetOf(p) - offsetOf(key)).Magnitude
+		end
+		-- the legs' Ends: the latest of Hips / RootOffset / Knees / Ankles
+		local function legsEnd(def: any): number
+			local e = def.Ends
+			return math.max(e.Hips, e.RootOffset, e.Knees, e.Ankles)
+		end
+		-- the largest leg step a frame over the whole shot, as a share of 720 * dt (A-221: <= 1)
+		local function legStep(def: any, from: Pose, fps: number): (number, string)
+			local hold = E(POSES.Airborne)
+			local prev = sampleShot(def, from, hold, 0)
+			local worst, at = 0, ""
+			for f = 1, math.ceil(def.Duration * fps - 1e-9) do
+				local p = sampleShot(def, from, hold, f / fps)
+				for _, j in LEGS do
+					local share = jointAngle(j, prev, p) / (720 / fps)
+					if share > worst then
+						worst, at = share, `{j} frame {f}`
+					end
+				end
+				prev = p
+			end
+			return worst, at
 		end
 		local TAKEOFFS = {
 			{ shot = "Takeoff", key = "Takeoff", from = "Dip" },
 			{ shot = "ApproachTakeoff", key = "ApproachTakeoff", from = "Dip" },
 			{ shot = "BlockTakeoff", key = "BlockTakeoff", from = "BlockReady" },
 		}
+		local function fromOf(c: any): Pose
+			return if c.from == "Dip" then PoseMath.dipPose(E(POSES.Dip), 1) else E(POSES[c.from])
+		end
 
 		test(
-			"5. take-off: the legs and hip height at the key by 0.06 s, the arms still rising (30 / 60 / 144)",
+			"5. take-off: legs and hip height at the key by the legs' Ends, the arms still rising, every leg step <= 720 deg/s (30 / 60 / 144)",
 			function()
 				for _, c in TAKEOFFS do
-					local from = if c.from == "Dip"
-						then PoseMath.dipPose(E(POSES.Dip), 1)
-						else E(POSES[c.from])
+					local def, from = SHOTS[c.shot], fromOf(c)
+					local done = legsEnd(def)
+					expect.truthy(done <= 0.15, `{c.shot}: the legs end at {fmt(done)} s (<= 0.15)`)
+					-- the arm as the hips straighten (the time itself, not a frame: 30 fps's next frame is past the arms' end)
+					local arm = jointAngle(
+						"RightShoulder",
+						sampleShot(def, from, E(POSES.Airborne), def.Ends.Hips),
+						E(POSES[c.key])
+					)
+					expect.truthy(
+						arm >= 10,
+						`{c.shot}: the arm {fmt(arm)} deg from the key as the hips straighten (still rising)`
+					)
 					for _, fps in FPS do
-						local legs, joint, arm, height = takeoffAt(SHOTS[c.shot], c.key, from, fps)
+						local legs, joint, _, height = takeoffAt(def, c.key, from, fps, done)
 						expect.truthy(
 							legs <= 5,
-							`{c.shot} at {fps} fps: {joint} {fmt(legs)} deg from the key at 0.06 s`
+							`{c.shot} at {fps} fps: {joint} {fmt(legs)} deg from the key at {fmt(done)} s`
 						)
 						expect.truthy(
 							height <= 0.05,
-							`{c.shot} at {fps} fps: hip height {fmt(height)} from the key at 0.06 s`
+							`{c.shot} at {fps} fps: hip height {fmt(height)} from the key at {fmt(done)} s`
 						)
+						local share, at = legStep(def, from, fps)
 						expect.truthy(
-							arm >= 10,
-							`{c.shot} at {fps} fps: the arm {fmt(arm)} deg from the key (still rising)`
+							share <= 1,
+							`{c.shot} at {fps} fps: leg step {fmt(share * 720 / fps)} deg ({at}) > 720 * dt`
 						)
 					end
-					-- info: the largest leg step a 60 fps frame (an authored fast frame, listed by PoseGuard as Q-154 info)
-					local prev = sampleShot(SHOTS[c.shot], from, E(POSES.Airborne), 0)
-					local worst, at = 0, ""
-					for f = 1, 12 do
-						local p = sampleShot(SHOTS[c.shot], from, E(POSES.Airborne), f / 60)
-						for _, j in LEGS do
-							local a = jointAngle(j, prev, p)
-							if a > worst then
-								worst, at = a, `{j} frame {f}`
-							end
-						end
-						prev = p
-					end
+					local share, at = legStep(def, from, 60)
 					print(
-						`  [T-212 {c.shot}] legs straight by 0.06 s; largest leg step {fmt(worst)} deg / frame at 60 fps ({at})`
+						`  [A-221 {c.shot}] legs straight by {fmt(done)} s; largest leg step {fmt(share * 12)} deg / 60 fps frame ({at})`
 					)
 				end
 			end
@@ -609,11 +655,46 @@ return function(test: any)
 			expect.truthy(landKey(OLD.Landing, 1).feet < 1.8, "old Landing width")
 			expect.truthy(body(E(OLD.FlightFall)).feet < 1.8, "old FlightFall width")
 			expect.truthy(math.abs(lowPoint(OLD.LandingShot, 60) - 0.19) > 0.02, "old landing low point")
-			-- row 5: the old leg timing is still bending at 0.06 s
-			local legs, _, _, height =
-				takeoffAt(OLD.TakeoffShot, "Takeoff", PoseMath.dipPose(E(POSES.Dip), 1), 60)
+			-- row 5: the pre-T-212 take-off is still bending at T-212's 0.06 s and steps over 720 deg/s (QuadOut)
+			local dip = PoseMath.dipPose(E(POSES.Dip), 1)
+			local legs, _, _, height = takeoffAt(OLD.TakeoffShot, "Takeoff", dip, 60, 0.06)
 			expect.truthy(height > 0.05, `old Takeoff hip height {fmt(height)} from the key at 0.06 s`)
 			expect.truthy(legs > 5, `old Takeoff legs {fmt(legs)} deg from the key at 0.06 s`)
+			expect.truthy(legStep(OLD.TakeoffShot, dip, 60) > 1, "old Takeoff leg step")
+		end)
+
+		test("7b. mutation (A-221): faster or eased take-off legs break the 720 deg/s step", function()
+			local dip = PoseMath.dipPose(E(POSES.Dip), 1)
+			local quad = with(SHOTS.Takeoff, { Keys = OLD.T212Takeoff.Keys })
+			local fast = with(SHOTS.Takeoff, {
+				Ends = with(
+					SHOTS.Takeoff.Ends,
+					{ Hips = 0.12, RootOffset = 0.12, Knees = 0.12, Ankles = 0.12 }
+				),
+			})
+			for _, fps in FPS do
+				local t212 = legStep(OLD.T212Takeoff, dip, fps)
+				expect.truthy(
+					t212 > 4,
+					`T-212 take-off at {fps} fps: step share {fmt(t212)} (was 61.7 deg at 60)`
+				)
+				local eased = legStep(quad, dip, fps)
+				expect.truthy(eased > 1.2, `QuadOut with today's Ends at {fps} fps: step share {fmt(eased)}`)
+				local early = legStep(fast, dip, fps)
+				expect.truthy(
+					early > 1.05,
+					`Linear with the legs at 0.12 at {fps} fps: step share {fmt(early)}`
+				)
+			end
+			-- the approach take-off's clone keeps the Linear key (a clone that drops Easing fails row 5)
+			local dropped = table.clone(SHOTS.ApproachTakeoff)
+			local keys = {}
+			for i, k in SHOTS.ApproachTakeoff.Keys do
+				keys[i] = { t = k.t, pose = k.pose }
+			end
+			dropped.Keys = keys
+			expect.truthy(legStep(dropped, dip, 60) > 1.2, "ApproachTakeoff without the Linear key")
+			expect.equal(SHOTS.ApproachTakeoff.Keys[2].Easing, "Linear")
 		end)
 	end
 end
