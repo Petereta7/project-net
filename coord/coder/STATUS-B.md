@@ -2722,3 +2722,34 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
   - **Slice 3:** Stillpoint ×3, TeamDefence, ThreatRead, then MatchLog 2, OneBall, PerfMinute, SetCall, TimeScale, and JumpSet 1.
   - The two MatchSim count rows that still pass (JumpSet, JumpSetTally) get their live counts re-recorded.
 - **No Studio** (tests only).
+
+### T-229 part 1 — IN PROGRESS, slice 2 of 3: SpikeCover (3) + BlockAudit (2) live twins (Coder B)
+- **Claim:** e03a1b58, still open (slice 3 next). The same method as slice 1: each pinned row's body is a function of its scene,
+  the pinned row keeps the old scene under `SpikePre226`, and the twin `<old name> (live ball)` runs the same assertions on a scene
+  found on today's Config. The scans were temporary specs, removed before this commit; their results are in the spec comments.
+
+| row | pinned scene | live scene (scan) | mutant (pinned / live) |
+|---|---|---|---|
+| SpikeCover "R-110: the log cases are played by a committed defender's dive…" | 6 log cases, logged v0 (old 140 spike) | the same 6 placements + contacts, `TouchMath.buildSpikeTo` at **full power** to: 8500-1295 → (28, −16), 8500-15465 → (24, 8), 8501-12717 → (24, 0), 8502-4408 → (−32, 4), 8500-5989 → (24, 8), 8501-4485 → (24, −4); divers 105 / 104 / 101 / 1 / 103 / 105, all committed defenders | `windowDive` → nil (the third row): caught / caught |
+| SpikeCover "R-110: Bot.AttackCoverWindow 0 … unowned" | same | same (all 6 not_assigned) | `coverWindow` → always true (switch ignored), by hand: caught / caught |
+| SpikeCover "R-110 mutation: without the window dive …" | same | same | is itself the mutation row; passes on both |
+| BlockAudit "recording only …" | seed 8519, CommitMatch 0 | **seed 8518, today's default** (3 audits = 2 wipes + 1 reflect) | `emitBlockAudit` only for wipes (tests/MatchSim, by hand): caught / caught |
+| BlockAudit "each audit line is the server's touch …" | same | seed 8518 | the line's `wipe` inverted (by hand): caught / caught (the wipes-only mutant also fails it) |
+
+- **SpikeCover scan:** every landing on the defending half (|x| 4..58, z −28..28, step 4) × power 1 / 0.8 / 0.6 per case, kept
+  where all three R-110 properties hold together (default: played by a committed defender's Dive; AttackCoverWindow 0 + DiveSearch
+  0: not_assigned; windowDive stubbed + DiveSearch 0: not_assigned). Kept cells per case: **35 / 50 / 42 / 26 / 40 / 48** (of
+  ~600 each). The window rescue is a narrow slack band, so only case 3's (24, 0) is interior on all 8 sides; each twin is the
+  full-power cell with the most kept neighbours (4 / 5 / 8 / 3 / 5 / 4 of 8). On today's spike each twin is a window dive; the
+  pinned rows' T-141 plain receive of the sharp crosses was a property of the old ball, so the twins assert the R-110 property only.
+- **BlockAudit scan:** seeds 8500–8540 × 12 rallies at the default and at CommitMatch 0. The pinned 8519 audits 2 (1 + 1) now; at
+  the default, 5 seeds audit ≥ 3 with both kinds (8500, 8513, 8518, 8527, 8528; 3 is the most any seed audits). 8518 also gives
+  3 = 2 + 1 at CommitMatch 0, so it does not hang on the board.
+- **Files:** `tests/SpikeCover.spec.luau` (`LIVE` table, `liveCases`, `liveUnowned`, 3 twins), `tests/BlockAudit.spec.luau` (`Scene`,
+  `PINNED` / `LIVE`, a per-scene record cache, 2 row functions registered for both scenes). No `src` change: hash **c266769b**
+  unchanged. Every by-hand mutant was reverted (src / tests/MatchSim identical to HEAD before the commit).
+- **Left in part 1 (slice 3):** Stillpoint ×3, TeamDefence, ThreatRead, then MatchLog 2, OneBall, PerfMinute, SetCall, TimeScale,
+  JumpSet 1; the JumpSet / JumpSetTally MatchSim counts re-recorded.
+- **Checks:** `check_all` **PASS: all 7 checks** (324 passed + 3156 cached + 0 unaffected + 5 pending = 3485; 24 of 311 specs
+  affected). WARN: REVIEWS 38.1 KB > 30 KB (Architect's file). Default hash c266769b -> c266769b.
+- **No Studio** (tests only).

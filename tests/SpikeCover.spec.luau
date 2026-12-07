@@ -18,6 +18,7 @@ local BotBrain = require("../src/shared/BotBrain")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchSim = require("./MatchSim")
 local Tune = require("../src/shared/Tune")
+local TouchMath = require("../src/shared/TouchMath")
 local expect = require("./expect")
 
 local V = Vector3.new
@@ -148,6 +149,47 @@ local function unowned(label: string)
 	expect.equal(receives, 3, `{label}: the three sharp-cross cases`)
 end
 
+-- T-229 (live ball): each case's placement and contact with the spike TouchMath.buildSpikeTo builds on today's Config
+-- (c266769b) to a landing found by a scan (Dec 6): every landing on the defending half (|x| 4 .. 58, z -28 .. 28, step
+-- 4) x power 1 / 0.8 / 0.6, kept where all three R-110 properties hold together (played by a committed defender's Dive
+-- at the default; not_assigned at AttackCoverWindow 0 + DiveSearch 0; not_assigned with windowDive stubbed out +
+-- DiveSearch 0). Cells kept per case (of 3 powers): 35 / 50 / 42 / 26 / 40 / 48; the band is a narrow slack ring, so no
+-- step-4 full-power cell is interior on all 4 sides except case 3's. Twin = the full-power cell with the most kept
+-- neighbours (of 8). On today's spike each twin is a window dive (the pinned rows' T-141 plain receive of the sharp
+-- crosses is the old ball's; the twins assert the R-110 property itself). Mutants: the third twin row is the pinned
+-- mutation (windowDive stubbed out); BotBrain.coverWindow always true (the switch ignored) fails the switch-0 row,
+-- pinned and live (T-229, by hand).
+-- stylua: ignore
+local LIVE: { [string]: { land: Vector3, power: number, who: number } } = {
+	["8500-1295 (sharp cross, slack 0.010)"] = { land = V(28, 0, -16), power = 1, who = 105 }, -- 4 of 8 neighbours
+	["8500-15465 (slack 0.104)"] = { land = V(24, 0, 8), power = 1, who = 104 }, -- 5
+	["8501-12717 (slack 0.112)"] = { land = V(24, 0, 0), power = 1, who = 101 }, -- 8
+	["8502-4408 (slack 0.024)"] = { land = V(-32, 0, 4), power = 1, who = 1 }, -- 3
+	["8500-5989 (sharp cross, pre-dive, slack 0.013)"] = { land = V(24, 0, 8), power = 1, who = 103 }, -- 5
+	["8501-4485 (sharp cross, pre-dive, slack 0.013)"] = { land = V(24, 0, -4), power = 1, who = 105 }, -- 4
+}
+
+local function liveCases(): { LogCase }
+	local out = {}
+	for _, c in LOG_CASES do
+		local l = LIVE[c.name]
+		local side = if c.contact.X < 0 then -1 else 1
+		local traj = TouchMath.buildSpikeTo(c.contact, l.land, l.power, side, 0)
+		assert(traj, `{c.name}: buildSpikeTo to {l.land}`)
+		local cc = table.clone(c)
+		cc.v0 = traj.v0
+		table.insert(out, cc)
+	end
+	return out
+end
+
+local function liveUnowned(label: string)
+	for _, c in liveCases() do
+		local r, d = play(c)
+		expect.equal(r, "not_assigned", `{label} {c.name} (live ball): {d}`)
+	end
+end
+
 return function(test)
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
@@ -225,6 +267,44 @@ return function(test)
 			assert(ok, err)
 		end
 	)
+
+	test(
+		"R-110: the log cases are played by a committed defender's dive (it re-commits on the real spike) (live ball)",
+		function()
+			expect.equal(Tune.get("Bot.AttackCoverWindow"), 1, "on by default")
+			for _, c in liveCases() do
+				local r, d, who = play(c)
+				expect.equal(r, "played", `{c.name}: {d}`)
+				expect.equal(d, "Dive", `{c.name}: no run makes it`)
+				expect.truthy(
+					table.find(c.committed, who :: number) ~= nil,
+					`{c.name}: played by {who}, not a committed defender`
+				)
+				expect.equal(who, LIVE[c.name].who, `{c.name}: the scan's diver`)
+			end
+		end
+	)
+
+	test(
+		"R-110: Bot.AttackCoverWindow 0 (the old hash) = the log cases go unowned, as in the logs (live ball)",
+		function()
+			Tune.withOverrides(
+				{ ["Bot.AttackCoverWindow"] = 0, ["Bot.DiveSearch"] = 0 },
+				liveUnowned,
+				"switch 0"
+			)
+		end
+	)
+
+	test("R-110 mutation: without the window dive the log cases go unowned again (live ball)", function()
+		local real = BotBrain.windowDive
+		BotBrain.windowDive = function(): BotBrain.Task?
+			return nil
+		end
+		local ok, err = pcall(Tune.withOverrides, { ["Bot.DiveSearch"] = 0 }, liveUnowned, "mutation")
+		BotBrain.windowDive = real
+		assert(ok, err)
+	end)
 
 	test(
 		"R-110: BotBrain.coverWindow: Spike / Feint by Bot.AttackCoverWindow, Block by Bot.BlockCoverWindow",
