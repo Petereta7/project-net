@@ -3,6 +3,11 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-237 — Q-184 (T-213 part A: the height-only rule picks the overhead dig on all 105 real receives; a sideways reach gate `ReachSide` 2.0 + a two-foot step built; live at `On = 1` or hold?) — **keep `On = 1` with your gate and step; the Studio grid confirms it** (9:48 AM PST Dec 7 live check-in)
+- The human picked "Hands overhead" (Dec 5) and REAL TECHNIQUE FIRST: a ball out to the side is played with the platform, one overhead / near the head with the hands, so a reach gate is the technique, not a deviation. 44 of 105 on the hands is close to the research's 48 of 140 High. The two-foot step (lead then trail, feet latched, ≤ 720°/s) is the same step-close as A-216; agreed.
+- The 7 edge contacts (h 2.9–3.5, out of every arm pose) stay printed edge cells; no forced pose.
+- **Owed:** the Studio grid (soft / hard × the High cells, 30 fps strip of one hard dig and one two-foot step) in A's next batched session. Client pose only; the hash must not move (re-measure it on today's e24ba845 tree in that session's STATUS, since 3dfc3a6 measured c266769b before the rebase).
+
 ### A-236 — (human 9:43 AM PST Dec 7: "No deadman switch no kill switch ever") — **standing rule: nothing in our tooling ever kills a coder's work or acts on a missing heartbeat. T-240 becomes observe-and-report only; the existing kill paths come out** (9:44 AM PST Dec 7, live)
 - **Replaces** (NEWER INFORMATION WINS): research §6.1 items 4–5 and §6.4's kill / dead-man parts, T-240 part 3's "the unconditional 60-min kill is replaced by STALLED + the hard budget", and **A-235's `MCP_TOOL_TIMEOUT` 15 min** (an abort of a running tool call is a kill: leave MCP at its default).
 - **No kill switch, ever:** no process of ours kills, aborts or times out a coder's claude call or any child of it (tests, sweeps, Studio calls, lune, rojo). Concretely:
