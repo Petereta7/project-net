@@ -2802,3 +2802,35 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
 - **Left in part 1 (slice 3b):** MatchLog 2, OneBall, PerfMinute, SetCall, TimeScale, JumpSet 1. Re-record the live counts for the
   JumpSet / JumpSetTally MatchSim rows.
 - **No Studio** (tests only).
+
+### T-229 part 1 — IN PROGRESS, slice 3b of 3: TimeScale + PerfMinute + JumpSet / JumpSetTally MatchSim live twins, OneBall no live scene (Coder B)
+- **Claim:** e03a1b58, still open (slice 3c next). Same method as slices 1–3a. To check which pinned rows fail on the live ball, I
+  emptied the SpikePre226 overrides and ran the specs, then reverted. **Fail live:** OneBall, the TimeScale mutation row, PerfMinute's
+  perf=1 row, SetCall assign flag 1, JumpSet assign flag 1, and both MatchLog R-070 rows. **Pass live:** both MatchSim rows (JumpSet
+  flag-1 match, JumpSetTally tally-vs-match). Scan specs were temporary and are removed; scan results are in the spec comments.
+
+| row | pinned scene | live scene (scan) | mutant (pinned / live) |
+|---|---|---|---|
+| TimeScale "T-140 mutation: speed-only scaling … lands short, and samePath's bound catches it" | hit (−3, 10.5, 2), aim y −0.35 (live: only 0.83 short, under the 1-stud margin) | hit **(−3, 17, 2), aim y −0.25**: 3.27 short of 49.69 studs | `BallSim.feelFor` at s 1 (launch still scales): caught / caught |
+| PerfMinute "T-139 p2 match_record perf=1 …" | seed 8501, 12 rallies (live: 100.6 s < 2 × PerfSeconds) | seed 8501, **18 rallies** (153.0 s) | perf=1 dropped (no perf line): live caught |
+| JumpSet "MatchSim: a flag-1 match jump sets from higher contacts …" | seed 8500, 30 rallies: 33 jump sets of 87, top contact 19.86 jump / 7.22 stand | same seed, passes as is: **32 of 51, 19.70 / 7.17** | `Bot.JumpSetMaxPassOff` 0: 0 of 57, live caught |
+| JumpSetTally "MatchSim: the tally agrees with the match (JumpSet 1 and 0)" | seed 8500: A exec 12 / planned 42, B 21 / 45 | same seed, passes as is: **A 17 / 25, B 15 / 26**; flag 0 A 0 / 30, B 0 / 27 | `BotBrain.jumpSetPick` → always stand: picked 0, live caught |
+| OneBall "Spike / Serve paths at TimeScale 1 bit-identical to the pre-T-155 feel …" | — | **no live scene**: the row pins the old feel values (Spike gravity 116); live is 76.73 by design. SpikeBallFit pins the T-226 spike | — |
+
+- **Scans:**
+  - **TimeScale:** hit y 10.5 / 13 / 15 / 17 / 19 × aim y −0.35 / −0.25 / −0.15 / −0.1 / −0.05 / 0. Only the pinned cell is under
+    1 stud (0.83). Every other cell is 1.21 .. 16.29 short. The real scaled spike lands on the s 1 point (0.000) everywhere. The twin
+    is a full-jump-height contact, interior on all sides.
+  - **PerfMinute:** game time on seed 8501 at 30 fps for 12 / 14 / 16 / 18 / 20 rallies: 100.6 / 116.0 / 136.9 / 153.0 / 169.0 s.
+    The live rallies are shorter (T-226: 6.0 touches a rally).
+- **Mutant notes:** `JumpSetTally` is frozen, so the tally mutant uses the pick seam (`BotBrain.jumpSetPick`). That and the
+  `feelFor` mutant are restored after the `pcall`. The pinned TimeScale mutant row is added to its spec's SpikePre226 list.
+- **Files:** `tests/TimeScale.spec.luau` (`speedOnlyRow`, twin + 2 mutation rows), `tests/PerfMinute.spec.luau`
+  (`perfRecordRow(perf, rallies)`, twin + mutation row), `tests/JumpSet.spec.luau` (`flagOneMatchRow`, twin + mutation row),
+  `tests/JumpSetTally.spec.luau` (`tallyMatchRow`, twin + mutation row), `tests/OneBall.spec.luau` (the no-live-scene comment).
+  No `src` change. The new twins and mutants are slow tier (each MatchSim twin ≈ 30 s, the PerfMinute pair ≈ 8 s each).
+- **Checks:** `check_all` **PASS: all 7 checks** (301 passed + 3211 cached + 1 unaffected + 5 pending = 3518; 25 of 312 specs
+  affected). Default hash c266769b -> c266769b (measured).
+- **Left in part 1 (slice 3c):** SetCall assign flag 1 (live: "some calls fall back (0)"), JumpSet assign flag 1, MatchLog R-070
+  regression + contrast (seed / frame re-search on the live ball).
+- **No Studio** (tests only).

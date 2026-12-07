@@ -323,7 +323,8 @@ return function(test)
 		expect.truthy(candidates > 0, "some candidates compared")
 	end)
 
-	test("MatchSim: the tally agrees with the match (JumpSet 1 and 0)", function()
+	-- The tally-vs-match row as a function of the ball it runs on (T-229: the pinned row keeps the pre-T-226 spike).
+	local function tallyMatchRow()
 		local function run(flag: number)
 			local rec, sim
 			Tune.withOverrides({ ["Bot.JumpSet"] = flag }, function()
@@ -379,5 +380,28 @@ return function(test)
 		expect.equal(off.inSystem, 0, "flag 0: no plan looks for a jump")
 		expect.equal(off.candidates + off.picked + off.executed, 0, "flag 0: nothing")
 		expect.truthy(off.planned > 0, "flag 0: sets are still counted")
-	end)
+	end
+	test("MatchSim: the tally agrees with the match (JumpSet 1 and 0)", tallyMatchRow)
+	-- T-229 live twin: the row passes on the T-226 spike as is (seed 8500, 30 rallies x JumpSet 1 / 0; the live tally lines
+	-- are in STATUS-B).
+	test(
+		"MatchSim: the tally agrees with the match (JumpSet 1 and 0) (live ball)",
+		tallyMatchRow,
+		{ slow = true }
+	)
+	-- T-229 mutant: the setter never takes a jump (BotBrain.jumpSetPick always the standing set) -> "jump sets executed"
+	-- fails at JumpSet 1. (The tally module is frozen, so the pick is the seam.)
+	test(
+		"T-229 mutation: a setter that never picks the jump fails the tally-vs-match row (live ball)",
+		function()
+			local orig = BotBrain.jumpSetPick
+			BotBrain.jumpSetPick = function(stand: BotBrain.SetPick): BotBrain.SetPick
+				return stand
+			end :: any
+			local ok = pcall(tallyMatchRow)
+			BotBrain.jumpSetPick = orig
+			expect.equal(ok, false, "the tally-vs-match row fails when no jump is picked")
+		end,
+		{ slow = true }
+	)
 end

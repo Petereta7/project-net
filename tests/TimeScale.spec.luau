@@ -67,6 +67,7 @@ return function(test)
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"T-140 mutation: speed-only scaling (launch x s, gravity / drag left at s 1) lands short, and samePath's bound catches it",
+		"T-229 mutation: feelFor at s 1 fails the speed-only row",
 	})
 	test(
 		"T-140 / T-155: Ball.TimeScale default 0.85 (was 0.7), listed live (TuneList range around 1), owner set / reset round-trips",
@@ -137,33 +138,66 @@ return function(test)
 		end
 	)
 
+	-- The speed-only mutation row as a function of its scene (T-229: the pinned row keeps hit (-3, 10.5, 2) aimed -0.35 on
+	-- the pre-T-226 spike).
+	local function speedOnlyRow(hit: Vector3, aim: Vector3)
+		local make = function()
+			return TouchMath.buildSpike(incoming(hit), 0, aim, 0.8, 1)
+		end
+		local a: Trajectory = at(1, make)
+		local g1, k1 = at(1, function()
+			return BallSim.feelFor("Spike")
+		end)
+		local mutant = Trajectory.new(a.p0, a.v0 * S, a.t0, nil, g1, k1)
+		local _, landA = Trajectory.landing(a, FLOOR())
+		local _, landM = Trajectory.landing(mutant, FLOOR())
+		local flatA = Vector3.new(landA.X - a.p0.X, 0, landA.Z - a.p0.Z).Magnitude
+		local flatM = Vector3.new(landM.X - a.p0.X, 0, landM.Z - a.p0.Z).Magnitude
+		expect.truthy(flatM < flatA - 1, `short landing: {flatM} vs {flatA} studs`)
+		expect.truthy((landM - landA).Magnitude > EPS, "outside the 0.01 path bound")
+		-- the real scaled spike (gravity x s^2, drag x s) lands on the s 1 point
+		local b: Trajectory = make()
+		local _, landB = Trajectory.landing(b, FLOOR())
+		expect.truthy(
+			(landB - landA).Magnitude <= EPS,
+			`scaled spike lands at the s 1 point ({landB} vs {landA})`
+		)
+	end
+	local PINNED_HIT, PINNED_AIM = Vector3.new(-3, 10.5, 2), Vector3.new(1, -0.35, 0.15)
+	-- T-229 live twin. Scan (hit y 10.5 / 13 / 15 / 17 / 19 x aim y -0.35 / -0.25 / -0.15 / -0.1 / -0.05 / 0, 5:15 PM Dec 6): on
+	-- the T-226 spike the pinned scene's mutant lands only 0.83 short (under the row's 1-stud margin); every other cell
+	-- lands 1.21 .. 16.29 short, the scaled spike on the s 1 point (0.000) everywhere. The twin is a full-jump-height
+	-- contact (y 17) aimed -0.25: 3.27 short of 49.69 studs, landing in the court, interior on all sides.
+	local LIVE_HIT, LIVE_AIM = Vector3.new(-3, 17, 2), Vector3.new(1, -0.25, 0.15)
 	test(
 		"T-140 mutation: speed-only scaling (launch x s, gravity / drag left at s 1) lands short, and samePath's bound catches it",
 		function()
-			local hit = Vector3.new(-3, 10.5, 2)
-			local make = function()
-				return TouchMath.buildSpike(incoming(hit), 0, Vector3.new(1, -0.35, 0.15), 0.8, 1)
-			end
-			local a: Trajectory = at(1, make)
-			local g1, k1 = at(1, function()
-				return BallSim.feelFor("Spike")
-			end)
-			local mutant = Trajectory.new(a.p0, a.v0 * S, a.t0, nil, g1, k1)
-			local _, landA = Trajectory.landing(a, FLOOR())
-			local _, landM = Trajectory.landing(mutant, FLOOR())
-			local flatA = Vector3.new(landA.X - a.p0.X, 0, landA.Z - a.p0.Z).Magnitude
-			local flatM = Vector3.new(landM.X - a.p0.X, 0, landM.Z - a.p0.Z).Magnitude
-			expect.truthy(flatM < flatA - 1, `short landing: {flatM} vs {flatA} studs`)
-			expect.truthy((landM - landA).Magnitude > EPS, "outside the 0.01 path bound")
-			-- the real scaled spike (gravity x s^2, drag x s) lands on the s 1 point
-			local b: Trajectory = make()
-			local _, landB = Trajectory.landing(b, FLOOR())
-			expect.truthy(
-				(landB - landA).Magnitude <= EPS,
-				`scaled spike lands at the s 1 point ({landB} vs {landA})`
-			)
+			speedOnlyRow(PINNED_HIT, PINNED_AIM)
 		end
 	)
+	test(
+		"T-140 mutation: speed-only scaling (launch x s, gravity / drag left at s 1) lands short, and samePath's bound catches it (live ball)",
+		function()
+			speedOnlyRow(LIVE_HIT, LIVE_AIM)
+		end
+	)
+	-- T-229 mutant: feelFor ignores Ball.TimeScale (gravity / drag at s 1 while the launch still scales): the real spike is
+	-- the speed-only one, so "the scaled spike lands at the s 1 point" fails on both scenes.
+	local function unscaledFeelMutant(hit: Vector3, aim: Vector3)
+		local orig = BallSim.feelFor
+		BallSim.feelFor = function(kind: any): (number, number)
+			return Tune.withOverrides({ ["Ball.TimeScale"] = 1 }, orig, kind)
+		end
+		local ok = pcall(speedOnlyRow, hit, aim)
+		BallSim.feelFor = orig
+		expect.equal(ok, false, "the speed-only row fails when feelFor ignores the time scale")
+	end
+	test("T-229 mutation: feelFor at s 1 fails the speed-only row", function()
+		unscaledFeelMutant(PINNED_HIT, PINNED_AIM)
+	end)
+	test("T-229 mutation: feelFor at s 1 fails the speed-only row (live ball)", function()
+		unscaledFeelMutant(LIVE_HIT, LIVE_AIM)
+	end)
 
 	test("T-140: block / wipe / dive paths at s 0.7 = s 1 at t / s", function()
 		local root = CFrame.lookAt(Vector3.new(1.5, 9, 0), Vector3.new(-5, 9, 0))

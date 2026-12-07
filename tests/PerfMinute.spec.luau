@@ -281,65 +281,83 @@ return function(test)
 		end
 	)
 
+	-- The perf=1 row as a function of the ball it runs on (T-229: the pinned row keeps the pre-T-226 spike); `perf` false is
+	-- the T-229 mutant (a recorder that drops perf=1).
+	local function perfRecordRow(perf: boolean, rallies: number)
+		local opts: any = { fps = 30, teamSize = 6, seed = 8501 }
+		local plain = MatchRecord.record(opts, rallies, "t")
+		local o2 = table.clone(opts)
+		o2.perf = perf
+		local rec = MatchRecord.record(o2, rallies, "t")
+		expect.equal(rec.err, nil)
+		local perfLines, others = {}, {}
+		for i, l in rec.lines do
+			if string.find(l, '"ev":"perf"', 1, true) then
+				table.insert(perfLines, MatchLog.decode(l))
+			elseif i > 1 then
+				table.insert(others, l)
+			end
+		end
+		local game = rec.sim.game
+		expect.truthy(game >= 2 * R.PerfSeconds, `{rallies} rallies cover {game} s of game time`)
+		local nLines = #perfLines
+		expect.truthy(
+			nLines >= 1 and nLines <= math.floor(game / R.PerfSeconds),
+			`{nLines} perf lines in {game} s`
+		)
+		local last = 0
+		for _, p in perfLines do
+			expect.truthy(
+				p.seconds >= R.PerfSeconds
+					and p.seconds < R.PerfSeconds + Config.Rules.PointScoredDuration + 1,
+				`covers {p.seconds} s`
+			) -- a point-scored pause can fall in the last frame step
+			expect.truthy(p.t - last >= R.PerfSeconds - 1e-6, "a minute apart")
+			last = p.t
+			expect.truthy(p.server.n > 0 and p.server.p50 <= p.server.p99 and p.server.p99 <= p.server.max)
+			expect.equal(next(p.players), nil, "no clients in the sim")
+		end
+		-- every other line is the perf=0 log's (the header aside): recording only
+		expect.equal(#others, #plain.lines - 1)
+		for i, l in others do
+			if l ~= plain.lines[i + 1] then
+				expect.equal(l, plain.lines[i + 1], `line {i + 1}`)
+			end
+		end
+		expect.truthy(string.find(rec.lines[1], '"perf":true', 1, true) ~= nil, "header says perf")
+		expect.truthy(string.find(plain.lines[1], '"perf"', 1, true) == nil, "perf off: no header field")
+		for _, l in plain.lines do
+			expect.truthy(string.find(l, '"ev":"perf"', 1, true) == nil, "perf off: no perf line")
+		end
+		-- replay: wall times differ, perf lines compare by position; another event still fails
+		local r = MatchRecord.replay(rec.lines)
+		expect.truthy(r.ok, `replay {tostring(r.reason)} at {tostring(r.line)}`)
+		local broken = table.clone(rec.lines)
+		local idx = #broken
+		broken[idx] = string.gsub(broken[idx], '"frame":', '"frame":9', 1)
+		expect.truthy(not MatchRecord.replay(broken).ok, "a changed non-perf line still mismatches")
+	end
 	test(
 		"T-139 p2 match_record perf=1: a perf line per PerfSeconds of game time; replay passes; perf off = no line",
 		function()
-			local opts: any = { fps = 30, teamSize = 6, seed = 8501 }
-			local plain = MatchRecord.record(opts, 12, "t")
-			local o2 = table.clone(opts)
-			o2.perf = true
-			local rec = MatchRecord.record(o2, 12, "t")
-			expect.equal(rec.err, nil)
-			local perfLines, others = {}, {}
-			for i, l in rec.lines do
-				if string.find(l, '"ev":"perf"', 1, true) then
-					table.insert(perfLines, MatchLog.decode(l))
-				elseif i > 1 then
-					table.insert(others, l)
-				end
-			end
-			local game = rec.sim.game
-			expect.truthy(game >= 2 * R.PerfSeconds, `12 rallies cover {game} s of game time`)
-			local nLines = #perfLines
-			expect.truthy(
-				nLines >= 1 and nLines <= math.floor(game / R.PerfSeconds),
-				`{nLines} perf lines in {game} s`
-			)
-			local last = 0
-			for _, p in perfLines do
-				expect.truthy(
-					p.seconds >= R.PerfSeconds
-						and p.seconds < R.PerfSeconds + Config.Rules.PointScoredDuration + 1,
-					`covers {p.seconds} s`
-				) -- a point-scored pause can fall in the last frame step
-				expect.truthy(p.t - last >= R.PerfSeconds - 1e-6, "a minute apart")
-				last = p.t
-				expect.truthy(
-					p.server.n > 0 and p.server.p50 <= p.server.p99 and p.server.p99 <= p.server.max
-				)
-				expect.equal(next(p.players), nil, "no clients in the sim")
-			end
-			-- every other line is the perf=0 log's (the header aside): recording only
-			expect.equal(#others, #plain.lines - 1)
-			for i, l in others do
-				if l ~= plain.lines[i + 1] then
-					expect.equal(l, plain.lines[i + 1], `line {i + 1}`)
-				end
-			end
-			expect.truthy(string.find(rec.lines[1], '"perf":true', 1, true) ~= nil, "header says perf")
-			expect.truthy(string.find(plain.lines[1], '"perf"', 1, true) == nil, "perf off: no header field")
-			for _, l in plain.lines do
-				expect.truthy(string.find(l, '"ev":"perf"', 1, true) == nil, "perf off: no perf line")
-			end
-			-- replay: wall times differ, perf lines compare by position; another event still fails
-			local r = MatchRecord.replay(rec.lines)
-			expect.truthy(r.ok, `replay {tostring(r.reason)} at {tostring(r.line)}`)
-			local broken = table.clone(rec.lines)
-			local idx = #broken
-			broken[idx] = string.gsub(broken[idx], '"frame":', '"frame":9', 1)
-			expect.truthy(not MatchRecord.replay(broken).ok, "a changed non-perf line still mismatches")
+			perfRecordRow(true, 12)
 		end
 	)
+	-- T-229 live twin. On the T-226 spike the rallies are shorter: seed 8501's 12 rallies cover 100.6 s of game time, under
+	-- the row's 2 x PerfSeconds (120 s), so the pinned scene fails. Scan (12 / 14 / 16 / 18 / 20 rallies: 100.6 / 116.0 /
+	-- 136.9 / 153.0 / 169.0 s): the twin records 18 rallies.
+	test(
+		"T-139 p2 match_record perf=1: a perf line per PerfSeconds of game time; replay passes; perf off = no line (live ball)",
+		function()
+			perfRecordRow(true, 18)
+		end,
+		{ slow = true }
+	)
+	-- T-229 mutant: a recorder that drops perf=1 (the option not passed) -> no perf line, the row fails.
+	test("T-229 mutation: perf=1 dropped fails the perf record row (live ball)", function()
+		local ok = pcall(perfRecordRow, false, 18)
+		expect.equal(ok, false, "the perf record row fails with perf dropped")
+	end, { slow = true })
 
 	test("T-139 p2 live_report: Perf section per minute + match totals; JSON carries the rows", function()
 		local lines = {

@@ -51,6 +51,9 @@ return function(test)
 	test = require("./SpikePre226")(test, {
 		"Spike / Serve paths at TimeScale 1 bit-identical to the pre-T-155 feel; Block / Feint gravity too",
 	})
+	-- T-229: no live twin. This row pins the pre-T-155 feel values themselves (OLD: Spike Spin 0.45, Drag 0.65), not a scene
+	-- found on that ball; on the T-226 spike the Spike gravity is 76.73, not 116, by design. tests/SpikeBallFit pins the T-226
+	-- spike; the Serve / Block / Feint parts of this row read the same values on both balls.
 	test(
 		"T-155 calibration: Ball.TimeScale 0.85, Ball.Drag 0.2, Set.MinSpeed 33.4, Set.MaxSpeed 94.936 (T-225 fit; was 63.5)",
 		function()

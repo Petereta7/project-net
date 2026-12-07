@@ -663,7 +663,8 @@ return function(test)
 		end
 	end)
 
-	test("MatchSim: a flag-1 match jump sets from higher contacts, no invariant failure", function()
+	-- The flag-1 match row as a function of the ball it runs on (T-229: the pinned row keeps the pre-T-226 spike).
+	local function flagOneMatchRow()
 		local rec
 		jumpOn(function()
 			rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500, difficulty = 1 }, 30, "t")
@@ -699,5 +700,17 @@ return function(test)
 		)
 		expect.truthy(sets > 0 and jumps > 0, `jump sets {jumps} of {sets}`)
 		expect.truthy(yJump > yStand + 5, "jump sets contact higher")
-	end)
+	end
+	test("MatchSim: a flag-1 match jump sets from higher contacts, no invariant failure", flagOneMatchRow)
+	-- T-229 live twin: the row passes on the T-226 spike as is (seed 8500, 30 rallies; the live counts are in STATUS-B).
+	test(
+		"MatchSim: a flag-1 match jump sets from higher contacts, no invariant failure (live ball)",
+		flagOneMatchRow,
+		{ slow = true }
+	)
+	-- T-229 mutant: Bot.JumpSetMaxPassOff 0 (no pass is tight enough for a jump set) -> no jump set in the match.
+	test("T-229 mutation: JumpSetMaxPassOff 0 fails the flag-1 match row (live ball)", function()
+		local ok = pcall(Tune.withOverrides, { ["Bot.JumpSetMaxPassOff"] = 0 }, flagOneMatchRow)
+		expect.equal(ok, false, "the flag-1 match row fails with no pass tight enough")
+	end, { slow = true })
 end
