@@ -177,6 +177,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Set is the precise, low-randomness touch.
 - The Lightning Tempo technique makes the next set faster than the lowest normal quick.
 - **Quick (human 2:12 AM PST Dec 7, T-236):** every Quick is a **full-power** set (charge 1 at the setter's touch power), aimed through the hitter's point by the flattest look; when charge 1 can't reach it within the tight-set / never-over rules, the highest charge that can. The Quick's flight time is an output (≈ 0.13–0.30 s), no longer `Set.TempoQuick` (was: a fixed 0.45 s flight at whatever charge it needed, replaced).
+- **Sets to a human hitter (human 2:18 AM PST Dec 7, T-238):** a bot's set only has to reach the hitter's point (the top of his hitbox, tight to the net) on our side without touching the net plane before it; going over after the point is a hitter error, every tempo (was T-223's "never over" for the whole flight, replaced).
 
 ### 3.6 Spike
 - **Charge time (human 2:05 AM PST Dec 7, measured, T-234):** full charge in **0.57 s** (spike, set and receive alike; was 0.4).
