@@ -66,13 +66,15 @@ type Captured = { team: string, w: BotBrain.World, tasks: { [number]: BotBrain.T
 -- T-234: and by the charge times (a ChargePre234 row captures on 0.4 / 0.35 s, the others on 0.57 s)
 local cache: { [string]: { Captured } } = {}
 local function cacheKey(flag: number, seed: number): string
-	return `{flag}|{seed}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get("Set.Lift")}|{Tune.get(
-		"Set.BoxUp"
-	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get(
-		"BallFeel.Spike.Spin"
-	)}|{Tune.get("BallFeel.Spike.Drag")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get(
-		"Jump.RunFloatGravityCut"
-	)}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
+	return `{flag}|{seed}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get(
+		"Set.MaxSpeedMid"
+	)}|{Tune.get("Set.LiftMid")}|{Tune.get("Set.Lift")}|{Tune.get("Set.BoxUp")}|{Tune.get(
+		"Set.BoxSize.Height"
+	)}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get("BallFeel.Spike.Spin")}|{Tune.get(
+		"BallFeel.Spike.Drag"
+	)}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get("Jump.RunFloatGravityCut")}|{Tune.get(
+		"Spike.ChargeTime"
+	)}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
 end
 local function capture(flag: number, seed: number?): { Captured }
 	local sd = seed or 8402
@@ -301,6 +303,10 @@ return function(test)
 	-- T-235: the flag-1 pinned row's seed-8402 calls were captured on the jump float before T-235 too (tests/JumpPre235)
 	test = require("./JumpPre235")(test, {
 		"assign (Bot.SetByTempo 1): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs",
+	})
+	-- T-242: scenes found on the ball before T-242 (one set speed above level, one receive apex); live twins with T-234's re-pin pass (tests/SetPre242)
+	test = require("./SetPre242")(test, {
+		"assign (Bot.SetByTempo 1): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs (live ball)",
 	})
 	-- T-225: the flag-0 row keeps the set before T-225 (box + speeds; its captured scenes were built on it)
 	test = require("./SetT155")(test, {

@@ -41,11 +41,11 @@ local function record(scene: Scene, audit: boolean): { string }
 end
 
 local cache: { [string]: { on: { string }, off: { string } } } = {}
--- T-234: keyed by the charge times too (a ChargePre234 row records on 0.4 / 0.35 s, the others on 0.57 s)
+-- T-234: keyed by the charge times too (a ChargePre234 row records on 0.4 / 0.35 s, the others on 0.57 s); T-242: and the ball (SetPre242)
 local function runs(scene: Scene): { on: { string }, off: { string } }
 	local key = `{scene.key}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get(
 		"Receive.ChargeTime"
-	)}`
+	)}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedMid")}|{Tune.get("Receive.ArcHeight")}`
 	local c = cache[key]
 	if not c then
 		c = { on = record(scene, true), off = record(scene, false) }
@@ -76,6 +76,10 @@ return function(test)
 	test = require("./JumpPre235")(test, {
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
 		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc)",
+	})
+	-- T-242: scenes found on the ball before T-242 (one set speed above level, one receive apex); live twins with T-234's re-pin pass (tests/SetPre242)
+	test = require("./SetPre242")(test, {
+		"recording only (blockAudit on = off once the audit lines are out; one after every Block) (live ball)",
 	})
 	local function recordingOnly(scene: Scene)
 		local r = runs(scene)

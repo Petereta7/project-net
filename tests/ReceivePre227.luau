@@ -13,6 +13,7 @@ local RECEIVE_PRE227 = table.freeze({
 	["Receive.LongDistance"] = 52.9,
 	["Receive.ShortDistance"] = 16.3,
 	["Receive.ArcHeight"] = 16,
+	["Receive.ArcHeightSteep"] = 16, -- T-242: one apex at every pitch (the pre-T-242 model)
 })
 
 return function(test: TestFn, names: { string }): TestFn

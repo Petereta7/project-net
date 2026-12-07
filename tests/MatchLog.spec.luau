@@ -67,6 +67,7 @@ local function match6(): MatchRecord.Recording
 					["Set.BoxSize.Height"] = 3.2,
 					["Set.BoxSize.Depth"] = 3,
 					["Receive.ArcHeight"] = 16,
+					["Receive.ArcHeightSteep"] = 16, -- T-242
 					["Receive.LongDistance"] = 52.9,
 					["Receive.ShortDistance"] = 16.3,
 				},

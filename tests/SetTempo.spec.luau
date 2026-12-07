@@ -161,7 +161,7 @@ return function(test)
 	)
 
 	test(
-		"the long set (T-225, was T-155's 43.7 studs): full charge at a 45° look leaves along the look at Set.MaxSpeed and comes back to the contact height ~ 91.6 studs out",
+		"the long set (T-242, was T-225's 91.6 / T-155's 43.7 studs): full charge at a 45° look leaves LiftMid off the look at Set.MaxSpeedMid and comes back to the contact height ~ 90.4 studs out",
 		function()
 			local _, dist, flight = measure(setFrom(CONTACT, aimAt(45, 0), 1))
 			print(
@@ -172,21 +172,30 @@ return function(test)
 				)
 			)
 			-- T-225 (human 9:00 AM Dec 6: "a full power 45 degree set should land directly back middle from baseline";
-			-- was Q-066 (c)'s ~44 studs): no lift at 45, the full speed is Set.MaxSpeed (tests/SetLift.spec fits it)
+			-- was Q-066 (c)'s ~44 studs). T-242 (exact 2.07 s): the 45° knot launches LiftMid (-3.07°) off the look at
+			-- Set.MaxSpeedMid (tests/SetLift.spec fits both)
 			local traj = setFrom(CONTACT, aimAt(45, 0), 1)
-			expect.vecNear(traj.v0.Unit, aimAt(45, 0), 1e-6, "45°: along the look (no lift)")
+			expect.vecNear(
+				traj.v0.Unit,
+				aimAt(45 + Config.Set.LiftMid, 0),
+				1e-6,
+				"45°: LiftMid off the look"
+			)
 			expect.near(
 				traj.v0.Magnitude,
-				BallSim.ballSpeed(Config.Set.MaxSpeed),
+				BallSim.ballSpeed(Config.Set.MaxSpeedMid),
 				1e-4,
-				"45°: Set.MaxSpeed (ball time)"
+				"45°: Set.MaxSpeedMid (ball time)"
 			)
-			expect.near(dist, 91.6, 0.5, "45° full charge ~ 91.6 studs back at the contact height")
+			expect.near(dist, 90.4, 0.5, "45° full charge ~ 90.4 studs back at the contact height")
 			-- teeth: MaxSpeed 56 on the one-ball feel (g 80, drag 0.2) comes back down at 34.6, well short
-			Tune.withOverrides({ ["Set.MaxSpeed"] = 56 }, function()
-				local _, old = measure(setFrom(CONTACT, aimAt(45, 0), 1))
-				expect.near(old, 34.6, 0.5, "MaxSpeed 56 on one ball: 34.6 studs")
-			end)
+			Tune.withOverrides(
+				{ ["Set.MaxSpeed"] = 56, ["Set.MaxSpeedMid"] = 56, ["Set.LiftMid"] = 0 },
+				function()
+					local _, old = measure(setFrom(CONTACT, aimAt(45, 0), 1))
+					expect.near(old, 34.6, 0.5, "MaxSpeed 56 on one ball: 34.6 studs")
+				end
+			)
 		end
 	)
 
@@ -320,7 +329,7 @@ return function(test)
 			local diving = setFrom(Vector3.new(-8, 2.5, 0), aimAt(60, 0), 0.4)
 			expect.vecNear(
 				diving.v0,
-				aimAt(60, 0) * TouchMath.setSpeed(0.4),
+				aimAt(TouchMath.setLaunchPitch(60), 0) * TouchMath.setSpeed(0.4, 60), -- T-242: the 60° look's lift / speed
 				1e-5,
 				"diving set = look x charge"
 			)

@@ -80,6 +80,7 @@ end
 add("Receive", "Receive.LongDistance", 1)
 add("Receive", "Receive.ShortDistance", 0.5)
 add("Receive", "Receive.ArcHeight", 0.5, 4, 70) -- T-227: explicit (the default x 0.25 / x 3 of 40.598 would drop the low passes the editor draws; the editor's line holds 0.05 stud of the RK4 flight to 70: 80 gives 0.054, x 3 = 122 gives 0.08)
+add("Receive", "Receive.ArcHeightSteep", 0.5, 4, 70) -- T-242: the full apex looking straight down / up (same range as ArcHeight)
 add("Receive", "Receive.DistanceAtZeroCharge", 0.05, 0, 1) -- T-033
 add("Receive", "Receive.ArcAtZeroCharge", 0.05, 0, 1) -- T-153
 add("Receive", "Receive.ChargeTime", 0.02)
@@ -97,7 +98,9 @@ add("Set", "Set.MinSpeed", 0.5, 2, 60) -- T-096 part 1b
 add("Set", "Set.MaxSpeed", 1, 10, 130) -- T-096 part 1b; T-225 (the look >= LiftFade full speed)
 add("Set", "Set.MaxSpeedLevel", 1, 10, 130) -- T-225: the level look's full speed
 add("Set", "Set.Lift", 0.5, 0, 40) -- T-225, degrees above a level look
-add("Set", "Set.LiftFade", 1, 41, 90) -- T-225, degrees: the look where the lift is gone
+add("Set", "Set.LiftFade", 1, 41, 90) -- T-225, degrees: the middle knot's look (T-242)
+add("Set", "Set.LiftMid", 0.25, -20, 20) -- T-242, degrees added to a LiftFade look
+add("Set", "Set.MaxSpeedMid", 1, 10, 130) -- T-242: the LiftFade look's full speed
 add("Set", "Set.TempoQuick", 0.02, 0.15, 1.5) -- T-096 part 1b (bots + tests only)
 add("Set", "Set.TempoMedium", 0.02, 0.3, 2.5) -- T-096 part 1b
 add("Set", "Set.TempoHigh", 0.02, 0.5, 3) -- T-096 part 1b; 1.05 since A-108 (a)
@@ -828,6 +831,7 @@ TuneList.Pairs = table.freeze({
 	{ low = "Set.ShortDistance", high = "Set.LongDistance" },
 	{ low = "Set.MinSpeed", high = "Set.MaxSpeed" }, -- T-096 part 1b
 	{ low = "Set.MinSpeed", high = "Set.MaxSpeedLevel" }, -- T-225
+	{ low = "Set.MinSpeed", high = "Set.MaxSpeedMid" }, -- T-242
 	{ low = "Jump.MinHeight", high = "Jump.MaxHeight" },
 	{ low = "Jump.RunMinHeight", high = "Jump.RunMaxHeight" }, -- T-061
 	{ low = "Serve.ShortDepth", high = "Serve.LongDepth" }, -- T-048

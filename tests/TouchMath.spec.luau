@@ -32,6 +32,7 @@ type Scene = {
 	L: number,
 	S: number,
 	A: number,
+	Asteep: number, -- T-242: the apex at a straight up / down look (A at level)
 	half: number,
 	g: number,
 	k: number,
@@ -45,6 +46,7 @@ local PINNED_RECEIVE: Scene = table.freeze({
 	L = 52.9,
 	S = 16.3,
 	A = 16,
+	Asteep = 16, -- T-242: one apex at every pitch then
 	half = 34.6,
 	g = 80,
 	k = 0.2,
@@ -57,20 +59,22 @@ local PINNED_RECEIVE: Scene = table.freeze({
 local LIVE_RECEIVE: Scene = table.freeze({
 	L = 83.333,
 	S = 18.3,
-	A = 40.598,
+	A = 39.057315, -- T-242: the level apex (was T-227's one 40.598)
+	Asteep = 42.167484, -- T-242: the straight-down apex (2.45 s)
 	half = 50.8165,
 	g = 57.8, -- 80 x 0.85^2 (today's TimeScale; the pinned row runs at 1 under BallTime1)
 	k = 0.17, -- 0.2 x 0.85
-	vy = 73.183,
-	flight = 2.405,
+	vy = 71.6914, -- T-242 (was 73.183)
+	flight = 2.36, -- T-242: the human's level 2.36 s exactly (was 2.405, the T-227 mean)
 	charged = { 83.333, 58.3331, 33.3332, 34.99986, 7.32 },
 	floorPower = 0.1,
-	light = 18.837472,
+	light = 18.632593, -- T-242: receiveArc(31.81°) 40.1565 x 0.464 (the row's aim pitch; was 40.598 x 0.464 = 18.837472)
 })
 local RECEIVE_OLD = table.freeze({
 	["Receive.LongDistance"] = 52.9,
 	["Receive.ShortDistance"] = 16.3,
 	["Receive.ArcHeight"] = 16,
+	["Receive.ArcHeightSteep"] = 16, -- T-242: pitch-free apex, as then
 })
 local PAIR_ROWS: { [string]: (P: Scene) -> () } = {}
 
@@ -106,8 +110,8 @@ return function(test)
 	})
 	-- T-229: each ReceivePre227 row is a function of its receive numbers; the pinned row runs the pre-T-227 scene (under
 	-- the pin), its twin "<name> (live ball)" the same assertions on today's T-227 receive. The live numbers are written
-	-- out (not read back from Config): Long 83.333 / Short 18.3 / ArcHeight 40.598 (tests/ReceiveFit's fit), and the
-	-- level full receive's flight 2.405 s at TimeScale 0.85 (the mean of the human's 2.36 / 2.45, T-227). The pinned
+	-- out (not read back from Config): Long 83.333 / Short 18.3 / ArcHeight 39.057315 (tests/ReceiveFit's fit), and the
+	-- level full receive's flight 2.36 s at TimeScale 0.85 (the human's, T-242; was the T-227 mean 2.405 on 40.598). The pinned
 	-- rows also run at Ball.TimeScale 1 where tests/BallTime1 lists them; the twins run at today's scale.
 	local function pair(name: string, fn: (P: Scene) -> ())
 		PAIR_ROWS[name] = fn
@@ -767,7 +771,8 @@ return function(test)
 				local _, landPos = Trajectory.landing(built, BallSim.floorContactY())
 				expect.vecNear(landPos, Vector3.new(r.x, FLOOR_Y, 0), 1e-3, `{label}: lands at x {r.x}`)
 				local apex = Trajectory.positionAt(built, Trajectory.apexTime(built))
-				local h = P.A * (0.4 + 0.6 * r.charge) * r.power
+				local arc = P.A + (P.Asteep - P.A) * math.abs(r.pitch) / 90 -- T-242: the apex by the pitch
+				local h = arc * (0.4 + 0.6 * r.charge) * r.power
 				expect.near(apex.Y, CONTACT.Y + h, 1e-3, `{label}: apex contact + {h}`)
 			end
 		end
@@ -839,9 +844,9 @@ return function(test)
 						local apex = Trajectory.positionAt(built, Trajectory.apexTime(built))
 						expect.near(
 							apex.Y - CONTACT.Y,
-							TouchMath.receiveApex(charge, power),
+							TouchMath.receiveApex(charge, power, pitch), -- T-242: by the pitch too
 							1e-3,
-							`apex {charge} {power}`
+							`apex {charge} {power} {pitch}`
 						)
 					end
 				end
@@ -875,7 +880,9 @@ return function(test)
 			)
 			local src = fs.readFile("src/shared/TouchMath.luau")
 			local _, n = string.gsub(src, 'Tune%.get%("Receive%.ArcHeight"%)', "")
-			expect.equal(n, 1, "ArcHeight is read only in receiveApex (no second apex rule)")
+			expect.equal(n, 1, "ArcHeight is read only in receiveArc (no second apex rule)")
+			local _, m = string.gsub(src, 'Tune%.get%("Receive%.ArcHeightSteep"%)', "")
+			expect.equal(m, 1, "T-242: ArcHeightSteep is read only in receiveArc")
 			local incoming = Trajectory.new(Vector3.new(30, 20, 0), Vector3.new(-40, 0, 0), T0, nil, G)
 			local aim = Vector3.new(0.8, 0.5, 0.1)
 			local srv = TouchMath.buildReceive(incoming, T0 + 0.5, Vector3.xAxis, aim, 0.3, 0, 0.8)
@@ -892,11 +899,14 @@ return function(test)
 	test(
 		"T-153: charge 1, power 1 = the pre-T-153 receive bit for bit (apex ArcHeight, same launch, same path)",
 		function()
-			-- The pre-T-153 receiveVelocity, inlined: apex = Tune ArcHeight, whatever the charge / power.
+			-- The pre-T-153 receiveVelocity, inlined: apex = the full arc, whatever the charge / power. T-242: the full arc
+			-- is ArcHeight -> ArcHeightSteep by |pitch| / 90 (written out here, not read from receiveArc).
 			local function before(contact: Vector3, pitch: number, g: number, k: number): Vector3
 				local distance = TouchMath.receiveDistance(pitch) * TouchMath.receiveChargeFactor(1)
 				local floorY = BallSim.floorContactY()
-				local vy = BallSim.apexLaunchSpeed(Tune.get("Receive.ArcHeight"), g, k)
+				local level = Tune.get("Receive.ArcHeight")
+				local arc = level + (Tune.get("Receive.ArcHeightSteep") - level) * math.abs(pitch) / 90
+				local vy = BallSim.apexLaunchSpeed(arc, g, k)
 				local vertical = Trajectory.new(contact, Vector3.new(0, vy, 0), 0, nil, g, k)
 				local landAt = Trajectory.timeAtHeight(vertical, floorY)
 				local flightTime: number = if landAt and landAt > 0

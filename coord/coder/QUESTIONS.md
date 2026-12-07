@@ -2133,3 +2133,12 @@ delete tasks (or the decision) retag them.
 - **Proposed:** lane A (client pose): flatten the ankles over the last ~0.05 s before the predicted touchdown, so the sole stays ≥ the floor at
   every phase. The row then runs live, with a phase sweep (touchdown at 0..1 frame) at 30 / 60 / 144. If you'd rather accept toes-first
   landing, the bar becomes "sole ≥ floor − 0.02 except within the toe reach of touchdown". I'd prefer the pose fix.
+### Q-187 — T-242: the receive apex by the look reads |pitch| (looking up arcs like looking down), the same reading as the receive distance. Keep that, or should a look up stay at the level apex? (Coder B, 2026-12-07 PST)
+- **Built:** `TouchMath.receiveArc(pitch)` = lerp(`Receive.ArcHeight` 39.057 (level, 2.360 s), `Receive.ArcHeightSteep` 42.167 (straight
+  down, 2.450 s), |pitch| / 90), times the charge x power scaling (T-153). So a look down and the same look up give the same arc, as
+  `receiveDistance` already does (|pitch|: up or down -> the short pass).
+- **Why ask:** the human's words (9:56 AM Dec 7) name only looking down ("if I look down and tap receive the ball arcs lower with less
+  power"), and his two timings are level and straight down. Nothing says what a look **up** does.
+- **Proposed:** keep |pitch| (one rule for distance and arc; a look up is a short high pass, like a look down). If he says a look up
+  should not arc higher, `receiveArc` uses `max(-pitch, 0)` instead (one line + a row). His coming side-view recording (T-242 "Coming") can
+  also replace either apex; the rows read Config.

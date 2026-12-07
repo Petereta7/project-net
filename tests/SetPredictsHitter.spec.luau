@@ -81,6 +81,11 @@ local function hits(rs: { SwapCause.Row }): (number, number, number, number)
 end
 
 return function(test)
+	-- T-242: the seed-8500 share was measured on the ball before T-242 (36 of 52 = 69 % on the T-242 ball, bar 70 %); live
+	-- twin with T-234's re-pin pass (tests/SetPre242)
+	test = require("./SetPre242")(test, {
+		"A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)",
+	})
 	test("A-178: predictAttacker = the touch-3 pick on the planned set path (scene; mutation)", function()
 		expect.equal(Tune.get("Bot.SetPredictsHitter"), 0, "default 0 (BUILT, not decided)")
 		local path, point = middleSet()

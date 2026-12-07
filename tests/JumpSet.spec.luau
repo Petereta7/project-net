@@ -131,13 +131,15 @@ type Captured = { team: string, w: BotBrain.World, tasks: { [number]: Task }, se
 -- T-234: and by the jump float and the charge times (a ChargePre234 row captures on 0.4 / 0.35 s)
 local cache: { [string]: { Captured } } = {}
 local function cacheKey(flag: number, seed: number): string
-	return `{flag}|{seed}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get("Set.Lift")}|{Tune.get(
-		"Set.BoxUp"
-	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get(
-		"BallFeel.Spike.Spin"
-	)}|{Tune.get("BallFeel.Spike.Drag")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get(
-		"Jump.RunFloatGravityCut"
-	)}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
+	return `{flag}|{seed}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get(
+		"Set.MaxSpeedMid"
+	)}|{Tune.get("Set.LiftMid")}|{Tune.get("Set.Lift")}|{Tune.get("Set.BoxUp")}|{Tune.get(
+		"Set.BoxSize.Height"
+	)}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get("BallFeel.Spike.Spin")}|{Tune.get(
+		"BallFeel.Spike.Drag"
+	)}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get("Jump.RunFloatGravityCut")}|{Tune.get(
+		"Spike.ChargeTime"
+	)}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
 end
 local function capture(flag: number, seed: number?): { Captured }
 	local sd = seed or 8402
@@ -394,6 +396,10 @@ return function(test)
 	-- T-241: scenes found on the T-235 jump (one shared float); live twins with T-234's re-pin pass after T-242 (tests/JumpPre241)
 	test = require("./JumpPre241")(test, {
 		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
+	})
+	-- T-242: scenes found on the ball before T-242 (one set speed above level, one receive apex); live twins with T-234's re-pin pass (tests/SetPre242)
+	test = require("./SetPre242")(test, {
+		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set (live ball)",
 	})
 	-- T-225: the flag-0 row keeps the set before T-225 (box + speeds; its captured scenes were built on it)
 	test = require("./SetT155")(test, {

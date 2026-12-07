@@ -5,6 +5,8 @@
 --   (A) full jump set, camera pitch 0, from our baseline: lands x = halfLength / 3 + 2 past the net in 1.37 s;
 --   (B) full jump set, camera pitch 45: lands on their back middle (Match.Spots[6], x = 0.7 x halfLength) in 2.07 s;
 --   (C) full standing set straight up: back on the floor in 2.61 s, x / z unchanged.
+-- T-242 (Dec 7: the human's measurements are exact targets, +-0.005 s / +-0.05 stud): (A) -> Lift + MaxSpeedLevel,
+-- (B) -> LiftMid + MaxSpeedMid, (C) -> MaxSpeed, each solved, none least-squared.
 -- Jump contact = the full standing jump's root apex + Set.BoxUp (the set box centre); standing = STANDING_Y + BoxUp.
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
@@ -20,8 +22,8 @@ SetFit.T0 = 1000
 SetFit.TIME_A = 1.37
 SetFit.TIME_B = 2.07
 SetFit.TIME_C = 2.61
-SetFit.TOL_X = 0.5 -- stud, "lands on" (the B distance's weight in the MaxSpeed fit)
-SetFit.TOL_T = 0.05 -- s, a hand timing (the C time's weight)
+SetFit.TOL_X = 0.05 -- stud (T-242: exact target; was 0.5, T-225's least-squares weight, still used by steepError)
+SetFit.TOL_T = 0.005 -- s (T-242: exact target; was 0.05)
 
 export type Scenes = {
 	apexRise: number,
@@ -78,7 +80,37 @@ function SetFit.fitLevel(): (number, number)
 	return TouchMath.pitchDegrees(v0), v0.Magnitude / BallSim.ballSpeed(1)
 end
 
--- the normalised squared error of a look >= LiftFade full speed `speed` against (B)'s distance and (C)'s time
+-- T-242: (B) exactly: the launch through their back middle in 2.07 s from the jump contact -> (Set.LiftMid degrees =
+-- its pitch - Set.LiftFade, Set.MaxSpeedMid). Same closed form as (A).
+function SetFit.fitMid(): (number, number)
+	local s = SetFit.scenes()
+	local g, k = BallSim.feelFor("Set")
+	local v0 =
+		BallSim.solveLaunch(s.jumpContact, Vector3.new(s.xB, BallSim.floorContactY(), 0), SetFit.TIME_B, g, k)
+	return TouchMath.pitchDegrees(v0) - Tune.get("Set.LiftFade"), v0.Magnitude / BallSim.ballSpeed(1)
+end
+
+-- the flight time of a standing straight-up set at config speed `speed` (back to floorContactY)
+function SetFit.upTime(speed: number): number
+	return (flatLanding(SetFit.scenes().standContact, 90, speed))
+end
+
+-- T-242: (C) exactly: the straight-up full speed whose standing set is back on the floor in 2.61 s -> Set.MaxSpeed
+-- (bisection over 30..200 studs/s; the flight time rises with the speed)
+function SetFit.fitUp(): number
+	local lo, hi = 30, 200
+	for _ = 1, 100 do
+		local mid = (lo + hi) / 2
+		if SetFit.upTime(mid) < SetFit.TIME_C then
+			lo = mid
+		else
+			hi = mid
+		end
+	end
+	return (lo + hi) / 2
+end
+
+-- the T-225 least squares (one MaxSpeed for (B) and (C), no middle knot): kept for the mutant rows only
 function SetFit.steepError(speed: number): number
 	local s = SetFit.scenes()
 	local _, landB = flatLanding(s.jumpContact, Tune.get("Set.LiftFade"), speed)
@@ -86,26 +118,6 @@ function SetFit.steepError(speed: number): number
 	local eB = (landB.X - s.xB) / SetFit.TOL_X
 	local eC = (tC - SetFit.TIME_C) / SetFit.TOL_T
 	return eB * eB + eC * eC
-end
-
--- (B) + (C), least squares: golden-section search over 30..200 studs/s (the error is one smooth bowl there)
-function SetFit.fitSteep(): number
-	local a, b = 30, 200
-	local phi = (math.sqrt(5) - 1) / 2
-	local c, d = b - phi * (b - a), a + phi * (b - a)
-	local fc, fd = SetFit.steepError(c), SetFit.steepError(d)
-	for _ = 1, 100 do
-		if fc < fd then
-			b, d, fd = d, c, fc
-			c = b - phi * (b - a)
-			fc = SetFit.steepError(c)
-		else
-			a, c, fc = c, d, fd
-			d = a + phi * (b - a)
-			fd = SetFit.steepError(d)
-		end
-	end
-	return (a + b) / 2
 end
 
 export type Readout = { name: string, land: Vector3, t: number, wantX: number, wantT: number, traj: any }

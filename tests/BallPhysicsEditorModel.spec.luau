@@ -24,6 +24,7 @@ local HitboxEditorModel = require("../src/shared/HitboxEditorModel")
 local OwnerMenuModel = require("../src/shared/OwnerMenuModel")
 local OwnerWindowLayout = require("../src/shared/OwnerWindowLayout")
 local ReplayCam = require("../src/shared/ReplayCam")
+local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
@@ -377,13 +378,9 @@ return function(test)
 			local contact = BallPhysicsEdit.contact("Receive")
 			local pitch = C.DefaultPitch.Receive
 			local lines = BallPhysicsEditorModel.chargeLines("Receive", 0, pitch)
-			expect.near(
-				lines.tap.apex,
-				Config.Receive.ArcHeight * 0.4,
-				1e-3,
-				"Tap (Power bar 0) peaks 0.4 x ArcHeight"
-			)
-			expect.near(lines.full.apex, Config.Receive.ArcHeight, 1e-3, "Full peaks ArcHeight")
+			local arc = TouchMath.receiveArc(pitch) -- T-242: the full apex at the editor's default pitch
+			expect.near(lines.tap.apex, arc * 0.4, 1e-3, "Tap (Power bar 0) peaks 0.4 x the pitch's arc")
+			expect.near(lines.full.apex, arc, 1e-3, "Full peaks the pitch's arc")
 			for charge, want in { [0] = lines.tap.apex, [1] = lines.full.apex } do
 				local f = BallPhysicsEdit.flight(BallPhysicsEdit.demoShot("Receive", 0, pitch, charge))
 				expect.near(
@@ -394,8 +391,8 @@ return function(test)
 				)
 			end
 			local text = BallPhysicsEditorModel.chargeText(lines)
-			local tapWant = string.format("Tap: up %.1f studs", Config.Receive.ArcHeight * 0.4)
-			local fullWant = string.format("Full: up %.1f studs", Config.Receive.ArcHeight)
+			local tapWant = string.format("Tap: up %.1f studs", arc * 0.4)
+			local fullWant = string.format("Full: up %.1f studs", arc)
 			expect.truthy(string.find(text, tapWant, 1, true) ~= nil, `{tapWant} in {text}`)
 			expect.truthy(string.find(text, fullWant, 1, true) ~= nil, `{fullWant} in {text}`)
 		end

@@ -4,8 +4,9 @@
 --   (A) a full jump set at camera pitch 0 from our baseline lands 2 studs behind their 10-ft line (x = halfLength / 3
 --       + 2 past the net) in 1.37 s -> Set.Lift and Set.MaxSpeedLevel, exactly (BallSim.solveLaunch);
 --   (B) a full jump set at camera pitch 45 from our baseline lands on their back middle (Match.Spots[6]) in 2.07 s, and
---   (C) a full standing set straight up lands back on the floor in 2.61 s -> Set.MaxSpeed (the look >= LiftFade speed):
---       least squares on (B)'s distance error / 0.5 stud and (C)'s time error / 0.05 s.
+--   (C) a full standing set straight up lands back on the floor in 2.61 s -> Set.MaxSpeed (the straight-up speed).
+-- T-242: (B) -> Set.LiftMid + Set.MaxSpeedMid exactly (the LiftFade knot, BallSim.solveLaunch), (C) -> Set.MaxSpeed
+-- exactly (bisection); T-225 least-squared one MaxSpeed for both.
 -- Jump set contact = the full standing jump's root apex (BotBrain.STANDING_Y + the apex rise) + Set.BoxUp (the set box
 -- centre); the standing contact = BotBrain.STANDING_Y + Set.BoxUp. Landing = ball centre at BallSim.floorContactY.
 -- Prints the fitted numbers and the readouts at the live Config. Usage: lune run tools/set_fit [Path=value ...]
@@ -43,14 +44,26 @@ Tune.withOverrides(overrides, function()
 		)
 	)
 	local lift, level = SetFit.fitLevel()
-	local steep = SetFit.fitSteep()
-	print(string.format("fit: Set.Lift %.4f  Set.MaxSpeedLevel %.4f  Set.MaxSpeed %.4f", lift, level, steep))
+	local liftMid, mid = SetFit.fitMid()
+	local up = SetFit.fitUp()
 	print(
 		string.format(
-			"live Config: Lift %g  LiftFade %g  MaxSpeedLevel %g  MaxSpeed %g (BotBrain.STANDING_Y %g)",
+			"fit: Set.Lift %.6f  Set.MaxSpeedLevel %.6f  Set.LiftMid %.6f  Set.MaxSpeedMid %.6f  Set.MaxSpeed %.6f",
+			lift,
+			level,
+			liftMid,
+			mid,
+			up
+		)
+	)
+	print(
+		string.format(
+			"live Config: Lift %g  LiftFade %g  MaxSpeedLevel %g  LiftMid %g  MaxSpeedMid %g  MaxSpeed %g (BotBrain.STANDING_Y %g)",
 			Tune.get("Set.Lift"),
 			Tune.get("Set.LiftFade"),
 			Tune.get("Set.MaxSpeedLevel"),
+			Tune.get("Set.LiftMid"),
+			Tune.get("Set.MaxSpeedMid"),
 			Tune.get("Set.MaxSpeed"),
 			BotBrain.STANDING_Y
 		)
@@ -58,7 +71,7 @@ Tune.withOverrides(overrides, function()
 	for _, r in SetFit.readouts() do
 		print(
 			string.format(
-				"  %-26s lands x %8.3f (want %8.3f, %+.3f)  t %.3f s (want %.2f, %+.3f)",
+				"  %-26s lands x %8.4f (want %8.4f, %+.4f)  t %.4f s (want %.3f, %+.4f)",
 				r.name,
 				r.land.X,
 				r.wantX,

@@ -100,6 +100,10 @@ return function(test)
 	test = require("./JumpPre241")(test, {
 		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
 	})
+	-- T-242: scenes found on the ball before T-242 (one set speed above level, one receive apex); live twins with T-234's re-pin pass (tests/SetPre242)
+	test = require("./SetPre242")(test, {
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
+	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {
@@ -304,15 +308,18 @@ return function(test)
 						`side {side}: 1.3 s can't reach the outside`
 					)
 					-- teeth: at the old MaxSpeed 56 on the one-ball feel no tempo reaches the outside
-					Tune.withOverrides({ ["Set.MaxSpeed"] = 56 }, function()
-						for _, tempo in { "Quick", "Medium", "High" } do
-							expect.equal(
-								BotBrain.tempoLaunch(contact, outTarget, tempo),
-								nil,
-								`side {side} MaxSpeed 56 outside {tempo}`
-							)
+					Tune.withOverrides(
+						{ ["Set.MaxSpeed"] = 56, ["Set.MaxSpeedMid"] = 56, ["Set.LiftMid"] = 0 },
+						function()
+							for _, tempo in { "Quick", "Medium", "High" } do
+								expect.equal(
+									BotBrain.tempoLaunch(contact, outTarget, tempo),
+									nil,
+									`side {side} MaxSpeed 56 outside {tempo}`
+								)
+							end
 						end
-					end)
+					)
 				else
 					-- teeth (live): the exhaustion is what puts the outside Quick out of reach; a fresh setter reaches it
 					expect.truthy(

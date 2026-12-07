@@ -46,6 +46,8 @@ function OldBall.run(timeScale: number?, fn: (...any) -> ...any, ...: any): ...a
 		["Ball.TimeScale"] = timeScale or 0.7,
 		["Set.MinSpeed"] = 20,
 		["Set.MaxSpeed"] = 56,
+		["Set.MaxSpeedMid"] = 56, -- T-242: the 45° knot too, so every look >= 45° keeps the one old speed
+		["Set.LiftMid"] = 0,
 	}, fn, ...))
 	BallSim.feelFor = real
 	if not out[1] then

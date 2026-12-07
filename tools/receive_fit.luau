@@ -1,8 +1,8 @@
 --!strict
 -- T-227 (human 9:21 / 9:33 AM PST Dec 6, GDD 3.4): fits the receive model (Receive.LongDistance, ShortDistance,
 -- ArcHeight) to the human's two timed full receives from SPIKED (tests/ReceiveFit: (L) level from our baseline lands 2
--- behind their 10-ft line in 2.36 s, (D) straight down lands on our back middle in 2.45 s; one ArcHeight for the mean
--- time) and prints the readouts at the live Config. Usage: lune run tools/receive_fit [Path=value ...]
+-- behind their 10-ft line in 2.36 s, (D) straight down lands on our back middle in 2.45 s; T-242: ArcHeight for (L)
+-- and ArcHeightSteep for (D), each exact) and prints the readouts at the live Config. Usage: lune run tools/receive_fit [Path=value ...]
 local process = require("@lune/process")
 local Loader = require("../tests/Loader")
 if Loader.boot() then
@@ -35,26 +35,29 @@ Tune.withOverrides(overrides, function()
 		)
 	)
 	local long, short = ReceiveFit.fitDistances()
+	local arcL, arcD = ReceiveFit.fitArcs()
 	print(
 		string.format(
-			"fit: Receive.LongDistance %.4f  Receive.ShortDistance %.4f  Receive.ArcHeight %.4f",
+			"fit: Receive.LongDistance %.4f  Receive.ShortDistance %.4f  Receive.ArcHeight %.6f  Receive.ArcHeightSteep %.6f",
 			long,
 			short,
-			ReceiveFit.fitArc()
+			arcL,
+			arcD
 		)
 	)
 	print(
 		string.format(
-			"live Config: LongDistance %g  ShortDistance %g  ArcHeight %g",
+			"live Config: LongDistance %g  ShortDistance %g  ArcHeight %g  ArcHeightSteep %g",
 			Tune.get("Receive.LongDistance"),
 			Tune.get("Receive.ShortDistance"),
-			Tune.get("Receive.ArcHeight")
+			Tune.get("Receive.ArcHeight"),
+			Tune.get("Receive.ArcHeightSteep")
 		)
 	)
 	for _, r in ReceiveFit.readouts() do
 		print(
 			string.format(
-				"  %-22s lands x %8.3f (want %8.3f, %+.3f)  t %.3f s (want %.2f, %+.3f)  apex %.3f",
+				"  %-22s lands x %8.4f (want %8.4f, %+.4f)  t %.4f s (want %.3f, %+.4f)  apex %.3f",
 				r.name,
 				r.land.X,
 				r.wantX,

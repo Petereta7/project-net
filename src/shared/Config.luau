@@ -211,7 +211,8 @@ local Config = {
 		MaxAngularErrorDegrees = 22, -- GDD 3.4 / T-016 (was 35), error at charge 0 (scaled by 1 - charge)
 		ShortDistance = 18.3, -- T-227 human (9:33 AM Dec 6): full power looking straight down from our baseline lands on our back middle (0.3 x halfLength = 18.3; tools/receive_fit) (was 16.3); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
 		LongDistance = 83.333, -- T-227 human (9:21 AM Dec 6): full power, level, from our baseline lands 2 behind their 10-ft line (4 / 3 x halfLength + 2 = 83.333; tools/receive_fit) (was 52.9); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-040 human: court 1.5x (was 26); GDD 3.4 / T-015, studs, pass distance with a level camera
-		ArcHeight = 40.598, -- T-227 human: one apex for both timed full receives (level 2.36 s, straight down 2.45 s; fitted to the mean 2.405 s from a standing contact y 3; tools/receive_fit) (was 16); GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
+		ArcHeightSteep = 42.167484, -- T-242 fit (human 9:56 AM Dec 7: "The arc depends on power and where u aim"), studs: the full apex looking straight down (or up); TouchMath.receiveArc lerps ArcHeight -> this by |pitch| / 90; (D) straight down, full, standing: our back middle in 2.450 s (exact; tools/receive_fit)
+		ArcHeight = 39.057315, -- T-242 fit (was 40.598): the full apex at a level look, (L) 2.360 s exact (tools/receive_fit). T-227 human: one apex for both timed full receives (level 2.36 s, straight down 2.45 s; fitted to the mean 2.405 s from a standing contact y 3; tools/receive_fit) (was 16); GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
 		DistanceAtZeroCharge = 0.4, -- GDD 3.4 / T-033 TUNE, fraction of the pass distance at charge 0 (1 at full charge)
 		ArcAtZeroCharge = 0.4, -- T-153 human ("power dictates distance and height") TUNE: fraction of ArcHeight at charge 0 (1 at full charge); apex above the contact = ArcHeight x lerp(this, 1, charge) x touch power
 		MinApex = 2, -- T-153, studs: the receive apex never goes below this above the contact (a 0-charge / exhausted pass still clears the passer's head)
@@ -256,14 +257,18 @@ local Config = {
 		-- the horizontal part) at lerp(MinSpeed, MaxSpeed, charge) x power (TouchMath.buildSet). No apex / pitch tables.
 		ChargeTime = 0.57, -- T-234 human 2:05 AM Dec 7 (measured, was 0.35); T-096: s, hold F / R this long for a full set charge (0 -> 1)
 		MinSpeed = 33.4, -- T-155 TUNE (was 20, T-096 part 1b), studs/s at charge 0 (a tap): straight up rises 6.6 studs = 1.3 x CharacterHeight above contact and is back at the hands in 0.96 s at TimeScale 0.85 (the tap-set clip; one-ball feel g 80, drag 0.2; tools/ball_fit)
-		MaxSpeed = 94.936, -- T-225 fit (tools/set_fit), was 63.5: the full speed for a look at / above LiftFade. T-155 TUNE (was 56: human 2:05 PM Nov 30, Q-066 (c) 51 -> 56), studs/s at charge 1: on the one-ball feel (g 80, drag 0.2) a 45° look still lands ~43.7 studs away at the contact height (43.6 at 56 on the old Set feel) and the outside pin is reachable at High (62.4 of 63.5)
-		-- T-225 (human 9:13 / 9:17 / 9:27 AM Dec 6, GDD 3.5): the set rises a little above the look: launch pitch = look
-		-- + Lift x fade, fade = clamp(1 - look / LiftFade, 0, 1) (1 below level); full speed = lerp(MaxSpeedLevel, MaxSpeed,
-		-- 1 - fade). Fitted by tools/set_fit to his timed full jump sets from our baseline (contact = the full standing
+		MaxSpeed = 92.846065, -- T-242 fit (tools/set_fit), was 94.936 (T-225 least squares with (B)): the straight-up full speed, (C) back on the floor in 2.610 s (exact). T-225 fit, was 63.5. T-155 TUNE (was 56: human 2:05 PM Nov 30, Q-066 (c) 51 -> 56), studs/s at charge 1: on the one-ball feel (g 80, drag 0.2) a 45° look still lands ~43.7 studs away at the contact height (43.6 at 56 on the old Set feel) and the outside pin is reachable at High (62.4 of 63.5)
+		-- T-225 (human 9:13 / 9:17 / 9:27 AM Dec 6, GDD 3.5): the set rises a little above the look. T-242: launch pitch =
+		-- look + lift, full speed piecewise linear in the look with knots level (Lift, MaxSpeedLevel), LiftFade (LiftMid,
+		-- MaxSpeedMid) and straight up (0, MaxSpeed) (TouchMath.setLaunchPitch / setFullSpeed). Fitted by tools/set_fit to his timed full jump sets from our baseline (contact = the full standing
 		-- jump's root apex + BoxUp) and his standing straight-up set.
 		Lift = 21.5459, -- T-225 fit, degrees: (A) a level look lands 2 behind their 10-ft line in 1.37 s (exact)
-		LiftFade = 45, -- T-225 human ("a full power 45 degree set ... back middle"), degrees: no lift at / above this look
+		LiftFade = 45, -- T-225 human ("a full power 45 degree set ... back middle"), degrees: the middle knot's look (T-242; was: no lift at / above it)
 		MaxSpeedLevel = 86.2445, -- T-225 fit, studs/s at charge 1 for a level look: (A) exact
+		-- T-242 (exact human timings, Dec 7): a knot at the LiftFade look, so (B) and (C) are each exact (one MaxSpeed could
+		-- only least-square them: (B) +0.10 s, (C) +0.053 s). TouchMath.setLaunchPitch / setFullSpeed; tools/set_fit.
+		LiftMid = -3.071328, -- T-242 fit, degrees added to a LiftFade (45°) look (negative = flatter): (B) x 42.70 in 2.070 s (exact)
+		MaxSpeedMid = 93.973505, -- T-242 fit, studs/s at charge 1 for a LiftFade (45°) look: (B) exact
 		-- T-096 part 1b (tempo = timing, human 8:20 PM): set release -> planned attack contact. Only the bots
 		-- (TouchMath.setLaunchFor, part 3) and the tests use these; a player's set is never snapped to a tempo.
 		TempoQuick = 0.45, -- T-096 TUNE, s

@@ -212,7 +212,7 @@ return function(test)
 			-- a pass dropped just past the net: the sign change is the net's jump, not the target -> out of reach
 			-- T-227: on a low arc (ArcHeight 16, the pre-T-227 pass): the fitted 40.6-stud arc clears the net at every Power,
 			-- so there is no net jump to find there
-			Tune.withOverrides({ ["Receive.ArcHeight"] = 16 }, function()
+			Tune.withOverrides({ ["Receive.ArcHeight"] = 16, ["Receive.ArcHeightSteep"] = 16 }, function()
 				local rc = BallPhysicsEdit.contact("Receive")
 				local net = BallPhysicsEdit.solveLanding(
 					"Receive",

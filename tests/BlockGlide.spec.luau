@@ -139,7 +139,9 @@ local snapCache: { [string]: Snap } = {}
 
 -- A real 6v6 moment from MatchSim (as BlockReaim.spec): an attacker in the air under a live set.
 local function takeoffSnap(seed: number): Snap
-	local key = `{seed}:{Tune.get("Receive.ArcHeight")}:{Tune.get("Receive.LongDistance")}`
+	local key = `{seed}:{Tune.get("Receive.ArcHeight")}:{Tune.get("Receive.ArcHeightSteep")}:{Tune.get(
+		"Receive.LongDistance"
+	)}`
 	local hit = snapCache[key]
 	if hit then
 		return hit

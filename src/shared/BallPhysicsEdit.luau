@@ -126,7 +126,7 @@ local SPECS: { [Mode]: { SliderSpec } } = {
 			key = "Power",
 			label = "Power",
 			hint = "How hard the set pushes the ball (Set only)",
-			paths = { "Set.MaxSpeed", "Set.MaxSpeedLevel", "Set.MinSpeed" }, -- T-225: the set power as a whole
+			paths = { "Set.MaxSpeed", "Set.MaxSpeedLevel", "Set.MaxSpeedMid", "Set.MinSpeed" }, -- T-225 / T-242: the set power as a whole
 		},
 		AIR_DRAG,
 	},
@@ -142,7 +142,7 @@ local SPECS: { [Mode]: { SliderSpec } } = {
 			key = "Arc",
 			label = "Arc",
 			hint = "How high the pass goes (higher = longer in the air: one ball)",
-			paths = { "Receive.ArcHeight" },
+			paths = { "Receive.ArcHeight", "Receive.ArcHeightSteep" }, -- T-242: both knots together
 		},
 		AIR_DRAG,
 	},

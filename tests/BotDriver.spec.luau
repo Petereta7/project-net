@@ -378,9 +378,9 @@ end
 type Snap = { w: BotBrain.World, team: string, hitter: BotBrain.BotView, toucher: number? }
 -- T-227: keyed by the live receive (a ReceivePre227 row and a live row see different rallies)
 local function receiveKey(): string
-	return `{Tune.get("Receive.ArcHeight")}/{Tune.get("Receive.LongDistance")}/{Tune.get(
-		"Receive.ShortDistance"
-	)}`
+	return `{Tune.get("Receive.ArcHeight")}/{Tune.get("Receive.ArcHeightSteep")}/{Tune.get(
+		"Receive.LongDistance"
+	)}/{Tune.get("Receive.ShortDistance")}`
 end
 local snapCache: { [string]: Snap } = {}
 local function takeoffSnap(): Snap

@@ -1,12 +1,13 @@
 --!strict
 -- T-227 (human 9:21 / 9:27 / 9:28 / 9:33 AM PST Dec 6, GDD 3.4): the human's two timed full-power receives from SPIKED
 -- and the fit of the receive model to them (Receive.LongDistance, Receive.ShortDistance, Receive.ArcHeight). The model
--- itself is unchanged: the apex scales with charge x power only (TouchMath.receiveApex), the distance with the pitch.
+-- scales the apex with charge x power (TouchMath.receiveApex) and, since T-242, the look's pitch; the distance with the pitch.
 --   (L) a full standing receive at camera pitch 0 from our baseline lands x = halfLength / 3 + 2 past the net (T-225's
 --       (A) spot) in 2.36 s;
 --   (D) the same receive looking straight down lands on our back middle (Match.Spots[6], x = -0.7 x halfLength) in 2.45 s.
--- The drag is linear, so the flight time doesn't depend on the distance: one ArcHeight is fitted to the mean time
--- (2.405 s) and each lands within TOL_T of its own. The distances are exact (BallSim.solveLaunch aims at the floor
+-- The drag is linear, so the flight time doesn't depend on the distance: T-227 fitted one ArcHeight to the mean time
+-- (2.405 s). T-242 (human 9:56 AM PST Dec 7: "The arc depends on power and where u aim"): the apex depends on the
+-- look's pitch (TouchMath.receiveArc), so ArcHeight (level) and ArcHeightSteep (straight down) make each time exact. The distances are exact (BallSim.solveLaunch aims at the floor
 -- point): LongDistance = (L)'s spot - the contact x, ShortDistance = (D)'s. Contact = a standing pass at the receive box
 -- centre (BotBrain.STANDING_Y + Receive.BoxUp) on our baseline; landing = ball centre at BallSim.floorContactY.
 -- Shared by tests/ReceiveFit.spec and tools/receive_fit.
@@ -23,8 +24,8 @@ local ReceiveFit = {}
 ReceiveFit.T0 = 1000
 ReceiveFit.TIME_L = 2.36
 ReceiveFit.TIME_D = 2.45
-ReceiveFit.TOL_X = 0.5 -- stud, "lands on"
-ReceiveFit.TOL_T = 0.06 -- s, a hand timing (T-227's second measurement: each time within this of the one fit)
+ReceiveFit.TOL_X = 0.05 -- stud (T-242: exact target; was 0.5)
+ReceiveFit.TOL_T = 0.005 -- s (T-242: exact target; was 0.06 around T-227's one fit)
 
 export type Scenes = { contact: Vector3, xL: number, xD: number }
 
@@ -66,9 +67,9 @@ function ReceiveFit.flightAt(arc: number): number
 	return Trajectory.timeAtHeight(vertical, BallSim.floorContactY()) or 0
 end
 
--- one ArcHeight for the mean of the two times: bisection over 1..200 studs (the flight time rises with the apex)
-function ReceiveFit.fitArc(): number
-	local want = (ReceiveFit.TIME_L + ReceiveFit.TIME_D) / 2
+-- the ArcHeight whose full receive from the scene's contact lands `want` s later: bisection over 1..200 studs (the
+-- flight time rises with the apex)
+function ReceiveFit.arcFor(want: number): number
 	local lo, hi = 1, 200
 	for _ = 1, 100 do
 		local mid = (lo + hi) / 2
@@ -79,6 +80,17 @@ function ReceiveFit.fitArc(): number
 		end
 	end
 	return (lo + hi) / 2
+end
+
+-- T-242: each time exactly (the apex by the look's pitch, TouchMath.receiveArc): (Receive.ArcHeight = (L)'s level
+-- apex, Receive.ArcHeightSteep = (D)'s straight-down apex)
+function ReceiveFit.fitArcs(): (number, number)
+	return ReceiveFit.arcFor(ReceiveFit.TIME_L), ReceiveFit.arcFor(ReceiveFit.TIME_D)
+end
+
+-- T-227: one ArcHeight for the mean of the two times (kept for the mutant rows only)
+function ReceiveFit.fitArc(): number
+	return ReceiveFit.arcFor((ReceiveFit.TIME_L + ReceiveFit.TIME_D) / 2)
 end
 
 export type Readout = {

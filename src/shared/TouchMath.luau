@@ -3,7 +3,7 @@
 -- TouchMath (T-015): pure touch geometry + launch velocities. No Instance / `game` access (unit-tested in Lune).
 --
 -- Receive (GDD 3.4): the ball leaves the contact point along the player's facing (yaw), rotated by an angular error,
--- in a high soft arc whose apex is Config.Receive.ArcHeight above the contact. Horizontal distance to the floor
+-- in a high soft arc whose apex is Config.Receive.ArcHeight above the contact (T-242: ArcHeightSteep looking straight up / down). Horizontal distance to the floor
 -- contact (ball centre at BallSim.floorContactY) = lerp(ShortDistance, LongDistance, 1 - |pitch| / 90)
 -- x receiveChargeFactor(charge) x power, where pitch is the camera pitch in degrees (level camera -> long pass, up or
 -- down -> short pass). T-033: charge scales the distance (and narrows the error). T-153: charge and power scale the apex
@@ -15,7 +15,8 @@
 -- with the Set ball feel (the legacy set: bots, requests without a charge). T-096 part 1b: with a set charge the ball
 -- leaves along the full camera look (R mirrors the horizontal part) at lerp(Set.MinSpeed, Set.MaxSpeed, charge) x power;
 -- T-225: lifted up to Set.Lift (fading out by a Set.LiftFade look) at a full speed from Set.MaxSpeedLevel (level) to
--- Set.MaxSpeed (TouchMath.setLaunchPitch / setFullSpeed).
+-- Set.MaxSpeed (TouchMath.setLaunchPitch / setFullSpeed); T-242: a third knot at the LiftFade look (Set.LiftMid,
+-- Set.MaxSpeedMid), so the 45° and the straight-up set each have their own full speed.
 -- Set hitbox (R-007): yaw-only box from the waist to just above the head (TouchMath.setBox).
 --
 -- Receive hitbox (T-021, R-006): an oriented box, a thin slab at the body centre, front edge low (TouchMath.receiveBox). The
@@ -97,10 +98,22 @@ end
 -- T-153 (human: "power dictates distance and height"): the receive apex above the contact at `charge` (clamped 0..1)
 -- and touch `power` (stamina x Zone, default 1): ArcHeight x lerp(Receive.ArcAtZeroCharge, 1, charge) x power, never
 -- below Receive.MinApex. Charge 1, power 1 = ArcHeight exactly (the pass before T-153).
-function TouchMath.receiveApex(charge: number, power: number?): number
+-- T-242 (human 9:56 AM PST Dec 7: "The arc depends on power and where u aim"): the full apex depends on the look's
+-- pitch too: receiveArc(pitchDeg) = lerp(Receive.ArcHeight, Receive.ArcHeightSteep, |pitch| / 90) (level -> straight
+-- down, the same |pitch| reading as receiveDistance), times the charge x power scaling above. `pitchDeg` nil = level.
+function TouchMath.receiveArc(pitchDeg: number?): number
+	local level = Tune.get("Receive.ArcHeight")
+	if pitchDeg == nil or pitchDeg ~= pitchDeg then
+		return level
+	end
+	local w = math.abs(math.clamp(pitchDeg, -90, 90)) / 90
+	return level + (Tune.get("Receive.ArcHeightSteep") - level) * w
+end
+
+function TouchMath.receiveApex(charge: number, power: number?, pitchDeg: number?): number
 	local low = Tune.get("Receive.ArcAtZeroCharge")
 	local f = low + (1 - low) * math.clamp(charge, 0, 1)
-	return math.max(Config.Receive.MinApex, Tune.get("Receive.ArcHeight") * f * (power or 1))
+	return math.max(Config.Receive.MinApex, TouchMath.receiveArc(pitchDeg) * f * (power or 1))
 end
 
 -- Launch velocity of a receive from `contact`. `yawDir` is the facing (made horizontal + unit here), `charge` (0..1)
@@ -108,7 +121,7 @@ end
 -- +-receiveMaxErrorDegrees(charge)), `g` gravity, `power` the touch power multiplier (stamina x Zone, default 1) which
 -- scales the distance and (T-153) the apex, `drag` the air drag k (default 0; the server passes BallSim.feelFor("Receive")).
 --
--- T-016: the vertical speed puts the apex exactly receiveApex(charge, power) (T-153; was ArcHeight) above the contact (with drag too), the flight time T is
+-- T-016: the vertical speed puts the apex exactly receiveApex(charge, power, pitchDeg) (T-153 / T-242; was ArcHeight) above the contact (with drag too), the flight time T is
 -- when that vertical motion comes back down to BallSim.floorContactY, and BallSim.solveLaunch aims at the floor point
 -- `distance` away along the (rotated) yaw with that T, so the landing is exact under drag.
 function TouchMath.receiveVelocity(
@@ -127,7 +140,7 @@ function TouchMath.receiveVelocity(
 		* TouchMath.receiveChargeFactor(charge)
 		* (power or 1)
 	local floorY = BallSim.floorContactY()
-	local vy = BallSim.apexLaunchSpeed(TouchMath.receiveApex(charge, power), g, k)
+	local vy = BallSim.apexLaunchSpeed(TouchMath.receiveApex(charge, power, pitchDeg), g, k) -- T-242: by the pitch too
 	local vertical = Trajectory.new(contact, Vector3.new(0, vy, 0), 0, nil, g, k)
 	local landAt = Trajectory.timeAtHeight(vertical, floorY) -- t0 = 0, so this is the flight time
 	-- Degenerate (contact below the floor contact height with no rise): aim for just after the apex.
@@ -199,16 +212,25 @@ function TouchMath.parseSetCharge(value: unknown): (boolean, number?)
 end
 
 -- T-225 (human 9:13 / 9:17 / 9:27 AM PST Dec 6, GDD 3.5): a set doesn't leave exactly along the look; it rises a little.
--- launch pitch = look pitch + Set.Lift x fade, fade = clamp(1 - look / Set.LiftFade, 0, 1) for a look >= 0 and 1 below
--- it, and the full-power speed = lerp(Set.MaxSpeedLevel, Set.MaxSpeed, 1 - fade). A level look launches Lift up at
--- MaxSpeedLevel; a look at or above LiftFade launches along the look at MaxSpeed (straight up stays straight up). The
--- lift is capped below LiftFade (liftParams) so the pitch map stays strictly increasing (setLookPitch inverts it).
-local function liftParams(): (number, number)
-	local f = math.max(Tune.get("Set.LiftFade"), 1e-3)
-	return math.clamp(Tune.get("Set.Lift"), 0, f * 0.95), f
+-- T-242 (exact human timings, Dec 7): the map is piecewise linear in the look with three knots, level (0), Set.LiftFade
+-- (f, the 45° look) and straight up (90):
+--   launch pitch = look + lift(look), lift = Set.Lift below and at level, lerp(Set.Lift, Set.LiftMid, look / f) up to f,
+--   lerp(Set.LiftMid, 0, (look - f) / (90 - f)) above it (straight up stays straight up);
+--   full speed = Set.MaxSpeedLevel below and at level, lerp(MaxSpeedLevel, Set.MaxSpeedMid, look / f) up to f,
+--   lerp(MaxSpeedMid, Set.MaxSpeed, (look - f) / (90 - f)) above it.
+-- Before T-242 the f knot was (lift 0, MaxSpeed): one speed for the 45° and the straight-up set (least-squared). The
+-- lifts are capped (liftParams) so the pitch map stays strictly increasing (setLookPitch inverts it).
+local function liftParams(): (number, number, number)
+	local f = math.clamp(Tune.get("Set.LiftFade"), 1e-3, 90)
+	local lift = math.clamp(Tune.get("Set.Lift"), 0, f * 0.95)
+	local mid = if 90 - f < 1e-6
+		then 0
+		else math.clamp(Tune.get("Set.LiftMid"), lift - f * 0.95, (90 - f) * 0.95)
+	return lift, f, mid
 end
 
--- T-225: the lift's fade (1 = full lift, 0 = none) for a look `lookPitch` degrees above level.
+-- T-225: the level-side lift's fade (1 = at a level look or below, 0 = at / above Set.LiftFade) for a look `lookPitch`
+-- degrees above level. T-242: the weight of the level knot (lift and full speed) against the LiftFade knot.
 function TouchMath.setLiftFade(lookPitch: number): number
 	if not (lookPitch > 0) then
 		return 1
@@ -217,10 +239,23 @@ function TouchMath.setLiftFade(lookPitch: number): number
 	return math.clamp(1 - lookPitch / f, 0, 1)
 end
 
--- T-225: the launch pitch (degrees) of a set whose look is `lookPitch` degrees above level.
+-- T-242: the weight of the straight-up knot (0 at / below Set.LiftFade, 1 straight up) for a look `lookPitch` degrees
+-- above level.
+local function steepWeight(lookPitch: number, f: number): number
+	if 90 - f < 1e-6 then
+		return if lookPitch >= 90 then 1 else 0
+	end
+	return math.clamp((lookPitch - f) / (90 - f), 0, 1)
+end
+
+-- T-225: the launch pitch (degrees) of a set whose look is `lookPitch` degrees above level (T-242: three knots).
 function TouchMath.setLaunchPitch(lookPitch: number): number
-	local lift = liftParams()
-	return lookPitch + lift * TouchMath.setLiftFade(lookPitch)
+	local lift, f, mid = liftParams()
+	if lookPitch <= f then
+		local w = TouchMath.setLiftFade(lookPitch)
+		return lookPitch + mid + (lift - mid) * w
+	end
+	return lookPitch + mid * (1 - steepWeight(lookPitch, f))
 end
 
 -- T-225: the inverse of setLaunchPitch: the look pitch that launches at `launchPitch` degrees; nil below the map's
@@ -229,12 +264,14 @@ function TouchMath.setLookPitch(launchPitch: number): number?
 	if launchPitch ~= launchPitch or launchPitch > 90 + 1e-9 then
 		return nil
 	end
-	local lift, f = liftParams()
+	local lift, f, mid = liftParams()
 	local look
-	if launchPitch >= f then
-		look = launchPitch
+	if launchPitch >= f + mid then
+		-- launch = look + mid (90 - look) / (90 - f) on f..90 (slope 1 - mid / (90 - f) > 0)
+		look = if 90 - f < 1e-6 then 90 else f + (launchPitch - f - mid) * (90 - f) / (90 - f - mid)
 	elseif launchPitch >= lift then
-		look = (launchPitch - lift) * f / (f - lift)
+		-- launch = lift + look (f + mid - lift) / f on 0..f (slope > 0)
+		look = (launchPitch - lift) * f / (f + mid - lift)
 	else
 		look = launchPitch - lift
 	end
@@ -245,11 +282,19 @@ function TouchMath.setLookPitch(launchPitch: number): number?
 end
 
 -- T-225: the full-power (charge 1) set speed before power and TimeScale for a look `lookPitch` degrees above level
--- (nil = a look at or above LiftFade: Set.MaxSpeed).
+-- (nil = straight up: Set.MaxSpeed). T-242: three knots (level, LiftFade, straight up).
 function TouchMath.setFullSpeed(lookPitch: number?): number
-	local fade = if lookPitch == nil then 0 else TouchMath.setLiftFade(lookPitch)
-	local level, steep = Tune.get("Set.MaxSpeedLevel"), Tune.get("Set.MaxSpeed")
-	return steep + (level - steep) * fade
+	local level, midSpeed, steep =
+		Tune.get("Set.MaxSpeedLevel"), Tune.get("Set.MaxSpeedMid"), Tune.get("Set.MaxSpeed")
+	if lookPitch == nil then
+		return steep
+	end
+	local _, f = liftParams()
+	if lookPitch <= f then
+		local w = TouchMath.setLiftFade(lookPitch)
+		return midSpeed + (level - midSpeed) * w
+	end
+	return midSpeed + (steep - midSpeed) * steepWeight(lookPitch, f)
 end
 
 -- T-096 part 1b (GDD 3.5, human 8:12 PM): launch speed of a charged set before power: lerp(Set.MinSpeed, the full

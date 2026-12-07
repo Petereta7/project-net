@@ -20,6 +20,7 @@ local fs = require("@lune/fs")
 local BallPhysicsEdit = require("../src/shared/BallPhysicsEdit")
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
+local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
 local TuneApply = require("./TuneApply")
@@ -334,8 +335,14 @@ return function(test)
 					expect.vecNear(spike.p0, BallPhysicsEdit.contact("Spike"), 1e-5, "from the contact")
 				end
 			end
+			-- T-225 / T-242: the set leaves along the look's yaw at its lifted pitch (setLaunchPitch)
 			local set = BallPhysicsEdit.demoShot("Set", 20, 55)
-			expect.vecNear(set.v0.Unit, BallPhysicsEdit.aim(20, 55), 1e-5, "set along the look")
+			expect.vecNear(
+				set.v0.Unit,
+				BallPhysicsEdit.aim(20, TouchMath.setLaunchPitch(55)),
+				1e-5,
+				"set along the look (lifted)"
+			)
 			for _, yaw in { -30, 0, 30 } do
 				local f = BallPhysicsEdit.flight(BallPhysicsEdit.demoShot("Receive", yaw, 45))
 				local d = f.landPos - BallPhysicsEdit.contact("Receive")
@@ -401,7 +408,7 @@ return function(test)
 				text,
 				"-- Ball (all touches) | Ball.Drag = 0.4 -- was 0.2 | Ball.TimeScale = 1.02 -- was 0.85"
 					.. " | -- Spike | Spike.MaxSpeed = 233 -- was 194.1 | Spike.MinSpeed = 72 -- was 60" -- T-226
-					.. " | -- Receive | Receive.ArcHeight = 30.45 -- was 40.6", -- T-227: ArcHeight 40.598 x 0.75 (the export shows 4 significant digits)
+					.. " | -- Receive | Receive.ArcHeight = 29.29 -- was 39.06 | Receive.ArcHeightSteep = 31.63 -- was 42.17", -- T-242: both apexes x 0.75 (39.057 / 42.167; the export shows 4 significant digits)
 				"global first, once (T-155: the Set's Curve is the global Ball.Drag); then Spike, Receive"
 			)
 			local count = 0
@@ -415,7 +422,7 @@ return function(test)
 			local source = fs.readFile("src/shared/Config.luau")
 			local plan = TuneApply.plan(source, table.concat(lines, "\n"), TuneList.Entries, TuneList.Pairs)
 			expect.truthy(plan.ok, table.concat(plan.errors, "; "))
-			expect.equal(plan.changed, 5, "every value applied")
+			expect.equal(plan.changed, 6, "every value applied (T-242: + ArcHeightSteep)")
 			expect.truthy(
 				string.find(plan.source, "MaxSpeed = 233,", 1, true) ~= nil,
 				"Spike.MaxSpeed 194.13 x 1.2 (the export's %.4g; T-226, was 140 -> 168)"

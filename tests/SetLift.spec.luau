@@ -1,12 +1,14 @@
 --!strict
 -- T-225 (human 8:55 / 9:00 / 9:13 / 9:17 / 9:27 AM PST Dec 6, GDD 3.5): the set hitbox from his editor (Depth 4.4,
 -- Height 4.9, BoxUp 2.3) and the set lift model fitted to his timed full sets (tests/SetFit, tools/set_fit):
---   launch pitch = look + Set.Lift x fade, fade = clamp(1 - look / Set.LiftFade, 0, 1) (1 below level);
---   full speed = lerp(Set.MaxSpeedLevel, Set.MaxSpeed, 1 - fade); a charge lerps from Set.MinSpeed (the tap) to it.
--- Rows: the fit = Config; (A) / (B) / (C) through the live buildSet; the pitch map (monotonic, continuous at 0 and
--- LiftFade, 90 -> 90, the inverse); the R mirror; setLaunchFor's round trip (the bots' look = the inverse of the lift)
--- and its bound; the box. Mutants: Lift 0 -> (A) fails; no inverse in setLaunchFor -> the round trip fails;
--- MaxSpeed back to 63.5 -> (B) fails.
+--   launch pitch = look + lift, full speed piecewise linear in the look; T-242 (exact human timings, Dec 7): three
+--   knots, level (Set.Lift, Set.MaxSpeedLevel), Set.LiftFade (Set.LiftMid, Set.MaxSpeedMid) and straight up (0,
+--   Set.MaxSpeed); a charge lerps from Set.MinSpeed (the tap) to the full speed.
+-- Rows: the fit = Config; (A) / (B) / (C) through the live buildSet, each exact (+-0.005 s, +-0.05 stud); the pitch map
+-- (monotonic, continuous at 0, LiftFade and 90, 90 -> 90, the inverse, also at the clamp's extremes); the R mirror;
+-- setLaunchFor's round trip (the bots' look = the inverse of the lift) and its bound; the box. Mutants: Lift 0 -> (A)
+-- fails; no inverse in setLaunchFor -> the round trip fails; MaxSpeedMid 63.5 -> (B) fails; T-225's one least-
+-- squared speed (no middle knot: LiftMid 0, MaxSpeedMid = MaxSpeed 94.936) -> (B) and (C) fail their times.
 
 local BallSim = require("../src/shared/BallSim")
 local Config = require("../src/shared/Config")
@@ -89,7 +91,7 @@ return function(test)
 	end)
 
 	test(
-		"T-225: the fit (tools/set_fit) = Config: (A) exactly -> Lift / MaxSpeedLevel, (B) + (C) -> MaxSpeed",
+		"T-242: the fit (tools/set_fit) = Config: (A) -> Lift / MaxSpeedLevel, (B) -> LiftMid / MaxSpeedMid, (C) -> MaxSpeed",
 		function()
 			local s = SetFit.scenes()
 			print(
@@ -101,12 +103,24 @@ return function(test)
 				)
 			)
 			local lift, level = SetFit.fitLevel()
-			local steep = SetFit.fitSteep()
-			print(string.format("    fit: Lift %.4f, MaxSpeedLevel %.4f, MaxSpeed %.4f", lift, level, steep))
-			expect.near(Config.Set.Lift, lift, 1e-3, "Set.Lift = (A)'s launch pitch")
-			expect.near(Config.Set.MaxSpeedLevel, level, 1e-3, "Set.MaxSpeedLevel = (A)'s speed")
-			expect.near(Config.Set.MaxSpeed, steep, 0.01, "Set.MaxSpeed = the (B) + (C) least squares")
-			expect.near(Config.Set.LiftFade, 45, 1e-12, "LiftFade 45: a 45° look launches at 45°")
+			local liftMid, mid = SetFit.fitMid()
+			local up = SetFit.fitUp()
+			print(
+				string.format(
+					"    fit: Lift %.6f, MaxSpeedLevel %.6f, LiftMid %.6f, MaxSpeedMid %.6f, MaxSpeed %.6f",
+					lift,
+					level,
+					liftMid,
+					mid,
+					up
+				)
+			)
+			expect.near(Config.Set.Lift, lift, 1e-4, "Set.Lift = (A)'s launch pitch")
+			expect.near(Config.Set.MaxSpeedLevel, level, 1e-4, "Set.MaxSpeedLevel = (A)'s speed")
+			expect.near(Config.Set.LiftMid, liftMid, 1e-5, "Set.LiftMid = (B)'s launch pitch - 45")
+			expect.near(Config.Set.MaxSpeedMid, mid, 1e-5, "Set.MaxSpeedMid = (B)'s speed")
+			expect.near(Config.Set.MaxSpeed, up, 1e-5, "Set.MaxSpeed = (C)'s speed")
+			expect.near(Config.Set.LiftFade, 45, 1e-12, "LiftFade 45: the middle knot is the 45° look")
 		end
 	)
 
@@ -115,9 +129,9 @@ return function(test)
 		function()
 			local r = readout("(A)")
 			print(string.format("    (A) x %.3f (want %.3f), %.3f s", r.land.X, r.wantX, r.t))
-			expect.near(r.land.X, r.wantX, 0.5, "(A) distance")
+			expect.near(r.land.X, r.wantX, SetFit.TOL_X, "(A) distance")
 			expect.near(r.land.Z, 0, 1e-4, "(A) straight")
-			expect.near(r.t, SetFit.TIME_A, 0.02, "(A) time")
+			expect.near(r.t, SetFit.TIME_A, SetFit.TOL_T, "(A) time")
 			-- mutant: no lift -> a level set flies ~0.5 s and lands far short
 			Tune.withOverrides({ ["Set.Lift"] = 0 }, function()
 				local m = readout("(A)")
@@ -127,26 +141,38 @@ return function(test)
 	)
 
 	test(
-		"T-225: (B) a 45° full jump set lands on their back middle (time within 0.15 s of his 2.07)",
+		"T-242: (B) a 45° full jump set lands on their back middle in 2.070 s (+-0.005 s, +-0.05 stud)",
 		function()
 			local r = readout("(B)")
-			print(string.format("    (B) x %.3f (want %.3f), %.3f s (his 2.07)", r.land.X, r.wantX, r.t))
-			expect.near(r.land.X, r.wantX, 0.5, "(B) back middle")
+			print(string.format("    (B) x %.4f (want %.4f), %.4f s (his 2.07)", r.land.X, r.wantX, r.t))
+			expect.near(r.land.X, r.wantX, SetFit.TOL_X, "(B) back middle")
 			expect.near(r.land.Z, 0, 1e-4, "(B) straight")
-			expect.near(r.t, SetFit.TIME_B, 0.15, "(B) time")
+			expect.near(r.t, SetFit.TIME_B, SetFit.TOL_T, "(B) time")
+			expect.near(
+				TouchMath.pitchDegrees(r.traj.v0),
+				45 + Config.Set.LiftMid,
+				1e-3,
+				"(B) launches LiftMid off the 45° look"
+			)
+			-- mutant: the 45° look's full speed back to T-225's 63.5 era value -> lands far short (T-242: (B) reads
+			-- MaxSpeedMid; MaxSpeed is the straight-up knot and leaves (B) alone)
+			Tune.withOverrides({ ["Set.MaxSpeedMid"] = 63.5 }, function()
+				local m = readout("(B)")
+				expect.truthy(math.abs(m.land.X - m.wantX) > 0.5, `MaxSpeedMid 63.5 caught: x {m.land.X}`)
+			end)
 			Tune.withOverrides({ ["Set.MaxSpeed"] = 63.5 }, function()
 				local m = readout("(B)")
-				expect.truthy(math.abs(m.land.X - m.wantX) > 0.5, `MaxSpeed 63.5 caught: x {m.land.X}`)
+				expect.near(m.land.X, m.wantX, SetFit.TOL_X, "(B) doesn't read the straight-up knot")
 			end)
 		end
 	)
 
 	test(
-		"T-225: (C) a full standing set straight up is back on the floor in 2.61 +- 0.06 s, x / z unchanged",
+		"T-242: (C) a full standing set straight up is back on the floor in 2.610 s (+-0.005), x / z unchanged",
 		function()
 			local r = readout("(C)")
-			print(string.format("    (C) %.3f s (his 2.61)", r.t))
-			expect.near(r.t, SetFit.TIME_C, 0.06, "(C) time")
+			print(string.format("    (C) %.4f s (his 2.61)", r.t))
+			expect.near(r.t, SetFit.TIME_C, SetFit.TOL_T, "(C) time")
 			local s = SetFit.scenes()
 			expect.near(r.land.X, s.standContact.X, 1e-4, "(C) x unchanged")
 			expect.near(r.land.Z, s.standContact.Z, 1e-4, "(C) z unchanged")
@@ -162,14 +188,38 @@ return function(test)
 	)
 
 	test(
-		"T-225: the pitch map is increasing, continuous at 0 and LiftFade, 90 -> 90, and setLookPitch inverts it",
+		"T-242 mutation: T-225's one least-squared speed (no middle knot) fails (B) and (C)'s times",
 		function()
-			local lift, fade = Config.Set.Lift, Config.Set.LiftFade
+			Tune.withOverrides(
+				{ ["Set.MaxSpeed"] = 94.936, ["Set.MaxSpeedMid"] = 94.936, ["Set.LiftMid"] = 0 },
+				function()
+					local b, c = readout("(B)"), readout("(C)")
+					print(string.format("    T-225 fit: (B) %.4f s x %.3f, (C) %.4f s", b.t, b.land.X, c.t))
+					expect.truthy(math.abs(b.t - SetFit.TIME_B) > SetFit.TOL_T, `(B) caught: {b.t} s`)
+					expect.truthy(math.abs(c.t - SetFit.TIME_C) > SetFit.TOL_T, `(C) caught: {c.t} s`)
+				end
+			)
+			-- the middle knot's lift alone at 0 (speed kept): (B) misses its spot or its time
+			Tune.withOverrides({ ["Set.LiftMid"] = 0 }, function()
+				local b = readout("(B)")
+				expect.truthy(
+					math.abs(b.t - SetFit.TIME_B) > SetFit.TOL_T
+						or math.abs(b.land.X - b.wantX) > SetFit.TOL_X,
+					`LiftMid 0 caught: {b.t} s, x {b.land.X}`
+				)
+			end)
+		end
+	)
+
+	test(
+		"T-225 / T-242: the pitch map is increasing, continuous at 0, LiftFade and 90, 90 -> 90, and setLookPitch inverts it",
+		function()
+			local lift, fade, liftMid = Config.Set.Lift, Config.Set.LiftFade, Config.Set.LiftMid
 			expect.near(TouchMath.setLaunchPitch(0), lift, 1e-12, "level -> Lift")
-			expect.near(TouchMath.setLaunchPitch(fade), fade, 1e-12, "LiftFade -> itself")
+			expect.near(TouchMath.setLaunchPitch(fade), fade + liftMid, 1e-12, "LiftFade -> itself + LiftMid")
 			expect.near(TouchMath.setLaunchPitch(90), 90, 1e-12, "straight up stays straight up")
 			expect.near(TouchMath.setLaunchPitch(-90), -90 + lift, 1e-12, "straight down, lifted")
-			for _, at in { 0, fade } do
+			for _, at in { 0, fade, 90 - 1e-6 } do
 				local a, b = TouchMath.setLaunchPitch(at - 1e-7), TouchMath.setLaunchPitch(at + 1e-7)
 				expect.near(a, b, 1e-5, `continuous at {at}`)
 				local sa, sb = TouchMath.setFullSpeed(at - 1e-7), TouchMath.setFullSpeed(at + 1e-7)
@@ -185,10 +235,50 @@ return function(test)
 			end
 			expect.equal(TouchMath.setLookPitch(-90 + lift - 1), nil, "steeper down than any look")
 			expect.equal(TouchMath.setLookPitch(91), nil, "past vertical")
-			-- the full speed: MaxSpeedLevel at / below level, MaxSpeed at / above LiftFade, the tap unchanged
+			-- the full speed: MaxSpeedLevel at / below level, MaxSpeedMid at LiftFade, MaxSpeed straight up, the tap unchanged
 			expect.near(TouchMath.setFullSpeed(-30), Config.Set.MaxSpeedLevel, 1e-12, "below level")
 			expect.near(TouchMath.setFullSpeed(0), Config.Set.MaxSpeedLevel, 1e-12, "level")
-			expect.near(TouchMath.setFullSpeed(60), Config.Set.MaxSpeed, 1e-12, "steep")
+			expect.near(TouchMath.setFullSpeed(fade), Config.Set.MaxSpeedMid, 1e-12, "LiftFade")
+			expect.near(TouchMath.setFullSpeed(90), Config.Set.MaxSpeed, 1e-12, "straight up")
+			expect.near(TouchMath.setFullSpeed(nil), Config.Set.MaxSpeed, 1e-12, "nil = straight up")
+			local w = (60 - fade) / (90 - fade)
+			expect.near(
+				TouchMath.setFullSpeed(60),
+				Config.Set.MaxSpeedMid + (Config.Set.MaxSpeed - Config.Set.MaxSpeedMid) * w,
+				1e-9,
+				"between LiftFade and straight up: the lerp"
+			)
+			-- the clamp keeps the map increasing and invertible at the editor's extremes
+			for _, o in
+				{
+					{ ["Set.Lift"] = 40, ["Set.LiftMid"] = -20 },
+					{ ["Set.Lift"] = 0, ["Set.LiftMid"] = 20 },
+					{ ["Set.Lift"] = 40, ["Set.LiftMid"] = 20, ["Set.LiftFade"] = 41 },
+					{ ["Set.Lift"] = 10, ["Set.LiftMid"] = -20, ["Set.LiftFade"] = 90 },
+				}
+			do
+				Tune.withOverrides(o, function()
+					local prev = -math.huge
+					for i = -180, 180 do
+						local look = i / 2
+						local launch = TouchMath.setLaunchPitch(look)
+						expect.truthy(launch > prev, `extreme: increasing at {look}`)
+						prev = launch
+						expect.near(
+							TouchMath.setLookPitch(launch) :: number,
+							look,
+							1e-7,
+							`extreme: inverse at {look}`
+						)
+					end
+					expect.near(
+						TouchMath.setLaunchPitch(90),
+						90,
+						1e-9,
+						"extreme: straight up stays straight up"
+					)
+				end)
+			end
 			expect.near(TouchMath.setSpeed(0, 0), Config.Set.MinSpeed, 1e-12, "tap, level")
 			expect.near(TouchMath.setSpeed(0, 90), Config.Set.MinSpeed, 1e-12, "tap, straight up")
 		end
@@ -234,7 +324,7 @@ return function(test)
 	)
 
 	test(
-		"T-225: setLaunchFor's upper bound is the look's full speed (MaxSpeed when steep, MaxSpeedLevel when low)",
+		"T-225 / T-242: setLaunchFor's upper bound is the look's full speed (its knot lerp when steep, MaxSpeedLevel when low)",
 		function()
 			local g, k = BallSim.feelFor("Set")
 			local contact = Vector3.new(0, 10, 0)
@@ -256,7 +346,12 @@ return function(test)
 					end
 				end
 			end
-			expect.near(TouchMath.setFullSpeed(60), Config.Set.MaxSpeed, 1e-12, "steep bound = MaxSpeed")
+			expect.near(
+				TouchMath.setFullSpeed(90),
+				Config.Set.MaxSpeed,
+				1e-12,
+				"straight-up bound = MaxSpeed"
+			)
 			expect.near(
 				TouchMath.setFullSpeed(TouchMath.setLookPitch(5) :: number),
 				Config.Set.MaxSpeedLevel,

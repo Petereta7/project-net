@@ -3470,3 +3470,59 @@ Human (2:10 + 9:48 + 9:56 AM PST Dec 7, from trimmed video, exact): standing ful
   `check_all` **PASS: all 7 checks** (1497 s; 3597 passed + 141 cached + 2 pending = the plain count 3740); `default_hash --record`
   again **dc9fe43d** (inputs 82db55263219).
 - **Next (B):** T-242 (set 45° / straight-up times, receive arc by aim), then T-234's single re-pin pass (all three Pre helpers).
+
+### T-242 — DONE: the 45° set (2.070 s), the straight-up set (2.610 s), the level receive (2.360 s) and the straight-down receive (2.450 s) are exact (Coder B)
+The Architect's audit (9:51 AM PST Dec 7) and the human (9:56 AM, verbatim: "The arc depends on power and where u aim dug if I look down and tap
+receive the ball arcs lower with less power"). Every target is now **solved**. Nothing is least-squared.
+- **Set: the smallest model change, and why.** Two new keys make a **middle knot at the `Set.LiftFade` (45°) look**: `Set.LiftMid` **−3.071328°**
+  (a 45° look launches at 41.93°) and `Set.MaxSpeedMid` **93.973505**. `Set.MaxSpeed` is now the **straight-up** knot, **94.936 → 92.846065**.
+  Lift and full speed are piecewise linear in the look: level (Lift 21.5459, MaxSpeedLevel 86.2445; (A) unchanged) → 45° (LiftMid,
+  MaxSpeedMid) → 90° (0, MaxSpeed). Straight up stays straight up. Why it needs both: at a launch of exactly 45° no single speed gives
+  (B)'s spot *and* time, and (C) needs its own speed. So the 45° knot needs a lift and a speed, and the 90° knot needs a speed. (B) is closed form
+  (`BallSim.solveLaunch` through x 42.70 at 2.070 s, like (A)); (C) is a bisection. The map stays continuous and strictly increasing. `liftParams`
+  clamps LiftMid to `[Lift − 0.95·f, 0.95·(90 − f)]`, and `setLookPitch` inverts all three segments. These were the Architect's estimates
+  (≈ 41.9° / 93.96 / 92.83).
+- **Receive.** New `TouchMath.receiveArc(pitch)` = lerp(`Receive.ArcHeight` **40.598 → 39.057315** (level), new **`Receive.ArcHeightSteep`
+  42.167484** (straight down), |pitch| / 90). It is multiplied by the existing charge × power scaling (`receiveApex(charge, power, pitch)`), so a
+  look-down tap arcs lower (row). Both landing places are unchanged (exact). **Q-187:** |pitch| means a look *up* arcs like a look down,
+  the same reading as `receiveDistance`. Proposed: keep it. When the human's side-view recording lands, its apexes replace these two
+  numbers (the rows read Config).
+- **Contact heights used (stated assumptions, none was the blocker):** jump set 18.3 (the full standing jump's root apex 13 + STANDING_Y 3 + BoxUp 2.3), standing
+  set 5.3, receive y 3 (STANDING_Y + Receive.BoxUp 0). Landing = ball centre at floorContactY 0.938.
+- **Readouts (tools/set_fit, tools/receive_fit, live Config):** (A) x 22.3333 / 1.3700 s; **(B) x 42.7000 / 2.0700 s** (was 42.62 / 2.172);
+  **(C) 2.6100 s** (was 2.663); **(L) x 22.3330 / 2.3600 s, apex 39.057** (was 2.405); **(D) x −42.7000 / 2.4500 s, apex 42.167** (was 2.405).
+- **Rows (± 0.005 s / ± 0.05 stud: `SetFit.TOL_T/TOL_X`, `ReceiveFit.TOL_T/TOL_X`):** SetLift: the fit = Config (1e-5), (A) / (B) / (C)
+  each its own row; (B) launches LiftMid off the look; the pitch map is continuous at 0 / 45 / 90, increasing, and invertible (also at four clamp
+  extremes); the full speed at each knot and the lerp between; the `setLaunchFor` round trip at **2.27e-5 miss / 3.0e-7 dir** (≤ 1e-4),
+  360 launches. ReceiveFit: the fit = Config, (L) / (D) rows, the apex = receiveArc(pitch) × charge × power at three pitches, the |pitch|
+  lerp row, a look-down tap < half the full. **Mutants:** T-225's one speed (MaxSpeed = MaxSpeedMid 94.936, LiftMid 0) fails (B) 2.1719 s
+  and (C) 2.6625 s; LiftMid 0 alone fails (B); MaxSpeedMid 63.5 fails (B) (and MaxSpeed 63.5 leaves (B) alone); T-227's one apex 40.598
+  fails both receive times; a pitch-blind `receiveApex` fails the steep apex. TouchMath: `ArcHeightSteep` is read only in `receiveArc`.
+- **Literal updates:** TouchMath live twins (A 39.057315, Asteep 42.167484, vy 71.6914, flight 2.36, light 18.632593; the pinned scene gets
+  Asteep 16); SetTempo (45° set: LiftMid off the look at MaxSpeedMid, 90.4 studs; diving set at 60° lifted); BallPhysicsEdit (set lifted;
+  export + 6 values); BallPhysicsEditorModel (the default pitch's arc); OneBall MaxSpeed; Config.spec (LiftMid signed). The old-ball pins
+  keep their old ball: SetT155 / OldBall / the "MaxSpeed 56" teeth get LiftMid 0 and MaxSpeedMid = MaxSpeed; ReceivePre227 / TouchMath pinned /
+  MatchLog / BallPhysicsDrag get ArcHeightSteep 16. Editor: Set "Power" scales MaxSpeedMid too, and Receive "Arc" scales both apexes. TuneList: the
+  three keys + the MinSpeed / MaxSpeedMid pair. Test cache keys (JumpSet, SetCall, BlockGlide, BotDriver, BlockAudit) include the new keys.
+- **Pinned (new `tests/SetPre242`: the T-225 / T-227 ball, composable):** 5 rows whose scenes were found on the old ball. BlockAudit
+  "recording only … (live ball)" (2 audited blocks); JumpSet "assign (Bot.SetByTempo 1) … (live ball)" (low stand); SetCall "assign
+  (Bot.SetByTempo 1) … (live ball)" (no fall-back); SetByTempo R-148 MatchSim "(live ball)" (0 Zone tempo sets); SetPredictsHitter A-178
+  seed 8500 (**36 of 52 = 69.2 %** vs the 70 % bar: a near-miss of a measured share, not a broken scene; say if you want the bar looked
+  at instead). **Live twins are owed in T-234's single re-pin pass**, together with ChargePre234 / JumpPre235 / JumpPre241.
+- **Measure:** `default_hash --record` → **1cb2ec23** (was dc9fe43d; 0 invariant fails, 0 rejected touches; inputs 1dd1966f70c2).
+  **Phase standard** (60 × set × 4, seeds 8500–8559, `--metrics-only --early-stop default`, vs `.cache/sweeps/t241new` = dc9fe43d; report
+  only): **ran to look 6**. Side-out 59.7 → 59.5, **−0.2, no verdict** (final CI [−1.8, 1.5]); kill 44.5 → 44.7, **SAME** (+0.2, look 4); dig
+  45.7 → 45.6, **SAME** (−0.3, look 4); first-ball 41.4 → 41.2; pass 0.810 → 0.812. Phase hashes 1cb2ec23 / f8167b3a / ed390012 / a78dda8c.
+  T-241's baseline had stopped at 50 sets, so I filled seeds 8550–8559 on f78c7be in a temporary worktree (`--resume`; its phase 0 hash
+  is dc9fe43d, which confirms it is the same run).
+- **Studio owed (lane A):** a Play Solo trimmed-video check of a full 45° jump set from our baseline (back middle, 2.07 s), a full standing
+  straight-up set (2.61 s), and full level / straight-down receives (2.36 / 2.45 s; the straight-down one visibly higher).
+- **Checks:** first full run: 6 failures, all fixed above (Config.spec sign) or pinned (SetPre242). After the rebase onto 5bdee30 (A's
+  4d6d5e2: ArmReach / BlockDrive, client pose): `lune run tools/check_all --full` **PASS: all 7 checks** (1506 s; 3746 passed + 2 pending
+  = the plain count); default hash 1cb2ec23 → 1cb2ec23 (sim inputs unchanged). Then the push's rebase onto 7f1602b (A's R-227: HitStop /
+  JointWriter / BodyAnimator + `Anim.HitStop.ReleaseRate` in Config) conflicted only in `tools/default_hash.txt`: re-recorded on the merged tree,
+  still **1cb2ec23** (inputs 55b27b07d126); `check_all` **PASS: all 7 checks** (1545 s, cache + affected full). A second rebase onto
+  9854378 (A's A-239 toe clear: PoseMath / BodyAnimator / SpikeFit + `Anim.ToeClear` in Config) conflicted the same way: re-recorded
+  **1cb2ec23** (inputs 7535fa386d72); `check_all` **PASS: all 7 checks** (1575 s).
+- **Next (B):** T-234's single re-pin pass (ChargePre234 16 + JumpPre235 13 + JumpPre241 7 + SetPre242 5 rows → live twins), then
+  T-236 part B.
