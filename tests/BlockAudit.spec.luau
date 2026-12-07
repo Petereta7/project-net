@@ -63,6 +63,11 @@ return function(test)
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
 		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc)",
 	})
+	-- T-235: the pinned scene (seed 8519) was found on the old jump float too
+	test = require("./JumpPre235")(test, {
+		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc)",
+	})
 	local function recordingOnly(scene: Scene)
 		local r = runs(scene)
 		local kept = {}

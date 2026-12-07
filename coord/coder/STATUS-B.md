@@ -3301,3 +3301,59 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
   run passed every test (1301 passed + 2347 cached) but wrote no pass because I recorded the hash during it; this re-run is the clean
   pass. `tools/default_hash.txt` re-recorded (c266769b, inputs 56c23b231b83).
 - **Next (B):** T-234 still waits on Q-181; T-236 part B (C's `setLookAtCharge` landed e2485df7).
+
+### T-235 — DONE: jump hang fitted to the human's 1.00 / 1.10 s (Coder B)
+Human (2:10 AM PST Dec 7): "a non moving full power jump keeps me in the air for 1 second exactly a running jump keeps me for 1.10 seconds".
+- **Fit (Config.Jump, apexes 13 / 14.8 and g 196.2 kept):** least squares over (FloatTime, FloatGravityCut) on a 0.001 grid (then
+  0.0001): **cut 0.487, FloatTime 1.085** (was 0.5 / 0.49) → standing full **1.0165 s**, running full **1.0846 s** (both within
+  ± 0.03; residuals +0.017 / −0.015). Taps: standing **0.746**, running **0.846 s** (were 0.720 / 0.799). At FloatTime ≥ 1.0846 the whole
+  running full jump is inside the float window (threshold hw / (1 − c) = 14.811), so every jump is floated from take-off and the
+  hang is set by the cut alone; the two can't both be exact with one float because a whole-jump float's ratio is
+  √(14.8 / 13) = 1.067, not 1.10. **The trade if he wants both exact:** a separate running-jump float (another Config pair), or the
+  apexes. Architect's port (0.49 / 1.09 → 1.019 / 1.088) agrees; the row checks no neighbour on a 0.005 / 0.001 grid does better.
+  TuneList `Jump.FloatTime` max 1.0 → 1.5.
+- **Found + fixed (client jump, `JumpMath.floatedLaunchCorrection`, CharacterController.stepFloat):** with every jump floated from
+  take-off, the R-012 launch gate (no force in the launch frame) plus R-015's catch-up restored the speed but not the height: every
+  apex **g·c·dt² low** (0.106 at 30 fps, 0.027 at 60; the old tap already had it, hence R-015's 30 fps 0.1 allowance). The first
+  rising step now puts vy on the floated path at its height (`JumpMath.floatedSpeedAt`): it trims the Humanoid's launch excess (R-025,
+  was `launchCorrection`) and restores at most 1.5 · g·c·dt (the gated frame's float; a jump that hit something keeps its speed);
+  that step then floats with `floatFraction` (no catch-up). Stepped sim (16 substeps, launch at a frame start): **apex 7 / 9 / 13 /
+  14.8 exact (± 0.0001) at 30 / 60 / 144 fps, with excess 0 / 0.27 / 0.61**; air standing full 1.0176 / 1.0168 / 1.0165, running
+  full 1.0855 / 1.0848 / 1.0846. The R-015 / T-064 30 fps allowance is back to 0.05 and the R-025 row runs at 30 fps too.
+- **Rows (tests/JumpMath.spec):** Config default (window 54.603, threshold 14.811, launches 6.669 / 7.592, v0 51.156 / 54.583, air);
+  **T-235 human hang** (1.00 / 1.10 ± 0.03 from Config + the least-squares neighbour check + taps); **mutant** (old float 0.49 / 0.5 →
+  0.931 / 0.982, and FloatTime 0.49 alone, both fail the hang); integrator rows assert 1.00 / 1.10 ± 0.03 at 30 / 60 / 144;
+  `floatedSpeedAt` (above / edge / inside / apex / no gravity); `floatedLaunchCorrection` (restores, trims, keeps a blocked jump past
+  the bound); **mutant: the pre-T-235 launch path loses g·c·dt² at 30 fps** (> 0.05, fails the apex bar). Every jump-plan row reads
+  Config (`BotBrain.cut()` / `window()`, `JumpMath.windowFromTime(Tune …)`).
+- **What moved with it (rows re-pinned / re-found):**
+  - `Anim.Flight.FullVy` 73 → **55** (≥ the running full launch 54.58, ≤ +5: T-076's row).
+  - `BotBrain.fullHitY` **18.79 → 18.41** (0.4 s after take-off the standing full jump is lower on its slower rise), so
+    `humanHitY` 22.55 → 22.17. T-234 (charge 0.57) moves both again.
+  - SpikeFit: tap `fitKeysToAir` re-pinned (s 0.5824 / 0.7072 / 0.9206 / 1; the running full now fits the authored keys); the A-157
+    floor bar 0.02 (the tap's last frame before touchdown, 6 ms out: the unfolded toes 0.017 below the floor; they land first).
+  - BlockWipeAware: the "short of time" lead 0.55 → 0.65 (first clean box at 0.6). JumpSet: waiting-setter bar 0.75 → 2/3 (flag 1:
+    10 of 15 jump sets; before, 10 of 12 on that commit's worlds).
+  - **`tests/JumpPre235`** (new, like SpikePre226, composable): Jump.FloatTime 0.49 / cut 0.5 for rows replaying scenes found on the
+    old jump: BlockAudit ×2 (pinned), MatchFormat 2v2 (pinned), MatchLog R-070 ×2, QuickCommit A-151 trade-off, RunAttack R-093 + R-184
+    item 1, ThreatRead A-155 mutation + R-184 contrast, TakeoffContact A-153(b), VisibleStateGuard Q-054, SetCall flag-1 (pinned).
+    **Live twins of these on today's jump are owed** (a T-229-style pass; I'd queue it with T-234's re-pin).
+  - Live twins re-found (scans in the comments): MatchFormat 2v2 seed 2 → **3** (11 of 24 seeds go to 3 sets); Ape A-150 seed 8500 →
+    **8501**; SetByTempo R-148 8499 → **8490** (6 of 20 pass and catch the power-1 mutant); SetCall flag 1 8405 → **8403**, flag 0 8401 →
+    **8400**; PerfMinute 12 / 18 → **24** rallies (145 s ≥ 120). Literals: StanceMoveKeys FloatTime, TuneList max.
+  - **tests/MatchSim `maxAir()` cached once per run** → now per (FloatTime, cut, RunMaxHeight): a pinned row filled it with 0.98 s and a
+    later live row's 1.007 s jump tripped "airborne for" (test harness only; bot behaviour unchanged). SetCall's capture cache key now
+    includes the float too.
+  - HistoryStamp's vertical-speed bound still holds (the float only lowers the launch speed; the new first step never exceeds it).
+- **Measure:** `default_hash --record` → **e24ba845** (was c266769b; inputs 74fe1d1dd25a). **Phase standard** (60 × set × 4, seeds
+  8500–8559, `--metrics-only --early-stop default`, vs `.cache/sweeps/t233base` = c266769b; **report only, a human pick**): **STOPPED at
+  look 3** (30 sets), all DIFFER: side-out 80.7 → 91.2, **+10.5** [9.2, 11.8]; first-ball side-out 73.8 → 87.4, **+13.6** [11.9, 15.3];
+  dig 26.8 → 13.9, **−12.8** [−14.8, −10.8]; kill 67.5 → 74.5, **+7.0** [5.0, 9.0]; pass quality −0.002. Rallies +8.7 % (N4: shorter
+  rallies). p0: block touch 9.3 → 16.6 %, Stillpoint 1618 / 60 sets → 669 / 30. **0 invariant fails, 0 rejected touches.** Reading: the
+  float now lasts the whole jump, so every take-off is slower to the hand (spike and block) and slower down; the attack wins more and
+  the defence digs half as often. Whether the bots should adapt is for him (T-234's descent spike changes the attack side again).
+- **Studio owed (lane A):** Play Solo stopwatch of a standing and a running full jump (≈ 1.02 / 1.08 s; apex 13 / 14.8) at 60 and 30
+  fps (the new first-step correction: no visible pop at take-off), and a tap.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1504 s; full: 321 of 321 specs reached; 3498 passed + 164 cached +
+  2 pending = 3664). `tools/default_hash.txt` re-recorded (e24ba845, inputs 74fe1d1dd25a).
+- **Next (B):** T-234 + `Bot.DescentSpike` (A-233), its 17 scene rows re-pinned on this jump, then T-236 part B.

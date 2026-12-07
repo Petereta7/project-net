@@ -53,6 +53,11 @@ local function blockTouch(r: { [string]: any }): boolean
 end
 
 return function(test)
+	-- T-235: the decoy scene's trade-off was found on the jump float before T-235 (tests/JumpPre235); on today's float the
+	-- flag 1 also block-touches the pin (Block by 102), so the trade-off has no case there
+	test = require("./JumpPre235")(test, {
+		"A-151: the trade-off: a decoy pulls the commit and the pin's block touch is lost",
+	})
 	test("A-151: flag 0 (default) commits nobody in any scene", function()
 		expect.equal(Config.Bot.QuickCommit, 0, "default off")
 		for _, sc in ThreatScenes.list do

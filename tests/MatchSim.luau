@@ -342,10 +342,16 @@ function Checks.ranges(b: Bot): string?
 	return nil
 end
 
+-- T-235: cached per float (Jump.FloatTime, FloatGravityCut, RunMaxHeight): a pinned row (tests/JumpPre235) runs
+-- the old float, so a cache filled there must not judge a later row on today's float (was one cache for the run).
 local MAX_AIR: number? = nil
+local airFt, airCut, airH = -1, -1, -1
 local function maxAir(): number
-	if not MAX_AIR then
+	local ft, cut, h =
+		Tune.get("Jump.FloatTime"), Tune.get("Jump.FloatGravityCut"), Tune.get("Jump.RunMaxHeight")
+	if not MAX_AIR or ft ~= airFt or cut ~= airCut or h ~= airH then
 		MAX_AIR = BotBrain.airTime(BotBrain.launchVy(1, true))
+		airFt, airCut, airH = ft, cut, h
 	end
 	return MAX_AIR :: number
 end

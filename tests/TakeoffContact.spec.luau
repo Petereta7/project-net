@@ -135,11 +135,15 @@ end
 
 return function(rawTest)
 	-- every row at Bot.TakeoffJumpRead 1 unless registered on rawTest
-	local function test(name: string, fn: () -> ())
+	local function flagTest(name: string, fn: () -> (), opts: any?)
 		rawTest(name, function()
 			Tune.withOverrides({ ["Bot.TakeoffJumpRead"] = 1 }, fn)
-		end)
+		end, opts)
 	end
+	-- T-235: the threat scenes' take-off reads were placed on the jump float before T-235 (tests/JumpPre235)
+	local test = require("./JumpPre235")(flagTest :: any, {
+		"A-153(b): every scene's take-off read lands on the real contact (quick included)",
+	})
 
 	rawTest("A-153(b): flag 0 (the default) keeps the flat pass even with the seen jump", function()
 		local h = hitter(BotBrain.launchVy(1, true))

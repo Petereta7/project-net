@@ -340,22 +340,23 @@ return function(test)
 	test(
 		"T-139 p2 match_record perf=1: a perf line per PerfSeconds of game time; replay passes; perf off = no line",
 		function()
-			perfRecordRow(true, 12)
+			perfRecordRow(true, 24) -- T-235: 24 (was 12; 12 rallies now cover 71.8 s)
 		end
 	)
 	-- T-229 live twin. On the T-226 spike the rallies are shorter: seed 8501's 12 rallies cover 100.6 s of game time, under
 	-- the row's 2 x PerfSeconds (120 s), so the pinned scene fails. Scan (12 / 14 / 16 / 18 / 20 rallies: 100.6 / 116.0 /
-	-- 136.9 / 153.0 / 169.0 s): the twin records 18 rallies.
+	-- 136.9 / 153.0 / 169.0 s): the twin records 18 rallies. T-235 (whole-jump float): 18 rallies cover 103.9 s; scan
+	-- (20 / 22 / 24 / 26: 120.6 / 133.0 / 145.3 / 153.6 s): 24 rallies.
 	test(
 		"T-139 p2 match_record perf=1: a perf line per PerfSeconds of game time; replay passes; perf off = no line (live ball)",
 		function()
-			perfRecordRow(true, 18)
+			perfRecordRow(true, 24)
 		end,
 		{ slow = true }
 	)
 	-- T-229 mutant: a recorder that drops perf=1 (the option not passed) -> no perf line, the row fails.
 	test("T-229 mutation: perf=1 dropped fails the perf record row (live ball)", function()
-		local ok = pcall(perfRecordRow, false, 18)
+		local ok = pcall(perfRecordRow, false, 24)
 		expect.equal(ok, false, "the perf record row fails with perf dropped")
 	end, { slow = true })
 

@@ -84,6 +84,10 @@ return function(test)
 	test = require("./ReceivePre227")(test, {
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
 	})
+	-- T-235: and on the jump float before T-235 (tests/JumpPre235)
+	test = require("./JumpPre235")(test, {
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
+	})
 	test(
 		"swapSides: every bot changes side, rotation / params / sets go with the team, set's first server, break",
 		function()
@@ -202,9 +206,11 @@ return function(test)
 	-- T-229 part 2 live twin: on today's Config seed 4 ends 0-2. Scan seeds 1-24 (30 fps, 2v2, whole match): a deciding set on
 	-- 2, 3, 10, 11, 16 (5 of 24), 0 invariants. Seed 2 (the row's T-129 seed) plays 1-2 now. Mutant (STATUS-B): the swap that
 	-- doesn't move the bots (this spec's mutation row) fails this twin too.
+	-- T-235 (whole-jump float): seed 2 ends 0-2. Re-scan seeds 1-24: a deciding set on 1, 3, 5, 6, 7, 9, 15, 16, 20, 21, 23
+	-- (11 of 24), 0 invariants: the twin plays seed 3.
 	test(
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live ball)",
-		twoVTwoRow(2),
+		twoVTwoRow(3),
 		{ slow = true }
 	)
 

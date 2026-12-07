@@ -195,8 +195,11 @@ local Config = {
 		RunMinHeight = 9, -- T-064 human: SPIKED 1-frame tap, standing 7 / sprinting 9; studs (running tap apex)
 		RunMaxHeight = 14.8, -- T-061 human: SPIKED 7 ft, full charge, running, exact; studs (running full apex)
 		RunSpeedThreshold = 20, -- T-061 TUNE, studs/s: horizontal root speed at take-off >= this is a running jump (between Walk 16 and Sprint 24)
-		FloatTime = 0.49, -- T-047 human: float 2x longer (was 0.245). T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)
-		FloatGravityCut = 0.5, -- T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
+		-- T-235 human 2:10 AM Dec 7 (measured): a standing full jump is in the air 1.00 s, a running full one 1.10 s. Least
+		-- squares on both with the apexes kept: 1.017 / 1.085 s (taps 0.746 / 0.846). At FloatTime >= 1.0846 the whole
+		-- running full jump is inside the window, so a longer float changes nothing; the cut alone sets the hang.
+		FloatTime = 1.085, -- T-235 human (fit; was 0.49, T-047 2x of 0.245). T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)
+		FloatGravityCut = 0.487, -- T-235 human (fit; was 0.5). T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
 	},
 
 	Receive = {
@@ -2160,7 +2163,7 @@ local Config = {
 		-- air (holds and one-shots) runs PoseMath.flightDrift: two-axis joints circle Amp degrees at Rate Hz, elbows / knees
 		-- flex HingeRate deg/s up to HingeMax. The layer settles in / out over Blend s at take-off / touchdown.
 		Flight = {
-			FullVy = 73, -- T-076 TUNE, studs/s: >= the launch speed of the highest (running full, 14.8: 72.3) jump, so the rise blend never clamps
+			FullVy = 55, -- T-235: was 73 (the running full launch is now 54.58, whole jump floated). T-076 TUNE, studs/s: >= the launch speed of the highest (running full, 14.8) jump, so the rise blend never clamps
 			Amp = 1.5, -- T-076 TUNE, degrees of the circling drift (spec: +-1-2)
 			Rate = 1, -- T-076 TUNE, Hz of the circling drift (1.5 deg at 1 Hz = 9.4 deg/s)
 			HingeRate = 8, -- T-076 TUNE, deg/s the elbows / knees flex over the flight

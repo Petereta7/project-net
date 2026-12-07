@@ -6,7 +6,7 @@
 --       BallSim.floorContactY) 4 studs behind their baseline (126 studs from the contact) in 0.83 s;
 --   (2) the same spike looking straight up comes back to the floor in 5.24 s, x / z unchanged.
 -- Contact = a full-charge standing jump's APEX hand ("these were taken at max jump height", 9:22): BotBrain.STANDING_Y
--- + Spike.HandUp + the jump's apex rise (19.0 studs today; BotBrain.fullHitY, the hand 0.4 s up, is 18.79), x =
+-- + Spike.HandUp + the jump's apex rise (19.0 studs today; BotBrain.fullHitY, the hand 0.4 s up, is 18.41 since T-235, was 18.79), x =
 -- -Court.halfLength. Linear drag keeps the vertical motion apart from the horizontal, so the level fall time fixes the
 -- gravity for a drag, the distance the speed, and the straight-up time the drag: three equations, three numbers.
 local BallSim = require("../src/shared/BallSim")

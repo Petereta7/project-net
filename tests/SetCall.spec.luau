@@ -69,7 +69,7 @@ local function cacheKey(flag: number, seed: number): string
 		"Set.BoxUp"
 	)}|{Tune.get("Set.BoxSize.Height")}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get(
 		"BallFeel.Spike.Spin"
-	)}|{Tune.get("BallFeel.Spike.Drag")}`
+	)}|{Tune.get("BallFeel.Spike.Drag")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}`
 end
 local function capture(flag: number, seed: number?): { Captured }
 	local sd = seed or 8402
@@ -291,6 +291,10 @@ return function(test)
 	test = require("./SpikePre226")(test, {
 		"assign (Bot.SetByTempo 1): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs",
 	})
+	-- T-235: the flag-1 pinned row's seed-8402 calls were captured on the jump float before T-235 too (tests/JumpPre235)
+	test = require("./JumpPre235")(test, {
+		"assign (Bot.SetByTempo 1): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs",
+	})
 	-- T-225: the flag-0 row keeps the set before T-225 (box + speeds; its captured scenes were built on it)
 	test = require("./SetT155")(test, {
 		"assign (Bot.SetByTempo 0): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs",
@@ -384,21 +388,23 @@ return function(test)
 	-- T-229 live twin of the flag-1 row: on the T-226 spike seed 8402's 4 rallies bring no call that falls back (168
 	-- calls, all as called). Seeds 8400-8415 on today's Config: 8403 (1 fall-back of 297), 8405 (2 of 210) and 8415 (2 of
 	-- 174) pass; the rest have 0 fall-backs. Seed 8405: 210 calls, 208 as called, 2 fall-backs, worst miss 0.0001.
+	-- T-235 (whole-jump float): 8405 has 0 fall-backs. Re-scan 8400-8419 at flag 1: 8403 and 8413 pass: seed 8403.
 	test(
 		`assign (Bot.SetByTempo 1): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within {SPOT_EPS} studs (live ball)`,
 		function()
-			assignRow(1, 8405)
+			assignRow(1, 8403)
 		end,
 		{ slow = true }
 	)
 	-- T-229 part 2 live twin of the flag-0 row (pinned to the set before T-225 by SetT155; on today's set seed 8402 brings
 	-- 168 calls, all as called). Seeds 8400-8419 at flag 0 on today's Config: 8401 (4 fall-backs of 294), 8403 (2 of 336),
 	-- 8411 (2 of 252) and 8412 (2 of 174) pass; the other 16 have 0 fall-backs. Seed 8401: 294 calls, 290 as called,
-	-- 4 fall-backs, 0 no set, worst miss 0.0001.
+	-- 4 fall-backs, 0 no set, worst miss 0.0001. T-235 (whole-jump float): 8401 has 0 fall-backs. Re-scan 8400-8419 at
+	-- flag 0: 8400, 8404, 8409 and 8411 pass: seed 8400.
 	test(
 		`assign (Bot.SetByTempo 0): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within {SPOT_EPS} studs (live ball)`,
 		function()
-			assignRow(0, 8401)
+			assignRow(0, 8400)
 		end,
 		{ slow = true }
 	)
@@ -411,7 +417,7 @@ return function(test)
 				SetCall.order = function(tempo: string): { string }
 					return { tempo }
 				end
-				local ok = pcall(assignRow, 0, if which == "live ball" then 8401 else 8402)
+				local ok = pcall(assignRow, 0, if which == "live ball" then 8400 else 8402)
 				SetCall.order = order
 				expect.equal(ok, false, "the flag-0 assign row fails with no fall-back tempo")
 			end,
@@ -426,7 +432,7 @@ return function(test)
 			SetCall.order = function(tempo: string): { string }
 				return { tempo }
 			end
-			local ok = pcall(assignRow, 1, 8405)
+			local ok = pcall(assignRow, 1, 8403)
 			SetCall.order = order
 			expect.equal(ok, false, "the flag-1 assign row fails with no fall-back tempo")
 		end,

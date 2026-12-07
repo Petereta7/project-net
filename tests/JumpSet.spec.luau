@@ -362,7 +362,9 @@ local function assignRow(flag: number, seed: number)
 	)
 	expect.truthy(jumped > 0, `tight passes jump set: {jumped} of {tight}`)
 	expect.truthy(
-		waiting >= 8 and waitJumped >= math.ceil(waiting * 0.75),
+		-- T-235: 2/3 (was 0.75): the whole-jump float puts the apex later, so a setter waiting at its spot has less room
+		-- to jump set a tight pass (flag 1: 10 of 15 after, 10 of 12 before on that commit's recaptured worlds)
+		waiting >= 8 and waitJumped >= math.ceil(waiting * 2 / 3),
 		`tight passes to a setter at its spot jump set: {waitJumped} of {waiting}`
 	)
 	if flag == 1 then

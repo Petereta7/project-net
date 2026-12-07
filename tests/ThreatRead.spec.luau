@@ -108,6 +108,11 @@ local function allUp(names: { string }, chargedPeak: number?)
 end
 
 return function(test)
+	-- T-235: the quick-gate mutation and the ChargedPeak contrast replay the middle's Quick scene as found on the jump float before T-235 (tests/JumpPre235)
+	test = require("./JumpPre235")(test, {
+		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked",
+		"R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick",
+	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",

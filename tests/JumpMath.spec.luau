@@ -86,27 +86,28 @@ return function(test)
 	end)
 
 	test(
-		"T-047 / T-061 Config default FloatTime 0.49, running full 14.8 / standing full 13.000000000000039: window 24.0345, extra 1.4721, launch, v0 and air",
+		"T-235 / T-061 Config default FloatTime 1.085, cut 0.487, running full 14.8 / standing full 13.000000000000039: window 54.603, whole jump floated, launch, v0 and air",
 		function()
-			expect.equal(Config.Jump.FloatTime, 0.49)
+			expect.equal(Config.Jump.FloatTime, 1.085)
 			local c = Config.Jump.FloatGravityCut
-			expect.equal(c, C)
+			expect.equal(c, 0.487)
 			local w = JumpMath.windowFromTime(Config.Jump.FloatTime, G, c)
-			expect.near(w, 24.0345, 1e-3, "window")
-			expect.near(JumpMath.floatExtraHeight(G, w, c), 1.4721, 1e-3, "extra rise")
+			expect.near(w, 54.6030, 1e-3, "window")
+			-- the whole-jump-inside-window threshold hw / (1 - c) = 14.811: every jump, the running full one too, is below
+			-- it (T-235: the float lasts the whole jump; launch = apex x (1 - c))
+			local edge = w * w / (2 * G) / (1 - c)
+			expect.near(edge, 14.8111, 1e-3, "threshold")
+			expect.truthy(Config.Jump.RunMaxHeight < edge, "running full inside the window")
 			local full = JumpMath.launchHeight(Config.Jump.RunMaxHeight, G, w, c)
 			expect.equal(Config.Jump.RunMaxHeight, 14.8)
-			expect.near(full, 13.3279, 1e-3, "full launch")
-			expect.near(math.sqrt(2 * G * full), 72.318, 1e-3, "full v0")
-			expect.near(JumpMath.airTime(Config.Jump.RunMaxHeight, G, w, c), 0.9822, 1e-3, "full air")
+			expect.near(full, 7.5924, 1e-3, "full launch")
+			expect.near(math.sqrt(2 * G * full), 54.5826, 1e-3, "full v0")
+			expect.near(JumpMath.airTime(Config.Jump.RunMaxHeight, G, w, c), 1.0846, 1e-3, "full air")
 			local tap = JumpMath.launchHeight(Config.Jump.MaxHeight, G, w, c)
 			expect.equal(Config.Jump.MaxHeight, 13.000000000000039) -- T-061: the literal, exactly
-			expect.near(tap, 11.5279, 1e-3, "tap launch")
-			expect.near(math.sqrt(2 * G * tap), 67.257, 1e-3, "tap v0")
-			expect.near(JumpMath.airTime(Config.Jump.MaxHeight, G, w, c), 0.9306, 1e-3, "tap air")
-			-- the whole-jump-inside-window threshold hw / (1 - c) = 2.944 (T-061: every jump, provisional taps too, is above it)
-			expect.near(w * w / (2 * G) / (1 - c), 2.944, 1e-3, "threshold")
-			local edge = w * w / (2 * G) / (1 - c)
+			expect.near(tap, 6.6690, 1e-3, "standing full launch")
+			expect.near(math.sqrt(2 * G * tap), 51.1558, 1e-3, "standing full v0")
+			expect.near(JumpMath.airTime(Config.Jump.MaxHeight, G, w, c), 1.0165, 1e-3, "standing full air")
 			expect.near(
 				JumpMath.launchHeight(edge + 1e-9, G, w, c),
 				JumpMath.launchHeight(edge, G, w, c),
@@ -127,6 +128,65 @@ return function(test)
 			end
 		end
 	)
+
+	-- T-235 (human 2:10 AM Dec 7, measured): a standing full jump is in the air 1.00 s, a running full one 1.10 s. One float
+	-- with the apexes kept fits both within 0.03 (least squares: 1.0165 / 1.0846; the ratio of a whole-jump float is
+	-- sqrt(14.8 / 13) = 1.067, so 1.10 / 1.00 can't both be exact). Mutant: FloatTime back to 0.49 -> 0.93 / 0.98, fails.
+	local function humanHang(ft: number, cut: number): (number, number)
+		local w = JumpMath.windowFromTime(ft, G, cut)
+		return JumpMath.airTime(Config.Jump.MaxHeight, G, w, cut),
+			JumpMath.airTime(Config.Jump.RunMaxHeight, G, w, cut)
+	end
+	test(
+		"T-235 human hang: standing full 1.00 +-0.03 s, running full 1.10 +-0.03 s (JumpMath.airTime, Config)",
+		function()
+			local stand, run = humanHang(Config.Jump.FloatTime, Config.Jump.FloatGravityCut)
+			expect.near(stand, 1.00, 0.03, "standing full air")
+			expect.near(run, 1.10, 0.03, "running full air")
+			-- the least-squares optimum: no nearby (FloatTime, cut) on a 0.005 / 0.001 grid does better
+			local function err(ft: number, cut: number): number
+				local a, b = humanHang(ft, cut)
+				return (a - 1.00) ^ 2 + (b - 1.10) ^ 2
+			end
+			local here = err(Config.Jump.FloatTime, Config.Jump.FloatGravityCut)
+			for dft = -2, 2 do
+				for dc = -3, 3 do
+					local e =
+						err(Config.Jump.FloatTime + dft * 0.005, Config.Jump.FloatGravityCut + dc * 0.001)
+					expect.truthy(
+						e >= here - 1e-12,
+						`neighbour ft {dft} cut {dc} beats the fit: {e} < {here}`
+					)
+				end
+			end
+			-- taps (printed in STATUS): 0.746 / 0.846 s
+			local w = JumpMath.windowFromTime(Config.Jump.FloatTime, G, Config.Jump.FloatGravityCut)
+			expect.near(
+				JumpMath.airTime(Config.Jump.MinHeight, G, w, Config.Jump.FloatGravityCut),
+				0.7459,
+				1e-3,
+				"standing tap"
+			)
+			expect.near(
+				JumpMath.airTime(Config.Jump.RunMinHeight, G, w, Config.Jump.FloatGravityCut),
+				0.8458,
+				1e-3,
+				"running tap"
+			)
+		end
+	)
+
+	test("T-235 mutant: the old float (FloatTime 0.49, cut 0.5) misses the human's hang", function()
+		local stand, run = humanHang(0.49, 0.5)
+		expect.near(stand, 0.9306, 1e-3)
+		expect.near(run, 0.9822, 1e-3)
+		expect.truthy(math.abs(stand - 1.00) > 0.03 or math.abs(run - 1.10) > 0.03, "old float would pass")
+		local s2, r2 = humanHang(0.49, Config.Jump.FloatGravityCut)
+		expect.truthy(
+			math.abs(s2 - 1.00) > 0.03 or math.abs(r2 - 1.10) > 0.03,
+			"FloatTime 0.49 alone would pass"
+		)
+	end)
 
 	local W47 = 24.0345
 	local DT = 1 / 60
@@ -154,7 +214,10 @@ return function(test)
 	-- from the velocity at its start (the first one with the catch-up) and integrates it in substeps.
 	-- R-025: `excess` (studs) adds launch energy like the Humanoid's launch step; the first airborne frame then applies
 	-- JumpMath.launchCorrection, as CharacterController does.
-	local function simulate(target: number, dt: number, excess: number?): (number, number)
+	-- T-235: the first rising step runs JumpMath.floatedLaunchCorrection (as CharacterController.stepFloat) and then
+	-- floats with floatFraction; `oldGate` = the pre-T-235 path (R-025 cap only with excess + the catch-up fraction).
+	local function simulate(target: number, dt: number, excess: number?, oldGate: boolean?): (number, number)
+		local C = Config.Jump.FloatGravityCut -- T-235: the Config cut (was the file's 0.5)
 		local w = JumpMath.windowFromTime(Config.Jump.FloatTime, G, C)
 		local L = JumpMath.launchHeight(target, G, w, C)
 		local v = math.sqrt(2 * G * (L + (excess or 0)))
@@ -167,10 +230,15 @@ return function(test)
 			if frame > 0 then
 				if not launched then
 					launched = true
-					if excess then
-						v = JumpMath.launchCorrection(y, 0, v, L, G)
+					if oldGate then
+						if excess then
+							v = JumpMath.launchCorrection(y, 0, v, L, G)
+						end
+						cancel = JumpMath.floatCancel(C, JumpMath.launchFloatFraction(v, w, G, C, dt))
+					else
+						v = JumpMath.floatedLaunchCorrection(y, 0, v, L, G, w, C, dt)
+						cancel = JumpMath.floatCancel(C, JumpMath.floatFraction(v, w, G, C, dt))
 					end
-					cancel = JumpMath.floatCancel(C, JumpMath.launchFloatFraction(v, w, G, C, dt))
 				else
 					cancel = JumpMath.floatCancel(C, JumpMath.floatFraction(v, w, G, C, dt))
 				end
@@ -194,19 +262,24 @@ return function(test)
 		end
 	end
 
-	test("R-015 integrator: apex and air time hold at 30 / 60 / 144 fps", function()
-		for _, fps in { 30, 60, 144 } do
-			local dt = 1 / fps
-			local apexFull, airFull = simulate(Config.Jump.RunMaxHeight, dt)
-			expect.near(apexFull, 14.8, 0.05, `running full apex @ {fps}`)
-			expect.near(airFull, 0.9822, 0.01, `full air @ {fps}`)
-			local apexTap, airTap = simulate(Config.Jump.MaxHeight, dt)
-			-- Worst launch phase (launch at a frame start). 30 fps gives 2.902: the catch-up restores the launch frame's
-			-- speed one frame late but not its height (see STATUS R-015 / Q-007), so 30 fps gets 0.1.
-			expect.near(apexTap, 13.0, if fps < 60 then 0.1 else 0.05, `standing full apex @ {fps}`)
-			expect.near(airTap, 0.9306, 0.01, `standing full air @ {fps}`)
+	test(
+		"R-015 / T-235 integrator: apex and air time hold at 30 / 60 / 144 fps (human hang 1.00 / 1.10 +-0.03)",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				local dt = 1 / fps
+				local apexFull, airFull = simulate(Config.Jump.RunMaxHeight, dt)
+				expect.near(apexFull, 14.8, 0.05, `running full apex @ {fps}`)
+				expect.near(airFull, 1.0846, 0.01, `full air @ {fps}`)
+				expect.near(airFull, 1.10, 0.03, `T-235 running full hang @ {fps}`)
+				local apexTap, airTap = simulate(Config.Jump.MaxHeight, dt)
+				-- Worst launch phase (launch at a frame start). T-235: floatedLaunchCorrection restores the gated frame's
+				-- height too, so 30 fps holds 0.05 (was 0.1: the R-015 catch-up restored the speed only, STATUS R-015 / Q-007).
+				expect.near(apexTap, 13.0, 0.05, `standing full apex @ {fps}`)
+				expect.near(airTap, 1.0165, 0.01, `standing full air @ {fps}`)
+				expect.near(airTap, 1.00, 0.03, `T-235 standing full hang @ {fps}`)
+			end
 		end
-	end)
+	)
 
 	-- T-061: standing vs running heights, decided at take-off.
 	test("T-061 chargedLaunchHeight: standing / running x full / tap (Config defaults)", function()
@@ -215,32 +288,105 @@ return function(test)
 		local h = Config.Jump
 		expect.equal(h.MaxHeight, 13.000000000000039)
 		expect.equal(h.RunMaxHeight, 14.8)
-		expect.near(JumpMath.chargedLaunchHeight(1, false, h, G, w, c), 11.5279, 1e-3, "standing full")
-		expect.near(JumpMath.chargedLaunchHeight(1, true, h, G, w, c), 13.3279, 1e-3, "running full")
+		expect.near(JumpMath.chargedLaunchHeight(1, false, h, G, w, c), 6.6690, 1e-3, "standing full")
+		expect.near(JumpMath.chargedLaunchHeight(1, true, h, G, w, c), 7.5924, 1e-3, "running full")
 		-- T-064: SPIKED taps, standing 7 / sprinting 9
 		expect.equal(h.MinHeight, 7)
 		expect.equal(h.RunMinHeight, 9)
-		expect.near(JumpMath.chargedLaunchHeight(0, false, h, G, w, c), 5.5279, 1e-3, "standing tap")
-		expect.near(JumpMath.chargedLaunchHeight(0, true, h, G, w, c), 7.5279, 1e-3, "running tap")
+		expect.near(JumpMath.chargedLaunchHeight(0, false, h, G, w, c), 3.5910, 1e-3, "standing tap")
+		expect.near(JumpMath.chargedLaunchHeight(0, true, h, G, w, c), 4.6170, 1e-3, "running tap")
 		expect.near(JumpMath.targetHeight(0.5, false, h), (7 + 13) / 2, 1e-9, "half charge lerps")
 		expect.near(JumpMath.targetHeight(2, true, h), 14.8, 1e-9, "charge clamped")
 		local tapS = JumpMath.chargedLaunchHeight(0, false, h, G, w, c)
 		local tapR = JumpMath.chargedLaunchHeight(0, true, h, G, w, c)
-		expect.near(math.sqrt(2 * G * tapS), 46.574, 1e-2, "standing tap v0")
-		expect.near(math.sqrt(2 * G * tapR), 54.350, 1e-2, "running tap v0")
-		expect.near(JumpMath.airTime(h.MinHeight, G, w, c), 0.7198, 1e-3, "standing tap air")
-		expect.near(JumpMath.airTime(h.RunMinHeight, G, w, c), 0.7990, 1e-3, "running tap air")
+		expect.near(math.sqrt(2 * G * tapS), 37.538, 1e-2, "standing tap v0")
+		expect.near(math.sqrt(2 * G * tapR), 42.564, 1e-2, "running tap v0")
+		expect.near(JumpMath.airTime(h.MinHeight, G, w, c), 0.7459, 1e-3, "standing tap air")
+		expect.near(JumpMath.airTime(h.RunMinHeight, G, w, c), 0.8458, 1e-3, "running tap air")
 	end)
 
 	test("T-064 integrator: taps 7 / 9 at 30 / 60 / 144 fps", function()
 		for _, fps in { 30, 60, 144 } do
-			local tol = if fps < 60 then 0.1 else 0.05
+			local tol = 0.05 -- T-235: was 0.1 at 30 fps (see the R-015 row)
 			local apexS = simulate(Config.Jump.MinHeight, 1 / fps)
 			local apexR = simulate(Config.Jump.RunMinHeight, 1 / fps)
 			expect.near(apexS, 7.0, tol, `standing tap apex @ {fps}`)
 			expect.near(apexR, 9.0, tol, `running tap apex @ {fps}`)
 		end
 	end)
+
+	test("T-235 floatedSpeedAt: full gravity above the window, g(1 - c) inside, 0 past the apex", function()
+		local w, c = 24, 0.5
+		local L = 13.3279 -- v0 72.318, above w
+		local v0 = math.sqrt(2 * G * L)
+		expect.near(JumpMath.floatedSpeedAt(L, 0, G, w, c), v0, 1e-9, "at take-off")
+		expect.near(
+			JumpMath.floatedSpeedAt(L, 2, G, w, c),
+			math.sqrt(v0 * v0 - 4 * G),
+			1e-9,
+			"above the window"
+		)
+		local edge = (v0 * v0 - w * w) / (2 * G)
+		expect.near(JumpMath.floatedSpeedAt(L, edge, G, w, c), w, 1e-9, "the window edge")
+		expect.near(
+			JumpMath.floatedSpeedAt(L, edge + 1, G, w, c),
+			math.sqrt(w * w - 2 * G * (1 - c)),
+			1e-9,
+			"floated past the edge"
+		)
+		local apex = edge + w * w / (2 * G * (1 - c))
+		expect.near(JumpMath.floatedSpeedAt(L, apex, G, w, c), 0, 1e-6, "the floated apex")
+		expect.equal(JumpMath.floatedSpeedAt(L, apex + 1, G, w, c), 0)
+		-- whole jump inside: v0^2 - 2g(1 - c) dy
+		expect.near(JumpMath.floatedSpeedAt(4, 1, G, 60, c), math.sqrt(8 * G - G), 1e-9, "inside")
+		expect.equal(JumpMath.floatedSpeedAt(0, 1, G, w, c), 0)
+		expect.equal(JumpMath.floatedSpeedAt(4, 1, 0, w, c), 0)
+	end)
+
+	test(
+		"T-235 floatedLaunchCorrection: trims excess, restores the gated frame (<= 1.5 g c dt), keeps a blocked jump",
+		function()
+			local c = Config.Jump.FloatGravityCut
+			local w = JumpMath.windowFromTime(Config.Jump.FloatTime, G, c)
+			local L = JumpMath.launchHeight(Config.Jump.MaxHeight, G, w, c)
+			local v0 = math.sqrt(2 * G * L)
+			local dt = 1 / 30
+			local dy = v0 * dt - G * dt * dt / 2 -- the gated launch frame at full gravity
+			local target = JumpMath.floatedSpeedAt(L, dy, G, w, c)
+			local gated = v0 - G * dt
+			expect.truthy(target > gated, "the gate took speed")
+			expect.near(
+				JumpMath.floatedLaunchCorrection(dy, 0, gated, L, G, w, c, dt),
+				target,
+				1e-12,
+				"restored"
+			)
+			expect.near(
+				JumpMath.floatedLaunchCorrection(dy, 0, target + 3, L, G, w, c, dt),
+				target,
+				1e-12,
+				"trimmed"
+			)
+			expect.equal(JumpMath.floatedLaunchCorrection(dy, 0, 10, L, G, w, c, dt), 10) -- hit something: kept
+			expect.equal(JumpMath.floatedLaunchCorrection(dy, 0, gated, 0, G, w, c, dt), gated)
+			-- mutant: an unbounded boost would lift the blocked jump
+			expect.truthy(target - 10 > 1.5 * G * c * dt, "the blocked case is past the bound")
+		end
+	)
+
+	test(
+		"T-235 mutant: the pre-T-235 launch path (catch-up only) loses g c dt^2 of apex at 30 fps",
+		function()
+			for _, target in { Config.Jump.MaxHeight, Config.Jump.RunMaxHeight } do
+				local apexOld = simulate(target, 1 / 30, nil, true)
+				local apexNew = simulate(target, 1 / 30)
+				local loss = G * Config.Jump.FloatGravityCut / 900
+				expect.near(target - apexOld, loss, 0.01, `old gate loss {target}`)
+				expect.truthy(target - apexOld > 0.05, `old path would pass the 0.05 apex bar {target}`)
+				expect.near(apexNew, target, 0.05, `new path {target}`)
+			end
+		end
+	)
 
 	test("T-061 isRunning: 19.9 stands, 20.0 runs (Config threshold)", function()
 		local t = Config.Jump.RunSpeedThreshold
@@ -267,24 +413,27 @@ return function(test)
 		expect.equal(JumpMath.launchCorrection(y0, y0, 5, 0, G), 5)
 	end)
 
-	test("R-025 integrator: launch excess corrected, all four jumps on target at 60 / 144 fps", function()
-		local h = Config.Jump
-		for _, fps in { 60, 144 } do
-			for _, case in
-				{
-					{ h.MinHeight, 7 },
-					{ h.MaxHeight, 13 },
-					{ h.RunMinHeight, 9 },
-					{ h.RunMaxHeight, 14.8 },
-				}
-			do
-				for _, excess in { 0.27, 0.61 } do
-					local apex = simulate(case[1], 1 / fps, excess)
-					expect.near(apex, case[2], 0.05, `apex {case[2]} excess {excess} @ {fps}`)
+	test(
+		"R-025 integrator: launch excess corrected, all four jumps on target at 30 / 60 / 144 fps",
+		function()
+			local h = Config.Jump
+			for _, fps in { 30, 60, 144 } do
+				for _, case in
+					{
+						{ h.MinHeight, 7 },
+						{ h.MaxHeight, 13 },
+						{ h.RunMinHeight, 9 },
+						{ h.RunMaxHeight, 14.8 },
+					}
+				do
+					for _, excess in { 0.27, 0.61 } do
+						local apex = simulate(case[1], 1 / fps, excess)
+						expect.near(apex, case[2], 0.05, `apex {case[2]} excess {excess} @ {fps}`)
+					end
 				end
 			end
 		end
-	end)
+	)
 
 	-- R-042: rootAt / riseAfter against the existing launch numbers (apex 7 / 3, air time 0.642 / 0.450 s).
 	test("rootAt: a launch for apex 7 / 3 peaks there at airTime / 2 and is back at airTime", function()

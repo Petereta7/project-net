@@ -332,11 +332,12 @@ return function(test)
 	end)
 
 	test(
-		"A-116 step 2: fullHitY is the full spike's hand from Config (18.79 today), above setHitY",
+		"A-116 step 2: fullHitY is the full spike's hand from Config (18.41 today), above setHitY",
 		function()
 			local full = BotBrain.fullHitY()
-			-- A-116's hand-solved number (g 196.2, FloatTime 0.49, cut 0.5, Spike.ChargeTime 0.4)
-			expect.near(full, 18.79, 0.01, "full-spike hand")
+			-- A-116's hand-solved number (g 196.2, FloatTime 0.49, cut 0.5, Spike.ChargeTime 0.4) was 18.79; T-235 (FloatTime
+			-- 1.085, cut 0.487: the standing full jump rises slower, so 0.4 s after take-off the hand is lower) 18.41
+			expect.near(full, 18.41, 0.01, "full-spike hand")
 			expect.truthy(full > BotBrain.setHitY() + 3, "well above the half-charge hand")
 			expect.near(
 				full,
@@ -1067,8 +1068,9 @@ return function(test)
 	-- today's ≈ 86-95 full set reaches some tempo from every contact the match gives it; the capped fall-back is checked
 	-- on the live set by the maxSet row's twin, MAX_SET_LIVE_DZ). So the twin asserts the R-148 property (every tempo set
 	-- passes its target at its real power, with Zone sets and tired team-A tempo sets in the log) and not the Max counts.
-	-- 8499: 17 tempo sets, 3 in the Zone.
-	local R148_LIVE_SEED = 8499
+	-- 8499: 17 tempo sets, 3 in the Zone. T-235 (whole-jump float): 8499 logs 0 Zone tempo sets. Re-scan 8490-8509 (row
+	-- passes and the power-1 mutant fails): 8490, 8495, 8498, 8500, 8503, 8505; 8490: 11 tempo sets, 1 in the Zone, 8 tired.
+	local R148_LIVE_SEED = 8490
 	local function r148Row(seed: number, live: boolean)
 		do
 			-- Team A's setters are always exhausted (power 0.7) unless they start a set with SetCost left; team B's Zone fills in

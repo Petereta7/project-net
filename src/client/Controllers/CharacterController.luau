@@ -265,8 +265,9 @@ end
 -- T-036: every PreSimulation step. Float on while our jump is airborne and |vy| is inside the window
 -- (R-012: only after the jump has launched). R-015: the force is scaled by the part of this frame vy spends inside
 -- the window (JumpMath.floatFraction), so the apex doesn't depend on the frame rate; the step that first sees the
--- launch also catches up the gated launch frame (JumpMath.launchFloatFraction). R-025: that step also caps vy at the
--- launch height's energy (JumpMath.launchCorrection), so the Humanoid's launch-step excess doesn't raise the apex.
+-- launch puts vy on the floated path at its height (T-235 JumpMath.floatedLaunchCorrection: was R-025's
+-- launchCorrection cap + R-015's launchFloatFraction catch-up, which left g·c·dt² of apex behind once every jump floats
+-- from take-off), so neither the Humanoid's launch-step excess nor the gated launch frame moves the apex.
 local function stepFloat(dt: number)
 	local h = humanoid
 	local root = h and h.RootPart
@@ -284,14 +285,24 @@ local function stepFloat(dt: number)
 			-- R-012: no force in the launch frame (still grounded at vy ~ 0); wait for the first rising step.
 			if vy > JumpMath.LAUNCH_VY then
 				floatLaunched = true
-				-- R-025 (A-038): own the launch — trim the Humanoid's launch-step excess once, never boost.
-				local corrected = JumpMath.launchCorrection(root.Position.Y, launchY0, vy, launchHeight, g)
-				if corrected < vy then
+				-- R-025 (A-038) + T-235: own the launch — vy onto the floated path at this height once (trims the
+				-- Humanoid's launch-step excess; restores at most the gated launch frame's float, never more).
+				local corrected = JumpMath.floatedLaunchCorrection(
+					root.Position.Y,
+					launchY0,
+					vy,
+					launchHeight,
+					g,
+					w,
+					cut,
+					dt
+				)
+				if corrected ~= vy then
 					local v = root.AssemblyLinearVelocity
 					root.AssemblyLinearVelocity = Vector3.new(v.X, corrected, v.Z)
 					vy = corrected
 				end
-				fraction = JumpMath.launchFloatFraction(vy, w, g, cut, dt)
+				fraction = JumpMath.floatFraction(vy, w, g, cut, dt)
 			end
 		else
 			fraction = JumpMath.floatFraction(vy, w, g, cut, dt)

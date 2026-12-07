@@ -218,7 +218,8 @@ return function(test)
 				end
 			end
 			-- short of time: the earliest take-off for its charge, still in the air and clean (the box rises through it)
-			local from = bp.crossAt - 0.55
+			-- T-235: 0.65 (was 0.55): the whole-jump float rises slower, the first clean box is found at a 0.6 s lead
+			local from = bp.crossAt - 0.65
 			local j2, c2 = BotBrain.wipeAwareJump(bp, from, from)
 			assert(j2, "found while short of time")
 			expect.truthy(j2 - c2 * ct >= from - 1e-9, "charge starts at or after from")

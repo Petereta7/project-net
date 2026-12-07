@@ -53,6 +53,10 @@ local function withOracle<R>(fn: () -> R): R
 end
 
 return function(test)
+	-- T-235: the Q-054 candidate's two scenes were placed on the jump float before T-235 (tests/JumpPre235)
+	test = require("./JumpPre235")(test, {
+		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",
+	})
 	test = require("./BallTime1")(test, {
 		"Q-052: the defaults pass the moved R-075 check",
 		"Q-052: a param layer passes through Tune.withOverrides (defaults as a layer, and a tunable moved)",

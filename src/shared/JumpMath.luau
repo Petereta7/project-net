@@ -116,6 +116,54 @@ function JumpMath.launchCorrection(y: number, y0: number, vy: number, L: number,
 	return math.min(vy, target)
 end
 
+-- T-235: vertical speed of the floated launch of height L (v0 = √(2gL)) after rising `dy` studs: full gravity above
+-- the window, g(1 − c) inside it. 0 above that launch's floated apex.
+function JumpMath.floatedSpeedAt(L: number, dy: number, g: number, w: number, c: number): number
+	if g <= 0 or L <= 0 then
+		return 0
+	end
+	c = clampCut(c)
+	w = math.max(w, 0)
+	local v0sq = 2 * g * L
+	dy = math.max(dy, 0)
+	if v0sq > w * w then
+		local above = v0sq - 2 * g * dy
+		if above >= w * w then
+			return math.sqrt(above)
+		end
+		-- the rest of the rise past the window's edge is floated
+		local dyEdge = (v0sq - w * w) / (2 * g)
+		return math.sqrt(math.max(w * w - 2 * g * (1 - c) * (dy - dyEdge), 0))
+	end
+	return math.sqrt(math.max(v0sq - 2 * g * (1 - c) * dy, 0))
+end
+
+-- T-235: the first airborne step's vy. With FloatTime 1.085 every jump floats from take-off, so the R-012 gate (no
+-- force in the launch frame) costs g·c·dt of speed and, after launchFloatFraction's catch-up, g·c·dt² of apex (0.106
+-- studs at 30 fps). Put vy on the floated path at this height instead (floatedSpeedAt): trims the Humanoid's launch
+-- excess (R-025) and restores at most what the gated frame took (1.5 · g·c·dt; a jump that hit something keeps its
+-- lower speed). The step that uses it floats with floatFraction (the catch-up is already in the speed).
+function JumpMath.floatedLaunchCorrection(
+	y: number,
+	y0: number,
+	vy: number,
+	L: number,
+	g: number,
+	w: number,
+	c: number,
+	dt: number
+): number
+	if g <= 0 or L <= 0 then
+		return vy
+	end
+	local target = JumpMath.floatedSpeedAt(L, y - y0, g, w, c)
+	if target <= vy then
+		return target
+	end
+	local gate = 1.5 * g * clampCut(c) * math.max(dt, 0)
+	return if target - vy <= gate then target else vy
+end
+
 -- R-015: the fraction of gravity the float force cancels this frame (c · fraction, capped at MAX_CUT).
 function JumpMath.floatCancel(c: number, fraction: number): number
 	return math.min(clampCut(c) * math.max(fraction, 0), MAX_CUT)

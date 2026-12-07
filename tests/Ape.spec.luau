@@ -536,11 +536,13 @@ return function(test)
 	end, { slow = true })
 
 	test("A-150 step 3: a flag-1 match logs only apes within the cap (cap 0 and cap 1)", function()
-		-- (picks, picks over `cap`, picks at exactly `cap`) logged in seed 8500 CRN, 40 rallies, Bot.Ape 1 at `cap`
+		-- (picks, picks over `cap`, picks at exactly `cap`) logged in seed 8501 CRN, 40 rallies, Bot.Ape 1 at `cap`
+		-- T-235 (whole-jump float): seed 8500 logs 0 picks at cap 1 now. Scan 8500-8507 (cap 1 picks / at 1; no-cap mutant
+		-- over at cap 0): 0/0 45, 3/3 46, 1/1 45, 0/0 43, 1/1 46, 0/0 44, 1/1 45, 1/1 47: seed 8501 (was 8500).
 		local function picks(cap: number): (number, number, number)
 			local rec: any = nil
 			Tune.withOverrides({ ["Bot.Ape"] = 1, ["Bot.ApeMaxBlockers"] = cap }, function()
-				rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500, crn = true }, 40, "t")
+				rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8501, crn = true }, 40, "t")
 			end)
 			expect.equal(rec.err, nil, `cap {cap}: no invariant failure`)
 			local n, over, at = 0, 0, 0
@@ -558,7 +560,7 @@ return function(test)
 			end
 			print(
 				string.format(
-					"  [Ape] A-150 cap %d, seed 8500 CRN, 40 rallies: %d picks, %d over, %d at",
+					"  [Ape] A-150 cap %d, seed 8501 CRN, 40 rallies: %d picks, %d over, %d at",
 					cap,
 					n,
 					over,

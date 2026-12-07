@@ -92,6 +92,11 @@ local function apexOf(charge: number, running: boolean): number
 end
 
 return function(test)
+	-- T-235: constructed scenes placed on the jump float before T-235 (the hitter x where all six lose the gate; the run contacts between two grid points) (tests/JumpPre235)
+	test = require("./JumpPre235")(test, {
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
+		"R-184 item 1: a run kind the offset grid steps over keeps running (the canonical plan)",
+	})
 	test = require("./BallTime1")(test, {
 		"choice: running with room and time; standing with no room, late, tired or Bot.RunAttack 0",
 		"fullSpike (A-077 retry; T-171.1 deleted the RunFullSpike probe): a running plan meets the ball only with a full spike charge",
