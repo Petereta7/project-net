@@ -197,6 +197,11 @@ local revealFor: Track? = nil
 local drawDelay = 0
 local delayTarget = 0
 local delayStepAt: number? = nil
+-- T-232 (A-231 (b)): a remote touch whose echo kept the delay (BallTimebase.echo): the drawn ball turns at the drawn
+-- contact `t0` (the old path is the track's `before`); from then the delay settles to `to` at RemoteDrawCatchUp s/s.
+-- `turned` once the drawn clock passed t0 (any gap between the old path there and the new p0 blends like a catch-up).
+type EchoTurn = { track: Track, t0: number, to: number, turned: boolean }
+local echoTurn: EchoTurn? = nil
 
 local function makePart(name: string): Part
 	local part = Instance.new("Part")
@@ -445,6 +450,7 @@ local function hide()
 	dead, deadFor = nil, nil
 	reveal, revealFor = nil, nil
 	drawDelay = 0
+	echoTurn = nil
 	inFlight = false
 	previousPos = nil
 	nudge = ReceiveContact.newNudge() -- T-202 item 7: no ball, no nudge
@@ -554,11 +560,36 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			local lateness = now - payload.t0
 			local B = Config.Ball
 			delayTarget = BallTimebase.cap(lateness, B.RemoteDrawDelayMax)
-			drawDelay = BallTimebase.adopt(
-				lateness,
-				limitFor(track.traj, track.plan.landTime, now, delayTarget),
-				B.RemoteDrawDelayMax
-			)
+			-- T-232 (A-231 (b)): the limit looks back over the delay the ball is drawn with now too (a kept delay
+			-- must be out of our reach over its whole stretch; `adopt`'s value is the same as with delayTarget alone)
+			local limit = limitFor(track.traj, track.plan.landTime, now, math.max(delayTarget, drawDelay))
+			local prevDelay = drawDelay
+			local kept
+			drawDelay, kept = BallTimebase.echo(drawDelay, lateness, limit, B.RemoteDrawDelayMax)
+			if kept and (freezeDrop or not inFlight) then
+				-- a freeze's own drop keeps today's catch-up (its t0 is the frozen instant, R-038 slice 5)
+				drawDelay, kept = BallTimebase.adopt(lateness, limit, B.RemoteDrawDelayMax), false
+			end
+			if kept then
+				-- T-232: the drawn clock is before the contact and the ball is out of our reach: keep the delay, draw
+				-- the old path until the drawn clock reaches t0 (the drawn contact), turn there, then settle.
+				track.before = wasDrawn
+				local settleTo = BallTimebase.adopt(lateness, limit, B.RemoteDrawDelayMax)
+				echoTurn = { track = track, t0 = track.traj.t0, to = settleTo, turned = false }
+				print(
+					string.format(
+						"[NET] Remote %s: turns at the drawn contact in %.3f s (%.3f s after the contact, drawn %.3f s behind; settles to %.3f)",
+						payload.kind,
+						track.traj.t0 - drawClock(now),
+						lateness,
+						prevDelay,
+						settleTo
+					)
+				)
+				drawn = track
+				return
+			end
+			echoTurn = nil
 			local offset = Reconcile.offsetFrom(pathPos, (drawAt(track, drawClock(now))))
 			print(
 				string.format(
@@ -907,6 +938,39 @@ local function render()
 			Config.Ball.RemoteDrawSlowDown,
 			stepDt
 		)
+	end
+	-- T-232: a kept echo: the delay holds until the drawn clock reaches the contact, then settles at RemoteDrawCatchUp
+	local e = echoTurn
+	if e and (e.track ~= track or practice or pending) then
+		echoTurn, e = nil, nil
+	end
+	if e and drawClock(realNow) >= e.t0 then
+		-- only down (the drawn clock moves forward, never back before the contact)
+		drawDelay = BallTimebase.settle(drawDelay, e.to, Config.Ball.RemoteDrawCatchUp, stepDt)
+		if not e.turned then
+			e.turned = true
+			-- the old path at the contact vs the new path's start: carried as a catch-up offset (~0: the server's
+			-- contact is on the path the server flew)
+			local old = track.before
+			if old then
+				local oldPos = drawAt(old, e.t0)
+				local gap = Reconcile.offsetFrom(oldPos, track.traj.p0)
+				if gap.Magnitude > 1e-3 then
+					local along, side = Reconcile.splitOffset(gap, Trajectory.velocityAt(track.traj, e.t0))
+					blend = { offset = along, side = side, frame = 0, start = GameClock.localNow() }
+				end
+				print(
+					string.format(
+						"[NET] Remote %s: turned at the drawn contact (gap %.2f studs)",
+						track.kind,
+						gap.Magnitude
+					)
+				)
+			end
+		end
+		if drawDelay <= e.to then
+			echoTurn = nil
+		end
 	end
 	local now = drawClock(realNow)
 	updateHold(now, stepDt * (1 + Config.Ball.RemoteDrawCatchUp)) -- R-038: before the blend, so a release's offset shows now

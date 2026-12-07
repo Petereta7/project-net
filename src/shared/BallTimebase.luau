@@ -202,6 +202,44 @@ function BallTimebase.adopt(lateness: number, limit: number, maxDelay: number): 
 	return math.max(0, math.min(BallTimebase.cap(lateness, maxDelay), limit))
 end
 
+-- T-232 (A-231 (b)): the delay to draw another actor's touch with, when its echo arrives `lateness` s after the contact
+-- while the ball is drawn `delay` s behind. Adopting at once (`adopt`: delay -> the lateness) jumps the drawn clock
+-- `delay - lateness` forward in one frame, so a drawn ball still short of the contact skips it (Studio, Bots6: up to 5.9
+-- studs). Instead, when the drawn clock is at or before the contact (delay >= the lateness) and the whole delay is
+-- still allowed (`delay <= limit`: the ball is out of our reach), the delay is kept (`true`): the drawn ball reaches
+-- the contact on the old path and turns there; `settle` then takes the delay down to `adopt`'s value. Equal (the drawn
+-- clock at the contact on arrival) keeps too: the old adopt held the last drawn point for a frame and cut the corner.
+-- Otherwise (near us: `delay > limit`, or the drawn clock already past the contact) it is `adopt`, as before (`false`).
+function BallTimebase.echo(
+	delay: number,
+	lateness: number,
+	limit: number,
+	maxDelay: number
+): (number, boolean)
+	local adopted = BallTimebase.adopt(lateness, limit, maxDelay)
+	if
+		delay == delay
+		and lateness == lateness
+		and lateness ~= math.huge
+		and delay >= lateness
+		and delay <= math.max(maxDelay, 0)
+		and delay <= limit
+	then
+		return delay, true
+	end
+	return adopted, false
+end
+
+-- T-232: after a kept echo's turn, the delay comes down to `to` by at most `rate` x dt (the drawn clock runs at
+-- <= 1 + rate, as every catch-up). Never below `to` (or 0), never up.
+function BallTimebase.settle(delay: number, to: number, rate: number, dt: number): number
+	local floor = math.max(to, 0)
+	if delay <= floor then
+		return delay
+	end
+	return math.max(floor, delay - math.max(rate * dt, 0))
+end
+
 -- R-208 (1): the delay a non-predicted path (bounce, tape, drop, launch, toss) starts with, `lateness` (now - its t0)
 -- after it began. While the old ball is still drawn in flight (`flying`) the delay stays (the new path waits behind the
 -- drawn one: R-072 follow-up). A resting ball has no continuity to keep: the new path starts on time (the delay drops to

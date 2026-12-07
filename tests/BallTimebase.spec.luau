@@ -8,6 +8,7 @@ local fs = require("@lune/fs")
 
 local BallTimebase = require("../src/shared/BallTimebase")
 local Config = require("../src/shared/Config") :: any
+local Reconcile = require("../src/shared/Reconcile")
 local expect = require("./expect")
 
 local B = Config.Ball
@@ -721,4 +722,204 @@ return function(test)
 			expect.truthy(worst < 1e-9, `the mutant draws the landing ({worst})`)
 		end
 	)
+
+	-- T-232 (A-231 (b)): another actor's touch whose echo arrives while the drawn clock is behind the contact. What
+	-- BallRenderer does, at `fps`: the ball comes in on `old` (contact p0 at t = 0), leaves on `new`; drawn `delay0` s
+	-- behind before the echo, which arrives at real time `lateness`. mode "echo" = BallTimebase.echo (+ settle after the
+	-- turn), "adopt" = the old adopt-at-once (the mutant). The drawn curve's nearest approach to p0: between two frames
+	-- drawn exactly on the paths (no offset) it is the path over those drawn clocks (BallRenderer draws the path at the
+	-- drawn clock), else the straight segment.
+	local P0 = Vector3.new(-20, 8, 3)
+	local V_IN = Vector3.new(130, -20, 15)
+	local V_OUT = Vector3.new(-60, 70, -25)
+	local function pathAt(c: number): Vector3
+		return if c < 0 then P0 + V_IN * c else P0 + V_OUT * c
+	end
+	local function segDist(a: Vector3, b: Vector3, p: Vector3): number
+		local ab = b - a
+		local l2 = ab:Dot(ab)
+		local u = if l2 > 0 then math.clamp((p - a):Dot(ab) / l2, 0, 1) else 0
+		return (a + ab * u - p).Magnitude
+	end
+	local function echoFly(
+		delay0: number,
+		lateness: number,
+		fps: number,
+		mode: string,
+		limitOverride: number?
+	)
+		local dt = 1 / fps
+		local t = -0.3 + 0.37 * dt -- frames not aligned with the contact
+		local delay = delay0
+		local echoed, kept, to = false, false, 0
+		local offset: Vector3? = nil
+		local prevPos: Vector3? = nil
+		local prevClock: number? = nil
+		local prevOnPath = false
+		local nearest, worstRate, backwards = math.huge, 0, false
+		local finalGap, finalDelay = math.huge, delay
+		while t <= 0.6 do
+			if not echoed and t >= lateness then
+				echoed = true
+				-- spectator: no root -> limit = the look-back (BallRenderer's limitFor with maxBack max(cap, delay))
+				local limit = limitOverride or math.max(BallTimebase.cap(lateness, MAX), delay)
+				if mode == "echo" then
+					delay, kept = BallTimebase.echo(delay, lateness, limit, MAX)
+					to = BallTimebase.adopt(lateness, limit, MAX)
+				else
+					delay = BallTimebase.adopt(lateness, limit, MAX)
+				end
+				if not kept then
+					-- the R-072 catch-up offset from where the ball was drawn (pathPos) at the arrival's drawn clock
+					offset = Reconcile.offsetFrom(
+						prevPos or pathAt(-delay0),
+						pathAt(math.max(lateness - delay, 0))
+					)
+				end
+			end
+			if kept and t - delay >= 0 then
+				delay = BallTimebase.settle(delay, to, RATE, dt)
+			end
+			local clock = t - delay
+			local pos, onPath
+			if echoed and not kept then
+				local off = Reconcile.offsetAt(offset :: Vector3, t - lateness, B.ReconcileTime)
+				pos = pathAt(math.max(clock, 0)) + off
+				onPath = off.Magnitude < 1e-9 and clock >= 0
+			else
+				pos, onPath = pathAt(clock), true
+			end
+			if prevPos and prevClock then
+				local d
+				if onPath and prevOnPath then
+					d = math.huge
+					local n = 40
+					for i = 0, n do
+						d = math.min(d, (pathAt(prevClock + (clock - prevClock) * i / n) - P0).Magnitude)
+					end
+				else
+					d = segDist(prevPos, pos, P0)
+				end
+				nearest = math.min(nearest, d)
+				if echoed then
+					worstRate = math.max(worstRate, (clock - prevClock) / dt)
+				end
+				backwards = backwards or clock < prevClock - 1e-12
+			end
+			prevPos, prevClock, prevOnPath = pos, clock, onPath
+			finalGap, finalDelay = (pos - pathAt(clock)).Magnitude, delay
+			t += dt
+		end
+		return {
+			nearest = nearest,
+			kept = kept,
+			rate = worstRate,
+			backwards = backwards,
+			gap = finalGap,
+			delay = finalDelay,
+		}
+	end
+
+	test(
+		"T-232 echo: kept when the drawn clock is at / before the contact and out of reach; else adopt",
+		function()
+			-- behind the contact, spectator: kept
+			local d, k = BallTimebase.echo(0.07, 0.02, 1, MAX)
+			expect.equal(d, 0.07)
+			expect.equal(k, true)
+			d, k = BallTimebase.echo(0.04, 0.04, 1, MAX) -- at the contact on arrival
+			expect.equal(k, true)
+			expect.equal(d, 0.04)
+			-- past the contact (delay < lateness): today's adopt
+			d, k = BallTimebase.echo(0.02, 0.05, 1, MAX)
+			expect.equal(k, false)
+			expect.equal(d, BallTimebase.adopt(0.05, 1, MAX))
+			-- own reach: the limit is under the delay -> today's adopt (A-195 (b): no faster catch-up near us)
+			for _, lim in { 0, 0.01, 0.03, 0.069 } do
+				d, k = BallTimebase.echo(0.07, 0.02, lim, MAX)
+				expect.equal(k, false, `limit {lim}`)
+				expect.equal(d, BallTimebase.adopt(0.02, lim, MAX), `limit {lim}: = adopt`)
+			end
+			-- junk
+			d, k = BallTimebase.echo(0 / 0, 0.02, 1, MAX)
+			expect.equal(k, false)
+			d, k = BallTimebase.echo(0.07, 0 / 0, 1, MAX)
+			expect.equal(k, false)
+			expect.equal(d, 0)
+			d, k = BallTimebase.echo(MAX + 0.1, 0.02, 10, MAX)
+			expect.equal(k, false, "a delay over the max is never kept")
+			-- settle: down at rate x dt to `to`, never below, never up
+			expect.near(BallTimebase.settle(0.07, 0.02, RATE, 1 / 60), 0.07 - RATE / 60, 1e-12)
+			expect.equal(BallTimebase.settle(0.021, 0.02, RATE, 1 / 30), 0.02)
+			expect.equal(BallTimebase.settle(0.01, 0.02, RATE, 1 / 30), 0.01)
+			expect.equal(BallTimebase.settle(0.05, -1, RATE, 10), 0)
+			expect.equal(BallTimebase.settle(0.05, 0.02, RATE, -1), 0.05)
+		end
+	)
+
+	test(
+		"T-232 rows: lateness 0.02 / 0.04 x delay 0.04 / 0.07 at 30 / 60 / 144: the drawn ball passes p0, settles, on the path",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				for _, lateness in { 0.02, 0.04 } do
+					for _, delay0 in { 0.04, 0.07 } do
+						local r = echoFly(delay0, lateness, fps, "echo")
+						local label = `fps {fps} lateness {lateness} delay {delay0}`
+						expect.truthy(r.kept, `{label}: kept`)
+						expect.truthy(r.nearest <= 0.3, `{label}: nearest approach to p0 {r.nearest}`)
+						expect.truthy(not r.backwards, `{label}: the drawn clock never runs backwards`)
+						expect.truthy(
+							r.rate <= 1 + RATE + 1e-9,
+							`{label}: drawn clock rate {r.rate} <= 1 + CatchUp`
+						)
+						expect.near(r.delay, lateness, 1e-9, `{label}: settled to the lateness`)
+						expect.truthy(r.gap <= 1e-9, `{label}: back on the real path ({r.gap})`)
+						print(
+							string.format(
+								"[T-232] %s: nearest %.3f (old adopt %.3f), clock rate <= %.3f",
+								label,
+								r.nearest,
+								echoFly(delay0, lateness, fps, "adopt").nearest,
+								r.rate
+							)
+						)
+					end
+				end
+			end
+		end
+	)
+
+	test("T-232 own reach: a limit under the delay draws exactly as the old adopt", function()
+		for _, fps in { 30, 60, 144 } do
+			local a = echoFly(0.07, 0.02, fps, "echo", 0.01)
+			local b = echoFly(0.07, 0.02, fps, "adopt", 0.01)
+			expect.equal(a.kept, false)
+			expect.equal(a.nearest, b.nearest, `fps {fps}: identical drawn curve`)
+			expect.equal(a.delay, b.delay)
+		end
+	end)
+
+	test("mutation (T-232): the old adopt-at-once skips p0 (the p0 row fails)", function()
+		local fails = 0
+		for _, fps in { 30, 60, 144 } do
+			for _, lateness in { 0.02, 0.04 } do
+				for _, delay0 in { 0.04, 0.07 } do
+					if echoFly(delay0, lateness, fps, "adopt").nearest > 0.3 then
+						fails += 1
+					end
+				end
+			end
+		end
+		expect.truthy(fails >= 10, `the old adopt misses p0 by > 0.3 on {fails} of 12 cases`)
+		local src = fs.readFile("src/client/Controllers/BallRenderer.luau")
+		for _, line in
+			{
+				"drawDelay, kept = BallTimebase.echo(drawDelay, lateness, limit, B.RemoteDrawDelayMax)",
+				"track.before = wasDrawn",
+				"drawDelay = BallTimebase.settle(drawDelay, e.to, Config.Ball.RemoteDrawCatchUp, stepDt)",
+			}
+		do
+			expect.truthy(string.find(src, line, 1, true) ~= nil, `BallRenderer: {line}`)
+		end
+	end)
 end

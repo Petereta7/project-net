@@ -8842,3 +8842,51 @@ touch time and what is sent are the same with the nudge on or off (3:15 PM rule)
     (2505 s; cache + affected full)`, `test_all: PASS 3476 passed + 174 cached + 2 pending = 3652`.
 - **Next (A):** T-232 re-scoped by A-231 to the echo-jump fix (BallRenderer); then the flip (`Rigid` + `OneStepClose` with the human's TiltSide pick, still
   open), then T-202's 2-client strip (needs the human).
+
+### T-232 = A-231 (b) — the echo jump: a bot / remote touch's echo that arrives while the drawn clock is at / before its contact keeps the delay; the drawn ball turns at p0 (Coder A)
+- **Pure (`BallTimebase`):** `echo(delay, lateness, limit, maxDelay) -> (delay', kept)`. It keeps the current delay when
+  `delay >= lateness` (the drawn clock is at or before the contact), `delay <= maxDelay`, and `delay <= limit` (the whole delay is out of our reach). Every
+  other case returns exactly `adopt(...)`, the old behaviour. `settle(delay, to, rate, dt)` brings the delay down to `to` by `rate · dt` and never
+  below `to`, so the drawn clock runs at ≤ 1 + RemoteDrawCatchUp, like every other catch-up.
+  - Equal counts as kept (the drawn clock sits at the contact on arrival). With the old adopt, the ball held the last drawn point for one
+    frame and cut the corner (3.7 studs at 30 fps in the rows).
+- **BallRenderer (drawing only):**
+  - **Kept:** in onTrajectory's remote branch the old path becomes the new track's `before`. A new `echoTurn` state
+    (track, t0, `to` = `adopt`'s value) holds the delay until the drawn clock reaches t0. Each frame after that, `settle` runs at RemoteDrawCatchUp,
+    after the usual `BallTimebase.step`, so the own-reach limit still cuts it first.
+  - **The turn:** the gap between the old path at t0 and the new p0 is carried as the R-164 split catch-up offset. It is
+    0.00 on every Studio turn.
+  - **Not kept:** freeze drops, a landed old path, or a limit under the delay (near us, A-195 (b)) keep today's adopt and catch-up line.
+    Our own touches never reach this branch.
+  - **Limit look-back:** `limitFor`'s look-back is now max(delayTarget, drawDelay). `adopt`'s value is unchanged by construction: it is ≤ the capped
+    lateness.
+  - **Cleared:** `echoTurn` is cleared on hide, a new drawn track, practice, or our own prediction.
+  - **Logs:** `[NET] Remote <kind>: turns at the drawn contact in x s (…; settles to y)` and `turned at the drawn contact (gap g studs)`.
+- **Rows (BallTimebase.spec, 4 new):**
+  - (1) `echo` / `settle` table: kept / at-contact / past-contact = adopt / own-reach limits 0–0.069 = adopt / NaN / over-max.
+  - (2) A frame sim at 30 / 60 / 144 for lateness 0.02 / 0.04 × delay 0.04 / 0.07. The ball comes in at 130 studs/s, the corner is sharp, and the
+    frames are not aligned with the contact. Bars: the drawn curve's nearest approach to p0 is ≤ 0.3 (measured **0.007–0.064**; the old adopt gives
+    **0.07–8.15**); the drawn clock never runs backwards and its rate is ≤ 1.5; the delay settles to the lateness; the ball ends on the real path
+    (gap ≤ 1e-9).
+  - (3) Own reach (limit 0.01 < delay): the drawn curve is identical to the old adopt at 30 / 60 / 144.
+  - (4) Mutation: the old adopt misses p0 by > 0.3 on 11 of 12 cases, plus a source-needle check of the three wiring lines.
+  - **Code mutant** (`echo` returns `adopt`): rows 1 + 2 FAIL (21 / 23 pass); restored.
+- **Hash:** `lune run tools/default_hash` → **c266769b unchanged** (measured; BallTimebase and BallRenderer are not sim inputs).
+- **Studio session** (test spike, Play Solo):
+  - **Sync and setup:** Rojo serving; stamp `9c643f2c…-20261207T145643Z`. SyncStamp, BallTimebase, BallRenderer, Reconcile, Config and
+    Trajectory match by length + FNV-1a; I checked these 6 scripts only, not the full `--deep` manifest. `BotDebug stillpoint never`,
+    `mode Bots6` (12 bots), me spectating (no input lock needed).
+  - **Recording:** ~100 s, about 60 fps, the drawn ball at RenderStep Last + 5, and 46 remote touches (BallTrajectory with requestTime).
+  - **Nearest approach** of the drawn ball (frame segments) to each touch's p0:
+    - all 45 non-block touches: median **0.19**, max 1.36; 29 of 45 within 0.3 (before: median ~2, up to 5.9);
+    - Receive / Dive (12): median **0.50**, max 1.36.
+  - **Console:** every "turns at the drawn contact" was followed by "turned … (gap 0.00 studs)".
+  - **What is left:** touches whose drawn clock was already **past** the contact (delay < lateness), still on today's adopt. Their log shows
+    "Remote Receive: catch-up 0.97 / 1.18 / 1.52 studs", and the drawn clock steps back to t0. Those are the larger Receive numbers. A-231
+    (b) scoped only the behind-the-contact case, so I left this one alone; I can ask about it if you want it covered.
+  - **Unrelated errors:** the client threw `SpikeFx:430` / `:624` "attempt to call a nil value" on every spike. Studio still has the
+    **duplicate stale `Shared.FxMath`** (2 copies, the loaded one without `contactCharge`). That is HUMAN.md line 662, already owed to the human; my
+    code doesn't cause it.
+  - Play stopped; nothing saved in Studio.
+- **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (697 s; step 4 local; cache + affected 48 of 321 specs)`.
+- **Next (A):** the flip (`Rigid` + `OneStepClose` with the human's TiltSide pick), then the Bots6 reach re-measure (A-231 (a)).
