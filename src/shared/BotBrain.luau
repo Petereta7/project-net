@@ -2172,9 +2172,10 @@ function BotBrain.diveSearch(
 	w: World,
 	b: BotView,
 	traj: Trajectory.Trajectory,
-	untilT: number
+	untilT: number,
+	ballFrom: number? -- T-231: diveOptions' `ballFrom` (the lane pre-dive's path contact); nil = the old grid
 ): (Task?, DiveOption?)
-	local o = BotBrain.bestDive(BotBrain.diveOptions(w, b, traj, untilT))
+	local o = BotBrain.bestDive(BotBrain.diveOptions(w, b, traj, untilT, nil, ballFrom))
 	if not o then
 		return nil, nil
 	end
@@ -6720,6 +6721,10 @@ end
 -- T-090: the pre-dive on a lane read `o` (its predicted spike path): only when the bot can't run to the read's receive
 -- point in time, the read is at least Bot.PreDiveMinP likely, and a dive (diveTask: pressed so the lunge's box meets the
 -- ball at ~70 % of Dive.Duration, at the path's low point) reaches it. nil = no pre-dive.
+-- T-231 (Q-167 / A-218, Bot.PreDiveFromContact 1): the dive search samples the lane path only from its contact
+-- (o.traj.t0, still ahead at the take-off); at 0 it samples from now, i.e. the spike extrapolated backward before the
+-- hit, and on an upward-launched (slow / deep) lane the first sample is under the floor: no dive from any bot.
+BotBrain._preDiveFromIgnoredForTests = false -- T-231 mutant (tests only): ballFrom never passed
 function BotBrain.preDive(w: World, b: BotView, o: BotTeam.LaneOdd): Task?
 	local tEnd = o.traj.t0 + o.flight
 	local yR = BotBrain.STANDING_Y + 0.2
@@ -6732,7 +6737,15 @@ function BotBrain.preDive(w: World, b: BotView, o: BotTeam.LaneOdd): Task?
 		return nil
 	end
 	local dive = if BotBrain.diveSearchMode() >= 1
-		then (BotBrain.diveSearch(w, b, o.traj, tEnd))
+		then (BotBrain.diveSearch(
+			w,
+			b,
+			o.traj,
+			tEnd,
+			if Tune.get("Bot.PreDiveFromContact") >= 0.5 and not BotBrain._preDiveFromIgnoredForTests
+				then o.traj.t0
+				else nil
+		))
 		else diveTask(w, b, o.traj, tEnd) -- R-063 fix 3
 	if dive then
 		dive.kind = "predive"

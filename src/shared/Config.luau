@@ -931,6 +931,14 @@ local Config = {
 		ReadCell = 8, -- T-090 TUNE, studs: the defence's lane-read grid (BotTeam.laneOdds; the attack aims on TargetCell)
 		ReadNoise = 0.1, -- T-090 TUNE, s: lane-score noise at difficulty 0 (x (1 - Difficulty)); 0 at max difficulty
 		PreDiveMinP = 0.05, -- T-090 TUNE: a defender pre-dives only on a lane read at least this likely
+		-- T-231 one-team arm (A-187 rule, 60 x set x 4 phases, seeds 8500-8559, side-swapped, on bd6b6fd5): every log
+		-- bit-identical between the halves, so the flag team = the default team: dig 26.5 vs 26.5, receiving side-out
+		-- 80.5 vs 80.5, every paired difference +0.0 [+0.0, +0.0]; 0 invariant fails, 0 rejected touches. A probe over
+		-- 459 real preDive calls (seeds 8500-8503 x 40 rallies): 455 the same dive at 0 and 1, 4 no dive at either, 0 gained
+		-- (at CommitMatch 2 the pre-dive is asked only for cells the run-match left unfilled; none was a lane whose search
+		-- from now ends under the floor). Rule passes (no drop); flipped as the correct sampling; default hash unchanged.
+		-- FLAG B made:T-231 decide:T-231 rule:A-187 state:FLIPPED
+		PreDiveFromContact = 1, -- T-231 TUNE switch (Q-167 / A-218): 1 = the lane pre-dive's dive search (Bot.DiveSearch >= 1) samples the lane path only from its contact (traj.t0; the T-204 audits' sampling), so a slow / deep lane launched upward gets its dive; 0 = it samples from now (the take-off), reading the spike extrapolated backward before the hit, whose first sample can be under the floor and end the scan with no dive (before T-231)
 		CommitMinP = 0.05, -- T-090 TUNE: at the hitter's take-off a defender commits only toward a lane read at least this likely
 		-- R-074: a backup helper only when it is worth it: the owner's slack (deadline - arrival) under BackupSlack, a set
 		-- whose contact is over BackupOffTarget from the setter target (or out of system), or a human owner.

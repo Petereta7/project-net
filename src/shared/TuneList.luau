@@ -726,6 +726,7 @@ add("Bots", "Bot.JumpSetReserve", 1, 0, 100, "Bot jump set: stamina left after j
 add("Bots", "Bot.JumpSetDriftSlack", 0.25, 0, 10, "Bot jump set: extra drift off the setter target (studs)") -- T-137
 add("Bots", "Bot.BlockWipeShare", 0.1, 0, 1, "Bot block wipe-band lane share (x)") -- T-090 part 9c
 add("Bots", "Bot.PreDiveMinP", 0.05, 0, 1, "Bot pre-dive min read probability") -- T-090
+add("Bots", "Bot.PreDiveFromContact", 1, 0, 1, "Bot pre-dive: search the lane from its contact (1 = on)") -- T-231 (flipped)
 add("Bots", "Bot.BackupSlack", 0.01, 0, 1, "Bot backup when owner slack under (s)") -- R-074
 add("Bots", "Bot.BackupOffTarget", 0.5, 0, 40, "Bot backup when set this far off target (studs)") -- R-074
 add("Bots", "Bot.ServePassScale", 0.5, 1, 40) -- T-102

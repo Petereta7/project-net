@@ -2860,3 +2860,41 @@ The reach audits (`auditReadCells` / `defenceCoverage`, recording only) ask the 
   affected). Default hash c266769b -> c266769b (sim inputs unchanged).
 - **Next:** T-231 (lane B).
 - **No Studio** (tests only).
+
+### T-231 — DONE: `Bot.PreDiveFromContact` FLIPPED to 1; one-team arm bit-identical (inert in play); default hash **c266769b** unchanged (Coder B)
+- **Pick:** CURRENT ORDER B line (3:54 PM Dec 6): T-229 part 1 done (1ad2dfe8) → **T-231** (A-218). Claim bd6b6fd5 (released by this
+  entry). No pending X-### for B; no open review for lane B.
+- **Code (`src/shared/BotBrain.luau`):** `diveSearch(w, b, traj, untilT, ballFrom?)` passes `ballFrom` to `diveOptions` (nil = the old
+  grid; the dig-call callers at ~6114 / ~6128 are unchanged). `preDive` passes `ballFrom = o.traj.t0` when `Bot.PreDiveFromContact >= 0.5`.
+  `BotBrain._preDiveFromIgnoredForTests` is the tests-only mutant switch. `Config.Bot.PreDiveFromContact` + TuneList row (step 1, 0..1; a
+  BotParams switch). Tag `FLAG B made:T-231 decide:T-231 rule:A-187 state:FLIPPED`.
+- **Rows (`tests/AuditDiveReach.spec.luau`, +2):** (1) the slow deep corner lane (speedPower 0.5 to (59.5, −29), p = 1): at 1, each of 3
+  bots ((16, −8), (20, 0), (20, −16)) gets a `predive` whose press is after the take-off, and its met sample is after the contact. It is
+  the option `diveOptions(…, ballFrom = t0)` picks. At 0 none of them gets one. Default = 1, and the TuneList row is checked. **Mutant**
+  (ballFrom never passed) → the row fails (checked in the row). (2) flag 0 = the old call (`diveSearch` with no ballFrom behind the same
+  run gate) on 1-in-3 of the fast + slow lanes × 3 bots. Presence, goal, press, dir and rng state all match.
+- **One-team arm (A-187 / A-218 rule):** 60 × set × 4 phases, seeds 8500–8559, local, on bd6b6fd5. Half 1 teamparams
+  `{"A": {"Bot.PreDiveFromContact": 1}, "B": {}}`, half 2 swapped, same seeds; `lune run tools/team_split half1 half2`:
+
+  | PreDiveFromContact 1 team vs default | dig | receiving side-out | first-ball | kill | point share | sets | dig passes ≤ 8 studs | pre-dives / set |
+  |---|---|---|---|---|---|---|---|---|
+  | 1 | 26.5 vs 26.5, +0.0 [+0.0, +0.0] | 80.5 vs 80.5, +0.0 [+0.0, +0.0] | +0.0 [+0.0, +0.0] | +0.0 [+0.0, +0.0] | 50.0 % | 240 / 480 | 22.6 vs 22.6 | 49.25 vs 49.25 |
+
+  **The two halves' logs are bit-identical** (event lines). The flag changed no game in 960 sets, so per team it is the same team. 0
+  invariant fails and 0 rejected touches in all 8 phase runs.
+- **Lanes regaining a dive per set: 0.** Probe (scratch script, not committed): `BotBrain.preDive` wrapped in MatchSim, seeds 8500–8503 ×
+  40 rallies, each real call evaluated at 0 and 1. Results: **459 calls** (452 before the lane's contact), **455 the same dive**, 4 no dive
+  at either, **0 gained, 0 lost, 0 moved**. Why the bug never fires in play: at `CommitMatch` 2 the pre-dive is asked only for cells the
+  run-match left unfilled, for their nearest member. None of those was a lane where the search from now ends under the floor. Where the
+  scan doesn't break, the backward samples never give the cheapest option. The bug is real on the unit scene (row 1) but doesn't come up
+  in today's matches.
+- **Decision:** A-218's rule ("flip if the search team's dig doesn't drop and receiving side-out doesn't fall") passes at +0.0 / +0.0.
+  **Flipped to 1** as the correct sampling, the same as the T-204 audits. Play is unchanged. **Architect:** if you'd rather keep an inert
+  flag at 0 (KILLED, like Reflex mode 1), it is a one-line revert; the hash is c266769b either way.
+- **Default hash:** flag 0 `default_hash` → c266769b (inputs d540628ed131). Flag 1 → **c266769b** (inputs fffe15528c53, after stylua;
+  `tools/default_hash.txt` in this commit). Unchanged, as the arm predicts.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (904 s; test_all 3351 passed + 174 cached + 0 unaffected + 3 pending =
+  3528; full: 312 of 312 specs). Its only WARN was the unmeasured hash after the stylua reformat; re-recorded right after (c266769b). After the rebase onto 0d9b933d (C d3dff1aa: T-211 part C): `default_hash --record` → **c266769b** (inputs
+  46fe7f50cb3c) and `check_all` **PASS: all 7 checks** again (739 s; 1496 passed + 2037 cached + 0 unaffected + 3 pending = 3536).
+- **No Studio:** the play is unchanged in 960 sets, so no Studio row is owed.
+- **Next (B):** the SHARED POOL. T-229 part 2 (receive / set pins) is the top unclaimed item if no lane has taken it.

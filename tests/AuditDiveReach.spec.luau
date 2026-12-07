@@ -13,12 +13,17 @@
 -- Note (the task's premise): on today's Config no cell was found that diveStart reaches and the search (sampled from the
 -- contact) refuses: 0 of 1903 diveStart-reached cases in the T-204 scan (5 contacts x speedPower 0.3 / 0.5 / 0.7 x 15
 -- bots on X 3..62 at the sidelines and middle); the "deep starts" in the A-187 note were the backward sampling.
+-- T-231 (Bot.PreDiveFromContact, flipped to 1): play's lane pre-dive (BotBrain.preDive) samples the same way. Rows: the slow
+-- deep corner lane gets a pre-dive from each of 3 bots at 1 and none at 0; the mutant (ballFrom never passed) fails;
+-- flag 0 = the old call (diveSearch without ballFrom) on lanes x bots, rng state included.
 
 local BallSim = require("../src/shared/BallSim")
 local BotBrain = require("../src/shared/BotBrain")
 local BotTeam = require("../src/shared/BotTeam")
+local Config = require("../src/shared/Config")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
+local TuneList = require("../src/shared/TuneList")
 local expect = require("./expect")
 
 local STAND = BotBrain.STANDING_Y
@@ -180,6 +185,63 @@ local function auditRow()
 	expect.equal(bit0, 0, "DiveSearch 0: mask bit clear")
 end
 
+-- T-231: the slow deep corner lane (speedPower 0.5 to (59.5, -29)) as a sure read (p = 1: the PreDiveMinP gate open).
+local function cornerLane(): BotTeam.LaneOdd
+	local _, odds = lanes(8, 0.5)
+	for _, o in odds do
+		if math.abs(o.cell.X - 59.5) < 0.1 and math.abs(o.cell.Z + 29) < 0.1 then
+			local c = table.clone(o) :: any
+			c.p = 1
+			return c
+		end
+	end
+	error("the corner lane is not in the read")
+end
+
+local PRE_BOTS = { Vector3.new(16, STAND, -8), Vector3.new(20, STAND, 0), Vector3.new(20, STAND, -16) }
+
+-- each bot's preDive on the corner lane at Bot.PreDiveFromContact `flag` (DiveSearch 1); returns the tasks
+local function preDives(flag: number): { BotBrain.Task | false }
+	local o = cornerLane()
+	local out: { BotBrain.Task | false } = {}
+	for i, pos in PRE_BOTS do
+		local b = defender(pos)
+		out[i] = Tune.withOverrides(
+			{ ["Bot.DiveSearch"] = 1, ["Bot.PreDiveFromContact"] = flag },
+			BotBrain.preDive,
+			world(b),
+			b,
+			o
+		) or false
+	end
+	return out
+end
+
+-- T-231's row: at 1 every bot pre-dives the corner lane (the search from the contact), at 0 none does
+local function preDiveRow()
+	local o = cornerLane()
+	local on, off = preDives(1), preDives(0)
+	for i, pos in PRE_BOTS do
+		local t1 = on[i]
+		expect.truthy(t1 ~= false, `bot {pos}: flag 1 pre-dives the slow deep lane`)
+		local t = t1 :: BotBrain.Task
+		expect.equal(t.kind, "predive", `bot {pos}: kind`)
+		expect.truthy((t.diveAt :: number) > NOW, `bot {pos}: the press is after the take-off`)
+		-- the dive's box meets the ball after the contact (never the backward extrapolation)
+		local b = defender(pos)
+		local opt =
+			BotBrain.bestDive(BotBrain.diveOptions(world(b), b, o.traj, o.traj.t0 + o.flight, nil, o.traj.t0))
+		assert(opt, "the search from the contact has an option")
+		expect.truthy(opt.t >= o.traj.t0, `bot {pos}: the met sample is after the contact`)
+		expect.near(t.goalAt, opt.diveAt, 1e-9, `bot {pos}: the task is the searched option`)
+		expect.equal(
+			off[i],
+			false,
+			`bot {pos}: flag 0 (from now): no pre-dive (the scan ends under the floor)`
+		)
+	end
+end
+
 local function mutantFails(row: () -> (), name: string)
 	BotBrain._auditDiveInvertForTests = true
 	local ok = pcall(row)
@@ -272,4 +334,90 @@ return function(test)
 		end
 		expect.truthy(n > 0, `options compared {n}`)
 	end)
+
+	test(
+		"T-231: the lane pre-dive searches the slow deep lane from its contact at Bot.PreDiveFromContact 1, none at 0; mutant fails",
+		function()
+			expect.equal(
+				Config.Bot.PreDiveFromContact,
+				1,
+				"FLIPPED: default 1 (the one-team arm, A-187 rule)"
+			)
+			local found = nil
+			for _, e in TuneList.Entries do
+				if e.path == "Bot.PreDiveFromContact" then
+					found = e
+				end
+			end
+			expect.truthy(
+				found ~= nil and found.min == 0 and found.max == 1 and found.step == 1,
+				"TuneList Bot.PreDiveFromContact 0 .. 1 step 1"
+			)
+			preDiveRow()
+			BotBrain._preDiveFromIgnoredForTests = true
+			local ok = pcall(preDiveRow)
+			BotBrain._preDiveFromIgnoredForTests = false
+			expect.truthy(not ok, "mutant (ballFrom ignored) must fail the row")
+		end
+	)
+
+	test(
+		"T-231: Bot.PreDiveFromContact 0 = the old preDive bit for bit (lanes x bots, rng state too)",
+		function()
+			local _, odds = lanes(0, 1)
+			local _, slow = lanes(8, 0.5)
+			for _, o in slow do
+				table.insert(odds, o)
+			end
+			local n, dives = 0, 0
+			for i = 1, #odds, 3 do
+				local o = table.clone(odds[i]) :: any
+				o.p = 1
+				for _, pos in BOTS do
+					local b = defender(pos)
+					local wA, wB = world(b), world(b)
+					local a = Tune.withOverrides(
+						{ ["Bot.DiveSearch"] = 1, ["Bot.PreDiveFromContact"] = 0 },
+						BotBrain.preDive,
+						wA,
+						b,
+						o
+					)
+					-- the old call: diveSearch without ballFrom, as before T-231
+					local tEnd = o.traj.t0 + o.flight
+					local yR = STAND + 0.2
+					local tR = Trajectory.timeAtHeight(o.traj, yR) or tEnd
+					local pR = Trajectory.positionAt(o.traj, tR)
+					local runs = BotBrain.motion.reaches(
+						b.pos,
+						Vector3.new(pR.X, STAND, pR.Z),
+						b.stamina,
+						BotBrain.reaction(1),
+						wB.now,
+						tR - 0.1
+					)
+					local old = nil
+					if not runs then
+						old = Tune.withOverrides({ ["Bot.DiveSearch"] = 1 }, function()
+							return (BotBrain.diveSearch(wB, b, o.traj, tEnd))
+						end)
+					end
+					expect.equal(a == nil, old == nil, `lane {i} bot {pos}: same presence`)
+					if a and old then
+						expect.equal(a.goal, old.goal, `lane {i} bot {pos}: goal`)
+						expect.equal(a.diveAt, old.diveAt, `lane {i} bot {pos}: press`)
+						expect.equal(a.diveDir, old.diveDir, `lane {i} bot {pos}: dir`)
+						dives += 1
+					end
+					expect.equal(
+						BotBrain.range(wA.rng, 0, 1),
+						BotBrain.range(wB.rng, 0, 1),
+						`lane {i} bot {pos}: rng state`
+					)
+					n += 1
+				end
+			end
+			expect.truthy(n >= 30 and dives >= 1, `cases {n}, dives {dives}`)
+		end
+	)
 end
