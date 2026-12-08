@@ -33,6 +33,7 @@
 --   * a press that starts inside a frame: the sim's touch entry is clamped to its start.
 
 local BotBrain = require("../src/shared/BotBrain")
+local BotTeam = require("../src/shared/BotTeam")
 local BotDriver = require("../src/shared/BotDriver")
 local DiveMath = require("../src/shared/DiveMath")
 local Config = require("../src/shared/Config")
@@ -683,6 +684,119 @@ local function firstFate(fates: { string }, id: number): string?
 	return nil
 end
 
+-- R-230: BotDriver.commitAim's called-attack gate around the set touch. One called Quick (T-236 part B: charge 1, the
+-- flattest look) from the setter target to the middle's point at the full hand; the set touch at TS. Before the touch
+-- the live ball is the pass (the ball falling through the setter's contact), after it the set (or a set that misses
+-- the call by more than Bot.CallKeep). The frames step through the touch at offsets -3 ... +3 (and on to the contact
+-- for the no-replan exit) at 30 / 60 / 144 fps and two frame phases.
+local TS = 50
+type CallScene = {
+	pass: Trajectory.Trajectory,
+	set: Trajectory.Trajectory,
+	miss: Trajectory.Trajectory,
+	contactAt: number,
+	callBall: Vector3,
+	flight: number,
+}
+
+local function callScene(): CallScene
+	local s = BotTeam.setterTarget(SIDE)
+	local contact = Vector3.new(s.X, STAND + 6, s.Z)
+	local m = BotTeam.attackPoint(SIDE, "middle", contact.Z)
+	local target = Vector3.new(m.X, BotBrain.fullHitY(), m.Z)
+	local plan = BotBrain.quickLaunch(contact, target, 1) :: BotBrain.TempoPlan
+	local pass = Trajectory.new(contact, Vector3.new(0, -10, 0), TS)
+	local set = TouchMath.buildSet(pass, TS, plan.look, plan.look, false, 1, plan.charge)
+	-- the setter's miss: the same touch at a lower charge (a short set; the call's point is left behind)
+	local miss = TouchMath.buildSet(pass, TS, plan.look, plan.look, false, 1, 0.6)
+	local contactAt = TS + plan.flight
+	return {
+		pass = pass,
+		set = set,
+		miss = miss,
+		contactAt = contactAt,
+		callBall = Trajectory.positionAt(set, contactAt),
+		flight = plan.flight,
+	}
+end
+
+type GateRun =
+	{ commitAt: number?, commitTraj: Trajectory.Trajectory?, frames: { number }, replanned: number? }
+
+-- Steps frames g = TS + (k + phase) * dt, k = -3 ... while g <= untilT, through commitAim on one body. The live ball
+-- is the pass before TS, then `after`. The lead (flight + 6 frames) makes the aim due before the touch, so the gate
+-- alone holds it on the pass frames. `replan`: on a set frame where the call no longer holds (BotBrain.callHolds, the
+-- real-set replan's own test in BotBrain.assign), the task is first replaced by the plain one (no callBall), as
+-- BotDriver.replan does on the new ball before the commit.
+local function gateRun(
+	scene: CallScene,
+	after: Trajectory.Trajectory,
+	dt: number,
+	phase: number,
+	replan: boolean,
+	untilT: number
+): GateRun
+	local b = newBody(Vector3.new(scene.callBall.X, STAND, scene.callBall.Z))
+	local task = attackTask(scene.contactAt)
+	task.callBall = scene.callBall
+	b.task = task
+	local g = TS + (phase - 3) * dt
+	local a = aimAdapter({ rng = BotBrain.rng(9), lead = scene.flight + 6 * dt }, newLog())
+	a.ball = function(): (Trajectory.Trajectory?, number)
+		if g < TS then
+			return scene.pass, 1
+		end
+		return after, 2
+	end
+	local out: GateRun = { frames = {} }
+	while g <= untilT do
+		table.insert(out.frames, g)
+		local cur = b.task :: Task
+		if replan and g >= TS and cur.callBall and not BotBrain.callHolds(cur, after, g) then
+			b.task = attackTask(scene.contactAt)
+			out.replanned = g
+		end
+		if BotDriver.commitAim(b, a, g) then
+			local c = (b.task :: Task).aimCommit :: BotBrain.AimCommit
+			out.commitAt, out.commitTraj = g, c.traj
+			return out
+		end
+		g += dt
+	end
+	return out
+end
+
+local GATE_FPS = { 30, 60, 144 }
+local GATE_PHASES = { 0, 0.5 }
+
+local function firstSetFrame(frames: { number }): number
+	for _, g in frames do
+		if g >= TS then
+			return g
+		end
+	end
+	error("no set frame")
+end
+
+-- the set as called: never committed on the pass, committed on the first set frame (no extra frame of delay)
+local function onCallRows(scene: CallScene): number
+	local rows = 0
+	for _, fps in GATE_FPS do
+		local dt = 1 / fps
+		for _, phase in GATE_PHASES do
+			local label = `{fps} fps phase {phase}`
+			local r = gateRun(scene, scene.set, dt, phase, false, TS + 3 * dt)
+			expect.truthy(r.commitAt ~= nil, `{label}: committed by +3 frames`)
+			local at = r.commitAt :: number
+			expect.truthy(at >= TS, `{label}: committed on the pass ({at - TS} s)`)
+			expect.near(at, firstSetFrame(r.frames), 1e-12, `{label}: the first set frame`)
+			expect.truthy(r.commitTraj == scene.set, `{label}: the commit reads the set`)
+			rows += 1
+		end
+	end
+	return rows
+end
+
 return function(test)
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
@@ -1157,6 +1271,81 @@ return function(test)
 		BotDriver.commitAim(hitter(tc), a, g)
 		expect.equal(first.state, s1, "the old stream is not drawn after the swap")
 		expect.truthy(second.state ~= BotBrain.rng(4).state, "the new stream is drawn")
+	end)
+
+	test(
+		"R-230: a called Quick's aim is never committed on the pass; on the first set frame within CallKeep (30 / 60 / 144, -3 ... +3 frames)",
+		function()
+			local scene = callScene()
+			-- setup: the pass misses the call (else the gate has nothing to hold); a task without a call never holds
+			local passOff = (Trajectory.positionAt(scene.pass, scene.contactAt) - scene.callBall).Magnitude
+			expect.truthy(passOff > Tune.get("Bot.CallKeep"), `the pass is {passOff} studs off the call`)
+			expect.equal(BotBrain.callHolds(attackTask(scene.contactAt), scene.set, TS), false, "no callBall")
+			local rows = onCallRows(scene)
+			print(
+				`    Quick flight {string.format("%.3f", scene.flight)} s, pass {string.format(
+					"%.2f",
+					passOff
+				)} studs off the call; {rows} grids`
+			)
+		end
+	)
+
+	test(
+		"R-230: a set that misses the call -> the replan's task commits that frame; no replan -> commits at contactAt",
+		function()
+			local scene = callScene()
+			local missOff = (Trajectory.positionAt(scene.miss, scene.contactAt) - scene.callBall).Magnitude
+			expect.truthy(
+				missOff > Tune.get("Bot.CallKeep"),
+				`setup: the miss is {missOff} studs off the call`
+			)
+			for _, fps in GATE_FPS do
+				local dt = 1 / fps
+				for _, phase in GATE_PHASES do
+					local label = `{fps} fps phase {phase}`
+					local r = gateRun(scene, scene.miss, dt, phase, true, scene.contactAt + 3 * dt)
+					local first = firstSetFrame(r.frames)
+					expect.near(
+						r.replanned :: number,
+						first,
+						1e-12,
+						`{label}: replanned on the first set frame`
+					)
+					expect.near(
+						r.commitAt :: number,
+						first,
+						1e-12,
+						`{label}: the new plan commits that frame`
+					)
+					expect.truthy(r.commitTraj == scene.miss, `{label}: on the real set`)
+					-- no replan: the gate holds until contactAt, then lets go (its exit), never "never"
+					local n = gateRun(scene, scene.miss, dt, phase, false, scene.contactAt + 3 * dt)
+					expect.truthy(n.commitAt ~= nil, `{label}: committed at the contact, not never`)
+					local at = n.commitAt :: number
+					expect.truthy(
+						at >= scene.contactAt,
+						`{label}: not before contactAt ({at - scene.contactAt} s)`
+					)
+					expect.truthy(
+						at < scene.contactAt + dt - 1e-12,
+						`{label}: the first frame at / after contactAt`
+					)
+				end
+			end
+			print(`    miss {string.format("%.2f", missOff)} studs off the call`)
+		end
+	)
+
+	test("R-230 mutation: the gate removed (callHolds always true) fails the not-on-the-pass row", function()
+		local scene = callScene()
+		local was = BotBrain.callHolds;
+		(BotBrain :: any).callHolds = function(): boolean
+			return true
+		end
+		local ok = pcall(onCallRows, scene);
+		(BotBrain :: any).callHolds = was
+		expect.equal(ok, false, "the commit on the pass is caught")
 	end)
 
 	test("MatchSim's AimAdapter: no ball or a Stillpoint pick -> no commit; sim.dt is the frame", function()

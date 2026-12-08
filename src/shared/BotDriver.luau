@@ -778,13 +778,10 @@ function BotDriver.commitAim(b: Body, a: AimAdapter, g: number): boolean
 		return false
 	end
 	-- T-236 part B: a called attack's aim waits for the set it was planned on (a Quick's contact can come sooner after
-	-- the set than the lead: before the touch the live ball is still the pass, whose contact point means nothing)
-	if
-		task.callBall
-		and (task.contactAt :: number) > g
-		and (Trajectory.positionAt(traj, task.contactAt :: number) - (task.callBall :: Vector3)).Magnitude
-			> Tune.get("Bot.CallKeep")
-	then
+	-- the set than the lead: before the touch the live ball is still the pass, whose contact point means nothing).
+	-- R-230: "the call still holds" has one definition (BotBrain.callHolds, the real-set replan's test too). Exits:
+	-- the set within Bot.CallKeep (commits that frame), the replan's new task (no callBall), contactAt reached.
+	if task.callBall and (task.contactAt :: number) > g and not BotBrain.callHolds(task, traj, g) then
 		return false
 	end
 	local tc = math.max(task.contactAt :: number, g)

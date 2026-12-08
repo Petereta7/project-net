@@ -3716,3 +3716,22 @@ Human (2:12 AM PST Dec 7): "a quick should always be a full power set ... as muc
 - **Checks:** `[check_all] PASS: all 7 checks (1574 s; step 4 local; cache + affected full)`; `test_all: PASS  3603 passed + 174 cached + 0 unaffected
   + 2 pending = the plain count (3779)`. After the rebase onto 81dc49b (A c9bbc21: ApproachStep catch-up, BodyAnimator / JointWriter): `default_hash --record` 1cb2ec23 (inputs 038a07d5fed2), `test_all: PASS  3605 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3781)`, `[check_all] PASS: all 7 checks (1603 s)`.
 - **Next (B):** the SHARED POOL (T-181 part 4 pure), unless Q-190 comes back with 175.
+
+### R-230 — FIXED: commitAim's called-attack gate is `BotBrain.callHolds`, with a set-touch frame row and a mutant (Coder B)
+- **Fix 1:** `BotDriver.commitAim` (`src/shared/BotDriver.luau` ≈ 780) now reads
+  `if task.callBall and contactAt > g and not BotBrain.callHolds(task, traj, g) then return false end`: one definition of "the call still holds"
+  (also the real-set replan's test, `BotBrain.assign` ≈ 5923). Same result as the inline copy: `callHolds`' extra `kind == "attack"` /
+  `contactAt ~= nil` checks are already guaranteed by `aimCommitDue` above it. The comment lists the gate's exits.
+- **Fix 2, rows** (`tests/BotDriver.spec`, 3 new tests): one called Quick (`BotBrain.quickLaunch` at charge 1 from the setter target to the
+  middle's point at the full hand: flight 0.144 s); the pass is the ball falling through the setter's contact (12.81 studs off the call at
+  contactAt); the lead is flight + 6 frames, so the aim is due before the touch and only the gate holds it. Frames at offsets −3 … +3 around the
+  touch, 30 / 60 / 144 fps, frame phases 0 and 0.5 (6 grids each):
+  - set as called: no commit on any pass frame; the commit lands on the **first** set frame (exact, no extra frame) and reads the set;
+  - a set that misses the call (the same touch at charge 0.6: 2.89 studs off > CallKeep 1): with the replan (the test replaces the task by the
+    plain one when `callHolds` is false, as `BotDriver.replan` does on the new ball) → replanned and committed on the first set frame, on the real
+    set; **no replan** → the gate holds until contactAt and commits on the first frame at / after it (its exit), never "never".
+- **Fix 3, mutants:** in-spec, `BotBrain.callHolds` forced true (= gate removed) → the not-on-the-pass row fails (pcall caught). By hand, the gate
+  deleted from the source (`if false then`) → both rows fail ("30 fps phase 0: committed on the pass (−0.100 s)"; the miss row commits before any
+  set frame). Source restored.
+- **Hash:** default_hash **1cb2ec23 unchanged** (measured, re-recorded; bots-only never makes a called attack). check_all **PASS** (all 7 checks,
+  107 of 331 specs affected; test_all 1147 passed + 2634 cached). Studio: none needed (pure).
