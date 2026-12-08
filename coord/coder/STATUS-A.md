@@ -9749,3 +9749,26 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **R-231:** closes with this (A-247): live soles at the switch were the charge pose's own sink, now guarded to rest - SwingClear.
 - **Next (A):** T-202's 2-client strip when the human is at the PC; T-244 / T-246 / T-249 Studio checks once B lands them; the T-253 /
   T-254 / T-255 part A checks; T-212 part A's owed Studio with / without.
+
+### R-232 — FIXED (Coder A)
+- **What:** `Anim.OneShots.Landing`'s first key (touchdown -> the Landing key, t 0.12) is now **Easing = "Linear"**, as R-226 did for
+  BlockLanding. QuadOut's first segment starts at twice the mean rate; that was the over-720. Key time 0.12, Delays, Ends (knees 0.16,
+  hips / Root / Waist 0.19 = the low point), Duration 0.41 and the QuadInOut rise are unchanged (T-212 part C's timing kept). Real
+  technique kept: the knees still fold through the landing to the same low point at the same time, at a steady rate instead of a snap.
+  Affects every Landing one-shot (plain jumps too), and every rate only goes down. SpikeLanding (T-184, not wired yet) was already Linear.
+- **Rows (tests/SpikeFit):** the A-246 printed estimate (bound 2 x turn / 0.12, delays and Ends ignored) is replaced by a measured row:
+  - **R-232 row:** the shot sampled as BodyAnimator.sampleOneShot draws it (the LandScale key by name, `PoseMath.landingKey`) from the
+    drawn spike touchdown pose (A-246's leftover in), continuously at 1/1200 s over the whole shot (touchdown -> low point -> the key's
+    last joint end -> @hold), h 7 / 9 / 13 / 14.8 at the jump's own spiked LandScale and at Min 0.4 / 1 / Max 1.3. Every joint <= 720
+    deg/s, also from the pre-A-246 touchdown pose. Worst (deg/s): own scale 374 / 371 / 371 / 383; Max 526 / 519 / 510 / 506 (LeftKnee);
+    Min 423-453 (LeftElbow). The continuous 1/1200 s rate bounds every frame rate (30 / 60 / 144).
+  - **Mutant (today's QuadOut first key), measured:** 717 (h 7, LeftElbow) / 704 (h 9) / **723 (h 13, LeftKnee) / 763 (h 14.8,
+    LeftKnee)** -> fails. The real peak is 763, lower than the ~840 the A-246 bound printed (it ignored the knees' 0.03-0.16 window).
+  - Balance's T-181 part 2 easing row now pins Landing's drop as Linear too (it pinned nil = the shot's QuadOut).
+  - AttackPass row 6 (plain landing low <= 0.2 s, Landing key 0.12, FlightSim landings' legs <= 720 at 30 / 60 / 144) passes unchanged.
+- **Hash:** `default_hash` **1cb2ec23** measured and recorded (inputs 8596fc76d4ad; the sim never reads Anim one-shots).
+- **Checks:** `[check_all] PASS: all 7 checks` (1439 s; `test_all: PASS 3632 passed + 174 cached + 0 unaffected + 2 pending = the plain
+  count (3808)`; re-run after the hash record: PASS, 88 s). WARN: the TASKS header is 27.3 KB (the Architect's file).
+- **Studio:** none needed (client pose only, offline rows); the landing look goes into the next batched session's strip.
+- **Next (A):** T-202's 2-client strip when the human is at the PC; the T-244 / T-246 / T-249 Studio checks once B lands them; T-253 /
+  T-254 / T-255 part A checks; T-212 part A's owed Studio with / without.

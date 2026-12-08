@@ -3475,7 +3475,10 @@ local Config = {
 				FootPlant = true,
 				Keys = {
 					{ t = 0, pose = "@from" },
-					{ t = 0.12, pose = "Landing" },
+					-- R-232: Linear (as R-226's BlockLanding): QuadOut's first segment starts at twice the mean rate, so the
+					-- knees turned 763 deg/s out of a full spike's touchdown (h 14.8, A-246's leftover in). Same 0.12 key and
+					-- Ends, so the low point stays 0.19 (T-212 part C).
+					{ t = 0.12, pose = "Landing", Easing = "Linear" },
 					{ t = 0.41, pose = "@hold", Easing = "QuadInOut" }, -- T-181 part 2: the rise out of the crouch takes effort
 				},
 				Delays = { Knees = 0.03, Hips = 0.05, Root = 0.05, Waist = 0.05 }, -- reverse chain: ankles first

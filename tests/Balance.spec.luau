@@ -385,11 +385,11 @@ return function(test)
 	end)
 
 	test(
-		"T-181 part 2: the landing's recovery eases QuadInOut (key Easing), the drop keeps the shot's QuadOut (BlockLanding: Linear, R-226)",
+		"T-181 part 2: the landing's recovery eases QuadInOut (key Easing), the drop is Linear (BlockLanding R-226, Landing R-232)",
 		function()
 			-- R-226: BlockLanding's drop is Linear (QuadOut's first segment stepped the legs over 720 deg/s from the Block hold;
-			-- tests/AttackPass row 6)
-			local drop = { Landing = nil :: string?, BlockLanding = "Linear" :: string? }
+			-- tests/AttackPass row 6); R-232: Landing's too (the knees 763 deg/s out of a spike's touchdown; tests/SpikeFit)
+			local drop = { Landing = "Linear" :: string?, BlockLanding = "Linear" :: string? }
 			for _, name in { "Landing", "BlockLanding" } do
 				local keys = Config.Anim.OneShots[name].Keys
 				expect.equal(keys[#keys].Easing, "QuadInOut", `{name} recovery key`)

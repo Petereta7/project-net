@@ -788,48 +788,120 @@ return function(test)
 	end)
 
 	-- A-246 fallback: what the paced settle leaves at touchdown rides into the Landing one-shot, whose "@from" is the drawn
-	-- pose (BodyAnimator.startOneShot: from = st.output), so nothing snaps. Its first key (Landing, 0.12 s, QuadOut) then
-	-- turns each joint by (drawn at touchdown -> Landing); printed with / without A-246 per joint (the bound QuadOut peak
-	-- 2 x turn / 0.12, delays ignored) so a change in the Landing's start shows.
+	-- pose (BodyAnimator.startOneShot: from = st.output), so nothing snaps.
+	-- R-232: Landing's first segment (touchdown -> the Landing key, 0.12 s, each joint over its Delays .. Ends window) is
+	-- Linear: QuadOut starts at twice the mean rate, so the knees turned ~840 deg/s out of a spike's touchdown (over the
+	-- human's 12 deg a 60-fps frame; the landing is not in A-243's exception). The row samples the shot as
+	-- BodyAnimator.sampleOneShot draws it (the LandScale key by name, shot.scaledKeys) from the drawn touchdown pose (A-246's
+	-- leftover included), continuously at 1/1200 s from touchdown through the low point to the Landing key's last joint
+	-- end and on to the end of the shot, at the jump's own LandScale (spiked) and at Min / Max: every joint <= 720 deg/s.
+	local LAND_RATE, LAND_DT = PoseGuard.STEP_MAX * 60, 1 / 1200
+	local function landingDrawn(h: number): PoseMath.Pose
+		local w, c = floatOf(h)
+		local tLand = JumpMath.timeToLand(h, 0, G, w, c)
+		local drift = PoseMath.flightDrift(JumpMath.airTime(h, G, w, c) / 2 + tLand, 0, 1, 1, DRIFT)
+		local pose = sampleFull(tLand, Config.Anim.SpikeScrunch, tLand, holdFor(h)(tLand))
+		return PoseMath.toeClear(PoseMath.addRaw(pose, drift), 1)
+	end
+	local function landingScales(h: number): { number }
+		local w, c = floatOf(h)
+		local vy = JumpMath.vyAfter(0, JumpMath.timeToLand(h, 0, G, w, c), G, w, c)
+		local LS = Config.Anim.LandScale
+		return { PoseMath.landScale(vy, true, LS), LS.Min, 1, LS.Max }
+	end
+	-- the worst joint rate (deg/s) of `def` drawn from `from` with the Landing key at scale `s`, 1/1200 s steps
+	local function landingRate(def: any, from: PoseMath.Pose, s: number): (number, string)
+		local leg = RigFK.leg()
+		local key = PoseMath.landingKey(POSES.Landing, s, leg.thigh, leg.shin)
+		local hold = POSES.Stance
+		local keys: { PoseMath.Key } = {}
+		for i, k in def.Keys do
+			keys[i] = {
+				t = k.t,
+				pose = if k.pose == "@from" then from elseif k.pose == "@hold" then hold else key,
+				easing = k.Easing,
+			}
+		end
+		local function at(t: number): PoseMath.Pose
+			return PoseMath.sampleKeys(keys, t, def.Delays, def.Easing, def.Ends, def.Slerp)
+		end
+		local worst, where = 0, ""
+		local prev = at(0)
+		for i = 1, math.ceil(def.Duration / LAND_DT) do
+			local t = i * LAND_DT
+			local pose = at(t)
+			for _, j in PoseMath.Joints do
+				local r = PoseGuard.jointStep(j, (prev :: any)[j], (pose :: any)[j]) / LAND_DT
+				if r > worst then
+					worst, where = r, string.format("%s at %.4f s", j, t)
+				end
+			end
+			prev = pose
+		end
+		return worst, where
+	end
+	local function quadOutLanding(): any
+		local keys = table.clone(Config.Anim.OneShots.Landing.Keys)
+		keys[2] = { t = keys[2].t, pose = keys[2].pose } -- the shot's QuadOut, as before R-232
+		local def = table.clone(Config.Anim.OneShots.Landing)
+		def.Keys = keys
+		return def
+	end
+
 	test(
-		"A-246: the Landing one-shot's first key from the touchdown pose, with / without A-246 (printed)",
+		"R-232: the Landing one-shot from the spike's touchdown pose (A-246 leftover in): every joint <= 720 deg/s at 1/1200 s, h 7 / 9 / 13 / 14.8, LandScale own / Min / 1 / Max",
 		function()
 			local LAND = Config.Anim.OneShots.Landing
-			local land = POSES.Landing
-			local t1 = LAND.Keys[2].t
+			expect.equal(LAND.Keys[2].pose, "Landing")
+			expect.equal(LAND.Keys[2].Easing, "Linear")
+			expect.equal(LAND.Keys[2].t, 0.12) -- T-212 part C's timing kept
+			expect.equal(LAND.Ends.Knees, 0.16)
+			expect.equal(LAND.Ends.Root, 0.19) -- the low point
 			for _, h in { 7, 9, 13, 14.8 } do
-				local w, c = floatOf(h)
-				local tLand = JumpMath.timeToLand(h, 0, G, w, c)
-				local function drawn(): PoseMath.Pose
-					local drift =
-						PoseMath.flightDrift(JumpMath.airTime(h, G, w, c) / 2 + tLand, 0, 1, 1, DRIFT)
-					local pose = sampleFull(tLand, Config.Anim.SpikeScrunch, tLand, holdFor(h)(tLand))
-					return PoseMath.toeClear(PoseMath.addRaw(pose, drift), 1)
-				end
-				local now = drawn()
+				local from = landingDrawn(h)
 				fastPast, legsOnly = true, true
-				local ok, old = pcall(drawn)
+				local ok, old = pcall(landingDrawn, h)
 				fastPast, legsOnly = false, false
 				assert(ok, old)
-				local worstNew, worstOld, parts = 0, 0, {}
-				for _, j in PoseMath.Joints do
-					local a = PoseGuard.jointStep(j, (now :: any)[j], (land :: any)[j]) * 2 / t1
-					local b = PoseGuard.jointStep(j, (old :: any)[j], (land :: any)[j]) * 2 / t1
-					worstNew, worstOld = math.max(worstNew, a), math.max(worstOld, b)
-					if math.abs(a - b) >= 25 then
-						table.insert(parts, string.format("%s %.0f (was %.0f)", j, a, b))
-					end
+				local parts: { string } = {}
+				for _, s in landingScales(h) do
+					local r, where = landingRate(LAND, from, s)
+					local rOld = landingRate(LAND, old, s)
+					table.insert(parts, string.format("s %.2f %.0f (%s; pre-A-246 %.0f)", s, r, where, rOld))
+					expect.truthy(r <= LAND_RATE + 1e-6, `h {h} scale {s}: {r} deg/s ({where})`)
+					expect.truthy(rOld <= LAND_RATE + 1e-6, `h {h} scale {s} pre-A-246 pose: {rOld} deg/s`)
 				end
 				print(
 					string.format(
-						"[SpikeFit A-246] h %s Landing first key peak: worst %.0f deg/s (was %.0f); changed: %s",
+						"[SpikeFit R-232] h %s Landing worst deg/s: %s",
 						tostring(h),
-						worstNew,
-						worstOld,
-						table.concat(parts, ", ")
+						table.concat(parts, "; ")
 					)
 				)
 			end
+		end
+	)
+
+	test(
+		"R-232 mutant: Landing's first key on the shot's QuadOut (before R-232) goes over 720 deg/s",
+		function()
+			local def = quadOutLanding()
+			local worstAll = 0
+			for _, h in { 7, 9, 13, 14.8 } do
+				local from = landingDrawn(h)
+				local s = landingScales(h)[1]
+				local r, where = landingRate(def, from, s)
+				worstAll = math.max(worstAll, r)
+				print(
+					string.format(
+						"[SpikeFit R-232 mutant] h %s QuadOut first key: %.0f deg/s (%s)",
+						tostring(h),
+						r,
+						where
+					)
+				)
+			end
+			expect.truthy(worstAll > LAND_RATE, `QuadOut worst {worstAll}`)
 		end
 	)
 
