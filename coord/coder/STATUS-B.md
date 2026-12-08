@@ -4038,3 +4038,30 @@ Tests only; **hash bfbf7249 unchanged** (no src change). Every finder re-run unp
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (175 s; 25 of 333 specs affected + cache; `307 passed + 3562 cached +
   5 pending = 3874`). WARN: TASKS header 31.4 KB (Architect).
 - **Next (B):** slice 6 (the 12 above, ReceiveRigidRows' re-record first), then T-253 part B.
+
+### T-244 + T-246 + T-249 + T-247 part B — report commit, slice 6: Crn, SetterCall, MatchFormat, AimCommit, BlockAudit twins; two shared memos split (Coder B)
+Tests only; **hash bfbf7249 unchanged** (no src change). Every finder re-run unpinned on today's Config (Dec 8). All 9 remaining
+single rows were run unpinned first: Crn + SetterCall pass as they stand, the other 7 fail on their scenes.
+- **Memo bug found (both specs):** SetterCall's `capture()` was keyed by Ball.TimeScale only and BlockAudit's `runs()` cache by the
+  charge / set / float values only, so the pinned row reused the unpinned rows' recording whenever one ran first (the pin was a
+  no-op for the capture). Both keys now carry the HitPre244 values (box, jump charge, buffers, bot stance speed). On its own
+  recording the pinned SetterCall row still passes (kept 4, replanned 1, their side 3, other team 4); the pinned BlockAudit row too.
+- **Crn (CRN isolation):** seed 42 unpinned: 8 same-server rallies of 12, 0 moved, shared-rng mutation 7 of 8 differ. Twin `(live
+  box)` on seed 42, built-in mutant.
+- **SetterCall (set-touch replan, flag 1):** seed 8402 unpinned: kept 5 (5 on a crossing set), replanned 1, their side 4, other
+  team 5. Twin `(live box)`.
+- **MatchFormat (2v2 deciding set):** the (live ball) twin's seed 3 now ends 2-0. Scan 1-24: deciding set on 2, 4, 5, 11, 13-17, 19, 20
+  (11 of 24), 0 invariants. Twin `(live box)` on **seed 4** (1-2).
+- **AimCommit (sim: every attack commits):** seed 8500 commits 19 in 28 (bar > 20). Scan 8500-8509: 19 / 27 / 28 / 23 / 20 / 20 /
+  22 / 23 / 21 / 25, all committed, 0 grazes anywhere. Twin `(live box)` on **8502** (28 commits, 23 touched boxes, 0 within 0.03).
+- **BlockAudit (server's touch):** the live-ball 8538 audits 7 wipes + 0 reflects now. Scan 8500-8559 × 12: 47 of 60 have >= 3 with
+  both kinds; most 8519 (10 = 4 + 6). Twin `(live box)` on **8519**, no tune.
+- **Mutants (by hand, Dec 8, src restored, no diff):** `BotBrain.callHolds` always false fails both SetterCall rows ("kept calls
+  (0)"); `aimCommitDue` always false fails the AimCommit twin ("commits nil"); the audit line's wipe inverted (tests/MatchSim) fails
+  the BlockAudit twin; `swapSides` not moving the bots fails the MatchFormat twin ("servers on the wrong team: 54").
+- **Still pinned, next slices (7):** ReceiveRigidRows × 3 (70a / 70 re-record; 73 waits on Q-198), BlockersFromSet (flag 0 middle 23
+  of 24), JumpSet (tight passes jump set: not 7 of 7), SetByTempo R-148 (0 Zone tempo sets), SetPredictsHitter (flag 1 32 of 49 < 70 %).
+- **Studio owed (lane A):** unchanged (d6c2b35 list + Q-197's EARLY look + Q-198).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (261 s; 29 of 335 specs affected + cache; `319 passed + 3569 cached +
+  5 pending = 3893`). WARN: TASKS header 31.7 KB (Architect).
+- **Next (B):** slice 7 (the 7 above), then T-253 part B.

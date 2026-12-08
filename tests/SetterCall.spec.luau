@@ -129,10 +129,31 @@ end
 -- Worlds captured from one flag-1 match (seed 8402, difficulty 1): every assign call's world (deep-copied before the
 -- plan) and its tasks, in order. Memoised per Ball.TimeScale (A-182 / R-194): a BallTime1-pinned row and an unpinned
 -- row play different matches, so a shared memo made a row's scenes depend on which row ran first in the process.
+-- T-244 batch report, slice 6: the same for a HitPre244-pinned row (the receive box, the jump charge, the buffers, the bot
+-- stance speed): the key carries those values too, so the pinned row and its live twin each record their own match.
 type Captured = { team: string, w: BotBrain.World, tasks: { [number]: BotBrain.Task } }
-local captured: { [number]: { Captured } } = {}
+local captured: { [string]: { Captured } } = {}
+local MEMO_KEYS = {
+	"Ball.TimeScale",
+	"Receive.BoxForward",
+	"Receive.BoxUp",
+	"Receive.BoxSize.Thickness",
+	"Receive.ArcHeight",
+	"Jump.ChargeTime",
+	"Receive.BufferTime",
+	"Set.BufferTime",
+	"Spike.BufferTime",
+}
+local function memoKey(): string
+	local parts = {}
+	for _, k in MEMO_KEYS do
+		table.insert(parts, tostring(Tune.get(k)))
+	end
+	table.insert(parts, tostring(BotBrain.motion.stanceSpeed(nil)))
+	return table.concat(parts, "|")
+end
 local function capture(): { Captured }
-	local scale = Tune.get("Ball.TimeScale")
+	local scale = memoKey()
 	local memo = captured[scale]
 	if memo then
 		return memo
@@ -449,132 +470,128 @@ return function(test)
 		{ slow = true }
 	)
 
-	test(
-		"assign (flag 1): at the set touch a call that holds is kept (no new task), a missed one is replanned; the other team's plan ignores the call",
-		flagOn(function()
-			local kept, replanned, theirs, nearNet, readers, crossing = 0, 0, 0, 0, 0, 0
-			for _, c in capture() do
-				local prev = c.w.prev
-				if c.w.kind == "Set" and prev then
-					for id, old in prev do
-						if
-							old.kind == "attack"
-							and old.callBall
-							and old.contactAt
-							and old.contactAt > c.w.now
-						then
-							local mine = false
-							for _, b in c.w.bots do
-								if b.id == id and b.team == c.team then
-									mine = true
-								end
+	local SET_TOUCH_ROW =
+		"assign (flag 1): at the set touch a call that holds is kept (no new task), a missed one is replanned; the other team's plan ignores the call"
+	local setTouchRow = flagOn(function()
+		local kept, replanned, theirs, nearNet, readers, crossing = 0, 0, 0, 0, 0, 0
+		for _, c in capture() do
+			local prev = c.w.prev
+			if c.w.kind == "Set" and prev then
+				for id, old in prev do
+					if
+						old.kind == "attack"
+						and old.callBall
+						and old.contactAt
+						and old.contactAt > c.w.now
+					then
+						local mine = false
+						for _, b in c.w.bots do
+							if b.id == id and b.team == c.team then
+								mine = true
 							end
-							if mine and BotBrain.callHolds(old, c.w.traj, c.w.now) then
-								kept += 1
-								-- the same world with the real set landing on the other side (a set that would cross the net
-								-- untouched: the plan reads it as the other side's ball): still kept
-								do
-									local w = deepCopy(c.w)
-									local land = w.plan.landPos
-									local s = BotBrain.sideSign(c.team)
-									w.plan.landPos =
-										Vector3.new(-s * math.max(math.abs(land.X), 1), land.Y, land.Z)
-									w.plan.netTime = nil -- a clean crossing: BotBrain reads the side from landPos alone
-									expect.truthy(
-										math.abs(w.plan.landPos.X - NET_X) >= NET_CLEAR,
-										"the crossing scene is clear of the net"
-									)
-									expect.equal(
-										BotBrain.assign(w, c.team, never)[id],
-										nil,
-										"kept on a set that would cross the net"
-									)
-									crossing += 1
-								end
-								expect.equal(c.tasks[id], nil, "kept: the plan gives the hitter no new task")
-								local _, other = calledIn(c.tasks)
-								expect.equal(other, nil, "and nobody else a called attack")
-								-- the same world with the hitter still on the ground (a run-up, no charge yet): the call
-								-- that holds is kept; the call 2 studs off is replanned on the real set in this plan (a
-								-- busy hitter keeps its jump in the driver instead: BotDriver.replan)
-								local function grounded(shift: number): { [number]: BotBrain.Task }
-									local w = deepCopy(c.w)
-									for _, b in w.bots do
-										if b.id == id then
-											b.busy, b.airborne = false, false
-										end
-									end
-									w.prev[id].callBall = (old.callBall :: Vector3) + Vector3.new(0, 0, shift)
-									return BotBrain.assign(w, c.team, never)
-								end
-								expect.equal(grounded(0)[id], nil, "grounded, the call holds: kept")
-								local re = grounded(2)
-								expect.truthy(re[id] ~= nil, "a missed call: the hitter gets a new task")
-								local _, stale = calledIn(re)
-								expect.equal(stale, nil, "a missed call is not kept")
-								-- a set that lands on our side is attacked from the real path; one that would cross the
-								-- net untouched is the other side's ball to the plan, with or without a call (flag 0 too)
-								-- R-194: BotBrain's side read (assignTasks' landSide) is landPos.X, or the hit side (traj.p0)
-								-- for a set that meets the net. The count is checked only on scenes clear of the net, where
-								-- every platform agrees; a scene on the line is counted, not read.
-								local landX = c.w.plan.landPos.X
-								local clear = c.w.plan.netTime == nil and math.abs(landX - NET_X) >= NET_CLEAR
-								local ours = landX * BotBrain.sideSign(c.team) > 0
-								if not clear then
-									nearNet += 1
-								elseif ours then
-									replanned += 1
-								else
-									theirs += 1
-								end
-								local attackers = 0
-								for _, task in re do
-									if task.kind == "attack" then
-										attackers += 1
-										expect.equal(
-											task.callBall,
-											nil,
-											"planned on the real set, not a call"
-										)
-									end
-								end
-								if clear then
-									expect.truthy(
-										math.abs(landX - NET_X) >= NET_CLEAR,
-										"a read scene is clear of the net"
-									)
-									expect.equal(
-										attackers,
-										if ours then 1 else 0,
-										"one attack from the real set"
-									)
-								end
-							elseif not mine then
-								-- the other team: the same plan without our calls in prev
-								readers += 1
-								local a = BotBrain.assign(deepCopy(c.w), c.team, never)
-								-- (every call of ours stripped: the called tasks become plain attacks)
+						end
+						if mine and BotBrain.callHolds(old, c.w.traj, c.w.now) then
+							kept += 1
+							-- the same world with the real set landing on the other side (a set that would cross the net
+							-- untouched: the plan reads it as the other side's ball): still kept
+							do
 								local w = deepCopy(c.w)
-								for _, t in w.prev do
-									t.callBall, t.callTakeoff = nil, nil
-								end
-								local b = BotBrain.assign(w, c.team, never)
-								sameTasks(a, b, "the other team")
+								local land = w.plan.landPos
+								local s = BotBrain.sideSign(c.team)
+								w.plan.landPos =
+									Vector3.new(-s * math.max(math.abs(land.X), 1), land.Y, land.Z)
+								w.plan.netTime = nil -- a clean crossing: BotBrain reads the side from landPos alone
+								expect.truthy(
+									math.abs(w.plan.landPos.X - NET_X) >= NET_CLEAR,
+									"the crossing scene is clear of the net"
+								)
+								expect.equal(
+									BotBrain.assign(w, c.team, never)[id],
+									nil,
+									"kept on a set that would cross the net"
+								)
+								crossing += 1
 							end
+							expect.equal(c.tasks[id], nil, "kept: the plan gives the hitter no new task")
+							local _, other = calledIn(c.tasks)
+							expect.equal(other, nil, "and nobody else a called attack")
+							-- the same world with the hitter still on the ground (a run-up, no charge yet): the call
+							-- that holds is kept; the call 2 studs off is replanned on the real set in this plan (a
+							-- busy hitter keeps its jump in the driver instead: BotDriver.replan)
+							local function grounded(shift: number): { [number]: BotBrain.Task }
+								local w = deepCopy(c.w)
+								for _, b in w.bots do
+									if b.id == id then
+										b.busy, b.airborne = false, false
+									end
+								end
+								w.prev[id].callBall = (old.callBall :: Vector3) + Vector3.new(0, 0, shift)
+								return BotBrain.assign(w, c.team, never)
+							end
+							expect.equal(grounded(0)[id], nil, "grounded, the call holds: kept")
+							local re = grounded(2)
+							expect.truthy(re[id] ~= nil, "a missed call: the hitter gets a new task")
+							local _, stale = calledIn(re)
+							expect.equal(stale, nil, "a missed call is not kept")
+							-- a set that lands on our side is attacked from the real path; one that would cross the
+							-- net untouched is the other side's ball to the plan, with or without a call (flag 0 too)
+							-- R-194: BotBrain's side read (assignTasks' landSide) is landPos.X, or the hit side (traj.p0)
+							-- for a set that meets the net. The count is checked only on scenes clear of the net, where
+							-- every platform agrees; a scene on the line is counted, not read.
+							local landX = c.w.plan.landPos.X
+							local clear = c.w.plan.netTime == nil and math.abs(landX - NET_X) >= NET_CLEAR
+							local ours = landX * BotBrain.sideSign(c.team) > 0
+							if not clear then
+								nearNet += 1
+							elseif ours then
+								replanned += 1
+							else
+								theirs += 1
+							end
+							local attackers = 0
+							for _, task in re do
+								if task.kind == "attack" then
+									attackers += 1
+									expect.equal(task.callBall, nil, "planned on the real set, not a call")
+								end
+							end
+							if clear then
+								expect.truthy(
+									math.abs(landX - NET_X) >= NET_CLEAR,
+									"a read scene is clear of the net"
+								)
+								expect.equal(attackers, if ours then 1 else 0, "one attack from the real set")
+							end
+						elseif not mine then
+							-- the other team: the same plan without our calls in prev
+							readers += 1
+							local a = BotBrain.assign(deepCopy(c.w), c.team, never)
+							-- (every call of ours stripped: the called tasks become plain attacks)
+							local w = deepCopy(c.w)
+							for _, t in w.prev do
+								t.callBall, t.callTakeoff = nil, nil
+							end
+							local b = BotBrain.assign(w, c.team, never)
+							sameTasks(a, b, "the other team")
 						end
 					end
 				end
 			end
-			print(
-				`    kept {kept} (set crossing the net untouched {crossing}), replanned {replanned}, their side {theirs}, on the net line {nearNet}, other team {readers}`
-			)
-			expect.truthy(kept >= 3, `kept calls ({kept})`)
-			expect.truthy(crossing >= 1, `a kept call on a set that would cross the net ({crossing})`)
-			expect.truthy(replanned >= 1, `replanned misses ({replanned})`)
-			expect.truthy(readers >= 3, `other-team plans checked ({readers})`)
-		end),
-		{ slow = true }
-	)
+		end
+		print(
+			`    kept {kept} (set crossing the net untouched {crossing}), replanned {replanned}, their side {theirs}, on the net line {nearNet}, other team {readers}`
+		)
+		expect.truthy(kept >= 3, `kept calls ({kept})`)
+		expect.truthy(crossing >= 1, `a kept call on a set that would cross the net ({crossing})`)
+		expect.truthy(replanned >= 1, `replanned misses ({replanned})`)
+		expect.truthy(readers >= 3, `other-team plans checked ({readers})`)
+	end)
+	test(SET_TOUCH_ROW, setTouchRow, { slow = true })
+	-- T-244 batch report, slice 6: unpinned on bfbf7249 (Dec 8, seed 8402's flag-1 match recorded on today's Config) the
+	-- row passes as it stands: kept 5 (5 on a set that would cross the net), replanned 1, their side 4, other team 5 (the
+	-- pinned row, now on its own recording: 4 / 1 / 3 / 4).
+	-- Mutant (by hand): callHolds always false fails both ("kept calls (0)").
+	test(`{SET_TOUCH_ROW} (live box)`, setTouchRow, { slow = true })
 
 	test(
 		"MatchSim (flag 1, 30 / 60 / 144 fps): every on-call tempo spike was planned before its Set touch",

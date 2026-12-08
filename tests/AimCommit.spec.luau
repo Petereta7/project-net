@@ -248,13 +248,14 @@ return function(test)
 		end
 	)
 
-	test(
-		"sim: every attack commits, no knife-edge blocks, aimCommit 0 = no commits, replay matches",
-		function()
+	local SIM_ROW =
+		"sim: every attack commits, no knife-edge blocks, aimCommit 0 = no commits, replay matches"
+	local function simRow(seed: number)
+		return function()
 			local rec = MatchRecord.record({
 				fps = 60,
 				teamSize = 6,
-				seed = 8500,
+				seed = seed,
 				difficulty = 1,
 				aimCommit = 0.15,
 				tune = { ["Bot.HumanLimits"] = 1 }, -- T-116: the > 20 commits were counted with the old limits
@@ -280,9 +281,14 @@ return function(test)
 			local r = MatchRecord.replay(rec.lines)
 			expect.truthy(r.ok, `replay {r.reason} at {r.line}`)
 			local off =
-				MatchRecord.record({ fps = 60, teamSize = 6, seed = 8500, difficulty = 1, aimCommit = 0 }, 4)
+				MatchRecord.record({ fps = 60, teamSize = 6, seed = seed, difficulty = 1, aimCommit = 0 }, 4)
 			expect.equal(off.sim.stats.aimCommits, nil)
-		end,
-		{ slow = true }
-	)
+		end
+	end
+	test(SIM_ROW, simRow(8500), { slow = true })
+	-- T-244 batch report, slice 6: on bfbf7249 (Dec 8) seed 8500 commits 19 in 28 rallies (bar > 20), so the row above keeps
+	-- its HitPre244 pin. Scan 8500-8509 x 28 rallies: commits 19 / 27 / 28 / 23 / 20 / 20 / 22 / 23 / 21 / 25, every one
+	-- committed, 0 grazes on every seed. The twin plays 8502 (28 commits, 23 touched boxes, 0 within 0.03). Mutant (by
+	-- hand): the BotDriver commit skipped (aimCommitDue always false) fails it ("commits nil").
+	test(`{SIM_ROW} (live box)`, simRow(8502), { slow = true })
 end

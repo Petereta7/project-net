@@ -169,39 +169,41 @@ return function(test)
 		)
 	end, { slow = true })
 
-	test(
-		"isolation: a Stillpoint-chance change keeps every serve spot (CRN); one shared rng does not (mutation)",
-		function()
-			local RALLIES = 12
-			-- T-225 (the human's set box + set lift, stamina +15 %): seed 42 (seed 41 left only 5 same-server rallies of 12).
-			-- A-188 (Bot.CallPrevOwner 1): seed 41 (seed 38 left only 5 same-server rallies of 12; 39 / 40 have 6, 39's
-			-- shared-rng mutation only 3; 41: 7 same, mutation 8 of 9 differ). A-155 (Bot.ChargedPeak 1): seed 38 (seed 37 left the shared-rng mutation only 2 same-server rallies of 12). T-153 (lower light passes): seed 37 (seed 36 left only 4 same-server rallies of 12). A-146 (Bot.ThreatRead 1): seed 36 (seed 35 left only 4 same-server rallies of 12). T-129: seed 35 (the 21-stud dive left seed 34 only 5 same-server rallies of 12); R-063 fix 1: seed 34 (was 33,
-			-- after A-077 item 1 31; the box-aware receive left seed 33 only 5 same-server rallies of 12)
-			local lowOn, simLow = serves(opts(42, 0.1, true), RALLIES)
-			local highOn, simHigh = serves(opts(42, 0.9, true), RALLIES)
-			-- Not vacuous: the two runs really played differently.
-			expect.truthy(
-				(simLow.stats.stillpoints or 0) ~= (simHigh.stats.stillpoints or 0),
-				"the chance change should change the Stillpoints used"
-			)
-			local same, differ = spotMismatches(lowOn, highOn)
-			expect.truthy(same >= 6, `only {same} rallies with the same serving team to compare`)
-			expect.equal(differ, 0, `CRN: {differ} of {same} serve spots moved with an unrelated param`)
+	local CRN_ROW =
+		"isolation: a Stillpoint-chance change keeps every serve spot (CRN); one shared rng does not (mutation)"
+	local function crnRow()
+		local RALLIES = 12
+		-- T-225 (the human's set box + set lift, stamina +15 %): seed 42 (seed 41 left only 5 same-server rallies of 12).
+		-- A-188 (Bot.CallPrevOwner 1): seed 41 (seed 38 left only 5 same-server rallies of 12; 39 / 40 have 6, 39's
+		-- shared-rng mutation only 3; 41: 7 same, mutation 8 of 9 differ). A-155 (Bot.ChargedPeak 1): seed 38 (seed 37 left the shared-rng mutation only 2 same-server rallies of 12). T-153 (lower light passes): seed 37 (seed 36 left only 4 same-server rallies of 12). A-146 (Bot.ThreatRead 1): seed 36 (seed 35 left only 4 same-server rallies of 12). T-129: seed 35 (the 21-stud dive left seed 34 only 5 same-server rallies of 12); R-063 fix 1: seed 34 (was 33,
+		-- after A-077 item 1 31; the box-aware receive left seed 33 only 5 same-server rallies of 12)
+		local lowOn, simLow = serves(opts(42, 0.1, true), RALLIES)
+		local highOn, simHigh = serves(opts(42, 0.9, true), RALLIES)
+		-- Not vacuous: the two runs really played differently.
+		expect.truthy(
+			(simLow.stats.stillpoints or 0) ~= (simHigh.stats.stillpoints or 0),
+			"the chance change should change the Stillpoints used"
+		)
+		local same, differ = spotMismatches(lowOn, highOn)
+		expect.truthy(same >= 6, `only {same} rallies with the same serving team to compare`)
+		expect.equal(differ, 0, `CRN: {differ} of {same} serve spots moved with an unrelated param`)
 
-			-- Mutation: the one shared sim.rng (CRN off). The extra Stillpoint draws shift the later serve spots.
-			local lowOff = serves(opts(42, 0.1, false), RALLIES)
-			local highOff = serves(opts(42, 0.9, false), RALLIES)
-			local sameOff, differOff = spotMismatches(lowOff, highOff)
-			print(
-				`    CRN seed 42: {same} same-server rallies of {RALLIES}; shared-rng mutation {differOff} of {sameOff} differ`
-			)
-			expect.truthy(
-				sameOff >= 3 and differOff > 0,
-				`shared rng: {differOff} of {sameOff} differ (the row must fail)`
-			)
-		end,
-		{ slow = true }
-	)
+		-- Mutation: the one shared sim.rng (CRN off). The extra Stillpoint draws shift the later serve spots.
+		local lowOff = serves(opts(42, 0.1, false), RALLIES)
+		local highOff = serves(opts(42, 0.9, false), RALLIES)
+		local sameOff, differOff = spotMismatches(lowOff, highOff)
+		print(
+			`    CRN seed 42: {same} same-server rallies of {RALLIES}; shared-rng mutation {differOff} of {sameOff} differ`
+		)
+		expect.truthy(
+			sameOff >= 3 and differOff > 0,
+			`shared rng: {differOff} of {sameOff} differ (the row must fail)`
+		)
+	end
+	test(CRN_ROW, crnRow, { slow = true })
+	-- T-244 batch report, slice 6: unpinned on bfbf7249 (Dec 8) seed 42 still gives 8 same-server rallies of 12, 0 moved,
+	-- and the shared-rng mutation 7 of 8 differ, so the live twin keeps the seed and its built-in mutant.
+	test(`{CRN_ROW} (live box)`, crnRow, { slow = true })
 
 	test("Paired.summary: mean, sd (n - 1), se, CI; one value; refusals", function()
 		local s = Paired.summary({ 1, 2, 3, 4 })

@@ -224,6 +224,15 @@ return function(test)
 		twoVTwoRow(3),
 		{ slow = true }
 	)
+	-- T-244 batch report, slice 6: on bfbf7249 (Dec 8; the T-244 box, the 0.33 s charge, the 0.85 s buffers) seed 3 ends 2-0,
+	-- so the (live ball) row keeps its HitPre244 pin. Re-scan seeds 1-24: a deciding set on 2, 4, 5, 11, 13-17, 19, 20 (11 of
+	-- 24), 0 invariants. The twin plays seed 4 (the row's own name seed; 1-2). Its mutant is this spec's mutation row (the
+	-- swap that doesn't move the bots).
+	test(
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live box)",
+		twoVTwoRow(4),
+		{ slow = true }
+	)
 
 	test("mutation: a swap that doesn't move the bots -> the other team serves from the side", function()
 		local real = MatchSim.swapSides

@@ -9,6 +9,7 @@
 --     (ball radius + Net.HitTolerance) on every axis; the jump fields describe a real arc (0 <= tau, apex > 0, root at or
 --     below the arc's apex height).
 
+local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
 local MatchLog = require("../src/shared/MatchLog")
 local MatchRecord = require("./MatchRecord")
@@ -30,6 +31,11 @@ local RALLIES = 12
 type Scene = { key: string, seed: number, tune: { [string]: any }? }
 local PINNED: Scene = { key = "pinned", seed = 8519, tune = { ["Bot.CommitMatch"] = 0 } }
 local LIVE: Scene = { key = "live", seed = 8538, tune = nil }
+-- T-244 batch report, slice 6: on bfbf7249 (Dec 8; the T-244 box, the 0.33 s charge, the 0.85 s buffers) 8538 audits 7 =
+-- 7 wipes + 0 reflects, so its "server's touch" row keeps a HitPre244 pin. Re-scan 8500-8559 x 12 rallies: 47 of 60 audit
+-- >= 3 blocks with both kinds; the most are 8519 (10 = 4 wipes + 6 reflects), 8510 / 8514 (9 = 4 + 5), 8516 (9 = 6 + 3).
+-- Twin = 8519 with no tune.
+local LIVE_BOX: Scene = { key = "live box", seed = 8519, tune = nil }
 
 local function record(scene: Scene, audit: boolean): { string }
 	local rec = MatchRecord.record({
@@ -45,6 +51,8 @@ end
 
 local cache: { [string]: { on: { string }, off: { string } } } = {}
 -- T-234: keyed by the charge times too (a ChargePre234 row records on 0.4 / 0.35 s, the others on 0.57 s); T-242: and the ball (SetPre242)
+-- T-244 batch report, slice 6: and the HitPre244 values (box, jump charge, buffers, bot stance speed): the pinned "(live
+-- ball)" server-touch row shared the unpinned "(live ball)" recording before
 local function runs(scene: Scene): { on: { string }, off: { string } }
 	local key = `{scene.key}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get(
 		"Receive.ChargeTime"
@@ -52,7 +60,11 @@ local function runs(scene: Scene): { on: { string }, off: { string } }
 		"Set.TopLook"
 	)}|{Tune.get("Set.LiftTop")}|{Tune.get("Receive.ArcHeight")}|{Tune.get("Receive.ArcHeightSteep")}|{Tune.get(
 		"Jump.FloatTime"
-	)}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get("Jump.RunFloatGravityCut")}`
+	)}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get("Jump.RunFloatGravityCut")}|{Tune.get(
+		"Receive.BoxForward"
+	)}|{Tune.get("Receive.BoxUp")}|{Tune.get("Receive.BoxSize.Thickness")}|{Tune.get("Jump.ChargeTime")}|{Tune.get(
+		"Receive.BufferTime"
+	)}|{Tune.get("Set.BufferTime")}|{Tune.get("Spike.BufferTime")}|{BotBrain.motion.stanceSpeed(nil)}`
 	local c = cache[key]
 	if not c then
 		c = { on = record(scene, true), off = record(scene, false) }
@@ -185,4 +197,9 @@ return function(test)
 			r[2](LIVE)
 		end)
 	end
+	-- T-244 batch report, slice 6: the server-touch twin on today's box (LIVE_BOX above). Mutant (by hand, Dec 8): the audit
+	-- line's wipe inverted fails it ("wipe = an incoming Spike in the top band").
+	test(`{ROWS[2][1]} (live box)`, function()
+		serverTouch(LIVE_BOX)
+	end)
 end
