@@ -80,6 +80,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 > **Defence vs a full-power spike (human, 10:45 PM PST Nov 28):** "reacting to a full powered spike is impossible unless you predict". Digs come from **reading the hitter and committing early** (a pre-dive, an early move); the spike speed is right as it is. Bots must defend the same way, from visible cues only.
 
 ### 3.1 Ball
+- **SPIKED's ball, exactly (human 12:4x AM PST Dec 8: "match it 100 percent"; T-252):** gravity **58.8 studs/s²** effective for every ball, **no drag, no per-touch spin**, diameter 2.3. Only the launch (speed and angle) differs per touch, fitted to the human's timings. This replaces the drag and the per-touch Spin in 3.1b when T-252 lands.
 - Ball is **not** a Roblox physics object during rallies. It follows an **analytic trajectory**
   `p(t) = p0 + v0·t + ½·g·t²` plus optional curve term (floater wobble, curve techniques).
 - Every touch creates a new `Trajectory {p0, v0, t0, curve, kind, lastToucher}` from the server.
