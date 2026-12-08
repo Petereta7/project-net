@@ -146,7 +146,7 @@ local function takeoffSnap(seed: number): Snap
 		"Jump.FloatTime"
 	)}:{Tune.get("Jump.FloatGravityCut")}:{Tune.get("Jump.RunFloatGravityCut")}:{Tune.get("Set.MaxSpeed")}:{Tune.get(
 		"Set.MaxSpeedMid"
-	)}:{Tune.get("Set.LiftMid")}`
+	)}:{Tune.get("Set.LiftMid")}:{Tune.get("Set.TopLook")}:{Tune.get("Set.LiftTop")}`
 	local hit = snapCache[key]
 	if hit then
 		return hit

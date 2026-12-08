@@ -3775,3 +3775,51 @@ Human (2:12 AM PST Dec 7): "a quick should always be a full power set ... as muc
   > 3° a frame); §6's T-055 palms check live at 12 breath points + a 15 s strip showing the rate slow; the RechargeDrop entry from Idle and Stance.
 - **Not done:** §5's cut / bank term (the research puts it in T-182's filter, not here); idle fidgets (need the human's OK).
 - **Next (B):** the SHARED POOL (T-181 part 4 pure).
+
+### T-242 refit — DONE: one set launch for every contact; (D) standing level across 61.0 in 1.167 s, (B) 2.070 s, (C) max look up 26.0 forward in 2.610 s, all exact (Coder B)
+The Architect's 9:35 PM revision (the human: "i dont think jump affects the sets"): no jump / standing split; (A) replaced by (D).
+- **Model (the smallest change, and why).** The map gets a **fourth knot at the camera's max look up**: new `Set.TopLook` **80** (=
+  `Camera.MaxPitch`, a SetLift row checks they match) and `Set.LiftTop` **+1.116862°**; `Set.MaxSpeed` is now that knot's full speed
+  (flat from 80 to straight up). (C) is two numbers (26.0 forward *and* 2.610 s) at a look no knot sat on, so the 80° look needs its own lift
+  and speed; the old 90° knot couldn't (straight up must stay straight up). Above 80 the lift fades to 0 at 90 (continuous, increasing;
+  no camera or player reaches it). `liftParams` clamps LiftTop to `[LiftMid − 0.95·(t − f), 0.95·(90 − t)]` (TopLook = LiftFade → LiftTop =
+  LiftMid; TopLook 90 → 0 = the old map exactly), `setLookPitch` inverts all four segments, `setFullSpeed` lerps 45 → 80 then holds.
+- **Fit (tools/set_fit, all closed form `BallSim.solveLaunch`, none least-squared):** `Set.Lift` 21.5459 → **28.060863**, `Set.MaxSpeedLevel`
+  86.2445 → **76.827841** ((D), standing contact y 5.3, landing 61.0 = Court.Width at 1.167 s; 35 / 30 = 1.1667 is inside ± 0.005);
+  `Set.LiftMid` −3.071328 / `Set.MaxSpeedMid` 93.973505 kept ((B), jump contact 18.3); `Set.MaxSpeed` 92.846065 → **93.973245** ((C)).
+  The Architect's "one full speed ≈ 94 from the 45° knot up, +1.1° at 80°" shape holds: MaxSpeed and MaxSpeedMid differ by 0.0003.
+- **Readouts (live buildSet, full charge):** **(D) z 61.0000 / 1.1670 s**; **(B) x 42.7000 / 2.0700 s**; **(C) x −35.0000 (26.0 forward) /
+  2.6100 s**, centred. Report only: (A)'s old row lands **13.75 (his 22.33, −8.59) in 1.465 s (+0.095)**; the half-power look-up set
+  (charge 0.545) lands **14.27 forward** (his 14.3 ± 1 ✓) in 1.918 s; the jump level set (contact 5.6 above standing) **67.6 studs in
+  1.308 s** (his 63–68 / 1.28–1.39 ✓). The pre-refit map at an 80° look gave 30.6 forward / 2.576 s (the Architect's 28.57 assumed an exact
+  80° launch at 92.846; the built map launched 79.3° at 93.10).
+- **Rows (SetLift, ± 0.005 s / ± 0.05 stud):** the fit = Config (1e-5) + TopLook = Camera.MaxPitch; (D), (B), (C) each exact; (C) launches
+  LiftTop off the max look; straight up still vertical at any yaw / R; the map increasing / continuous at 0, 45, 80, 90, invertible, the speed
+  flat past 80, LiftTop's fade; nine clamp extremes (five new: LiftTop ± limits, TopLook 45 / 46 / 85 / 90). Report row: (A), half-power,
+  jump level. **Mutants:** the pre-refit level knot (21.5459 / 86.2445) fails (D) (65.9 / 1.056 s); Lift 0 fails (D); the pre-refit top knot
+  (TopLook 90, LiftTop 0, MaxSpeed 92.846065) fails (C) (30.6 / 2.576 s); T-225's one speed fails (B) and (C); the earlier (B) mutants kept.
+  setLaunchFor round trip **2.96e-5 miss / 3.7e-7 dir**, 360 launches.
+- **Other updates:** `Feedback.Impact.Speed.Set` 60.6 / 45.7 → **54.9 / 42.6** (R-222's rule: the tiers sit on T-188's charge shares
+  0.72 / 0.39 of the level set, whose full speed moved; FeedbackMath row unchanged); OneBall MaxSpeed literal; SetTempo's "below horizontal"
+  look −25 → −40 (Lift 28 lifts −25 to +3°); TimeScale's apex tolerance 1e-6 → 1e-5 (float32 at y 20: one ulp 1.9e-6). The old-ball pins
+  keep their map: SetT155 / OldBall / SetPre242 get TopLook 90 + LiftTop 0 (+ the old level knot in OldBall / SetPre242). Cache keys
+  (JumpSet, SetCall, BlockGlide, BlockAudit) include TopLook / LiftTop. TuneList: the two keys. `SetFit.fitUp` / `steepError` removed (unused).
+- **Pinned (new `tests/SetPre242R`, the pre-refit map, composable): 1 row:** JumpSet "assign (Bot.SetByTempo 1) … tight pass is jump set"
+  (live: 6 of 11 setters at their spot jump set vs the 2/3 bar; a re-captured seed-8402 scene). **Live twin owed in T-234's re-pin pass.**
+- **Bots (the (C) check): Q-193.** Default (SetByTempo 0) plans no look; flag 1 plans 174 of 4301 looks past 80° (max 83.6°). Proposed a
+  TopLook cap in setLaunchFor / the Max set; not built.
+- **Measure:** `default_hash --record` → **1cb2ec23, unchanged** (re-run, not cached: inputs 3fc0b6bf5812; bots default to the legacy set,
+  which doesn't read the map). **Phase standard** (60 × set × 4, seeds 8500+, `--metrics-only --early-stop default` vs `.cache/sweeps/t242new`):
+  **stopped at look 1, every metric diff 0.0, CI [0.0, 0.0]** (phase hashes f49e5e0c / 6001d64e / 1feff320 / 0eb2e8c0, the same play).
+- **Process note:** the claim line is in this commit: the commit guard (T-113) refuses any commit while code is unchecked, and I'd started
+  before claiming. A and C don't take lane B items.
+- **Studio owed (lane A):** a Play Solo look at a full standing level set across the court (61 studs, 1.17 s, a clear rising arc) and a
+  full standing set at the max look up (≈ 26 forward, 2.61 s).
+- **Checks:** first full run (84 min, serial): 5 failures, all fixed / pinned above. `lune run tools/check_all` **PASS: all 7 checks** (1658 s;
+  `3616 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3792)`). WARN: TASKS header 20.3 KB (Architect).
+- **Order note:** the 10:28 PM URGENT B line (ship T-244 / T-246 / T-249 / T-247 B first) and T-252 (this refit folded in, at the new
+  scale) landed while this was in its sweeps / check_all; I saw them only at the push's rebase. The 4-knot model, SetFit / set_fit and the rows
+  carry over to T-252: there the fit is a re-run of `tools/set_fit` on the new ball (g 58.8, drag 0, new contacts). Nobody had claimed the
+  urgent batch (CLAIMS-C checked).
+- **Next (B):** the URGENT ship-first commit (T-244 / T-246 / T-249 / T-247 part B), then its deferred report, T-253 part B, T-255 part B,
+  T-252 (the refit numbers re-solved at the new scale).

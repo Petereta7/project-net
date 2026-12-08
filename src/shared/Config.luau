@@ -257,18 +257,22 @@ local Config = {
 		-- the horizontal part) at lerp(MinSpeed, MaxSpeed, charge) x power (TouchMath.buildSet). No apex / pitch tables.
 		ChargeTime = 0.57, -- T-234 human 2:05 AM Dec 7 (measured, was 0.35); T-096: s, hold F / R this long for a full set charge (0 -> 1)
 		MinSpeed = 33.4, -- T-155 TUNE (was 20, T-096 part 1b), studs/s at charge 0 (a tap): straight up rises 6.6 studs = 1.3 x CharacterHeight above contact and is back at the hands in 0.96 s at TimeScale 0.85 (the tap-set clip; one-ball feel g 80, drag 0.2; tools/ball_fit)
-		MaxSpeed = 92.846065, -- T-242 fit (tools/set_fit), was 94.936 (T-225 least squares with (B)): the straight-up full speed, (C) back on the floor in 2.610 s (exact). T-225 fit, was 63.5. T-155 TUNE (was 56: human 2:05 PM Nov 30, Q-066 (c) 51 -> 56), studs/s at charge 1: on the one-ball feel (g 80, drag 0.2) a 45° look still lands ~43.7 studs away at the contact height (43.6 at 56 on the old Set feel) and the outside pin is reachable at High (62.4 of 63.5)
+		MaxSpeed = 93.973245, -- T-242 refit (tools/set_fit, 9:35 PM Dec 7), was 92.846065 (the straight-up knot): the full speed at a TopLook (80°) look and above, (C) a standing set at the max look up lands 26.0 studs forward in 2.610 s (exact). T-242 fit, was 94.936 (T-225 least squares with (B)). T-225 fit, was 63.5. T-155 TUNE (was 56: human 2:05 PM Nov 30, Q-066 (c) 51 -> 56), studs/s at charge 1: on the one-ball feel (g 80, drag 0.2) a 45° look still lands ~43.7 studs away at the contact height (43.6 at 56 on the old Set feel) and the outside pin is reachable at High (62.4 of 63.5)
 		-- T-225 (human 9:13 / 9:17 / 9:27 AM Dec 6, GDD 3.5): the set rises a little above the look. T-242: launch pitch =
 		-- look + lift, full speed piecewise linear in the look with knots level (Lift, MaxSpeedLevel), LiftFade (LiftMid,
-		-- MaxSpeedMid) and straight up (0, MaxSpeed) (TouchMath.setLaunchPitch / setFullSpeed). Fitted by tools/set_fit to his timed full jump sets from our baseline (contact = the full standing
-		-- jump's root apex + BoxUp) and his standing straight-up set.
-		Lift = 21.5459, -- T-225 fit, degrees: (A) a level look lands 2 behind their 10-ft line in 1.37 s (exact)
+		-- MaxSpeedMid), TopLook (LiftTop, MaxSpeed) and straight up (0, MaxSpeed) (TouchMath.setLaunchPitch / setFullSpeed).
+		-- Fitted by tools/set_fit, ONE launch for every contact (human 9:35 PM Dec 7: "i dont think jump affects the sets"):
+		-- (D) his standing level set across the court, (B) his 45° jump set from our baseline (contact = the full standing
+		-- jump's root apex + BoxUp), (C) his standing set at the max look up.
+		Lift = 28.060863, -- T-242 refit, degrees (was 21.5459, T-225 (A)): (D) a standing level look lands 61.0 studs (Court.Width) away in 1.167 s (exact)
 		LiftFade = 45, -- T-225 human ("a full power 45 degree set ... back middle"), degrees: the middle knot's look (T-242; was: no lift at / above it)
-		MaxSpeedLevel = 86.2445, -- T-225 fit, studs/s at charge 1 for a level look: (A) exact
+		MaxSpeedLevel = 76.827841, -- T-242 refit, studs/s at charge 1 for a level look (was 86.2445, T-225 (A)): (D) exact
 		-- T-242 (exact human timings, Dec 7): a knot at the LiftFade look, so (B) and (C) are each exact (one MaxSpeed could
 		-- only least-square them: (B) +0.10 s, (C) +0.053 s). TouchMath.setLaunchPitch / setFullSpeed; tools/set_fit.
 		LiftMid = -3.071328, -- T-242 fit, degrees added to a LiftFade (45°) look (negative = flatter): (B) x 42.70 in 2.070 s (exact)
 		MaxSpeedMid = 93.973505, -- T-242 fit, studs/s at charge 1 for a LiftFade (45°) look: (B) exact
+		TopLook = 80, -- T-242 refit, degrees: the top knot's look = Camera.MaxPitch (the steepest look a player can make; tests/SetLift checks they match)
+		LiftTop = 1.116862, -- T-242 refit, degrees added to a TopLook look (fading to 0 straight up): (C) 26.0 forward in 2.610 s (exact)
 		-- T-096 part 1b (tempo = timing, human 8:20 PM): set release -> planned attack contact. Only the bots
 		-- (TouchMath.setLaunchFor, part 3) and the tests use these; a player's set is never snapped to a tempo.
 		TempoQuick = 0.45, -- T-096 TUNE, s
@@ -1404,9 +1408,10 @@ local Config = {
 				-- jump serve (a Spike payload with serve = true, FeedbackMath.impactKind; the floater is always the float
 				-- row); R-222 rescale to the T-226 spike, same charge share 0.647 / 0.353; was 95 / 75
 				Serve = { Top = 124.8, Mid = 91.2 },
-				-- R-222: real speed (x TimeScale); T-188's charge shares 0.72 / 0.39 on the T-225 level set
-				-- ((33.4 + c x (86.2445 - 33.4)) x 0.85); was 55 / 45 (Config units: Top was unreachable)
-				Set = { Top = 60.6, Mid = 45.7 },
+				-- R-222: real speed (x TimeScale); T-188's charge shares 0.72 / 0.39 on the level set
+				-- ((33.4 + c x (Set.MaxSpeedLevel - 33.4)) x 0.85); T-242 refit (level 76.827841): was 60.6 / 45.7 on
+				-- T-225's 86.2445; was 55 / 45 (Config units: Top was unreachable)
+				Set = { Top = 54.9, Mid = 42.6 },
 				Receive = { Top = 90, Mid = 50 }, -- T-188, incoming (the T-189 thump's SoftSpeed / HardSpeed)
 				Dive = { Top = 90, Mid = 90 }, -- T-188, incoming: >= 90 = hard, else soft (two rows)
 			},

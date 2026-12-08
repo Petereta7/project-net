@@ -48,6 +48,10 @@ function OldBall.run(timeScale: number?, fn: (...any) -> ...any, ...: any): ...a
 		["Set.MaxSpeed"] = 56,
 		["Set.MaxSpeedMid"] = 56, -- T-242: the 45° knot too, so every look >= 45° keeps the one old speed
 		["Set.LiftMid"] = 0,
+		["Set.TopLook"] = 90, -- T-242 refit: the old map's top knot was straight up, no lift
+		["Set.LiftTop"] = 0,
+		["Set.Lift"] = 21.5459, -- T-242 refit: the level knot this helper ran on until the refit (T-225 (A))
+		["Set.MaxSpeedLevel"] = 86.2445,
 	}, fn, ...))
 	BallSim.feelFor = real
 	if not out[1] then

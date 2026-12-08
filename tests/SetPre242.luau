@@ -16,6 +16,10 @@ local SET_PRE242 = table.freeze({
 	["Set.MaxSpeed"] = 94.936,
 	["Set.MaxSpeedMid"] = 94.936,
 	["Set.LiftMid"] = 0,
+	["Set.TopLook"] = 90, -- T-242 refit: the T-225 map (level knot (A), top knot straight up)
+	["Set.LiftTop"] = 0,
+	["Set.Lift"] = 21.5459,
+	["Set.MaxSpeedLevel"] = 86.2445,
 	["Receive.ArcHeight"] = 40.598,
 	["Receive.ArcHeightSteep"] = 40.598,
 })

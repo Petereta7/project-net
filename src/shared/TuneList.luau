@@ -95,12 +95,14 @@ add("Set", "Set.TargetAboveNet", 0.2)
 add("Set", "Set.BufferTime", 0.005)
 add("Set", "Set.ChargeTime", 0.02) -- T-096
 add("Set", "Set.MinSpeed", 0.5, 2, 60) -- T-096 part 1b
-add("Set", "Set.MaxSpeed", 1, 10, 130) -- T-096 part 1b; T-225 (the look >= LiftFade full speed)
+add("Set", "Set.MaxSpeed", 1, 10, 130) -- T-096 part 1b; T-225; T-242 (the look >= TopLook full speed)
 add("Set", "Set.MaxSpeedLevel", 1, 10, 130) -- T-225: the level look's full speed
 add("Set", "Set.Lift", 0.5, 0, 40) -- T-225, degrees above a level look
 add("Set", "Set.LiftFade", 1, 41, 90) -- T-225, degrees: the middle knot's look (T-242)
 add("Set", "Set.LiftMid", 0.25, -20, 20) -- T-242, degrees added to a LiftFade look
 add("Set", "Set.MaxSpeedMid", 1, 10, 130) -- T-242: the LiftFade look's full speed
+add("Set", "Set.TopLook", 1, 45, 90) -- T-242 refit, degrees: the top knot's look (Camera.MaxPitch)
+add("Set", "Set.LiftTop", 0.25, -20, 9) -- T-242 refit, degrees added to a TopLook look
 add("Set", "Set.TempoQuick", 0.02, 0.15, 1.5) -- T-096 part 1b (bots + tests only)
 add("Set", "Set.TempoMedium", 0.02, 0.3, 2.5) -- T-096 part 1b
 add("Set", "Set.TempoHigh", 0.02, 0.5, 3) -- T-096 part 1b; 1.05 since A-108 (a)

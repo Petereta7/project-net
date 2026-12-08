@@ -15,8 +15,8 @@
 -- with the Set ball feel (the legacy set: bots, requests without a charge). T-096 part 1b: with a set charge the ball
 -- leaves along the full camera look (R mirrors the horizontal part) at lerp(Set.MinSpeed, Set.MaxSpeed, charge) x power;
 -- T-225: lifted up to Set.Lift (fading out by a Set.LiftFade look) at a full speed from Set.MaxSpeedLevel (level) to
--- Set.MaxSpeed (TouchMath.setLaunchPitch / setFullSpeed); T-242: a third knot at the LiftFade look (Set.LiftMid,
--- Set.MaxSpeedMid), so the 45° and the straight-up set each have their own full speed.
+-- Set.MaxSpeed (TouchMath.setLaunchPitch / setFullSpeed); T-242: knots at the LiftFade look (Set.LiftMid,
+-- Set.MaxSpeedMid) and the camera's max look up (Set.TopLook, Set.LiftTop, Set.MaxSpeed), one launch for every contact.
 -- Set hitbox (R-007): yaw-only box from the waist to just above the head (TouchMath.setBox).
 --
 -- Receive hitbox (T-021, R-006): an oriented box, a thin slab at the body centre, front edge low (TouchMath.receiveBox). The
@@ -212,21 +212,32 @@ function TouchMath.parseSetCharge(value: unknown): (boolean, number?)
 end
 
 -- T-225 (human 9:13 / 9:17 / 9:27 AM PST Dec 6, GDD 3.5): a set doesn't leave exactly along the look; it rises a little.
--- T-242 (exact human timings, Dec 7): the map is piecewise linear in the look with three knots, level (0), Set.LiftFade
--- (f, the 45° look) and straight up (90):
+-- T-242 (exact human timings, Dec 7): the map is piecewise linear in the look with four knots, level (0), Set.LiftFade
+-- (f, the 45° look), Set.TopLook (t, the camera's max look up, Camera.MaxPitch 80) and straight up (90):
 --   launch pitch = look + lift(look), lift = Set.Lift below and at level, lerp(Set.Lift, Set.LiftMid, look / f) up to f,
---   lerp(Set.LiftMid, 0, (look - f) / (90 - f)) above it (straight up stays straight up);
+--   lerp(Set.LiftMid, Set.LiftTop, (look - f) / (t - f)) up to t, lerp(Set.LiftTop, 0, (look - t) / (90 - t)) above it
+--   (straight up stays straight up; the t..90 part only keeps the map continuous: no camera looks past t);
 --   full speed = Set.MaxSpeedLevel below and at level, lerp(MaxSpeedLevel, Set.MaxSpeedMid, look / f) up to f,
---   lerp(MaxSpeedMid, Set.MaxSpeed, (look - f) / (90 - f)) above it.
--- Before T-242 the f knot was (lift 0, MaxSpeed): one speed for the 45° and the straight-up set (least-squared). The
--- lifts are capped (liftParams) so the pitch map stays strictly increasing (setLookPitch inverts it).
-local function liftParams(): (number, number, number)
+--   lerp(MaxSpeedMid, Set.MaxSpeed, (look - f) / (t - f)) up to t, Set.MaxSpeed above it.
+-- T-242 refit (9:35 PM Dec 7): one launch for every contact (a jump only raises the contact); the top knot was at 90
+-- (TopLook 90, LiftTop 0 = the map before the refit). The lifts are capped (liftParams) so the pitch map stays strictly
+-- increasing (setLookPitch inverts it).
+local function liftParams(): (number, number, number, number, number)
 	local f = math.clamp(Tune.get("Set.LiftFade"), 1e-3, 90)
+	local t = math.clamp(Tune.get("Set.TopLook"), f, 90)
 	local lift = math.clamp(Tune.get("Set.Lift"), 0, f * 0.95)
 	local mid = if 90 - f < 1e-6
 		then 0
 		else math.clamp(Tune.get("Set.LiftMid"), lift - f * 0.95, (90 - f) * 0.95)
-	return lift, f, mid
+	local top
+	if 90 - t < 1e-6 then
+		top = 0
+	elseif t - f < 1e-6 then
+		top = mid
+	else
+		top = math.clamp(Tune.get("Set.LiftTop"), mid - (t - f) * 0.95, (90 - t) * 0.95)
+	end
+	return lift, f, mid, t, top
 end
 
 -- T-225: the level-side lift's fade (1 = at a level look or below, 0 = at / above Set.LiftFade) for a look `lookPitch`
@@ -239,23 +250,25 @@ function TouchMath.setLiftFade(lookPitch: number): number
 	return math.clamp(1 - lookPitch / f, 0, 1)
 end
 
--- T-242: the weight of the straight-up knot (0 at / below Set.LiftFade, 1 straight up) for a look `lookPitch` degrees
--- above level.
-local function steepWeight(lookPitch: number, f: number): number
-	if 90 - f < 1e-6 then
-		return if lookPitch >= 90 then 1 else 0
+-- T-242: the weight (0..1) of the upper knot `b` against the lower knot `a` for a look `lookPitch` degrees above level
+-- (0 at / below a, 1 at / above b; a step at b when the segment is empty).
+local function segWeight(lookPitch: number, a: number, b: number): number
+	if b - a < 1e-6 then
+		return if lookPitch >= b then 1 else 0
 	end
-	return math.clamp((lookPitch - f) / (90 - f), 0, 1)
+	return math.clamp((lookPitch - a) / (b - a), 0, 1)
 end
 
--- T-225: the launch pitch (degrees) of a set whose look is `lookPitch` degrees above level (T-242: three knots).
+-- T-225: the launch pitch (degrees) of a set whose look is `lookPitch` degrees above level (T-242: four knots).
 function TouchMath.setLaunchPitch(lookPitch: number): number
-	local lift, f, mid = liftParams()
+	local lift, f, mid, t, top = liftParams()
 	if lookPitch <= f then
 		local w = TouchMath.setLiftFade(lookPitch)
 		return lookPitch + mid + (lift - mid) * w
+	elseif lookPitch <= t then
+		return lookPitch + mid + (top - mid) * segWeight(lookPitch, f, t)
 	end
-	return lookPitch + mid * (1 - steepWeight(lookPitch, f))
+	return lookPitch + top * (1 - segWeight(lookPitch, t, 90))
 end
 
 -- T-225: the inverse of setLaunchPitch: the look pitch that launches at `launchPitch` degrees; nil below the map's
@@ -264,11 +277,14 @@ function TouchMath.setLookPitch(launchPitch: number): number?
 	if launchPitch ~= launchPitch or launchPitch > 90 + 1e-9 then
 		return nil
 	end
-	local lift, f, mid = liftParams()
+	local lift, f, mid, t, top = liftParams()
 	local look
-	if launchPitch >= f + mid then
-		-- launch = look + mid (90 - look) / (90 - f) on f..90 (slope 1 - mid / (90 - f) > 0)
-		look = if 90 - f < 1e-6 then 90 else f + (launchPitch - f - mid) * (90 - f) / (90 - f - mid)
+	if launchPitch >= t + top then
+		-- launch = look + top (90 - look) / (90 - t) on t..90 (slope 1 - top / (90 - t) > 0)
+		look = if 90 - t < 1e-6 then 90 else t + (launchPitch - t - top) * (90 - t) / (90 - t - top)
+	elseif launchPitch >= f + mid then
+		-- launch = look + mid + (top - mid) (look - f) / (t - f) on f..t (slope 1 + (top - mid) / (t - f) > 0)
+		look = if t - f < 1e-6 then f else f + (launchPitch - f - mid) * (t - f) / (t - f + top - mid)
 	elseif launchPitch >= lift then
 		-- launch = lift + look (f + mid - lift) / f on 0..f (slope > 0)
 		look = (launchPitch - lift) * f / (f + mid - lift)
@@ -282,19 +298,19 @@ function TouchMath.setLookPitch(launchPitch: number): number?
 end
 
 -- T-225: the full-power (charge 1) set speed before power and TimeScale for a look `lookPitch` degrees above level
--- (nil = straight up: Set.MaxSpeed). T-242: three knots (level, LiftFade, straight up).
+-- (nil = straight up: Set.MaxSpeed). T-242: four knots (level, LiftFade, TopLook; flat from TopLook to straight up).
 function TouchMath.setFullSpeed(lookPitch: number?): number
 	local level, midSpeed, steep =
 		Tune.get("Set.MaxSpeedLevel"), Tune.get("Set.MaxSpeedMid"), Tune.get("Set.MaxSpeed")
 	if lookPitch == nil then
 		return steep
 	end
-	local _, f = liftParams()
+	local _, f, _, t = liftParams()
 	if lookPitch <= f then
 		local w = TouchMath.setLiftFade(lookPitch)
 		return midSpeed + (level - midSpeed) * w
 	end
-	return midSpeed + (steep - midSpeed) * steepWeight(lookPitch, f)
+	return midSpeed + (steep - midSpeed) * segWeight(lookPitch, f, t)
 end
 
 -- T-096 part 1b (GDD 3.5, human 8:12 PM): launch speed of a charged set before power: lerp(Set.MinSpeed, the full

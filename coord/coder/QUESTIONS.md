@@ -2213,3 +2213,11 @@ delete tasks (or the decision) retag them.
   rises 0.07 at full charge, no joint changes, no rate cost (the raise is a Root offset; the descent stays the pose's). Rows: a standing
   charge at 0 / 0.5 / 1.0 charge, soles >= rest - 0.02, with a mutant (guard off) at -0.09; ApproachCatchUp rows 2 / 3 re-run (the swing
   want becomes rest - 0.02 for both feet). Client pose only, hash unchanged. Until you answer, R-231 stays as built.
+### Q-193 — T-242 refit: bot sets can still plan a look past the camera's 80° (Coder B)
+T-242 (C) asked "bots never look past 80 either: check". **They can, but only with `Bot.SetByTempo 1`.** `TouchMath.setLaunchFor` and
+the Max set (`BotBrain`, `setLookFor` of the solved launch) invert the whole map, which now runs to 90 (the TopLook..90 part only keeps it
+continuous). Measured (tools/_scratch, 4 seeds x 30 rallies, difficulty 1): flag 0 (default) makes **0** planned looks (legacy set);
+flag 1 makes 4301 `setLookFor` looks, **174 past 80° (max 83.6°)**; `setLookAtCharge` (the full-power Quick) maxes at 72.8°. These are
+planner looks, not all of them taken. The default hash doesn't move (flag 0).
+- **Proposed:** in `setLaunchFor` and the Max set, return nil (that tempo can't reach) when the look's pitch is past `Set.TopLook`, so a bot
+  only makes sets a player can; a flag-1 row + mutant. Small, lane B, hash unchanged at flag 0. Not built: say if you want it (or a task).

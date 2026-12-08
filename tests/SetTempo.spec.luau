@@ -109,8 +109,9 @@ return function(test)
 					end
 				end
 			end
-			-- a look below horizontal goes down: no flight back to the contact height
-			local down = setFrom(CONTACT, aimAt(-25), 0.5)
+			-- a look below horizontal goes down: no flight back to the contact height (T-242 refit: Set.Lift 28.06 lifts a
+			-- -25° look to +3°, so the look is -40: launched at -11.9°)
+			local down = setFrom(CONTACT, aimAt(-40), 0.5)
 			expect.truthy(down.v0.Y < 0, "below horizontal: launched downward")
 			expect.equal(TouchMath.setFlightTime(down), nil)
 			-- a zero look falls back to the facing (horizontal)

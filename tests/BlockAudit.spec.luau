@@ -49,10 +49,10 @@ local function runs(scene: Scene): { on: { string }, off: { string } }
 	local key = `{scene.key}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get(
 		"Receive.ChargeTime"
 	)}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedMid")}|{Tune.get("Set.LiftMid")}|{Tune.get(
-		"Receive.ArcHeight"
-	)}|{Tune.get("Receive.ArcHeightSteep")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get(
-		"Jump.RunFloatGravityCut"
-	)}`
+		"Set.TopLook"
+	)}|{Tune.get("Set.LiftTop")}|{Tune.get("Receive.ArcHeight")}|{Tune.get("Receive.ArcHeightSteep")}|{Tune.get(
+		"Jump.FloatTime"
+	)}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get("Jump.RunFloatGravityCut")}`
 	local c = cache[key]
 	if not c then
 		c = { on = record(scene, true), off = record(scene, false) }

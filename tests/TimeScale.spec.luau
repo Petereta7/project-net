@@ -330,7 +330,7 @@ return function(test)
 				expect.near(
 					Trajectory.positionAt(tr, Trajectory.apexTime(tr)).Y,
 					apex1,
-					1e-6,
+					1e-5, -- T-242 refit: the apex near y 20 is float32 (one ulp 1.9e-6); was 1e-6
 					`{tempo}: apex height`
 				)
 			end

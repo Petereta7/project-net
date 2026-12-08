@@ -55,12 +55,12 @@ return function(test)
 	-- found on that ball; on the T-226 spike the Spike gravity is 76.73, not 116, by design. tests/SpikeBallFit pins the T-226
 	-- spike; the Serve / Block / Feint parts of this row read the same values on both balls.
 	test(
-		"T-155 calibration: Ball.TimeScale 0.85, Ball.Drag 0.2, Set.MinSpeed 33.4, Set.MaxSpeed 92.846065 (T-242 fit; was 94.936 T-225, 63.5)",
+		"T-155 calibration: Ball.TimeScale 0.85, Ball.Drag 0.2, Set.MinSpeed 33.4, Set.MaxSpeed 93.973245 (T-242 refit; was 92.846065, 94.936 T-225, 63.5)",
 		function()
 			expect.equal(Config.Ball.TimeScale, 0.85)
 			expect.equal(Config.Ball.Drag, 0.2)
 			expect.equal(Config.Set.MinSpeed, 33.4)
-			expect.equal(Config.Set.MaxSpeed, 92.846065) -- T-242 straight-up knot (tests/SetLift.spec fits it; was 94.936, 63.5)
+			expect.equal(Config.Set.MaxSpeed, 93.973245) -- T-242 refit: the TopLook (80°) knot (tests/SetLift.spec fits it; was 92.846065 straight up, 94.936, 63.5)
 			expect.equal(Tune.get("Ball.TimeScale"), 0.85)
 		end
 	)
