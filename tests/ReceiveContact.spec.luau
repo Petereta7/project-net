@@ -1479,7 +1479,10 @@ return function(test)
 		end
 	)
 
-	local function row24()
+	-- A-253: `forearmOnly` (the live twin) keeps the points the forearm platform meets in play: a ball centre under
+	-- HighReceive's soft threshold (HandsY above the root; the row's ball is soft, under DigSpeed). The rest go to the
+	-- hands overhead (T-213's rows), so they're counted and printed, not gated.
+	local function row24(forearmOnly: boolean?)
 		do
 			local box, size = TouchMath.receiveBox(ROOT, 1)
 			local sweet = ReceiveContact.sweetSpot(ROOT, P)
@@ -1494,6 +1497,23 @@ return function(test)
 				end
 			end
 			local vIn = Vector3.new(-30, -12, 0)
+			local HR = Config.Anim.HighReceive
+			local hands = 0
+			if forearmOnly then
+				expect.truthy(
+					vIn.Magnitude < P.DigSpeed,
+					"row 24: the row's ball is a soft one (HandsY applies)"
+				)
+				local kept = {}
+				for _, pt in pts do
+					if HR.On == 1 and pt.Y - ROOT.Position.Y >= HR.HandsY then
+						hands += 1
+					else
+						table.insert(kept, pt)
+					end
+				end
+				pts = kept
+			end
 			local armsOnly, withBody, withCheat, worse = 0, 0, 0, 0
 			local sumArms, sumBody = 0, 0
 			local worstSkew = 0
@@ -1559,8 +1579,9 @@ return function(test)
 			end
 			print(
 				string.format(
-					"[ReceiveContact] row 24: %d box points (ball centre at the touch): platform within 0.15 arms only %d (%.0f %%), with the body layer %d (%.0f %%), + the 0.5 cheat %d (%.0f %%); mean gap %.2f -> %.2f",
+					"[ReceiveContact] row 24: %d box points (ball centre at the touch; %d more to the hands overhead): platform within 0.15 arms only %d (%.0f %%), with the body layer %d (%.0f %%), + the 0.5 cheat %d (%.0f %%); mean gap %.2f -> %.2f",
 					#pts,
+					hands,
 					armsOnly,
 					100 * armsOnly / #pts,
 					withBody,
@@ -1589,14 +1610,21 @@ return function(test)
 		"row 24: the body layer moves the platform out to the ball (realised reach on the box points)",
 		row24
 	)
-	-- T-244 batch report, the live twin: the same grid on today's box (centre 0.55 ahead / 0.95 up, 3.9 thick). It fails
-	-- (Dec 8, unpinned: 243 points, within 0.15 arms only 2, with the body layer 14, mean gap 3.53 -> 2.48 = -29.7 %, the
-	-- bar >= 30 %): the box reaches further from the sweet spot than the layer's budget, so the body layer can't close it.
-	-- Q-198 (the receive body / nudge on today's box, A-249's re-measure); the twin goes live with that fix.
+	-- T-244 batch report, the live twin: the same grid on today's box (centre 0.55 ahead / 0.95 up, 3.9 thick). On all
+	-- 243 points it fails (Dec 8: within 0.15 arms only 2, with the body layer 14, mean gap 3.53 -> 2.48 = -29.7 %, the
+	-- bar >= 30 %); no per-axis budget cap moves it (A-253, each cap x 1.3-2: 2.43-2.52), because the top face's ball
+	-- centres sit 3.25 above the sweet spot. Those (117 of 243) are HighReceive's: a soft ball centred >= HandsY above the
+	-- root is met by the hands overhead (T-213), never by the forearms. A-253: the twin gates the 126 forearm points
+	-- (3.39 -> 1.93, -43 %; within 0.15 arms only 1, with the body layer 12; forearmOnly off: -29.7 %). It still fails the
+	-- "seldom further" bar: 3 of 126 (bar 2 %) mid-plane points get 0.37-0.42 further, (+-1.38, 0.26, 0) via any High
+	-- share in `body` (Waist-only zones: 0.02; HighY 2.2-3.0 leaves them at 0.60-0.65) and (0, 0.75, 0.85) via the
+	-- sit-back's Root shift (without it 0.21). Q-200.
 	test(
 		"row 24: the body layer moves the platform out to the ball (realised reach on the box points) (live box)",
-		row24,
-		{ pending = "T-244 live box: Q-198" }
+		function()
+			row24(true)
+		end,
+		{ pending = "T-244 live box: Q-200" }
 	)
 
 	test(
@@ -4855,9 +4883,11 @@ return function(test)
 			end
 			return out
 		end
-		local function withEase(e: number): ReceiveContact.Params
+		-- A fixed ease of `e` s (A-253: TcEaseGain 0, so the ease doesn't grow with the switch); `gain` overrides it
+		local function withEase(e: number, gain: number?): ReceiveContact.Params
 			local q = table.clone(P) :: any
 			q.TcEase = e
+			q.TcEaseGain = gain or 0
 			return q
 		end
 
@@ -5015,11 +5045,62 @@ return function(test)
 			expect.truthy(s2.from ~= nil, "eases (w changes)")
 		end)
 
-		local function row55()
+		-- A-253 (3): `live` (the twin) also shows the fixed ease (TcEaseGain 0, today's before) breaking the bar on the
+		-- T-244 box, where the arming switch is ~4 x the slab's
+		test(
+			"row 54b (A-253): the ease grows with the switch: max(TcEase, min(TcEaseGain x |dtc|, TcEaseMax)), capped by tc - now",
+			function()
+				local p = withEase(0.067, 3.5)
+				local q = p :: any
+				q.TcEaseMax = 0.25
+				-- each case: a raw tc settled at `t0` (two frames), then a switch to `t1` at `now`: the ease's duration
+				local function durFor(t0: number, t1: number, now: number): number?
+					local e: ReceiveContact.TcEase = {}
+					ReceiveContact.tcEase(e, t0, now - 2 / 60, p, 1 / 60)
+					ReceiveContact.tcEase(e, t0, now - 1 / 60, p, 1 / 60)
+					ReceiveContact.tcEase(e, t1, now, p, 1 / 60)
+					return e.dur
+				end
+				-- now 10, the weights ramp there (tc - IkLead .. tc - IkFull), so every switch below eases
+				expect.near(
+					durFor(10.2, 10.181, 10) :: number,
+					0.067,
+					1e-9,
+					"a slab-sized 0.019 switch keeps TcEase (3.5 x 0.019 < 0.067)"
+				)
+				expect.near(durFor(10.35, 10.28, 10) :: number, 3.5 * 0.07, 1e-9, "a 0.07 switch eases 0.245")
+				expect.near(
+					durFor(10.4, 10.3, 10) :: number,
+					0.25,
+					1e-9,
+					"a 0.1 switch is capped at TcEaseMax"
+				)
+				expect.near(
+					durFor(10.2, 10.12, 10) :: number,
+					0.12,
+					1e-9,
+					"the cap tc - now still holds (0.12 < 0.28)"
+				)
+				-- gain 0 is the fixed ease
+				local f = withEase(0.067)
+				local e: ReceiveContact.TcEase = {}
+				ReceiveContact.tcEase(e, 10.25, 10 - 2 / 60, f, 1 / 60)
+				ReceiveContact.tcEase(e, 10.25, 10 - 1 / 60, f, 1 / 60)
+				ReceiveContact.tcEase(e, 10.18, 10, f, 1 / 60)
+				expect.near(e.dur :: number, 0.067, 1e-9, "gain 0: TcEase")
+				-- Config: built off (gain 0, today's fixed ease) until Q-200; the cap is on file
+				expect.equal(P.TcEaseGain, 0, "Config TcEaseGain (off until Q-200)")
+				expect.equal(P.TcEaseMax, 0.25, "Config TcEaseMax")
+			end
+		)
+
+		local function row55(live: boolean?)
+			local P = if live then withEase(P.TcEase, 3.5) else P -- A-253: the twin runs the proposed gain (Q-200)
 			do
 				local lines = {}
 				local bad = {}
 				local offBreaks = false
+				local fixedBreaks = false
 				for _, fps in FPS do
 					for _, ball in Q156 do
 						local name, side, y = ball[1] :: string, ball[2] :: number, ball[3] :: number
@@ -5038,6 +5119,12 @@ return function(test)
 							local off = easeRun(withEase(0), traj, fps, entry - lead)
 							if lead == 0.17 and off.dw > 1.5 * u.dw then
 								offBreaks = true
+							end
+							if live then
+								local fixed = easeRun(withEase(P.TcEase), traj, fps, entry - lead)
+								if fixed.dw > 1.5 * u.dw or fixed.dbw > 1.5 * u.dbw then
+									fixedBreaks = true
+								end
 							end
 							line ..= string.format(
 								" | %.2f: %.3f / %.3f (off %.3f / %.3f)",
@@ -5060,19 +5147,30 @@ return function(test)
 					offBreaks,
 					"with TcEase 0 the 0.17 arming breaks the bar (the row sees the pop)"
 				)
+				if live then
+					expect.truthy(
+						fixedBreaks,
+						"A-253: on the T-244 box the fixed TcEase (gain 0) breaks the bar (the scaled ease is what holds it)"
+					)
+				end
 			end
 		end
 		test(
 			"row 55 (T-202 part 2d): arming at entry - 0.17 / - 0.28 keeps dw, dbw <= 1.5 x the unarmed step",
 			row55
 		)
-		-- T-244 batch report, the live twin: the same balls on today's box. It fails (Dec 8, unpinned): the box entry is
-		-- 0.068 s before the closest approach on left-low (0.016 on the slab), so the arming's tc switch is ~4 x what TcEase
-		-- (0.067) was set for; left-low @ 30 lead 0.17: dw 0.441 vs the unarmed 0.244. Q-198; live with that fix.
+		-- T-244 batch report, the live twin: the same balls on today's box. The box entry is 0.050-0.068 s before the closest
+		-- approach (0.016-0.019 on the slab), so with the fixed TcEase 0.067 the arming step was ~4 x: 36 of 48 cells over
+		-- (left-low @ 30 lead 0.17: dw 0.441 vs the unarmed 0.244). A-253 (3): the ease grows with the switch
+		-- (TcEaseGain 3.5 x |dtc|, TcEaseMax 0.25): worst 1.43 x (centre-waist @ 60 lead 0.17: 0.177 vs 0.124); the fixed
+		-- ease fails in the same row. Pending: the gain is built off (Config 0) until Q-200 (it exposes the Rigid 0 let-go's
+		-- HipStep / skate leaks in ReceiveRigidRows 68d / 72b); the twin runs gain 3.5 explicitly and passes (Dec 8).
 		test(
 			"row 55 (T-202 part 2d): arming at entry - 0.17 / - 0.28 keeps dw, dbw <= 1.5 x the unarmed step (live box)",
-			row55,
-			{ pending = "T-244 live box: Q-198" }
+			function()
+				row55(true)
+			end,
+			{ pending = "T-244 live box: Q-200" }
 		)
 
 		test(

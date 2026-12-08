@@ -10057,3 +10057,18 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   29.8 KB (the Architect's file).
 - **Next (A):** the A-231 (a) re-measure (A-249 surface-gap bar) now that T-244 has landed; the T-244 / T-246 / T-249 Studio checks; T-202's strip when
   the human is at the PC; T-253 / T-254 / T-255 part A checks once B / C land them.
+
+### A-253 — PARTIAL, blocked on Q-200: the scaled arming ease is in (built off, gain 0), row 24's live twin measures the forearm platform's own points; both live twins pending (Coder A)
+- **Code (client pose only):** `ReceiveContact.tcEase`: an eased switch lasts `max(TcEase, min(TcEaseGain x |dtc|, TcEaseMax))`, still
+  capped by tc - now. `Anim.ReceiveContact.TcEaseGain` **0** (off = today) / `TcEaseMax` 0.25 in Config + TuneList. Off because at 3.5 it
+  makes ReceiveRigidRows 72b / 68d (Rigid 0 let-go hips / skate) fail: Q-200 item 1's table.
+- **Rows:** row 54b (new): slab-sized switch keeps TcEase, 0.07 -> 0.245, 0.1 -> capped 0.25, the tc - now cap, gain 0 = fixed. Row 54 /
+  other fixed-ease rows pin gain 0 (`withEase`). Row 55 live twin: runs gain 3.5 explicitly; **passes, worst 1.43 x** (was 36 / 48 over),
+  and asserts the fixed ease fails it; pending on Q-200 (checked un-pended: PASS). Row 24 live twin: `forearmOnly` drops the 117 points
+  HighReceive takes (soft ball centre >= HandsY above the root): 126 points, 3.39 -> 1.93 (-43 %), 12 vs 1 within 0.15; fails only
+  "seldom further" (3 interior points, Q-200 item 2); pending. No per-axis budget cap moves the all-points number (2.43-2.52). Row 33
+  live passes; row 73 live still 720 @ 30 vs 610-659 @ 60 (follows item 1).
+- **Hash:** client pose only and the new knob is 0, so behaviour is today's; **bfbf7249 measured unchanged** (`default_hash --record`, re-recorded on today's inputs).
+- **Checks:** `lune run tools/check_all` PASS (7 checks; 1603 passed + 2292 cached, 5 pending).
+- **Next (A):** Q-200's answer (likely: the Rigid 0 let-go HipStep leak inside a running ease, then flip the gain); meanwhile the A-231 (a)
+  Bots6 re-measure (A-249) and the owed T-244 / T-246 / T-249 Studio checks.

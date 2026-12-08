@@ -2348,3 +2348,35 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   back to Bot.ReadCharge; or, simplest, `Bot.ReadCharge` 1 (Q-100's info arm: read error median 0.000). Rows: the pending
   `R-093 ...: read tc within a read step of the plan (live box)` goes live in that commit; the block-timing / block-out counts before / after.
 - **Until answered:** the R-093 live-box twin asserts the gate half; the tc half is pending (`pending = "T-244 live box: Q-199"`).
+
+### Q-200 — A-253 on the T-244 box: the scaled arming ease holds row 55 but exposes Rigid 0 let-go leaks, and row 24's forearm points still have 3 "moved further" points; which way? (Coder A, 2026-12-08 PST)
+- **Measured (offline, live Config, Dec 8; the code is in, built off: `Anim.ReceiveContact.TcEaseGain` 0 = today's fixed TcEase):**
+  1. **(3) the arming ease.** `tcEase`'s duration is now `max(TcEase, min(TcEaseGain x |dtc|, TcEaseMax))`, still capped by tc - now
+     (row 54b tables). At gain 3.5 / max 0.25 (a slab-sized 0.019 switch keeps 0.067) row 55's live twin passes: **worst 1.43 x**
+     (centre-waist @ 60 lead 0.17: dw 0.177 vs the unarmed 0.124; was 36 of 48 cells over, up to 2.0 x), and the fixed ease fails in
+     the same row. **But** with it on, two Rigid 0 rows in `ReceiveRigidRows` fail, and not monotonically in the cap:
+     | TcEaseMax (gain 3.5) | row 72b (30 fps let-go hips, bar 0.200) | row 68d (skate @ 144, bar 0.05) | row 55 live |
+     |---|---|---|---|
+     | 0.25 | 0.2025 (flat-left arm -0.28, release -2) | 0.0586 (wide-right-waist armed) | pass (1.43 x) |
+     | 0.20 | **0.386** (release -1) | 0.0637 | 4 cells at 1.50-1.51 x |
+     | 0.15 | pass | 0.0532 | 14 cells over |
+     The 0.386 is ~2 x HipStep x dt on one let-go frame, so the let-go's HipStep cap leaks when the release lands inside a running ease
+     (the bisection / capLegs / replant path in `body`); it's Rigid 0 (the "before" of the pair, not the default), but the rows gate it.
+  2. **(1) + (2) row 24 on the live box.** No per-axis budget cap moves it: each of VertReach / HighY / StepReach / ForeHips /
+     HipShift / LungeReach / ArmVert / MaxLean x 1.3-2 leaves the mean gap 2.43-2.52 (bar <= 2.47). The top face's ball centres sit
+     3.25 above the sweet spot. **But 117 of the 243 points are HighReceive's** (a soft ball centred >= HandsY 1.0 above the root is met
+     by the hands overhead, T-213), never the forearms. On the **126 forearm points: 3.39 -> 1.93 (-43 %), within 0.15 arms only 1, with
+     the body layer 12** (both bars pass). It still fails "seldom further": **3 of 126** (bar 2 %), mid-plane points (inside the box,
+     not on a face) at chest height: (+-1.38, 0.26, 0) go 0.29 -> 0.66 / 0.69 through **any** High-zone share in `body` (Waist-only
+     zones: 0.02; HighY 2.2 / 2.6 / 3.0 leaves them at 0.60-0.65, so it's the `high > 1e-4` branch, not the zone height), and (0, 0.75,
+     0.85) goes 0.30 -> 0.72 through the sit-back's Root shift (without the lunge's Z: 0.21).
+  3. **Row 73** (live box, unpinned, with or without the ease): still 720 @ 30 vs 610-659 @ 60 (the 2-frame 30 fps window hits the cap):
+     it follows (1), not the ease. **Row 33**'s live twin passes as before.
+- **Proposed answer:** (a) **row 24's live twin gates the forearm points only** (the filter is in the twin, `forearmOnly`; the rest are
+  T-213's rows), and the "seldom further" bar counts face points (the entry is always on a face; the 3 are interior); if you'd rather keep
+  the interior points, the fix is in `body`'s High branch + the sit-back (lane A, its own pass, rows 23 / 25 / 27 / 28 / 51 re-run).
+  (b) **Fix the Rigid 0 let-go's HipStep leak inside a running ease first** (A, small: find which path in `body` passes the cap on the
+  release frame; 72b + 68d stay as they are), then flip `TcEaseGain` 3.5 in the same commit and un-pend row 55's twin. (c) Row 73 after
+  (a). Client pose only; hash unchanged either way.
+- **Until answered:** the gain is off (Config 0, today's behaviour); rows 24 / 55's live twins are pending on Q-200 (both coded: row 55's
+  passes with the explicit 3.5; row 24's prints the forearm split).

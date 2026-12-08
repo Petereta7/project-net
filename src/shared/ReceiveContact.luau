@@ -205,6 +205,8 @@ export type Params = {
 	LegRate: number?, -- A-219: deg/s a leg joint (hip, knee, ankle: its whole turn) may turn, any fps (720 = 12 a 60-fps frame)
 	TcEase: number, -- T-202 part 2d (A-207): s the envelope's tc read eases over after a switch (capped by the new tc)
 	TcJump: number, -- T-202 part 2d: s a frame's raw tc must move by to count as a switch (arming, an entry re-pick)
+	TcEaseGain: number?, -- A-253 (3): s of ease per s of tc switch (the ease scales with the switch's size) ...
+	TcEaseMax: number?, -- A-253 (3): ... at most this long (and never shorter than TcEase)
 }
 
 export type Contact = { tc: number, pc: Vector3, miss: number }
@@ -644,7 +646,12 @@ function ReceiveContact.tcEase(e: TcEase, raw: number, now: number, p: Params, f
 		if same then
 			e.from, e.to, e.at, e.dur = nil, nil, nil, nil
 		else
-			local dur = math.min(math.max(p.TcEase, 0), math.max(raw - now, 0))
+			-- A-253 (3): a bigger switch eases longer (the T-244 box's entry sits ~4 x further ahead of the closest
+			-- approach than the slab's), so the weights' extra step a frame stays the same share of the switch
+			local base = math.max(p.TcEase, 0)
+			local scaled =
+				math.min((p.TcEaseGain or 0) * math.abs(raw - from), math.max(p.TcEaseMax or 0, base))
+			local dur = math.min(math.max(base, scaled), math.max(raw - now, 0))
 			e.from, e.to, e.at, e.dur = from, raw, now, dur
 		end
 	elseif cur ~= nil then

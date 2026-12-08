@@ -1943,6 +1943,12 @@ local Config = {
 			-- one over min(TcEase, new tc - now) s, so arming doesn't pop the weights and the contact frame stays at full weight
 			TcEase = 0.067,
 			TcJump = 0.01,
+			-- A-253 (3) TUNE: the ease grows with the switch: min(TcEaseGain x |the tc's move|, TcEaseMax) s, never under
+			-- TcEase (a slab-sized switch, <= 0.019 s, keeps TcEase); the cap new tc - now still holds. Built OFF (gain 0 =
+			-- today's fixed TcEase) until Q-200: 3.5 / 0.25 holds row 55 on the T-244 box (worst 1.43 x) but exposes the
+			-- Rigid 0 let-go's HipStep / skate leaks (ReceiveRigidRows 68d / 72b)
+			TcEaseGain = 0,
+			TcEaseMax = 0.25,
 			-- T-202 part 2a: the platform layer drives ArmReach's Receive mode: the forearm point (not the hands) is solved onto
 			-- the ball's surface along the platform normal, weighted by the IK envelope and the reach gate (1 within the whole
 			-- budget, 0 by PredictRadius). 0 = T-161's hands-on-the-ball reach (the "before" of the human's pair).
