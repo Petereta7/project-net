@@ -122,6 +122,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   Scale check (T-060 / T-061): standing root 3.0, raised hand ≈ 6.5; a running full jump puts the hand ≈ 21 studs up ≈ 2× the 10.4 net —
   anime-style like SPIKED; blockers gain the same, so blocks still meet spikes. Tunable live (P → Jump).
 - Jump stamina = base `TUNE 8` + `TUNE 4` × charge.
+- **Open, not built (human 11:1x PM PST Dec 7, from a SPIKED client dump):** "the jump is the one that drains": held past full, SPIKED's jump bar drains back toward 0 (slow at full, twice as fast near empty). Waiting on his drain time, a pause at full or not, and what happens at empty (PICKS `jump-drain`; `docs/research/SPIKED_CLIENT_DUMP.md` §1.1). Until then the bar holds at full.
 - **Float (human 2026-11-24, T-036/T-038):** for `TUNE 0.49 s` around the apex (doubled by the human 2026-11-25, T-047) `TUNE 50 %` of gravity is cancelled, so
   the player hangs briefly (live-tunable: Float time / Float strength). Apex heights stay at the jump heights (the launch is lowered to compensate); full-jump air time 0.72 s at 7, 0.875 s at 11.2 (T-051), **0.931 s standing full (13.0), 0.982 s running full (14.8) — T-061**.
 - Tap = minimum jump. Mid-air: no double jump.
@@ -141,6 +142,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Direction = character facing (yaw). **Distance from camera pitch:** camera level → long pass;
   camera pitched up or down → short pass. `distance = lerp(short, long, 1 - |pitch|/90°) × lerp(TUNE 0.4, 1, charge) × power`
   (human 2026-11-24: a stronger receive travels farther, T-033; height does not change with charge).
+  **Clue to keep in mind (human 11:20 PM PST Dec 7, not a rule):** SPIKED's client sends the receive the camera's horizontal part, not normalised, so its length is cos(pitch); if its server scales the pass by it, the in-between looks follow a cosine, not our line in |pitch|. Try `cos(pitch)` first when an in-between receive is next fitted or measured; the level / straight-down knots stay exact (`docs/research/SPIKED_CLIENT_DUMP.md` §3.1). The hitbox windows stay 0.85 s (human 11:20 PM: "keep our hitbox times"; the dump's 0.5 / 0.75 s client waits are not hitbox times).
 - Receive arc is high and soft (good for setters): apex `TUNE 16` studs above the contact (human 2026-11-24: +33 % from 12, T-032).
 
 ### 3.5 Set (F forward / R backward)
@@ -193,6 +195,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - **Feint:** pressing RMB while charging converts to a feint: speed `TUNE 22` studs/s, aimed so the apex clears
   the highest opposing blocker's hands by `TUNE 1.5` studs (or the net top + `TUNE 3` if no blocker), landing
   within `TUNE 6` studs of the net. Stamina cost = spike cost.
+  (SPIKED aims its tip with the camera at a fixed low power; human 11:20 PM PST Dec 7: "i dont care about the tip": ours stays. Don't re-raise.)
 
 ### 3.7 Block
 - Mid-air, hold RMB. Block hitbox = box above the raised hands at the net (T-023): `TUNE` 4.6 wide × 3 tall × 1.2 deep.

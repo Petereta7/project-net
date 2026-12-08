@@ -1,0 +1,55 @@
+# SPIKED client-script dump: what it tells us (human, 11:0x–11:20 PM PST Dec 7)
+
+The human pasted parts of a decompile of SPIKED's **client** scripts (`StarterCharacterScripts.MechanicsServerSided`, the
+charge module, `Movement.Mouse`). Mechanics only: we never copy SPIKED's code, names (`ReversalCharge`, `ThrowFloat`, …) or
+assets (CLAUDE.md). **Server scripts never replicate to clients**, so a client dump cannot contain SPIKED's hitboxes, launch
+speeds or touch rules: anything server-side below is inference, never fact.
+
+## 1. Charge meters
+
+| Meter | How it moves | Notes |
+|---|---|---|
+| Charge (spike, set, receive, serve toss) | Rises every frame from 0 to the meter's `MaxCharge`, then holds | The per-frame add didn't decompile, so no fill time; ours stay the human's measured 0.57 s (T-234) and 0.33 s jump (T-246) |
+| **Jump** (the "reversal" meter, human 11:1x PM: "the jump is the one that drains") | Rises to `MaxCharge`, then **drains back to 0** while still held | Not built; see §1.1 |
+| Release | Charge → 0, loop stops | Same as ours |
+
+### 1.1 The drain (the one rate the decompile kept)
+Per frame: `V -= a / (1 + V / M) × 60 dt` (M = `MaxCharge`, a = an argument passed in; `60 dt` makes it frame-rate free).
+
+- Rate: **30 a / s at full, 60 a / s near empty** (it speeds up as the bar empties).
+- Full → empty: ∫₀ᴹ (1 + V/M) / (60 a) dV = **M / (40 a)** s. With M normalised to 1 (our charge 0..1), a = 1 / (40 D) for a measured
+  drain time D, and V(t) solves t = (V₀ − V + (V₀² − V²) / 2) / (60 a) from V₀ = 1.
+- Frame-rate check (M 100, a 1, stepped until empty): 30 fps 2.533 s, 60 fps 2.517 s, 144 fps 2.507 s, 240 fps 2.504 s
+  (continuous 2.500; the step ends within one frame).
+- **Owed by the human before a task (PICKS `jump-drain`):** the full → empty time D from a trimmed video; whether the bar pauses at full;
+  what happens at empty (stays empty / fills again / jumps by itself). Then a describe-it-back (PROTOCOL) and a lane B task: a release
+  jumps with the charge shown (a drained bar gives a lower jump, down to the tap); stamina 8 + 4 × that charge.
+
+## 2. Client waits after each action
+`task.wait` right after the action's `FireServer`: Spike 0.5, Feint 0.5, Bump 0.75, float toss 0.5, jump-serve toss 0.5, Set 0.5,
+back set 0.5, Dive 1 (two branches), Vault 0.2 / 0.2 / 0.4, stamina recharge 1 s.
+
+- Most likely a **re-press lock** (the client can't send the same action again yet). Not the hitbox: that runs on SPIKED's server.
+- **Decision (human 11:20 PM): keep our hitbox times** (`Receive` / `Set` / `Spike.BufferTime` **0.85**, T-249). No lockouts added.
+- For reference, our action poses: Spike 0.6, Feint 0.35, Receive 0.5, Set / BackSet 0.55, Dive 0.35 + 0.8 floor = 1.15 s.
+
+## 3. Aim direction sent with each action
+
+| Action | SPIKED sends | Ours | Decision |
+|---|---|---|---|
+| Spike, set, block | camera ray through the cursor | camera aim (GDD 3.6 / 3.5 / 3.7) | same |
+| Back set | camera ray with X and Z negated, Y kept | mirrors the horizontal part, keeps the elevation (GDD 3.5) | same |
+| **Tip (feint)** | camera ray + (0, 1.5, 0), not normalised, fixed power 15 | auto-aimed: apex clears the highest blocker by 1.5, lands within 6 of the net (GDD 3.6) | **Human 11:20 PM: "i dont care about the tip"**: ours stays; don't re-raise |
+| Serve tosses | the body's facing (root LookVector) + its own charge meter | fixed toss (floater 4 up; jump serve 18 up, 8 ahead) | not built; the human didn't pick it up (11:20 PM). Raise again only with serve work |
+| **Receive (bump)** | (camera X, **root** Y ≈ 0, camera Z): the camera's horizontal part, **not normalised** | facing yaw; distance and arc from \|pitch\| linear (GDD 3.4, T-242) | **Human 11:20 PM: "take the receive clue in mind"**: see §3.1 |
+
+### 3.1 The receive clue (keep in mind; not a rule)
+The vector's horizontal length is **cos(pitch)**: 1 looking level, 0.71 at 45°, 0.5 at 60°, 0 straight down; looking up shortens it
+the same way. If SPIKED's server scales the pass by that length (it can't be seen from the client), its look-down effect is a
+**cosine curve**, not our straight line in |pitch|: at 45° cos gives 0.71 of the way from short to long where ours gives 0.50.
+It fits the human's 9:56 AM observation ("look down and tap receive, the ball arcs lower with less power") and the symmetric
+look-up (A-240).
+- **Use:** the next time the receive's in-between looks are fitted or the human measures one (a 30° or 45° receive), try
+  `cos(pitch)` as the shape between the exact level and straight-down knots before adding a parameter; the knots (2.360 / 2.450 s)
+  stay exact either way.
+- Facing vs camera yaw makes no difference: SPIKED turns the character to the mouse (`Movement.Mouse`), as we face the camera.

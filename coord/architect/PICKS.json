@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-06T22:10Z",
+  "updated": "2026-12-08T07:25Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -335,6 +335,19 @@
       "recommended": "Keep the spike; make the bots' defence handle it",
       "status": "open",
       "asked": "2026-12-06"
+    },
+    {
+      "id": "jump-drain",
+      "question": "In SPIKED, when you keep holding jump after the bar is full and it drains all the way to empty, what happens?",
+      "why": "You said the jump bar drains when held past full (Dec 7, 11 PM). To copy it exactly the coders also need how long full -> empty takes (time it from a trimmed video, like your other timings; write it as a note) and whether it pauses at full first. Until then our bar stays full while held.",
+      "options": [
+        "It stays empty until I let go",
+        "It starts filling again",
+        "I jump on my own"
+      ],
+      "recommended": "It stays empty until I let go",
+      "status": "open",
+      "asked": "2026-12-08"
     }
   ]
 }
