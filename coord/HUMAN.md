@@ -742,3 +742,6 @@
   `rojo serve` itself is up (watchdog ok). The auto-mode permission check refused `tools/rojo_click.ps1` (the reconnect click), so A parked
   the Studio rows (the A-231 (a) re-measure on the T-244 box, the T-244 / T-246 / T-249 checks) and did offline work. Your own play-tests
   in Studio are on the ~6 AM code until you reconnect.
+- [ ] (Architect, 12:0x PM PST Dec 8, T-256) **When you're at the PC: copy the bought VFX Designer skill so lane A can use it.**
+  Unzip `VFX-Designer-v2.2.zip` and copy its `vfx-designer` folder to `%USERPROFILE%\.claude\skills\vfx-designer` (not into the repo).
+  Lane A then films each hit with its tools (T-256 part A item 2). The analysis is in `docs/art/vfx/VFX_DESIGNER_ANALYSIS.md`.
