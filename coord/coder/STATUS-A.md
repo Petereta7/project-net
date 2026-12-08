@@ -10072,3 +10072,37 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Checks:** `lune run tools/check_all` PASS (7 checks; 1603 passed + 2292 cached, 5 pending).
 - **Next (A):** Q-200's answer (likely: the Rigid 0 let-go HipStep leak inside a running ease, then flip the gain); meanwhile the A-231 (a)
   Bots6 re-measure (A-249) and the owed T-244 / T-246 / T-249 Studio checks.
+
+### T-181 part 4 items 1 + 2 — no drop on a touchdown; the pin's ease-out goes straight from the pin to the hold's feet (Coder A)
+- **Pick:** A-253 waits on Q-200. Every other A item needs Studio, and Studio is stale: the Rojo plugin dropped after ~6 AM (the `SyncStamp`
+  is 7f711dc, no `TcEaseGain`, `Stamina.RechargePerSecond` still 34.5 = no T-253 C). `rojo_watchdog` says ok, but the auto-mode permission
+  check refused `tools/rojo_click.ps1` (the reconnect click) → HUMAN.md "Rojo → Connect" line; Studio rows parked (A-231 (a) re-measure on the
+  T-244 box, T-244 / T-246 / T-249 checks). So I took the SHARED POOL's (6), which is A's own T-181 part 4 (A-189), claim 9e1eff9.
+- **Item 2 finding:** `PoseMath.pinFeet` already lerped in ankle space (part 3), but in the ease-out it lerped toward the **sampled pose's own
+  ankles**, and those ride the shot's Root shift mid-blend. So a hold whose feet are the pin's slid the feet out and back: Receive from Ready
+  0.142, Stance 0.069, Set / BackSet from Ready 0.059 / 0.045, Serve 0.039 (Q-139's live 0.112–0.153). **Fix:** `pinFeet(pose, feet, w,
+  release?)`: with a release pose (the shot's `"@hold"` key) and w < 1, the target is lerp(the release pose's ankles, pin, w). The feet go
+  straight from the pin to where the hold puts them, and don't move at all when those are the same. w = 1 and w = 0 are unchanged. Wired in
+  `BodyAnimator.sampleOneShot` (release = `poseKeys[#poseKeys].pose` when the last key is `"@hold"`) and mirrored in `RigBalance.shotPose`.
+- **Item 1:** `SplitStepCue.pressShot(newHold, running, touchdown?)` returns nil when `touchdown`. BodyAnimator passes this frame's landing
+  edge (`edgeShot` not nil and not Takeoff) or `st.wasAirborne` (last frame's, read before it updates). Since T-212 part A, the press plays
+  SplitDrop, not the hop, but it still stacked on Landing / BlockLanding when a bump was held through the touchdown.
+- **Rows:**
+  - `Balance.spec` "T-181 part 4: the whole pinned shot": 9 cases (Receive from charged Stance / Stance / Ready / SetReady, Set and BackSet from
+    SetReady / Ready, Serve from ServeHold) × 30 / 60 / 144 fps, every frame including the ease-out. Ankles off the pin → hold path: **0.000**
+    (bar 0.03). A frame's move beyond the path: **0.000**. Further from the pin than the hold's feet: **0.000**. Leg joints no faster than
+    before. **Mutant** (no release pose): off-path 0.039–0.142 (must be > 0.1: 0.142).
+  - The release row (ignored at w 1 / w 0) and the wiring needles (BodyAnimator + RigBalance).
+  - `StanceMoveKeys.spec` 8b: the hold change to Stance at −3 … +3 frames around a real `jumpEdgeStep` touchdown (plain and blocked jumps)
+    × 30 / 60 / 144. Nothing plays at −3 … 0; SplitDrop plays from +1. **Mutant** (no flag): the drop plays on frame 0. Row 10 adds the touchdown
+    needles. `ReceiveRecoil.spec` row 8's needle follows the new call.
+- **Pre-existing, noted (not changed):** in the offline replay (`RigBalance.shotPose`, legs only), the pinned shots' first frames turn a knee
+  774–1184 °/s (e.g. Serve LeftKnee at t = 1/60, Set from Ready LeftKnee at 0.033). These numbers are the same before and after this change.
+  The row asserts "no worse than before", not 720. If the Architect wants it, it's its own item.
+- **Not in this commit:** item 3 (re-solve the legs on the landing recovery frames, soles ≥ −0.05 at scales 0.4 / 1 / 1.3) and the Studio
+  check (the receive foot trace from Ready / SetReady, plus a bump held through a block landing: no drop), owed once Rojo reconnects.
+- **Hash:** client pose only. **bfbf7249 unchanged (measured**, `tools/default_hash`, inputs 2efcdb5dd1d0).
+- **Checks:** `[check_all] PASS: all 7 checks (173 s; cache + affected 100 of 336 specs)`; test_all 294 passed + 3607 cached + 1 unaffected +
+  5 pending = 3907. WARN: the TASKS header is 31.6 KB (the Architect's file).
+- **Next (A):** T-181 part 4 item 3; then the Studio rows once the human reconnects Rojo (A-231 (a) on the T-244 box, the T-244 / T-246 /
+  T-249 checks, this item's foot trace); A-253 on Q-200's answer.

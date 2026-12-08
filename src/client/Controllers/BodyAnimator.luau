@@ -1283,9 +1283,12 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			pose = PoseMath.addRaw(pose, ReceiveRecoil.slideRoot(slide))
 		end
 	end
+	-- T-181 part 4 (A-189 item 2): the pin's ease-out goes straight from the pinned ankles to the "@hold" key's own
+	-- (PoseMath.pinFeet's release pose), not toward the mid-blend pose's ankles that ride the shot's Root shift
+	local release = if keys[#keys].pose == "@hold" then poseKeys[#poseKeys].pose else nil
 	local pin = if pinned
 		then function(p: Pose): Pose
-			return PoseMath.pinFeet(p, pinned, PoseMath.pinWeight(keys, t, def.Easing)) -- T-181 part 3
+			return PoseMath.pinFeet(p, pinned, PoseMath.pinWeight(keys, t, def.Easing), release) -- T-181 part 3
 		end
 		else nil
 	local recoilArms: Pose? = nil
@@ -2531,8 +2534,10 @@ local function stepCharacter(
 		end
 		-- T-212 part A (audit §3): our own bump press (entering Stance) drops the weight only (SplitDrop); the hop +
 		-- drop plays on the opponent's contact (splitOnContact). Nothing while a split shot still plays.
-		local press =
-			SplitStepCue.pressShot(name, if additiveLive(st, now) then (st.additive :: OneShot).name else nil)
+		-- T-181 part 4 (A-189 item 1): not on a touchdown (this frame's landing edge, or airborne last frame)
+		local touchdown = (edgeShot ~= nil and edgeShot ~= "Takeoff") or st.wasAirborne
+		local addName = if additiveLive(st, now) then (st.additive :: OneShot).name else nil
+		local press = SplitStepCue.pressShot(name, addName, touchdown)
 		if press then
 			startOneShot(st, press)
 		end

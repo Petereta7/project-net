@@ -5,6 +5,8 @@
 -- only by RigBalance.exemptions(): pose + window + reason.
 
 local Config = require("../src/shared/Config") :: any
+local fs = require("@lune/fs")
+local PoseGuard = require("../src/shared/PoseGuard")
 local PoseMath = require("../src/shared/PoseMath")
 local RigBalance = require("./RigBalance")
 local RigFK = require("./RigFK")
@@ -596,6 +598,154 @@ return function(test)
 					`{c.name}: last frame's ankles {drift(ankles(last), ankles(c.hold))} from the hold's`
 				)
 			end
+		end
+	)
+
+	-- T-181 part 4 (A-189 item 2, Q-139 item 2): the whole shot, the pin's ease-out included, from every planted hold
+	-- the shot plays from. Each 30 / 60 / 144 fps frame the ankles sit on the straight path from the pin to the "@hold"
+	-- key's own ankles (lerp(pin, hold, 1 - w)) within 0.03, so beyond that path (the hold's own change of stance) a
+	-- frame moves a foot <= 0.03 and never further from the pin than the hold's feet + 0.03. `release` false = the
+	-- mutant (the pre-part-4 ease-out toward the mid-blend pose's own ankles, which ride the shot's Root shift).
+	local WHOLE: { { name: string, from: PoseMath.Pose, hold: PoseMath.Pose, label: string } } = {
+		{ name = "Receive", from = stance(1), hold = stance(0), label = "Stance (charged)" },
+		{ name = "Receive", from = stance(0), hold = stance(0), label = "Stance" },
+		{ name = "Receive", from = planted("Ready"), hold = planted("Ready"), label = "Ready" },
+		{ name = "Receive", from = planted("SetReady"), hold = planted("Ready"), label = "SetReady" },
+		{ name = "Set", from = planted("SetReady"), hold = planted("Ready"), label = "SetReady" },
+		{ name = "Set", from = planted("Ready"), hold = planted("Ready"), label = "Ready" },
+		{ name = "BackSet", from = planted("SetReady"), hold = planted("Ready"), label = "SetReady" },
+		{ name = "BackSet", from = planted("Ready"), hold = planted("Ready"), label = "Ready" },
+		{ name = "Serve", from = planted("ServeHold"), hold = planted("ServeHold"), label = "ServeHold" },
+	}
+	local LEG_JOINTS = { "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
+	local function legsOf(pose: PoseMath.Pose): PoseMath.Pose
+		local out = {} :: PoseMath.Pose
+		for _, j in LEG_JOINTS do
+			out[j] = pose[j]
+		end
+		return out
+	end
+	-- worst (off the pin -> hold path, a frame's move beyond the path's own step, distance from the pin beyond the hold's)
+	local function wholeRun(
+		c: { name: string, from: PoseMath.Pose, hold: PoseMath.Pose },
+		fps: number,
+		release: boolean
+	): (number, number, number, number)
+		local def = Config.Anim.OneShots[c.name]
+		local dur = RigBalance.shotDuration(c.name)
+		local feet = PoseMath.feetPin(c.from, FP.Reach, LEG.hipHalf, LEG.thigh, LEG.shin)
+		local holdA = ankles(c.hold)
+		local rate = 0
+		local prevPose: PoseMath.Pose? = nil
+		local holdFar = drift(holdA, feet.pin)
+		local off, step, far = 0, 0, 0
+		local prev: PoseMath.FeetPin? = nil
+		local prevPath: PoseMath.FeetPin? = nil
+		for f = 0, math.ceil(dur * fps) do
+			local t = math.min(f / fps, dur)
+			local w = PoseMath.pinWeight(def.Keys, t, def.Easing)
+			local pose = sampleRaw(c.name, c.from, c.hold, t)
+			pose = PoseMath.pinFeet(pose, feet, w, if release then c.hold else nil)
+			local a = ankles(pose)
+			local path = {
+				Left = holdA.Left:Lerp(feet.pin.Left, w),
+				Right = holdA.Right:Lerp(feet.pin.Right, w),
+			}
+			off = math.max(off, drift(a, path))
+			far = math.max(far, drift(a, feet.pin) - holdFar)
+			if prev and prevPath then
+				step = math.max(step, drift(a, prev) - drift(path, prevPath))
+			end
+			if prevPose then
+				rate = math.max(rate, (PoseGuard.maxStep(legsOf(prevPose), legsOf(pose))) * fps)
+			end
+			prev, prevPath, prevPose = a, path, pose
+		end
+		-- the hand-back to the hold's own pose on the shot's last frame (w 0: the hold itself)
+		if prevPose then
+			rate = math.max(rate, (PoseGuard.maxStep(legsOf(prevPose), legsOf(c.hold))) * fps)
+		end
+		return off, step, far, rate
+	end
+
+	test(
+		"T-181 part 4: the whole pinned shot (ease-out included) keeps the feet on the pin -> hold path at 30 / 60 / 144",
+		function()
+			for _, c in WHOLE do
+				for _, fps in { 30, 60, 144 } do
+					local off, step, far, rate = wholeRun(c, fps, true)
+					local _, _, _, mRate = wholeRun(c, fps, false)
+					local tag = `{c.name} from {c.label} at {fps} fps`
+					-- no leg joint faster than 720 deg/s, or than the pre-part-4 shot's legs already were
+					expect.truthy(
+						rate <= math.max(720, mRate + 1e-6),
+						`{tag}: a leg joint turns {rate} deg/s (pre-part-4 {mRate})`
+					)
+					expect.truthy(off <= 0.03, `{tag}: ankles {off} off the pin -> hold path`)
+					expect.truthy(step <= 0.03, `{tag}: a frame moves a foot {step} beyond the path`)
+					expect.truthy(far <= 0.03, `{tag}: {far} further from the pin than the hold's feet`)
+					if fps == 60 then
+						local mOff, mStep, mFar = wholeRun(c, fps, false)
+						print(
+							string.format(
+								"  [T-181 part 4] %-7s from %-16s off %.3f step %.3f far %.3f legs %.0f deg/s (pre-part-4 off %.3f step %.3f far %.3f legs %.0f deg/s)",
+								c.name,
+								c.label,
+								off,
+								step,
+								far,
+								rate,
+								mOff,
+								mStep,
+								mFar,
+								mRate
+							)
+						)
+					end
+				end
+			end
+			-- the mutant (ease-out toward the sampled pose's own ankles) fails: Q-139's live slide from Ready / SetReady
+			local worst = 0
+			for _, c in WHOLE do
+				local off = wholeRun(c, 60, false)
+				worst = math.max(worst, off)
+			end
+			expect.truthy(
+				worst > 0.1,
+				`the pre-part-4 ease-out slides the feet {worst} off the path (mutant)`
+			)
+		end
+	)
+
+	test(
+		"T-181 part 4: pinFeet's release pose is ignored at w 1 and w 0 (the pin and the shot's own pose)",
+		function()
+			local c = WHOLE[3]
+			local feet = PoseMath.feetPin(c.from, FP.Reach, LEG.hipHalf, LEG.thigh, LEG.shin)
+			local raw = sampleRaw(c.name, c.from, c.hold, 0.2)
+			local a = PoseMath.pinFeet(raw, feet, 1, planted("SetReady"))
+			local b = PoseMath.pinFeet(raw, feet, 1)
+			for _, j in { "Root", "LeftHip", "RightHip", "LeftKnee", "RightKnee" } do
+				expect.equal(a[j].pitch, b[j].pitch, `{j} at w 1`)
+			end
+			expect.equal(
+				PoseMath.pinFeet(raw, feet, 0, planted("SetReady")),
+				raw,
+				"w 0 returns the pose itself"
+			)
+			-- the wiring: BodyAnimator and RigBalance pass the "@hold" key's pose as the release
+			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			local want =
+				'local release = if keys[#keys].pose == "@hold" then poseKeys[#poseKeys].pose else nil'
+			expect.truthy(
+				string.find(src, want, 1, true) ~= nil,
+				"BodyAnimator: the release is the @hold key's pose"
+			)
+			local call = "PoseMath.pinFeet(p, pinned, PoseMath.pinWeight(keys, t, def.Easing), release)"
+			expect.truthy(string.find(src, call, 1, true) ~= nil, "BodyAnimator: pinFeet gets it")
+			local rb = fs.readFile("tests/RigBalance.luau")
+			local mirror = "PoseMath.pinFeet(q, feet, pw, release)"
+			expect.truthy(string.find(rb, mirror, 1, true) ~= nil, "RigBalance mirrors it")
 		end
 	)
 

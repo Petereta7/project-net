@@ -1726,7 +1726,11 @@ end
 -- sliding both feet along. Planted feet also cap how far the body can rise: when a point is further from its hip than
 -- its reach (feetPin: Anim.FootPin.Reach x (thigh + shin), < 1 keeps a knee bend), the Root drops just enough for both legs to
 -- reach it. Hip yaw and the knee's yaw / roll are kept; ankles are left to footPlant. w <= 0 returns `pose` itself.
-function PoseMath.pinFeet(pose: Pose, feet: FeetReach, w: number): Pose
+-- T-181 part 4 (A-189 item 2): `release` (optional) = the pose the shot hands back to (its "@hold" key). While w < 1 the
+-- target is then lerp(the release pose's ankles, pin, w) instead of the sampled pose's own ankles: those ride the
+-- shot's Root shift mid-blend, so a hold whose feet are the pin's slid them up to 0.14 and back (Q-139 item 2). The
+-- release pose's ankles are where the legs end, so the feet go straight from the pin to them (not at all when equal).
+function PoseMath.pinFeet(pose: Pose, feet: FeetReach, w: number, release: Pose?): Pose
 	if w <= 0 then
 		return pose
 	end
@@ -1737,13 +1741,18 @@ function PoseMath.pinFeet(pose: Pose, feet: FeetReach, w: number): Pose
 	local out = table.clone(pose)
 	-- the targets (pivot frame) and the Root drop that brings both within their reach
 	local pin = feet.pin
+	local released = if release and w < 1
+		then PoseMath.anklePoints(release, hipHalfWidth, thigh, shin)
+		else nil
 	local targets = {} :: { [string]: Vector3 }
 	local drop = 0
 	for _, side in SIDES do
 		local hip: JointPose = pose[SIDE_HIP[side]] or EMPTY_JOINT
 		local knee: JointPose = pose[SIDE_KNEE[side]] or EMPTY_JOINT
 		local hipPos = rootCF * Vector3.new(if side == "Left" then -hipHalfWidth else hipHalfWidth, 0, 0)
-		local own = hipPos + PoseMath.legVector(side, rot, hip, knee, thigh, shin)
+		local own = if released
+			then (released :: any)[side] :: Vector3
+			else hipPos + PoseMath.legVector(side, rot, hip, knee, thigh, shin)
 		local target = own:Lerp((pin :: any)[side] :: Vector3, math.min(w, 1))
 		targets[side] = target
 		local v = target - hipPos

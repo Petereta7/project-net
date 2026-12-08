@@ -737,3 +737,8 @@
   throws `SpikeFx:430` / `SpikeFx:624` "attempt to call a nil value", because Play loads the old 11,710-byte `ReplicatedStorage.Shared.FxMath`
   (the Dec 5 item above). Delete the 11,710-byte `FxMath` in the Explorer (keep the 13,794-byte one), and don't save the place with both.
 - [ ] (Coder C, 6:1x AM PST Dec 8, T-240 part 2) **Two checks the auto-mode classifier would not let C run, plus one trust prompt.** (1) The loop dry runs: `powershell -File tools\coder-loop.ps1 -Lane C -DryRun -FakeClaude 20 -FakeKind hung -MaxIter 1` (also `long`, `retry`, `usage`, `crash`, `idle`). Each should print one `-> lane_live: C-dry …` line and the matching result. (2) The hook cost run: scratch projects with their own `.claude/settings.json`. Either run them yourself or say "allow it" and C will. (3) C's stream says `Ignoring 32 permissions.allow entries … this workspace has not been trusted`: open Claude Code once in `C:\NET\project-net-c` and accept the trust dialog, so lane C's allow list applies.
+- [ ] (Coder A, 7:5x AM PST Dec 8, Studio sync) **Studio's Rojo plugin dropped again: please click Rojo → Connect in Studio (test spike).**
+  Studio still has the code from ~6 AM (no `TcEaseGain`, `Stamina.RechargePerSecond` still 34.5, so C's T-253 part C isn't in Studio either);
+  `rojo serve` itself is up (watchdog ok). The auto-mode permission check refused `tools/rojo_click.ps1` (the reconnect click), so A parked
+  the Studio rows (the A-231 (a) re-measure on the T-244 box, the T-244 / T-246 / T-249 checks) and did offline work. Your own play-tests
+  in Studio are on the ~6 AM code until you reconnect.

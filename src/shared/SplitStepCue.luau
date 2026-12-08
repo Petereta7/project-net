@@ -68,8 +68,12 @@ SplitStepCue.SHOTS = table.freeze({ SplitStep = true, SplitDrop = true })
 -- The additive one-shot to start when the hold changes to `newHold` (`running` = the additive one-shot playing now, nil
 -- = none): entering Stance (the bump press) plays the drop only, and nothing while a split shot already plays (its
 -- drop is in it). Every other hold change plays nothing.
-function SplitStepCue.pressShot(newHold: string?, running: string?): string?
-	if newHold ~= "Stance" then
+-- T-181 part 4 (A-189 item 1): `touchdown` = this hold change is a landing (a landing one-shot starts this frame, or the
+-- character was airborne last frame): nothing either. A bump held through the touchdown enters Stance on the landing
+-- frame, and a drop on top of Landing / BlockLanding read as a hop out of the landing (Q-139 item 1, Root +0.14). A
+-- press on any later grounded frame drops as before.
+function SplitStepCue.pressShot(newHold: string?, running: string?, touchdown: boolean?): string?
+	if newHold ~= "Stance" or touchdown == true then
 		return nil
 	end
 	if running ~= nil and SplitStepCue.SHOTS[running] == true then

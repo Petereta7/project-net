@@ -305,8 +305,10 @@ function RigBalance.shotPose(
 			feet = ReceiveRecoil.slidFeet(feet, slide)
 			p = PoseMath.addRaw(p, ReceiveRecoil.slideRoot(slide))
 		end
+		-- T-181 part 4 (A-189 item 2): as BodyAnimator, the ease-out releases toward the "@hold" key's ankles
+		local release = if def.Keys[#def.Keys].pose == "@hold" then hold else nil
 		pin = function(q: PoseMath.Pose): PoseMath.Pose
-			return PoseMath.pinFeet(q, feet, pw)
+			return PoseMath.pinFeet(q, feet, pw, release)
 		end
 	end
 	if recoilW and recoilW > 0 then

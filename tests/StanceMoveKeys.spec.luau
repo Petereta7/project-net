@@ -786,6 +786,67 @@ return function(test: any)
 		end
 	end)
 
+	-- T-181 part 4 (A-189 item 1, Q-139 item 1): a bump held through a touchdown enters Stance on the landing frame;
+	-- the drop must not play over Landing / BlockLanding. Rule 3: the hold change to Stance at -3 .. +3 frames around
+	-- the touchdown, with the real edge (PoseMath.jumpEdgeStep) and BodyAnimator's touchdown flag (this frame's
+	-- landing edge, or airborne last frame). `touchdown` ignored = the mutant (the drop on the landing frame).
+	test("8b. T-181 part 4: no drop on a touchdown hold change (-3 .. +3 frames, 30 / 60 / 144)", function()
+		expect.equal(SplitStepCue.pressShot("Stance", nil, true), nil, "a touchdown entry plays nothing")
+		expect.equal(SplitStepCue.pressShot("Stance", nil, false), "SplitDrop", "a grounded press drops")
+		expect.equal(
+			SplitStepCue.pressShot("Stance", nil, nil),
+			"SplitDrop",
+			"no flag = grounded (old callers)"
+		)
+		expect.equal(SplitStepCue.pressShot("Ready", nil, false), nil, "only Stance")
+		local LAND_MIN_AIR = Config.Anim.LandMinAir
+		for _, fps in FPS do
+			local dt = 1 / fps
+			for k = -3, 3 do
+				for _, block in { false, true } do
+					-- a jump of 0.5 s, touchdown on frame 0; the hold becomes Stance on frame k
+					local e = PoseMath.newJumpEdge()
+					local start = -math.ceil(0.5 * fps)
+					local wasAir = false
+					local fired: string? = nil
+					local mutant: string? = nil
+					local landed: string? = nil
+					for f = start - 2, 3 do
+						local now = 10 + f * dt
+						local air = f >= start and f < 0
+						if f == start then
+							e.jumpShot, e.jumpShotAt = true, now -- the take-off one-shot (startTakeoff)
+						end
+						if block and air then
+							e.blockedInAir = true
+						end
+						local edge =
+							PoseMath.jumpEdgeStep(e, air, now, if air then 10 else 0, 30, LAND_MIN_AIR)
+						if f == 0 then
+							landed = edge
+						end
+						if f == k then
+							local touchdown = (edge ~= nil and edge ~= "Takeoff") or wasAir
+							fired = SplitStepCue.pressShot("Stance", nil, touchdown)
+							mutant = SplitStepCue.pressShot("Stance", nil)
+						end
+						wasAir = air
+					end
+					local tag = `{fps} fps, Stance at frame {k}{if block then " (blocked)" else ""}`
+					expect.equal(
+						landed,
+						if block then "BlockLanding" else "Landing",
+						`{tag}: the landing edge`
+					)
+					expect.equal(fired, if k >= 1 then "SplitDrop" else nil, tag)
+					if k == 0 then
+						expect.equal(mutant, "SplitDrop", `{tag}: without the flag the drop plays (mutant)`)
+					end
+				end
+			end
+		end
+	end)
+
 	-- Row 9: the drawn additive when the opponent's SplitStep replaces a running SplitDrop at drop frame k: the new
 	-- shot from @zero + the drop's last drawn delta x carryWeight (BodyAnimator's additive path). `carry` false = the
 	-- mutant (the replaced delta dropped at once).
@@ -899,6 +960,14 @@ return function(test: any)
 				"the press goes through pressShot on the new hold"
 			)
 			expect.equal(count("startOneShot(st, press)"), 1, "and pressShot's answer is what starts")
+			-- T-181 part 4: the touchdown flag is this frame's landing edge or last frame's airborne, read before
+			-- st.wasAirborne is updated
+			expect.equal(
+				count('local touchdown = (edgeShot ~= nil and edgeShot ~= "Takeoff") or st.wasAirborne'),
+				1,
+				"pressShot's touchdown flag"
+			)
+			expect.equal(count("SplitStepCue.pressShot(name, addName, touchdown)"), 1, "passed to pressShot")
 			expect.equal(
 				count("SplitStepCue.carryWeight("),
 				2,

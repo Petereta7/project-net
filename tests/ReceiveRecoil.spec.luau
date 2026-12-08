@@ -305,7 +305,7 @@ return function(test)
 				return i :: number
 			end
 			-- the recoil gets the shot's pin (it plays around it); without a recoil the pin runs alone, as before
-			find("return PoseMath.pinFeet(p, pinned, PoseMath.pinWeight(keys, t, def.Easing))")
+			find("return PoseMath.pinFeet(p, pinned, PoseMath.pinWeight(keys, t, def.Easing), release)") -- T-181 part 4
 			-- whitespace-free compare (stylua wraps the call)
 			local flat = string.gsub(src, "%s", "")
 			expect.truthy(
