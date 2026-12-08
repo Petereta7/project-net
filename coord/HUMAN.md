@@ -745,3 +745,9 @@
 - [ ] (Architect, 12:0x PM PST Dec 8, T-256) **When you're at the PC: copy the bought VFX Designer skill so lane A can use it.**
   Unzip `VFX-Designer-v2.2.zip` and copy its `vfx-designer` folder to `%USERPROFILE%\.claude\skills\vfx-designer` (not into the repo).
   Lane A then films each hit with its tools (T-256 part A item 2). The analysis is in `docs/art/vfx/VFX_DESIGNER_ANALYSIS.md`.
+- [ ] (Architect, 1:4x PM PST Dec 8, T-256) **VFX: the tuned skill + what only you can unblock** (full list in the chat, most-blocking first):
+  1. At the PC: Studio (test spike) Command Bar: `for _,c in game.ReplicatedStorage.Shared:GetChildren() do if c.Name=="FxMath" then print(#c.Source) if #c.Source<12500 then c:Destroy() end end end`, then Plugins → Rojo → Connect, Ctrl+S (never publish).
+  2. At the PC: in each of `C:\NET\project-net`, `-b`, `-c` run `claude` once and accept "trust this folder" (lane C logs "Ignoring 32 permissions.allow entries … not been trusted"), then `/exit`.
+  3. Install the tuned skill from the chat's `VFX-Designer-NET.zip` to `%USERPROFILE%\.claude\skills\vfx-designer` (not the repo), plus Python 3.12, Node LTS, ffmpeg (`winget install Python.Python.3.12 OpenJS.NodeJS.LTS Gyan.FFmpeg`), then `python -m pip install numpy pillow opencv-python scipy windows-capture`; `python <skill>\scripts\tools\mediakit.py` prints the encoder it found.
+  4. Reference clips (4–8 s, 720p60, each < 10 MB) of each touch from SPIKED / Volleyball Legends play into a Drive folder "NET VFX reference" shared with ardajoihn@gmail.com (reference only; never in the repo).
+  5. Paint the 8 prompts in the skill's `references/prompts/net-volleyball-prompts.md` with ChatGPT image (or Gemini) and share the PNGs the same way.

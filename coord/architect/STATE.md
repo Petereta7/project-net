@@ -3,7 +3,7 @@
 - **Last reviewed commit:** beae005 (scheduled 1:0x PM Dec 8: C 36712043 T-255 C slice 3 IN CODE, CI running on it; R-235 nit; Q-203 → A-258, T-255 B item 4 added; GDD 3.7 air lean) — earlier: 459e0a7 (live 12:14 PM Dec 8: T-253 B slice 3 ACCEPTED, CI green; Q-202 → A-257; 12:0x PM: T-256 written; T-255 C slices 1 + 2 ACCEPTED) — older: `archive/STATE-notes-dec6.md` (the Dec 7–8 chain list, appended 1:0x PM Dec 8)
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-257
+- **Next task ID:** T-258
 - **Next review ID:** R-236
 - **Next answer ID:** A-259
 - **Next run-request ID:** X-012
