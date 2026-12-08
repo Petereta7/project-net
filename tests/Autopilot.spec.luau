@@ -210,9 +210,12 @@ return function(test)
 						task({ kind = "receive", pressAt = T0 + 0.6, charge = charge, stanceFrom = T0 })
 					local r, ins = run(Autopilot.presses(rk, t))
 					expect.equal(count(r, "ReceiveStart"), 1, `receive start {tag}`)
+					-- T-255 part C (1d): a tap shorter than a frame (TAP at 30 fps) releases one frame later, never on its
+					-- own press frame (a release at charge 0 does nothing; Autopilot.due holds it back)
+					local late = if Autopilot.holdFor(charge, t.receive) < Sim.DT - 1e-9 then 1 else 0
 					expect.equal(
 						Sim.frames(r, "ReceiveRelease")[1],
-						frameOf(T0 + 0.6),
+						frameOf(T0 + 0.6) + late,
 						`receive release frame {tag}`
 					)
 					local held = (heldFrames(ins, "PrimaryHit") :: number) * Sim.DT
@@ -230,7 +233,12 @@ return function(test)
 						})
 						local sr, sins = run(Autopilot.presses(sk, t))
 						expect.equal(count(sr, "SetStart"), 1, `set start {tag} back {back}`)
-						expect.equal(Sim.frames(sr, "SetRelease")[1], frameOf(T0 + 0.6), `set release {tag}`)
+						local setLate = if Autopilot.holdFor(charge, t.set) < Sim.DT - 1e-9 then 1 else 0 -- T-255 C1d
+						expect.equal(
+							Sim.frames(sr, "SetRelease")[1],
+							frameOf(T0 + 0.6) + setLate,
+							`set release {tag}`
+						)
 						expect.truthy(
 							firstFrame(sins, if back then "SetBackward" else "SetForward", true) ~= nil,
 							"set key"
@@ -256,9 +264,11 @@ return function(test)
 							1,
 							`spike start {tag}`
 						)
+						-- T-255 C1d: the autopilot never releases a touch key on its own press frame (a sub-frame tap waits one)
+						local spikeLate = if Autopilot.holdFor(charge, t.spike) < Sim.DT - 1e-9 then 1 else 0
 						expect.equal(
 							Sim.frames(ar, "SpikeRelease")[1],
-							frameOf(T0 + 1.0),
+							frameOf(T0 + 1.0) + spikeLate,
 							`spike release {tag}`
 						)
 						expect.equal(count(ar, "SpikeCancel"), 0, `no floor cancel {tag}`)

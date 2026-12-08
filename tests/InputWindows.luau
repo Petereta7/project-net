@@ -137,9 +137,11 @@ Windows.cases = {
 		end,
 		judge = function(o, r)
 			if o < 0 then
-				-- T-052: on the floor in the stance the press is a receive; the take-off doesn't turn it into a spike.
-				return none(Sim.framesAny(r, SPIKE_STARTS), "spike")
-					or onceAt(Sim.frames(r, "ReceiveStart"), T + o, "receive charge")
+				-- T-255 part C (1c, SPIKED): no stance from the Space press on, so a press while the jump charges is held
+				-- from the ground (T-052): the spike charge starts at the take-off, never a receive. (Was: a receive in
+				-- the stance, T-052.)
+				return none(Sim.frames(r, "ReceiveStart"), "receive while the jump charges")
+					or onceAt(Sim.frames(r, "SpikeFromTakeoff"), T, "spike charge at the take-off")
 			end
 			return none(Sim.frames(r, "ReceiveStart"), "receive in the take-off")
 				or onceAt(Sim.framesAny(r, SPIKE_STARTS), T + o, "spike charge")

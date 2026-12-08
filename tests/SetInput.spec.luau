@@ -213,16 +213,34 @@ return function(test)
 		)
 	end
 
-	test("T-096 part 2: the first set key decides; the other key's press / release is ignored", function()
+	-- T-255 part C (1a, SPIKED: every charge press restarts its meter at 0): F <-> R mid-charge restarts the set charge in
+	-- the new direction; only the running charge's key sets on its release (was T-096 part 2: the first key decides).
+	test("T-255 C1a: the other set key mid-charge restarts the charge at 0 in its direction", function()
 		local s = InputLogic.new()
 		expect.equal(InputLogic.onInput(s, "SetForward", true, env(0))[1], "SetStart", "F starts")
-		expect.equal(#InputLogic.onInput(s, "SetBackward", true, env(0.05)), 0, "R while charging: ignored")
-		expect.equal(#InputLogic.onInput(s, "SetBackward", false, env(0.1)), 0, "R release: ignored")
+		expect.equal(InputLogic.onInput(s, "SetBackward", true, env(0.05))[1], "SetStart", "R restarts")
+		expect.equal(s.setChargeStart, 0.05, "the charge restarts at the R press")
+		expect.equal(s.setBack, true, "now a back set")
+		expect.equal(InputLogic.setChargeAt(s, 0.05), 0, "meter back at 0")
+		expect.equal(
+			#InputLogic.onInput(s, "SetForward", false, env(0.1)),
+			0,
+			"F release: not the running key"
+		)
 		expect.equal(s.setCharging, true, "still charging")
-		expect.equal(s.setChargeStart, 0, "charge start unchanged")
-		expect.equal(InputLogic.onInput(s, "SetForward", false, env(0.2))[1], "SetRelease", "F release sets")
-		expect.equal(s.setBack, false, "forward set")
-		expect.equal(#InputLogic.onInput(s, "SetForward", false, env(0.3)), 0, "a stray release does nothing")
+		expect.equal(InputLogic.onInput(s, "SetBackward", false, env(0.2))[1], "SetRelease", "R release sets")
+		expect.equal(s.setBack, true, "back set")
+		expect.equal(
+			#InputLogic.onInput(s, "SetBackward", false, env(0.3)),
+			0,
+			"a stray release does nothing"
+		)
+		-- and back again: R -> F
+		local s2 = InputLogic.new()
+		InputLogic.onInput(s2, "SetBackward", true, env(0))
+		expect.equal(InputLogic.onInput(s2, "SetForward", true, env(0.2))[1], "SetStart", "F restarts")
+		expect.equal(s2.setBack, false)
+		expect.equal(s2.setChargeStart, 0.2)
 	end)
 
 	test("T-096 part 2: a new set press replaces an armed release", function()

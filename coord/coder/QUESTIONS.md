@@ -2391,3 +2391,14 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   want the press acknowledged on the HUD some other way (e.g. a 0.12 s white flash of the cursor bar's last frame kept up just for the
   flash, which would break item 3's "hidden the frame the charge ends"). I'd remove them.
 - **Until answered:** they stay; nothing reads them in the HUD.
+
+### Q-202 — T-255 part C 1 (b): "airborne → block (pressing block cancels a spike charge in progress)" can't happen under the order the same line gives (a running spike charge → tip comes first); keep ours? (Coder C, T-255 part C slice 2)
+- **What the spec says:** one RMB, in this order: holding the ball → the jump-serve toss; a spike charge running → tip; airborne → block
+  (pressing block cancels a spike charge in progress); else → receive stance.
+- **What ours does (verified, rows in `tests/InputRules255.spec`):** exactly that order. RMB with a spike charge running is always the tip
+  (our feint, `"Feint"`), so no RMB press ever reaches the block branch while a spike charge runs. A second RMB after the feint does
+  nothing. RMB held first and then LMB in the air starts a spike charge with the block intent still held (T-023 as built).
+- **Proposed answer:** keep ours (no change): the cancel clause only matters in SPIKED, where the tip fires at once and a later block press
+  can meet a fresh spike charge. If you want "LMB pressed while RMB block is held in the air" to stay a block (no spike charge), say so and
+  I'll add it as a small follow-up with its row.
+- **Until answered:** unchanged.

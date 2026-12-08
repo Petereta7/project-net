@@ -505,6 +505,20 @@ end
 -- The presses to fire on the client frame at game time `now` (in order): every press whose instant is <= now, never
 -- one before its instant. A release flagged `untilLanded` waits (and holds back everything after it) until a frame at /
 -- after its instant where `grounded` is true and the body has been airborne since (`airSince`: the caller's flag).
+-- T-255 part C (1d): the keys whose charge is read at the release (a release at charge 0 does nothing for a set /
+-- receive).
+local CHARGE_KEYS = table.freeze({ PrimaryHit = true, SetForward = true, SetBackward = true })
+
+-- T-255 part C (1d): is `action` pressed down among `fired` (this frame's batch)?
+function Autopilot.pressedIn(fired: { Press }, action: string): boolean
+	for _, q in fired do
+		if q.isDown and q.action == action then
+			return true
+		end
+	end
+	return false
+end
+
 function Autopilot.due(
 	presses: { Press },
 	c: Cursor,
@@ -519,6 +533,12 @@ function Autopilot.due(
 			break
 		end
 		if p.untilLanded and not (grounded and airSince) then
+			break
+		end
+		-- T-255 part C (1d): a touch key's release never shares the frame of its own press (a tap shorter than the frame,
+		-- e.g. TAP at 30 fps): the charge would read 0 and a set / receive released at 0 does nothing. It waits one frame
+		-- (late by one frame, never dropped) and holds back what follows it, so the order stays.
+		if not p.isDown and CHARGE_KEYS[p.action] and Autopilot.pressedIn(out, p.action) then
 			break
 		end
 		table.insert(out, p)

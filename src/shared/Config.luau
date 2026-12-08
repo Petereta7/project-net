@@ -218,6 +218,7 @@ local Config = {
 		RunBonusDivisor = 15, -- T-253 B (SPIKED), studs/s per stud: + horizontal root speed at the Space press / this
 		ChargeSlowPerFrame = 0.06, -- T-253 B (SPIKED), the move speed cap x (1 - this)^(60 t) while charging (frame-rate free)
 		Lockout = 1, -- T-253 B (SPIKED), s from a real jump's release before a new press counts (a cancelled hold unlocks at once)
+		MaxRootHeight = 5, -- T-255 C (SPIKED), studs: no jump with the root this high or more above the floor top (Y 0; standing root ~3); InputLogic.jumpBlocked
 	},
 
 	Receive = {

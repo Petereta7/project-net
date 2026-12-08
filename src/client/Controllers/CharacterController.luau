@@ -262,7 +262,9 @@ local function releaseJump()
 		return
 	end
 	charging = false
-	if not isGrounded(h) or InputController:IsDown("Recharge") then
+	-- T-255 part C (1e): V pressed during the charge no longer starts Recharge (the charge carries on), so only a
+	-- Recharge already in effect (sent) blocks the take-off; was: V held at the release.
+	if not isGrounded(h) or sentRecharging then
 		return
 	end
 	local charge, cancelled = chargeNow()
@@ -651,8 +653,20 @@ local function stanceNow(h: Humanoid?): boolean
 		InputController:IsDown("BumpStance"),
 		isGrounded(h),
 		ActionController:IsTossRmbHeld(),
-		diving()
+		diving(),
+		charging or insideTakeoff(h) -- T-255 part C (1c): no stance from the Space press until the landing
 	)
+end
+
+-- T-255 part C (1e): the root's height above the floor top (Court: the floor's top surface is Y 0); nil without a root.
+local function rootHeight(h: Humanoid): number?
+	local root = h.RootPart
+	return if root then root.Position.Y else nil
+end
+
+-- T-255 part C (1e): no jump while we hold the serve ball or stand with the root Jump.MaxRootHeight or more up.
+local function jumpBlocked(h: Humanoid): boolean
+	return InputLogic.jumpBlocked(ActionController:HoldsServe(), rootHeight(h), Config.Jump.MaxRootHeight)
 end
 
 -- R-140: called by ActionController right before every TouchRequest. A Block / stance press on the frame its box
@@ -717,15 +731,25 @@ local function update(frameDt: number?)
 			return
 		end
 	end
-	local recharging = InputController:IsDown("Recharge") and grounded
+	-- T-255 part C (1e): Recharge / a sprint can't start while our jump charge runs or in the air; our own take-off
+	-- frames (released, the floor still read under the feet) count as the air (InputLogic.rechargeNow / sprintNow)
+	local onFloor = grounded and not insideTakeoff(h)
+	local recharging =
+		InputLogic.rechargeNow(InputController:IsDown("Recharge"), sentRecharging, onFloor, charging)
 	local stance = stanceNow(h) -- T-049 (R-140: shared with flushFlags; not diving here)
 	local moving = h.MoveDirection.Magnitude > 0
-	local sprinting = InputController:IsDown("Sprint")
-		and moving
-		and not sprintLocked
-		and stamina > 0 -- R-134: predicted, not the last payload
-		and not recharging
-		and not stance
+	-- T-255 part C (1e): a sprint starts only on the floor with no jump charge running; a running one carries on
+	local sprinting = InputLogic.sprintNow(
+		InputController:IsDown("Sprint")
+			and moving
+			and not sprintLocked
+			and stamina > 0 -- R-134: predicted, not the last payload
+			and not recharging
+			and not stance,
+		sentSprinting,
+		onFloor,
+		charging
+	)
 
 	if charging then
 		local _, cancelled = chargeNow()
@@ -779,7 +803,8 @@ local function update(frameDt: number?)
 		if
 			InputLogic.jumpPress(
 				true,
-				JumpMath.lockedOut(GameClock.localNow(), lastJumpAt, Tune.get("Jump.Lockout"))
+				JumpMath.lockedOut(GameClock.localNow(), lastJumpAt, Tune.get("Jump.Lockout")),
+				jumpBlocked(h) -- T-255 part C (1e): a held Space doesn't resume holding the ball / standing high
 			) == "charge"
 		then
 			startCharge(h) -- T-072 (e): Space held from the air / dive / Recharge / take-off frames
@@ -952,6 +977,11 @@ function CharacterController:Start()
 	Net.PlayerState().OnClientEvent:Connect(onPlayerState)
 	Net.ActionRejected().OnClientEvent:Connect(onActionRejected)
 	ActionController:SetFlagFlush(flushFlags) -- R-140
+	ActionController:SetJumpChargeProbe(
+		function(): boolean -- T-255 part C (1c): no stance while the jump charges
+			return charging
+		end
+	)
 	-- T-031: re-apply tuned values held on the Humanoid (WalkSpeed is re-applied every frame anyway).
 	Tune.Changed:Connect(function()
 		if humanoid and not charging and not floatArmed then
@@ -968,6 +998,7 @@ function CharacterController:Start()
 		if action == "Jump" then
 			local h = humanoid
 			if isDown then
+				local locked = JumpMath.lockedOut(GameClock.localNow(), lastJumpAt, Tune.get("Jump.Lockout")) -- T-253 part B
 				local press = InputLogic.jumpPress(
 					h ~= nil
 						and InputLogic.jumpMayCharge(
@@ -976,7 +1007,8 @@ function CharacterController:Start()
 							InputController:IsDown("Recharge"),
 							diving()
 						),
-					JumpMath.lockedOut(GameClock.localNow(), lastJumpAt, Tune.get("Jump.Lockout")) -- T-253 part B
+					locked,
+					h ~= nil and jumpBlocked(h) -- T-255 part C (1e): holding the ball / standing high: nothing
 				)
 				if press == "charge" then
 					startCharge(h)

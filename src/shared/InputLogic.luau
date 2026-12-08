@@ -21,6 +21,8 @@
 --                                 (setChargeStart / setBack still hold the released charge's values)
 --   "SetCancel"                   T-096 part 2: the dive's hit window closed while charging / armed (no set)
 --   "DiveResume"                  the dive ended; held RMB / LMB count again (T-072)
+--   "ReceiveCancel"               T-255 part C (1c): the Space press ended the stance during a receive charge (no touch)
+--   "ReceiveZero" | "SetZero"     T-255 part C (1d): released at 0 charge: nothing is sent or armed
 --
 -- T-072 fixes (each found by the window harness, see STATUS):
 --   (a) LMB pressed 1–3 frames before RMB on the ground (or held through a landing / dive end into the stance) now
@@ -41,7 +43,8 @@
 --       instead of a dive while the jump launches (`diveDecision`).
 --
 -- T-096 part 2 (GDD 3.5 set charge, "total freedom"): hold F / R to charge 0 -> 1 over Set.ChargeTime, release to set
--- (a tap = charge ~0, the low "1"). A second set key while charging is ignored; only the starting key's release sets.
+-- (a tap = charge ~0, the low "1"). T-255 part C (1a): the other set key while charging restarts the charge at 0 in its
+-- direction (was: ignored); only the key that started the running charge sets on its release.
 -- A release outside the set box arms the set for Set.BufferTime (`bufferStep`, the receive / spike buffer rule).
 -- Sets work in every state: on the ground, in the air and **diving** — a set press is accepted while our dive's hit
 -- window is open and unused (`env.diveSetOpen`, DiveMath.divingSet), a charge started before the dive carries into it,
@@ -81,6 +84,9 @@ export type Env = {
 	pressCarry: number?,
 	-- T-134: we hold the B practice ball (BallRenderer:IsPracticeHold); nil = false
 	practiceHold: boolean?,
+	-- T-255 part C (1c): our jump charge runs (CharacterController's Space hold): no bump stance from the Space press on
+	-- (the take-off frames and the air already count as no stance through pressIsAir); nil = false
+	jumpCharging: boolean?,
 }
 
 -- T-096 part 2: a released set waiting for the ball to enter the set box (os.clock times).
@@ -326,8 +332,17 @@ function InputLogic.pressIsAir(s: State, env: Env): boolean
 end
 
 -- T-015 bump stance: RMB held on the floor (not a jump-toss RMB). T-072 (b): not inside our own take-off frames.
+-- T-255 part C (1c, SPIKED): not while our jump charge runs either, so the stance is off from the Space press until the
+-- landing and comes back on the landing frame if RMB is still held.
 function InputLogic.inStance(s: State, env: Env): boolean
-	return env.bumpDown and not s.tossRmbHeld and not InputLogic.pressIsAir(s, env)
+	return env.bumpDown and not s.tossRmbHeld and not env.jumpCharging and not InputLogic.pressIsAir(s, env)
+end
+
+-- T-255 part C (1d, SPIKED: a meter released at 0 sends nothing): does a set / receive released with `charge` touch or
+-- arm? Only above 0. A tap held for a frame still sets / receives low (GDD 3.5 "a tap = the low 1"); only a release on
+-- the press's own instant does nothing.
+function InputLogic.releaseActs(charge: number): boolean
+	return charge > 0
 end
 
 local function startSpike(s: State, takeoffAt: number?, now: number)
@@ -451,6 +466,10 @@ function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env)
 			return { "SpikeRelease" }
 		elseif InputLogic.inStance(s, env) and s.receiveCharging then
 			s.receiveCharging = false
+			-- T-255 part C (1d): released at 0 charge -> nothing (no touch, nothing armed)
+			if not InputLogic.releaseActs(TouchMath.receiveCharge(env.now - s.receiveChargeStart)) then
+				return { "ReceiveZero" }
+			end
 			return { "ReceiveRelease" }
 		end
 		s.receiveCharging = false
@@ -458,14 +477,18 @@ function InputLogic.onInput(s: State, action: string, isDown: boolean, env: Env)
 	elseif setKey then
 		local back = action == "SetBackward"
 		if isDown then
-			if s.setCharging then
-				return {} -- the other set key while charging: the first key decides
-			end
+			-- T-255 part C (1a, SPIKED: every charge press restarts its meter at 0): the other set key while charging
+			-- restarts the set charge at 0 in the new direction, and from then on only that key's release sets (was: the
+			-- first key decides, the other press ignored).
 			s.setCharging, s.setChargeStart, s.setBack = true, env.now, back
 			s.armedSet = nil -- a new charge replaces an armed release
 			return { "SetStart" }
 		elseif s.setCharging and s.setBack == back then
 			s.setCharging = false
+			-- T-255 part C (1d): released at 0 charge -> nothing (no set, nothing armed)
+			if not InputLogic.releaseActs(TouchMath.setCharge(env.now - s.setChargeStart)) then
+				return { "SetZero" }
+			end
 			return { "SetRelease" }
 		end
 	elseif action == "BumpStance" and isDown and s.spikeCharging then
@@ -596,6 +619,16 @@ function InputLogic.step(s: State, env: Env): { string }
 			s.lmbHeldFromGround, s.lmbConsumed = true, false
 		end
 	end
+	if s.receiveCharging and env.jumpCharging then
+		-- T-255 part C (1c): the Space press ends the stance, so a running receive charge is dropped (no touch). A still
+		-- held LMB counts as held from the ground (T-052): it charges the spike at our take-off, or the receive again in
+		-- the stance after the landing (T-072 a).
+		s.receiveCharging = false
+		table.insert(fx, "ReceiveCancel")
+		if env.primaryDown then
+			s.lmbHeldFromGround, s.lmbConsumed = true, false
+		end
+	end
 	if
 		not env.diving
 		and not s.receiveCharging
@@ -611,6 +644,38 @@ function InputLogic.step(s: State, env: Env): { string }
 	return fx
 end
 
+-- T-255 part C (1e, SPIKED): no jump while we hold the serve ball or with the root `rootHeight` studs or more above the
+-- floor top (Jump.MaxRootHeight; standing on something). A press then does nothing (jumpPress `blocked`: no pending, no
+-- buffer), and a held Space never resumes there. nil height = unknown = not blocked by it.
+function InputLogic.jumpBlocked(holdingBall: boolean, rootHeight: number?, maxRootHeight: number?): boolean
+	local cap = maxRootHeight or Config.Jump.MaxRootHeight
+	return holdingBall or (rootHeight ~= nil and rootHeight >= cap)
+end
+
+-- T-255 part C (1e, SPIKED: no sprint start in the air or while charging a jump): is the sprint on this frame? `want` =
+-- Shift held and every other sprint condition (moving, stamina, not locked / recharging / in the stance). A sprint
+-- already running (`wasSprinting`, the state last sent) carries on through a jump charge and the air; a new one starts
+-- only on the floor with no jump charge running.
+function InputLogic.sprintNow(
+	want: boolean,
+	wasSprinting: boolean,
+	grounded: boolean,
+	jumpCharging: boolean
+): boolean
+	return want and (wasSprinting or (grounded and not jumpCharging))
+end
+
+-- T-255 part C (1e, SPIKED: no V start in the air or while charging a jump): is Recharge on this frame? On the floor only
+-- (as before), and it can't start while our jump charge runs (the charge carries on; was: V cancelled the charge).
+function InputLogic.rechargeNow(
+	vDown: boolean,
+	wasRecharging: boolean,
+	grounded: boolean,
+	jumpCharging: boolean
+): boolean
+	return vDown and grounded and (wasRecharging or not jumpCharging)
+end
+
 -- CharacterController (T-072 e): may a jump charge start now?
 function InputLogic.jumpMayCharge(
 	grounded: boolean,
@@ -623,8 +688,13 @@ end
 
 -- T-253 part B: what a Space press does. Inside the jump lockout (Jump.Lockout from a real jump's release) nothing:
 -- no charge and no pending (no buffer). Else the charge starts now if it may (jumpMayCharge), else it is pending.
-function InputLogic.jumpPress(mayCharge: boolean, lockedOut: boolean): "charge" | "pending" | "ignore"
-	if lockedOut then
+-- T-255 part C (1e): `blocked` (jumpBlocked: holding the ball / root too high) -> "ignore" the same way.
+function InputLogic.jumpPress(
+	mayCharge: boolean,
+	lockedOut: boolean,
+	blocked: boolean?
+): "charge" | "pending" | "ignore"
+	if lockedOut or blocked then
 		return "ignore"
 	end
 	return if mayCharge then "charge" else "pending"
@@ -659,13 +729,16 @@ end
 
 -- R-140: the bump stance CharacterController reports (T-049: Bump held, on the floor, the toss RMB not held). A dive
 -- reports no stance (its path sends false), so a flush mid-dive doesn't flicker the flag.
+-- T-255 part C (1c, SPIKED): `jumpHeld` = our jump charge runs or we are inside our own take-off frames: no stance from
+-- the Space press until the landing (back on the landing frame if RMB is still held). nil = false.
 function InputLogic.stanceNow(
 	bumpDown: boolean,
 	grounded: boolean,
 	tossRmbHeld: boolean,
-	diving: boolean
+	diving: boolean,
+	jumpHeld: boolean?
 ): boolean
-	return bumpDown and grounded and not tossRmbHeld and not diving
+	return bumpDown and grounded and not tossRmbHeld and not diving and not jumpHeld
 end
 
 -- R-140: does a flag the server reads at a TouchRequest's arrival (blocking, bump stance) differ from the last

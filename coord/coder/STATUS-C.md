@@ -2749,3 +2749,74 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   - Also lag 0.1 is not applicable: client-local, nothing networked.
 - **Not covered:** the controller wiring itself has no Lune row (Studio-only Instances); the pure parts above carry the rules.
 - **Next (C):** T-255 part C slice 2: item 1, the input rules.
+
+### T-255 part C slice 2 — DONE: item 1, the input rules (each verified; fixed where ours differed) (Coder C)
+- **Scope:** T-255 part C item 1 (a)–(f). Client input only (InputLogic + its wiring in CharacterController / ActionController, the
+  InputSim mirror, the autopilot's tap). No server change.
+- **Verdict per rule:**
+  - **(a) every charge press restarts its meter at 0 — CHANGED for the set.** Spike and receive presses already restarted. The other set key
+    while charging was ignored (T-096 part 2: "the first key decides"). Now F ↔ R mid-charge restarts the set charge at 0 in the new
+    direction. Only the running charge's key sets on its release; a release of the old key does nothing.
+  - **(b) the RMB order — VERIFIED, unchanged.** Holding the ball → jump-serve toss, spike charge running → tip (our feint), airborne →
+    block, else the stance. The clause "pressing block cancels a spike charge in progress" can't be reached under that order with our feint
+    (an RMB on a running charge is always the tip) → **Q-202** (proposed: keep ours).
+  - **(c) no stance from the Space press until the landing — CHANGED.** The stance showed through the jump charge (the speed multiplier,
+    the stance flag sent to the server, a receive charge). Now:
+    - `InputLogic.inStance` (ActionController) is off while the jump charges (`env.jumpCharging`, a probe CharacterController hands over via
+      `ActionController:SetJumpChargeProbe`, since it can't be required back);
+    - `InputLogic.stanceNow` (CharacterController, the sent flag) is off while charging or inside our own take-off frames;
+    - a receive charge running at the Space press is dropped (`"ReceiveCancel"`, no touch). A still-held LMB then counts as held from the
+      ground (T-052), so it spikes at the take-off;
+    - on the landing with RMB still held, the stance (and with LMB held, its receive charge, T-072 a) is back on the landing frame.
+  - **(d) a set / receive released at 0 charge does nothing — CHANGED.** `InputLogic.releaseActs(charge)` = charge > 0. A release on its
+    press's own instant now gives `"SetZero"` / `"ReceiveZero"`: nothing sent, nothing armed. A one-frame tap still sets / receives low
+    (GDD 3.5). R-032's carried set (pressed in the dive recovery) keeps its tap release as before.
+  - **(e) jumps, sprint and V — CHANGED.**
+    - No jump while holding the serve ball or with the root ≥ **`Jump.MaxRootHeight` 5** above the floor top (Y 0; standing root ≈ 3):
+      `InputLogic.jumpBlocked`, and `jumpPress(..., blocked)` → "ignore" (no pending, no buffer, like the lockout). The serve hold comes
+      from the new `ActionController:HoldsServe()` (the R-127 toss latch counted).
+    - Diving and holding V already blocked the jump (V held first: the press waits and charges when V goes up, T-072 e; kept).
+    - **No sprint start in the air or while charging** (`InputLogic.sprintNow`). A sprint already running carries on through the charge
+      and the air. Before, Shift started a sprint in the air.
+    - **No V start while charging** (`InputLogic.rechargeNow`). The charge carries on and the release jumps. Before, V cancelled the
+      charge. `releaseJump` now checks the Recharge in effect (`sentRecharging`), not the V key.
+    - **Found by the rows:** with V held across the release, Recharge started inside our own take-off frames, where the floor still reads
+      under the feet for 2–3 frames. Those frames now count as the air for the sprint / V start (`onFloor = grounded and not insideTakeoff`).
+  - **(f) a set charge carries through the jump — VERIFIED, unchanged.** Nothing cancels it at the Space press, the take-off or in the
+    air. It releases in the air with the charge counted from the ground press. The jump-set pose is part A's.
+- **Autopilot (T-117) follow-on:** its shortest hold is one 60 fps frame (`Autopilot.TAP`). At 30 fps that put a charge-0 press and its
+  release on the same frame, i.e. charge 0, which (d) now drops. `Autopilot.due` holds a touch key's (LMB / F / R) release back one frame
+  when its own press fired in the same batch (late by one frame, never dropped, order kept). The 30 fps charge-0 rows expect +1 frame.
+- **Rows:**
+  - `tests/InputRules255.spec`, 20 new: Config + every pure helper; the (b) order; then at 30 / 60 / 144 fps (a) the set restart −3 … +3
+    and the receive restart; (c) LMB −3 … +3 around the Space press with RMB held: no receive charge from the press to the landing, the
+    spike from the take-off, the stance back on the landing; (d) release 0 … +3 frames after the press, set and receive; (e) Space −3 …
+    +3 around the toss echo (holding the ball: ignored), V −3 … +3 inside the charge (jumps, Recharge from the landing frame); (f) Space −3
+    … +3 into a set charge (the set released in the air).
+  - Re-pinned to the new rules: `tests/SetInput` "the first set key decides" → the restart row; `tests/InputWindows` cell
+    `lmb_x_release_rmb` o < 0 (a press while charging spikes at the take-off, no receive); `tests/Autopilot` 30 fps charge-0 release
+    frames +1. `tests/InputSim` mirrors the new wiring.
+- **Mutants:** 11 / 11 killed (backups `.cache/T255C2-*.bak`, restored, `cmp` clean):
+  - set restart removed;
+  - `inStance` ignores the jump charge;
+  - release at 0 acts;
+  - the ball doesn't block the jump;
+  - root `>` instead of `>=`;
+  - the sprint doesn't carry;
+  - the sprint starts while charging;
+  - V starts while charging;
+  - no receive cancel;
+  - `stanceNow` ignores the jump;
+  - the autopilot doesn't hold back.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (3794 passed + 167 cached + 5 pending = 3966, 2056 s). `JumpWire253`'s
+  source pin (B's) kept by reading the lockout into a local first.
+- **Hash:** `lune run tools/default_hash` gave **bfbf7249** (unchanged; inputs 7c3c114d8973). That is expected: client input only, plus
+  one Config key that the sim doesn't read.
+- **Owed (lane A / human, real-client input):** in Studio or the published game, at lag 0 and 0.1:
+  - RMB held + Space: the stance pose drops on the press and is back on the landing;
+  - F then R mid-charge: the bar restarts;
+  - a held Space with the serve ball in hand: no jump;
+  - V during a jump charge: the jump goes, recharge on landing;
+  - Shift pressed in the air: no sprint until the floor.
+- **Not touched:** bots (B's files); server refusals (the rules are client input; the server's jump / sprint checks are unchanged).
+- **Next (C):** T-255 part C slice 3: item 3, the air lean.

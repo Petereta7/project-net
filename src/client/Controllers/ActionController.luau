@@ -265,6 +265,11 @@ local function airborne(): boolean
 	return humanoid ~= nil and humanoid.FloorMaterial == Enum.Material.Air
 end
 
+-- T-255 part C (1c): CharacterController's jump charge (it requires us, so it hands us a probe; see SetJumpChargeProbe).
+local jumpChargeProbe: () -> boolean = function()
+	return false
+end
+
 -- T-048: does our character hold the serve ball?
 local function holdingServe(): boolean
 	local character = player.Character
@@ -300,6 +305,7 @@ local function env(): InputLogic.Env
 		diveSetOpen = DiveMath.divingSet(GameClock.now(), diveAt, diveFired), -- T-096 part 2
 		diveRemaining = DiveMath.remaining(GameClock.now(), diveAt), -- R-032
 		pressCarry = Tune.get("Dive.PressCarry"), -- R-032
+		jumpCharging = jumpChargeProbe(), -- T-255 part C (1c)
 	}
 end
 
@@ -1213,6 +1219,10 @@ local function applyEffects(fx: { string })
 			ackPress(e, releaseSet()) -- T-096 part 2; T-187 item 4
 		elseif e == "SetCancel" then
 			print("[NET] Set cancelled: the dive's hit window closed")
+		elseif e == "ReceiveCancel" then
+			print("[NET] Receive charge dropped: the jump press ended the stance") -- T-255 part C (1c)
+		elseif e == "ReceiveZero" or e == "SetZero" then
+			print(`[NET] {e}: released at 0 charge, nothing sent`) -- T-255 part C (1d)
 		elseif e == "DropArmed" then
 			-- R-115: a forced release (menu / Spectator / focus loss / lock / rebind): no armed touch survives it
 			armedReceive = nil
@@ -1441,6 +1451,17 @@ end
 -- R-140: CharacterController:Start hands its flushFlags here (it requires us, so we can't require it back).
 function ActionController:SetFlagFlush(fn: () -> ())
 	flagFlush = fn
+end
+
+-- T-255 part C (1c): CharacterController:Start hands its "jump charge running" read here (no stance from the Space
+-- press on).
+function ActionController:SetJumpChargeProbe(fn: () -> boolean)
+	jumpChargeProbe = fn
+end
+
+-- T-255 part C (1e): do we hold the serve ball (the R-127 toss latch counted: a toss we sent isn't held)? No jump then.
+function ActionController:HoldsServe(): boolean
+	return InputLogic.holdsServe(st, env())
 end
 
 function ActionController:IsBlockHeld(): boolean

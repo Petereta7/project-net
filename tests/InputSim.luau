@@ -216,6 +216,7 @@ function Sim.run(scn: Scenario): Result
 					then ((diveStart :: number) + Sim.DIVE_FRAMES - wf) * Sim.DT
 					else 0, -- R-032
 				pressCarry = Sim.PRESS_CARRY, -- R-032
+				jumpCharging = charging, -- T-255 part C (1c)
 			}
 		end
 		-- ActionController.tryServe
@@ -294,7 +295,7 @@ function Sim.run(scn: Scenario): Result
 				return
 			end
 			charging = false
-			if airborneAt(wf) or down.Recharge then
+			if airborneAt(wf) or sentRecharging then -- T-255 part C (1e): only a Recharge in effect blocks it
 				return
 			end
 			jumpFrame = wf
@@ -324,18 +325,25 @@ function Sim.run(scn: Scenario): Result
 			end
 			if action == "Jump" then
 				if isDown then
-					if
+					-- T-255 part C (1e): holding the serve ball -> the press does nothing (CharacterController jumpBlocked)
+					local press = InputLogic.jumpPress(
 						InputLogic.jumpMayCharge(
 							not airborneAt(wf),
 							inside(),
 							down.Recharge == true,
 							divingAt(wf)
-						)
-					then
+						),
+						false,
+						InputLogic.jumpBlocked(InputLogic.holdsServe(st, env()), nil)
+					)
+					if press == "charge" then
 						charging = true
 						note(f, "CC", { "JumpCharge" })
-					else
+					elseif press == "pending" then
 						pending = true
+					else
+						pending = false
+						note(f, "CC", { "JumpIgnored" })
 					end
 				else
 					pending = false
@@ -456,7 +464,13 @@ function Sim.run(scn: Scenario): Result
 				local queued, queuedUntil = InputLogic.queuedDiveStep(diveQueuedUntil, t, grounded, inside())
 				diveQueuedUntil = queuedUntil
 				if not (queued == "fire" and tryDive()) then
-					local recharging = down.Recharge == true and grounded
+					-- T-255 part C (1e): Recharge can't start while the jump charge runs
+					local recharging = InputLogic.rechargeNow(
+						down.Recharge == true,
+						sentRecharging,
+						grounded and not inside(),
+						charging
+					)
 					if recharging ~= sentRecharging then
 						sentRecharging = recharging
 						note(f, "CC", { if recharging then "SendRecharging" else "SendNotRecharging" })
@@ -480,7 +494,7 @@ function Sim.run(scn: Scenario): Result
 							inside(),
 							recharging,
 							false
-						)
+						) and not InputLogic.jumpBlocked(InputLogic.holdsServe(st, env()), nil)
 					then
 						pending = false
 						charging = true
