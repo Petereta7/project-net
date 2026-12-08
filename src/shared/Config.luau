@@ -181,7 +181,7 @@ local Config = {
 		ReceiveCost = 3, -- GDD 3.2
 		RegenPerSecond = 7.015, -- T-222 human 8:34 AM Dec 6: +15 %, was 6.1 / 30 (empty -> full in ~14.3 s after the delay, was 16.4). T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was 10); GDD 3.2
 		RegenDelay = 0.3, -- T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was 1); GDD 3.2, seconds without spending before regen starts
-		RechargePerSecond = 34.5, -- T-222 human 8:34 AM Dec 6: +15 %, was 6.1 / 30. GDD 3.2, while holding Recharge (rooted)
+		RechargePerSecond = 60, -- T-253 part C (SPIKED client dump: +1 a 60 fps frame, 0 -> 100 in 1.667 s), was 34.5 (T-222: 30 x 1.15). GDD 3.2, while holding Recharge (rooted)
 		ExhaustedPowerMultiplier = 0.7, -- GDD 3.2, power of actions at 0 stamina
 	},
 
@@ -332,6 +332,7 @@ local Config = {
 		Duration = 0.35, -- GDD 3.8, seconds
 		Recovery = 0.8, -- GDD 3.8, seconds on floor
 		VaultWindow = 0.15, -- GDD 3.9, Sprint+Jump window after dive end, seconds
+		Lockout = 2, -- T-253 part C (SPIKED client dump: 1 s of motion + 1 s), s from the last dive's start before a new dive; a press inside does nothing, the server refuses one (reason "lockout"). Never shorter than Duration + Recovery (DiveMath.lockedOut)
 		LandBuffer = 0.1, -- T-024, s: Q pressed this long before landing dives on touchdown
 		PressCarry = 0.1, -- R-032 TUNE, s: a Set / BackSet pressed this long before the recovery ends starts on the dive-end frame
 		-- T-024 dive hitbox: yaw-only box hugging the floor along the dive direction, see TouchMath.diveBox.

@@ -696,13 +696,15 @@ function InputLogic.dropOnDeath(state: DeathFlags): boolean
 end
 
 -- T-024 / T-072 (f): Dive pressed: "now" (on the floor, not in our take-off), "queue" (air: dives on touchdown within
--- Dive.LandBuffer) or "none" (already diving).
+-- Dive.LandBuffer) or "none" (already diving). T-253 part C: `lockedOut` (DiveMath.lockedOut at the press) -> "none":
+-- a press inside the dive lockout does nothing (not even a queued air press).
 function InputLogic.diveDecision(
 	grounded: boolean,
 	insideTakeoff: boolean,
-	diving: boolean
+	diving: boolean,
+	lockedOut: boolean?
 ): "now" | "queue" | "none"
-	if diving then
+	if diving or lockedOut then
 		return "none"
 	end
 	if grounded and not insideTakeoff then

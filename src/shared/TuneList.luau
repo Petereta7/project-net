@@ -130,6 +130,7 @@ add("Dive", "Dive.LandBuffer", 0.01) -- T-038
 add("Dive", "Dive.PressCarry", 0.01) -- R-032
 add("Dive", "Dive.HitWindowAfter", 0.01) -- T-038
 add("Dive", "Dive.PlayerExtraWindow", 0.01, 0, 0.3) -- T-133 (players only)
+add("Dive", "Dive.Lockout", 0.05, 0, 5, "Dive lockout (s)") -- T-253 part C
 
 -- T-111 (human 10:10 PM Nov 28): every hitbox's size and centre offset, for the hitbox editor (part 2) and
 -- tools/tune_apply. Sizes are full extents before the Zone multiplier (> 0); offsets are studs from the root part along

@@ -2590,3 +2590,27 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   1. Lane C's stream shows `Ignoring 32 permissions.allow entries from .claude/settings.json: this workspace has not been trusted` (stderr, kept in `.cache/lane-C.json`). The `-p` loop in C's clone does not use the project allow list. Auto mode still works, but the classifier decides every call; that may be why the two calls above were refused. In HUMAN.md.
   2. A and B pick up the new loop only when their loop restarts (PowerShell reads the script once). Until then their claude calls get the hook from `settings.json`, but it writes nothing because their old loop doesn't set `NET_LANE`.
 - **Next (C):** T-253 part C (V recharge 60/s + the 2 s dive lockout).
+
+### T-253 part C — DONE: V recharge 60 /s, the 2 s dive lockout (Coder C)
+- Checks: `lune run tools/check_all` **PASS: all 7 checks** (1652 s; 314 of 335 specs reached → full run: 3720 passed + 159 cached + 5 pending = 3884, 0 failed). **Default hash bfbf7249 → bfbf7249**, measured (`tools/default_hash`, 60 × set, inputs 8f62ead17216; play identical: the sim never holds V and never dives twice within 2 s). Studio: none (lane C); part A's rows are owed (lane A).
+- **What landed:**
+  - `Config.Stamina.RechargePerSecond` 34.5 → **60** (comment: SPIKED +1 a 60 fps frame, was 34.5 / T-222). Holding V fills 0 → 100 in 1.667 s. Still rooted, as before.
+  - New `Config.Dive.Lockout` **2** (TuneList `Dive.Lockout`, step 0.05, 0..5). Pure `DiveMath.lockedOut(t, lastAt)`: locked over [lastAt, lastAt + max(Lockout, Duration + Recovery)). So a tuned lockout shorter than the dive never lets a dive start inside a running one. A claim older than the accepted dive counts as locked.
+  - **Client:** `InputLogic.diveDecision(..., lockedOut?)` returns "none" for a press inside the lockout. That covers the air press too: it is not queued. `tryDive` checks again, for a press queued before. `CharacterController` keeps `lastDiveAt` across respawn and DropAll, the same as the server's diveAt. A server refusal of that dive puts back the previous start (`prevDiveAt`).
+  - **Server:** `PlayerStateService.startDive` now refuses a start inside the lockout, checked before any stamina is spent. It logs `[NET] Dive refused (lockout, x.xx s after the last dive)` and sends `Net.ActionRejected { kind = "Dive", reason = "lockout", at = claimed }`; the client's existing R-040 cancel handles it. This replaces the old silent "ignored while busy" for a dive that is still running.
+  - **Bots (BotService adapter only, not the planner):** `diveAllowed` also asks `DiveMath.lockedOut(g, GetDive(bot))`, so a bot never sends a dive the server would refuse.
+- **Rows** (`tests/DiveLockout.spec`, new, 6/6):
+  - Config / TuneList.
+  - The recharge fills 0 → 100 within one frame of 1.667 s at 30 / 60 / 144 fps (server tick), and the client's predict is full at 1.667 s and not one frame earlier.
+  - A press at 1.99 s does nothing; at 2.01 s it dives; at exactly 2.0 s it dives (the interval is half-open). At ±1..3 frames around 2 s at 30 / 60 / 144, the minus side does nothing and the plus side dives. An air press is not queued at 1.5 s and is queued at 2.5 s.
+  - Tuned lockout of 0 keeps the busy rule; a tuned lockout of 3 is read live.
+  - Source pins: the server checks the lockout before the spend and refuses (does not just ignore); the Q press and tryDive pass the lockout; a refusal gives the lockout back; the bot adapter.
+  - Also: `InputWindows` gets 3 lockout rows.
+- **Re-pins:**
+  - `Stamina.spec`: "50 + 1 s V" now clamps at Max, so the row became 0.5 s → 80.
+  - `StaminaRate`: V-hold 34.5 → 60; the strip went from 2.5 s to 1.5 s so it stays below Max.
+  - `AthleticPass` row 3: its "first breath < 1/0.6 s" assumed a 2.9 s fill. The breath that spans the 1.667 s fill now lasts 1.767 s, so the bound is now "< a full-stamina breath − 0.25 s" (1.97 s); the monotonic and last-breath rows are unchanged.
+- **Mutants (4 / 4 killed; backups `.cache/t253c-*.bak`, restored):** lockout = busy only (3 rows fail) · lockout counted from the dive's end (3) · server ignores without refusing (1) · recharge 34.5 (2). An additional in-spec mutant: a client that never passes the lockout.
+- **Note for Coder B:** `tests/MatchSim`'s adapter `diveAllowed` (line ~2782) doesn't ask `DiveMath.lockedOut`. Today nothing changes (the hash is identical). If T-253 part B / T-255 make bots dive more often, add `and not DiveMath.lockedOut(g, <bot's last dive>)` there to match the server.
+- **Owed (lane A, part A):** V recharge in 1.67 s, a Q press at under 2 s does nothing, the server's lockout refusal under `IncomingReplicationLag` 0.1, and 2 players.
+- **Next (C):** T-254 (charge bars at the crosshair).

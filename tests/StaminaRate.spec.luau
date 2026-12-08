@@ -2,8 +2,10 @@
 -- T-222 (human 8:34 AM PST Dec 6: "make the stamina recharge 15 percent faster aswell"): Stamina.RegenPerSecond 6.1 ->
 -- 7.015 and Stamina.RechargePerSecond (holding V) 30 -> 34.5, both x 1.15; RegenDelay 0.3 unchanged. The client's
 -- prediction (Stamina.predict) and the server's tick (Stamina.tick / stepServer) read the same tuned config
--- (Stamina.tunedConfig), so after 5 s idle and 2.5 s of V-hold (5 s would clamp at Max from 0) they agree to 1e-6 at the
+-- (Stamina.tunedConfig), so after 5 s idle and 1.5 s of V-hold (1.667 s fills from 0) they agree to 1e-6 at the
 -- new rates. Mutation: a server path left on a literal 6.1 / 30 -> the rows fail.
+-- T-253 part C (SPIKED client dump): RechargePerSecond 34.5 -> 60 (+1 a 60 fps frame, 0 -> 100 in 1.667 s); the V-hold
+-- strip shortened from 2.5 s to 1.5 s so it stays below Max.
 
 local Config = require("../src/shared/Config")
 local Stamina = require("../src/shared/Stamina")
@@ -29,9 +31,14 @@ local function clientAfter(v0: number, secs: number, recharging: boolean, cfg: S
 end
 
 return function(test)
-	test("T-222: the human's +15 % (regen 6.1 -> 7.015, V-hold 30 -> 34.5), delay unchanged", function()
+	test("T-222: the human's +15 % regen (6.1 -> 7.015), delay unchanged; T-253 part C: V-hold 60", function()
 		expect.near(Config.Stamina.RegenPerSecond, 6.1 * 1.15, 1e-9, "RegenPerSecond = 6.1 x 1.15")
-		expect.near(Config.Stamina.RechargePerSecond, 30 * 1.15, 1e-9, "RechargePerSecond = 30 x 1.15")
+		expect.near(
+			Config.Stamina.RechargePerSecond,
+			60,
+			1e-9,
+			"RechargePerSecond = 60 (T-253 part C, was 34.5)"
+		)
 		expect.near(Config.Stamina.RegenDelay, 0.3, 1e-12, "RegenDelay unchanged")
 		local c = Stamina.tunedConfig()
 		expect.near(c.RegenPerSecond, Config.Stamina.RegenPerSecond, 1e-12, "tunedConfig reads the new regen")
@@ -47,7 +54,7 @@ return function(test)
 	end)
 
 	test(
-		"T-222: client prediction = server tick after 5 s idle and 2.5 s of V-hold, at the new rates",
+		"T-222: client prediction = server tick after 5 s idle and 1.5 s of V-hold, at the new rates",
 		function()
 			local c = Stamina.tunedConfig()
 			local idleS, idleC = serverAfter(10, 5, false, c), clientAfter(10, 5, false, c)
@@ -58,9 +65,9 @@ return function(test)
 				1e-6,
 				"idle amount"
 			)
-			local vS, vC = serverAfter(0, 2.5, true, c), clientAfter(0, 2.5, true, c)
+			local vS, vC = serverAfter(0, 1.5, true, c), clientAfter(0, 1.5, true, c)
 			expect.near(vS, vC, 1e-6, "V-hold: client = server")
-			expect.near(vS, Config.Stamina.RechargePerSecond * 2.5, 1e-6, "V-hold amount")
+			expect.near(vS, Config.Stamina.RechargePerSecond * 1.5, 1e-6, "V-hold amount")
 			-- live tuning reaches both paths the same way
 			Tune.withOverrides(
 				{ ["Stamina.RegenPerSecond"] = 9, ["Stamina.RechargePerSecond"] = 20 },
@@ -89,7 +96,7 @@ return function(test)
 		stale.RegenPerSecond = 6.1
 		stale.RechargePerSecond = 30
 		local idle = math.abs(serverAfter(10, 5, false, stale) - clientAfter(10, 5, false, c))
-		local v = math.abs(serverAfter(0, 2.5, true, stale) - clientAfter(0, 2.5, true, c))
+		local v = math.abs(serverAfter(0, 1.5, true, stale) - clientAfter(0, 1.5, true, c))
 		expect.truthy(idle > 1, `stale regen caught ({idle})`)
 		expect.truthy(v > 1, `stale V-hold caught ({v})`)
 	end)

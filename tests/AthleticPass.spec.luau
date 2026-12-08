@@ -238,8 +238,10 @@ return function(test)
 						)} s`
 					)
 				end
+				-- T-253 part C: V refills 0 -> 100 in 1.667 s now (60 /s, was 34.5: 2.9 s), so the first breath spans
+				-- nearly the whole fill (~1.77 s); the tell is "clearly shorter than a full-stamina breath" (was < 1 / 0.6)
 				expect.truthy(
-					lengths[1] < 1 / 0.6,
+					lengths[1] < 1 / BREATH.FullRate - 0.25,
 					`{fps}: first breath {string.format("%.3f", lengths[1])} s (fast)`
 				)
 				expect.near(lengths[#lengths], 1 / 0.45, 1.5 / fps, `{fps}: last breath at FullRate`)

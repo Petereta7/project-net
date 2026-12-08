@@ -77,6 +77,19 @@ function DiveMath.busy(t: number, diveAt: number?): boolean
 	return t >= diveAt and t < diveAt + Tune.get("Dive.Duration") + Tune.get("Dive.Recovery")
 end
 
+-- T-253 part C (SPIKED: 1 s of motion + 1 s): is a new dive at `t` locked out by the last accepted dive, started at
+-- `lastAt`? Locked over [lastAt, lastAt + span), span = max(Dive.Lockout, Duration + Recovery) (a tuned lockout below
+-- the dive itself never lets a dive start inside a running one, the old `busy` rule). A `t` before `lastAt` (a claim
+-- older than the accepted dive) is locked too. nil `lastAt` -> false. The client's press and the server's start both
+-- ask this; the server refuses with reason "lockout".
+function DiveMath.lockedOut(t: number, lastAt: number?): boolean
+	if not lastAt then
+		return false
+	end
+	local span = math.max(Tune.get("Dive.Lockout"), Tune.get("Dive.Duration") + Tune.get("Dive.Recovery"))
+	return t < lastAt + span
+end
+
 -- R-032: seconds until a dive that started at `diveAt` ends (its recovery), 0 when it isn't running at `t` (nil `diveAt`,
 -- before the start, or at / after the end; the same edges as `busy`).
 function DiveMath.remaining(t: number, diveAt: number?): number

@@ -117,6 +117,10 @@ local diveSavedHipHeight = 0
 local diveLungeEnded = false
 local diveVelocity: LinearVelocity? = nil
 local diveClaimedAt: number? = nil -- R-040: the diveAt we sent for the running dive (matched by Net.ActionRejected)
+-- T-253 part C: the start (GameClock.now) of our last dive the server hasn't refused: DiveMath.lockedOut gates a new
+-- press. Kept across respawn / DropAll like the server's diveAt; a refusal of that dive gives it back (prevDiveAt).
+local lastDiveAt: number? = nil
+local prevDiveAt: number? = nil
 local diveSpendBefore = -math.huge -- R-134: lastSpendAt before the running dive (a refusal gives it back)
 
 -- T-036 jump float
@@ -394,6 +398,9 @@ local function tryDive(h: Humanoid)
 	if not root or diving() or InputController:IsDown("Recharge") then
 		return
 	end
+	if DiveMath.lockedOut(GameClock.now(), lastDiveAt) then
+		return -- T-253 part C: a (queued) press inside the dive lockout does nothing
+	end
 	local stamina = predictStamina()
 	if not DiveMath.canAfford(stamina, serverZoneActive()) then
 		print(
@@ -431,6 +438,8 @@ local function tryDive(h: Humanoid)
 	lv.Enabled = true
 	local diveAt = GameClock.now()
 	diveClaimedAt = diveAt
+	prevDiveAt = lastDiveAt
+	lastDiveAt = diveAt
 	send(false, false, false, nil, diveAt, diveDir)
 	ActionController:StartDive(diveAt, diveDir)
 	predictedStamina = math.max(0, stamina - DiveMath.cost(serverZoneActive()))
@@ -477,6 +486,9 @@ local function onActionRejected(payload: unknown)
 	-- R-134 / R-149: give the dive's spend back, but keep any server spend a payload already reported
 	local diveAt = diveClaimedAt :: number
 	lastSpendAt = DiveMath.spendAfterRefusal(lastSpendAt, diveAt, diveSpendBefore, serverLastSpendAt)
+	if lastDiveAt == diveAt then
+		lastDiveAt = prevDiveAt -- T-253 part C: a refused dive doesn't start the lockout (the server kept the old start)
+	end
 	if not diveLungeEnded then
 		endLunge(h)
 	end
@@ -881,7 +893,12 @@ function CharacterController:Start()
 		elseif action == "Dive" and isDown then
 			local h = humanoid
 			if h and h.Health > 0 then
-				local decision = InputLogic.diveDecision(isGrounded(h), insideTakeoff(h), diving())
+				local decision = InputLogic.diveDecision(
+					isGrounded(h),
+					insideTakeoff(h),
+					diving(),
+					DiveMath.lockedOut(GameClock.now(), lastDiveAt) -- T-253 part C
+				)
 				if decision == "now" then
 					tryDive(h)
 				elseif decision == "queue" then

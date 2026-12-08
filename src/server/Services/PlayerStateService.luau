@@ -20,7 +20,9 @@
 --                   "NetBlocking" (on change) so other clients can light that player's block box and predict feints
 --                   over it.
 --   * diveAt     -> (T-024) set once when a dive starts (client's estimate of the server time). Clamped to
---                   [now - Net.MaxRewind, now]; ignored while the previous dive is still running (DiveMath.busy); else
+--                   [now - Net.MaxRewind, now]; refused inside Dive.Lockout of the last accepted dive's start
+--                   (T-253 part C, DiveMath.lockedOut, which covers a dive still running: Net.ActionRejected reason
+--                   "lockout", nothing spent; was ignored only while the previous dive ran, DiveMath.busy); else
 --                   Stamina.DiveCost (x Zone cost) is Spent, judged at the press (R-040: + the sprint drained during
 --                   the trip, Stamina.tripAllowance): if short the dive is refused (log "[NET] Dive refused ...",
 --                   Net.ActionRejected { kind = "Dive", reason = "stamina", at = claimed diveAt } to the client, which
@@ -259,8 +261,18 @@ local function startDive(
 )
 	local t = now()
 	local at = math.clamp(claimed, t - Config.Net.MaxRewind, t)
-	if DiveMath.busy(at, state.diveAt) then
-		print(string.format("[NET] Dive ignored (previous dive still running) %s", Actors.name(player)))
+	if DiveMath.lockedOut(at, state.diveAt) then
+		-- T-253 part C: inside Dive.Lockout of the last accepted dive's start (covers a dive still running): refused
+		-- with a reason so the client cancels its lunge; nothing is spent, the lockout keeps the old start.
+		print(
+			string.format(
+				"[NET] Dive refused (lockout, %.2f s after the last dive) %s",
+				at - (state.diveAt :: number),
+				Actors.name(player)
+			)
+		)
+		local refusal: Types.ActionRejectedPayload = { kind = "Dive", reason = "lockout", at = claimed }
+		Actors.fireClient(player, rejectedRemote, refusal)
 		return
 	end
 	local mult = costMultiplier(state, t)

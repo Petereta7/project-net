@@ -2063,9 +2063,11 @@ local function adapterOf(b: Body): BotDriver.Adapter
 		jumpCharge = function(charge: number, _g: number): number
 			return if staminaOf(b) > 0 then charge else 0
 		end,
-		diveAllowed = function(_g: number): boolean
-			-- the sim's rule (DiveMath.canAfford); the server's own check (PlayerStateService) judges it again on arrival
+		diveAllowed = function(g: number): boolean
+			-- the sim's rule (DiveMath.canAfford); the server's own check (PlayerStateService) judges it again on arrival.
+			-- T-253 part C: + the server's dive lockout (DiveMath.lockedOut), so a bot never sends a dive it refuses.
 			return DiveMath.canAfford(staminaOf(b), PlayerStateService:IsZoneActive(b.bot))
+				and not DiveMath.lockedOut(g, (PlayerStateService:GetDive(b.bot)))
 		end,
 		takeoff = function(g: number, info: BotDriver.Takeoff)
 			RecorderService:Emit("decision", {

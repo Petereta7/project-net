@@ -50,13 +50,16 @@ return function(test)
 		end
 	)
 
-	test("recharging from 50 for 1 s -> 50 + RechargePerSecond (84.5, T-222), ignoring the delay", function()
-		local s = Stamina.new(0)
-		Stamina.spend(s, 50, 0)
-		Stamina.tick(s, 1, 1, true)
-		expect.near(s.value, 50 + Config.Stamina.RechargePerSecond, 1e-9)
-		expect.near(s.value, 84.5, 1e-9, "T-222: 30 x 1.15")
-	end)
+	test(
+		"recharging from 50 for 0.5 s -> 50 + RechargePerSecond / 2 (80, T-253 part C), ignoring the delay",
+		function()
+			local s = Stamina.new(0)
+			Stamina.spend(s, 50, 0)
+			Stamina.tick(s, 0.5, 0.5, true)
+			expect.near(s.value, 50 + Config.Stamina.RechargePerSecond * 0.5, 1e-9)
+			expect.near(s.value, 80, 1e-9, "T-253 part C: 60 /s (was 34.5, T-222)")
+		end
+	)
 
 	test("spend 20 with 15 left fails and changes nothing", function()
 		local s = Stamina.new(0)
