@@ -17,7 +17,7 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
-### R-232 — minor (review of A-246 @ db716d4, 12:04 AM PST Dec 8 live check-in; class "joint rate > 12° a 60-fps frame" (human rule, JOINT LIMITS), pre-existing; Coder A) — the spike Landing one-shot's first key turns the knees ≈ 840–870°/s from the touchdown pose
+### R-232 — minor (review of A-246 @ db716d4, 12:03 AM PST Dec 8 live check-in; class "joint rate > 12° a 60-fps frame" (human rule, JOINT LIMITS), pre-existing; Coder A) — the spike Landing one-shot's first key turns the knees ≈ 840–870°/s from the touchdown pose
 - **Status:** OPEN, **Coder A**, with T-184 part A (the SpikeLanding work) or before it, whichever comes first.
 - **Found by:** A's own db716d4 STATUS ("Landing's first key from the touchdown pose … 864, 870 / 858 … ~840 with the knees' Ends 0.16; pre-existing, Landing's own keys; flagged, no fix").
 - **Problem:** the human's standing rule is ≤ 12° a 60-fps frame for every joint, with exactly one named exception (the spike's wind-up and tuck, A-243). The landing is not in it. A-246 also widened A-157's touchdown sub-check (knees vs the hold) from 5 to **12** because the paced settle leaves the knees 7.1 / 7.3 off on the taps; that is acceptable **only** because the leftover rides into Landing — so Landing itself must carry it at ≤ 720°/s.
