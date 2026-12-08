@@ -10124,3 +10124,33 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Checks:** no code in this commit. The A-255 WIP stays uncommitted in this clone (stashed for the commit, then restored).
 - **Next (A):** A-255 (the Rigid 0 let-go leak, then TcEaseGain 3.5; WIP in the tree), then A-249 (b). T-256 part A item 2 waits for the human
   to copy the bought skill to `%USERPROFILE%\.claude\skills\vfx-designer`.
+
+### T-256 part A item 3 — DONE: the 9 pass-5 painted sheets uploaded as Images, ids for C (Coder A)
+- **Uploads** (Studio MCP `open_cloud_invoke`, `POST /assets/v1/assets` from the approved folder `C:/NET/project-net/docs/art`, assetType
+  Image, creator users/4668090481 as for item 1; 22:48:57–22:49:02Z Dec 8). Each operation was read back done: state **Active**, revision 1,
+  moderation **Approved** for all 9.
+
+  | key (suggested, per `pass5/README.md`) | file (docs/art/vfx/pass5/) | asset id | sha256 |
+  |---|---|---|---|
+  | SpikeStar13 (spike perfect / good) | spike_star_aimed_13_net_4x4.png | 106355688234188 | 87d18538…eabf32be |
+  | SpikeStar12 (stuff, jump serve) | spike_star_aimed_12_net_4x4.png | 88779394194321 | 1605adae…ccdcf37e |
+  | BlockBand | block_band_net_2x2.png | 91769795472146 | 0e96dc21…9184cb08 |
+  | ThumpRing (receive / dig / dive) | thump_ring_net_2x2.png | 97388475856783 | 4fa97bfc…6439b1cc |
+  | DiveDust | dive_dust_net_4x4.png | 96206451247123 | db67dd79…2f99480a |
+  | ServePop | serve_pop_net_2x2.png | 122249638779529 | 1012f984…87bb4264 |
+  | SetGlints | set_glints_net_2x2.png | 83671215106500 | 4a7ebb4a…35263fcc |
+  | InkFlecks | ink_flecks_net_2x2.png | 132394536626054 | a5250ea0…f592c02c |
+  | BallTrail (strip, 1024 x 256) | ball_trail_net_strip.png | 87122881745691 | ed1aba1e…fbdaa25a |
+
+- **Read-back check (Studio Edit, test spike, nothing edited or saved):** `AssetService:CreateEditableImageAsync` on each id loads the
+  right size (1024 x 1024, the trail 1024 x 256), and each one's alpha mean / coverage matches the repo file exactly (e.g. SpikeStar13
+  15.47 / 0.0721, ThumpRing 55.21 / 0.2328, BallTrail 29.06 / 0.1377), so the uploaded pixels are the converted sheets.
+  **`ContentProvider:PreloadAsync("rbxassetid://<id>")` still says Failure for all 9 ~10 min after upload** (fresh Decals too), while
+  their `rbxthumb://` thumbnails and the item-1 ids (incl. ShockThin, now **Approved**) preload Success. So it looks like delivery lag
+  on new images, not a bad upload. I'll re-check in my next Studio pass. If it still fails then, I'll re-upload. **Coder C:** the ids
+  can go into `Config.Anim.Fx.Textures` now (your files; I didn't touch Config); the Studio look waits for that re-check.
+- **Item 1 follow-up:** ShockThin 97569373137612 moderation is now **Approved** (it was Reviewing at item 1's read-back).
+- **Code:** none. **Hash:** unchanged (243eb678, as on main). **Checks:** no code in this commit; the A-255 WIP stays uncommitted in this
+  clone (stashed for the commit, then restored).
+- **Next (A):** A-255 (the Rigid 0 let-go leak + TcEaseGain 3.5; WIP in the tree), then A-249 (b). T-256 part A item 2 still waits for
+  the human to install the bought skill.
