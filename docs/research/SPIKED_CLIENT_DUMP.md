@@ -108,7 +108,7 @@ Read by four agents (hitbox / timings / power / cooldowns; mechanics, both copie
 | Regen | from the first frame (in the air too); none while charging a jump; 6 / s PC, 30 / s gamepad | delay 0.3, 7.015 / s | T-255 B1: delay 0, 7.015 kept (the human's +15 %) |
 | Weak touch at 0 stamina | none (raw meter sent) | × 0.7 | T-255 B1: × 1 |
 | Dive | lunge × (1 − 0.15 · 60 dt) a frame for 1 s, then removed; 2 s between dives; v0 lost; stamina constant 10 [low] | 0.35 s lunge + 0.8 s floor; cost 15 | T-255 B2: 1.0 s decaying; cost 10 |
-| Ball gravity | attribute GRAVITY (0, −58.8, 0); predictor 29.4 · ballSpeed², no drag | 80 × 0.85² = 57.8, drag 0.2 | T-252: 58.8 effective, try drag 0 |
+| Ball gravity | attribute GRAVITY (0, −58.8, 0); predictor 29.4 · ballSpeed², no drag | 80 × 0.85² = 57.8, drag 0.2 | T-252: exactly SPIKED: 58.8 effective, drag 0, spin 0 for every touch (human: "match it 100 percent") |
 | World units | jump prints, walk 16 and gravity are in the court's own studs; floor top y ≈ 0.38 | T-252 planned × k for them | T-252 amendment: not × k; net 12.26 above the floor |
 | Sprint | WalkSpeed = SPRINTSPEED stat or 32; the human's 5 s baseline-to-baseline → 26.40, and 26.40 / 15 = 1.76 matches his 14.8 − 13 | 24.4 | T-252 rule 5 (26.40) |
 | Camera | shoulder offset 1.75; FOV 80 walking / 70 sprinting (0.5 s Back); walk bob 0.25 · (cos 5t, \|sin 5t\|) | 1.5; flat 70; none | T-255 C2 |
