@@ -323,13 +323,11 @@ return function(test)
 				contains(fnBody(ba, "pressAckLayer"), "PressAck.weight(") ~= nil,
 				"weight by PressAck"
 			)
+			-- T-254: the charge bars hide the frame the charge ends, so the HUD no longer holds an armed bar or flashes it
+			-- (the HUD half of this row is retired; tests/HUDMath "T-254" rows pin the new rule).
 			local hud = fs.readFile("src/client/Controllers/HUDController.luau")
-			expect.truthy(contains(hud, "ActionController.PressAck:Connect(") ~= nil, "HUD listens")
-			expect.truthy(
-				contains(hud, 'PressAck.flash(now - pressFlashAt, Tune.get("HUD.PressFlashTime"))') ~= nil,
-				"flash"
-			)
-			expect.truthy(contains(hud, "ActionController:GetArmed()") ~= nil, "armed bar")
+			expect.equal(contains(hud, "ActionController:GetArmed()"), nil, "no armed bar (T-254)")
+			expect.equal(contains(hud, "PressAck.flash("), nil, "no press flash on a hidden bar (T-254)")
 		end
 	)
 

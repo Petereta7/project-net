@@ -11,15 +11,21 @@
 --   Stamina.SpikeCost; T-187 item 7: while red it pulses (TouchCallout.lowPulse, HUD.LowPulseRate). A white "ghost"
 --   segment shows stamina spent in the last HUD.GhostTime
 --   (HUDMath.ghostTop). Rounded number on the right.
--- * Charge bar (above stamina): visible while a charge runs (Spike/Feint > Receive > Jump), label on the right; stays
---   up HUD.ChargeLinger after the charge ends.
+-- * T-254 cursor bars: receive, set (F / R), spike (and its feint) and the practice toss each have their own bar at the
+--   mouse (UserInputService:GetMouseLocation() in a ScreenGui that ignores the GUI inset, so the inset is 0; in
+--   shift-lock the cursor is the screen centre, so the bar sits at the crosshair), HUD.CursorBarOffset above it, filling
+--   left -> right. Fill colour HUDMath.chargeBarColour (green -> red), the white stroke at full stays. Up only while
+--   that charge is above 0 (HUDMath.cursorBarFor), hidden the frame it ends: no linger, no armed hold. Size changes
+--   ease over HUD.ChargeTweenTime (HUDMath.tweenBar).
+-- * Jump bar (above stamina, fixed, T-254 item 5): up while the jump charge is above 0, so it shows the drain and
+--   hides on release / cancel (no linger); HUD.ChargeColour, HUD.ChargeFullColour + the white stroke at full.
 -- * Zone bar (left of stamina): zonePoints / Zone.MaxPoints; while the Zone runs it drains over Zone.Duration from the
 --   local clock at which zoneActive flipped true, and snaps back to the server value when it flips false.
 -- T-027 extras (client-only, no new remotes):
 -- * The stamina bar background flashes red for HUD.WeakFlashTime after this client sent a touch weakened by exhaustion
 --   (ActionController:GetLastWeakTouch, from the same stamina the prediction uses).
 -- * "RECHARGING" overlay text in the stamina bar while Recharge is held and in effect (CharacterController:IsRecharging).
--- * At full charge the charge fill turns HUD.ChargeFullColour and a white UIStroke outlines the bar.
+-- * At full charge the jump fill turns HUD.ChargeFullColour and a white UIStroke outlines the bar.
 -- * The Zone label shows the seconds left while active; "T — ZONE READY" shows above the Zone bar when it can be
 --   activated (HUDMath.zoneReady).
 -- T-131 slice 2a: the scoreboard line (top centre, MatchFlow.scoreLine of the server's Workspace match attributes;
@@ -28,6 +34,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -36,7 +43,6 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HUDMath = require(ReplicatedStorage.Shared.HUDMath)
 local MatchFlow = require(ReplicatedStorage.Shared.MatchFlow)
 local Net = require(ReplicatedStorage.Shared.Net)
-local PressAck = require(ReplicatedStorage.Shared.PressAck)
 local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -61,19 +67,20 @@ local zoneStartClock = 0
 -- Display state.
 local shownStamina = 1 -- fraction 0..1
 local drops: { HUDMath.Drop } = {} -- recent stamina drops (the ghost covers those within HUD.GhostTime)
-local chargeLabel: string? = nil
-local chargeFraction = 0
-local chargeSeenClock = -math.huge -- os.clock of the last frame a charge ran
-local pressFlashAt = -math.huge -- T-187 item 4: clock of the last PressAck (charge-bar flash)
+local CURSOR_BARS = { "Receive", "Set", "Spike", "Toss" } -- T-254: HUDMath.cursorBarFor's keys
+local shownCursorBar: string? = nil -- the cursor bar up last frame
+local cursorTween = HUDMath.newBarTween()
 
 type Bar = { back: Frame, fill: Frame, label: TextLabel }
+type CursorBar = { bar: Bar, stroke: UIStroke }
 
 local staminaBar: Bar
 local staminaGhost: Frame
 local rechargeText: TextLabel
 local chargeStroke: UIStroke
 local zoneStatus: TextLabel
-local chargeBar: Bar
+local chargeBar: Bar -- the fixed jump bar
+local cursorBars: { [string]: CursorBar } = {}
 local zoneBar: Bar
 local scoreText: TextLabel
 local bannerText: TextLabel
@@ -148,6 +155,34 @@ local function writeFill(frame: Frame, fraction: number)
 	frame.Size = UDim2.fromScale(fraction, 1)
 end
 
+local function fullStroke(parent: Instance): UIStroke
+	local stroke = Instance.new("UIStroke")
+	stroke.Name = "FullOutline"
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Color = Color3.new(1, 1, 1)
+	stroke.Thickness = HUD.ChargeFullStroke
+	stroke.Enabled = false
+	stroke.Parent = parent
+	return stroke
+end
+
+-- T-254: one bar per action at the cursor, in its own ScreenGui that ignores the GUI inset (ScreenInsets None), so
+-- GetMouseLocation's pixels are the gui's pixels.
+local function buildCursorBars()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "NetChargeCursor"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 5
+	for _, key in CURSOR_BARS do
+		local bar =
+			makeBar(gui, key, HUD.CursorBarWidth, HUD.CursorBarHeight, rgb(HUDMath.chargeBarColour(0)))
+		bar.back.Visible = false
+		cursorBars[key] = { bar = bar, stroke = fullStroke(bar.back) }
+	end
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
 local function build()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "NetHUD"
@@ -183,14 +218,8 @@ local function build()
 	chargeBar = makeBar(gui, "Charge", HUD.ChargeWidth, HUD.ChargeHeight, rgb(HUD.ChargeColour))
 	chargeBar.back.Position = UDim2.new(0.5, 0, 1, staminaY - HUD.StaminaHeight - HUD.ChargeGap)
 	chargeBar.back.Visible = false
-
-	chargeStroke = Instance.new("UIStroke")
-	chargeStroke.Name = "FullOutline"
-	chargeStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	chargeStroke.Color = Color3.new(1, 1, 1)
-	chargeStroke.Thickness = HUD.ChargeFullStroke
-	chargeStroke.Enabled = false
-	chargeStroke.Parent = chargeBar.back
+	chargeBar.label.Text = "Jump"
+	chargeStroke = fullStroke(chargeBar.back)
 
 	zoneBar = makeBar(gui, "Zone", HUD.ZoneWidth, HUD.ZoneHeight, rgb(HUD.ZoneColour))
 	zoneBar.back.AnchorPoint = Vector2.new(1, 1)
@@ -284,37 +313,38 @@ local function update(dt: number)
 		set(staminaGhost, "Size", UDim2.fromScale((ghostTop :: number) - target, 1))
 	end
 
-	-- Charge
-	local actionKind, actionCharge = ActionController:GetCharge()
-	local armedKind, armedCharge = ActionController:GetArmed() -- T-187 item 4: an armed release keeps the bar up
-	local label, fraction = HUDMath.pickChargeOrArmed(
-		CharacterController:GetJumpCharge(),
-		actionKind,
-		actionCharge,
-		armedKind,
-		armedCharge
-	)
-	if label then
-		chargeLabel = label
-		chargeFraction = fraction
-		chargeSeenClock = now
-	end
-	local chargeVisible = chargeLabel ~= nil and now - chargeSeenClock <= Tune.get("HUD.ChargeLinger")
-	set(chargeBar.back, "Visible", chargeVisible)
-	if chargeVisible then
-		writeFill(chargeBar.fill, chargeFraction)
-		set(chargeBar.label, "Text", chargeLabel)
-		local full = HUDMath.chargeFull(chargeFraction)
-		local fill = rgb(if full then HUD.ChargeFullColour else HUD.ChargeColour)
-		-- T-187 item 4: the press acknowledgement flash (PressAck.flash), white on the press frame, back to the fill
-		local pressFlash = PressAck.flash(now - pressFlashAt, Tune.get("HUD.PressFlashTime"))
-		set(
-			chargeBar.fill,
-			"BackgroundColor3",
-			if pressFlash > 0 then fill:Lerp(rgb(HUD.PressFlashColour), pressFlash) else fill
-		)
+	-- T-254: the fixed jump bar, up only while the jump charge is above 0 (the drain shows; hidden on release / cancel)
+	local jump = CharacterController:GetJumpCharge()
+	local jumpVisible = HUDMath.chargeBarVisible(jump)
+	set(chargeBar.back, "Visible", jumpVisible)
+	if jumpVisible then
+		local fraction = jump :: number
+		writeFill(chargeBar.fill, fraction)
+		local full = HUDMath.chargeFull(fraction)
+		set(chargeBar.fill, "BackgroundColor3", rgb(if full then HUD.ChargeFullColour else HUD.ChargeColour))
 		set(chargeStroke, "Enabled", full)
 	end
+
+	-- T-254: the action's own bar at the cursor, up only while its charge is above 0
+	local actionKind, actionCharge = ActionController:GetCharge()
+	local barKey = HUDMath.cursorBarFor(actionKind, actionCharge)
+	for key, cb in cursorBars do
+		set(cb.bar.back, "Visible", key == barKey)
+	end
+	if barKey then
+		local cb = cursorBars[barKey]
+		local appeared = barKey ~= shownCursorBar
+		local fraction =
+			HUDMath.tweenBar(cursorTween, actionCharge, now, Tune.get("HUD.ChargeTweenTime"), appeared)
+		local mouse = UserInputService:GetMouseLocation()
+		local x, y = HUDMath.cursorBarAnchor(mouse.X, mouse.Y, 0, 0, HUD.CursorBarOffset)
+		set(cb.bar.back, "Position", UDim2.fromOffset(x, y))
+		writeFill(cb.bar.fill, fraction)
+		set(cb.bar.fill, "BackgroundColor3", rgb(HUDMath.chargeBarColour(fraction)))
+		set(cb.bar.label, "Text", actionKind :: string)
+		set(cb.stroke, "Enabled", HUDMath.chargeFull(actionCharge))
+	end
+	shownCursorBar = barKey
 
 	-- Zone
 	local zoneElapsed = now - zoneStartClock
@@ -337,16 +367,10 @@ function HUDController:Init() end
 
 function HUDController:Start()
 	build()
+	buildCursorBars()
 	Net.PlayerState().OnClientEvent:Connect(onPlayerState)
-	-- T-187 item 4: a committed touch press flashes the charge bar on its own frame, showing the released charge (the
-	-- bar is up even for a tap: ChargeLinger counts from here). The serve has no charge: flash only if the bar is up.
-	ActionController.PressAck:Connect(function(kind: string, _fired: boolean, charge: number?)
-		local now = GameClock.localNow()
-		pressFlashAt = now
-		if charge then
-			chargeLabel, chargeFraction, chargeSeenClock = kind, charge, now
-		end
-	end)
+	-- T-254: the T-187 item 4 armed hold and press flash on the charge bar are gone: the bars hide the frame the charge
+	-- ends (release), so there is no bar left to hold or flash (Q-201).
 	RunService.RenderStepped:Connect(PerfProbe.wrap("HUDController.update", update))
 end
 

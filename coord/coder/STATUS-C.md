@@ -2636,3 +2636,27 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   - With no python on PATH it prints a WARN and skips; CI still runs the job.
 - **Next (C):** T-254 (charge bars at the crosshair).
 - **Note (my T-253 part C):** check_all warns `default hash: bfbf7249 -> ? … unmeasured: Config / DiveMath / TuneList`. T-253 C measured bfbf7249 (unchanged) but did not `--record` `tools/default_hash.txt`, which still says sha 8f21bbaf. The record will be re-written at my next sim-input commit, or by whoever runs `default_hash --record` first. This commit doesn't touch sim inputs.
+
+### T-254 — DONE: each charge has its own bar at the cursor, green → red, up only while charging; the jump bar stays fixed (Coder C)
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (full: 337 of 337 specs, 1743 s; default hash bfbf7249 measured unchanged). Studio: none (lane C); the look is owed to lane A.
+- **Cursor bars (items 1-4):**
+  - Receive, Set (F and R), Spike (its feint draws on the same bar; it is the converted spike charge) and the practice Toss (T-134's charged toss) each have their own bar.
+  - They live in a new ScreenGui `NetChargeCursor` with `IgnoreGuiInset = true`, so `GetMouseLocation()`'s pixels are the gui's (inset 0). The bar's bottom centre sits `HUD.CursorBarOffset` (26 px) above the cursor and fills left → right. In shift-lock the cursor is the screen centre, so the bar is at the crosshair.
+  - Fill colour: pure `HUDMath.chargeBarColour(fill)` = lerp(`HUD.ChargeEmptyColour` #00FF00, `HUD.ChargeFilledColour` #FF0000), rounded. The white stroke at full stays.
+  - Up only while that charge is above 0 (pure `chargeBarVisible` / `cursorBarFor`): shown on the first frame with charge > 0, hidden the frame the charge ends. No linger, no armed hold (see Q-201).
+  - Size tween over `HUD.ChargeTweenTime` 0.05 s, Quad InOut (pure `HUDMath.tweenBar`, TuneList `HUD.ChargeTweenTime`). **One deviation from SPIKED's literal form:** restarting a tween on every frame's new target lags a rising charge by 0.043 / 0.075 / 0.16 s at 30 / 60 / 144 fps on a 0.57 s ramp (measured). That breaks item 4's "no lag behind the input" and the 30 / 60 / 144 rule. So a running charge's ramp is drawn exactly, and only a jump faster than `HUDMath.BAR_JUMP_RATE` (10 bars/s; the fastest ramp today is 1.75 bars/s) eases over 0.05 s from the value drawn at that moment. Today's charges are all linear ramps, so in play the tween only acts on a future discontinuity.
+- **Jump bar (item 5):** stays where the shared bar was (bottom centre above stamina), labelled "Jump". It is up only while `GetJumpCharge()` is above 0, so it shows T-253 part B's drain when B lands it and hides on release / cancel (no linger). It keeps `ChargeColour` / `ChargeFullColour` + stroke.
+- **Config `HUD` (item 6):** `CursorBarWidth` 90, `CursorBarHeight` 8, `CursorBarOffset` 26, `ChargeEmptyColour`, `ChargeFilledColour`, `ChargeTweenTime` 0.05.
+- **Rows (`tests/HUDMath.spec`, 7 new, 21 / 21):**
+  1. Colour: 0 → green, 1 → red, 0.5 → (128, 128, 0) ± 1; clamped.
+  2. Visible above 0 only, plus a press-to-release strip at 30 / 60 / 144: up from the first charging frame, hidden the frame after.
+  3. Each action's bar key; feint → Spike; the jump is not a cursor bar.
+  4. Anchor = mouse − inset − offset.
+  5. 0.33 / 0.57 / 0.8 s ramps drawn exactly at 30 / 60 / 144.
+  6. A 0.2 → 0.8 jump follows Quad InOut over 0.05 s at 30 / 60 / 144 (starts at the old value, between them mid-tween, done by 0.05 s); a reset snaps.
+  7. Real-input rule (TASKS, 8:2x AM Dec 8, after T-245): the bar's position comes from `UserInputService:GetMouseLocation()` polled in `update` on every RenderStepped, with no `GetMouseDelta` / `IsMouseButtonPressed` / `InputChanged` / `MouseBehavior` in that path, and the cursor gui ignores the inset. That is the same pixel the player draws the pointer at, shift lock on or off, no button held. Mutant: `GetMouseDelta()` in place of `GetMouseLocation()` → row 7 fails (killed, restored from `.cache/T-254-HUDController.bak`).
+- **Re-pin:** `PressAck.spec` row 9's HUD half now pins that the HUD reads neither `GetArmed()` nor `PressAck.flash` (T-254 item 3). The body's armed hold and BodyAnimator's micro-pose are untouched.
+- **Mutants (9 / 9 with row 7's; 8 HUDMath ones backup `.cache/T-254-HUDMath.bak`, restored):** colour reversed · visible at ≥ 0 · feint on its own key · jump as a cursor bar · inset added · SPIKED's restart-every-target (row 5) · no tween · Linear easing.
+- **Q-201 (new):** `HUD.ChargeLinger`, `HUD.PressFlashTime` / `PressFlashColour` and `PressAck.flash` are now unused by the HUD. I propose removing them in a small C clean-up. They stay until answered.
+- **Owed (lane A or the human, real client: the published place or Team Test, per the 8:2x AM real-input rule):** each bar at the crosshair with shift lock on and at the cursor with shift lock off, **no button held**; green → red; gone the frame after release; the jump bar's drain and cancel (with T-253 B); a strip at 30 fps. T-254 is done in code only until that check is named here.
+- **Next (C):** T-245 (moved up by the Architect, 8:22 AM: the C wheel without RMB in the published client).

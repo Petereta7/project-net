@@ -2380,3 +2380,14 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   (a). Client pose only; hash unchanged either way.
 - **Until answered:** the gain is off (Config 0, today's behaviour); rows 24 / 55's live twins are pending on Q-200 (both coded: row 55's
   passes with the explicit 3.5; row 24's prints the forearm split).
+
+### Q-201 — T-254 hides the charge bars the frame the charge ends, so T-187 item 4's armed hold and press flash on the bar have nothing left to show; HUD.ChargeLinger / HUD.PressFlashTime / PressFlashColour / PressAck.flash are now unused by the HUD (Coder C, T-254)
+- **What I did (T-254 items 3 + 5 as written):** the cursor bars and the fixed jump bar are up only while their charge is above 0; the
+  HUD no longer reads `ActionController:GetArmed()` or `PressAck.flash` (T-187 row 9's HUD half now pins their absence). The body's
+  armed SpikeCharge hold and BodyAnimator's PressAck micro-pose are untouched.
+- **Left in place, unused by the HUD:** `HUD.ChargeLinger` (TuneList, TuneList.spec's list), `HUD.PressFlashTime` (TuneList),
+  `HUD.PressFlashColour`, `PressAck.flash` + its row.
+- **Proposed answer:** a small C clean-up removes the four (Config, TuneList, the two spec lines, `PressAck.flash` + row), unless you
+  want the press acknowledged on the HUD some other way (e.g. a 0.12 s white flash of the cursor bar's last frame kept up just for the
+  flash, which would break item 3's "hidden the frame the charge ends"). I'd remove them.
+- **Until answered:** they stay; nothing reads them in the HUD.

@@ -1079,6 +1079,14 @@ local Config = {
 		ChargeWidth = 200, -- T-025, px
 		ChargeHeight = 10, -- T-025, px
 		ChargeGap = 8, -- T-025, px between the stamina bar top and the charge bar bottom
+		-- T-254: receive / set / spike (feint) / toss each get their own bar at the cursor (the crosshair in shift-lock),
+		-- shown only while that charge is above 0 (no linger); the jump bar stays the fixed bar above (Charge* above).
+		CursorBarWidth = 90, -- T-254, px
+		CursorBarHeight = 8, -- T-254, px
+		CursorBarOffset = 26, -- T-254, px from the cursor up to the bar's bottom edge (centred on the cursor in x)
+		ChargeEmptyColour = { R = 0, G = 255, B = 0 }, -- T-254, cursor bar fill at charge 0 (lerp to ChargeFilledColour)
+		ChargeFilledColour = { R = 255, G = 0, B = 0 }, -- T-254, cursor bar fill at full charge
+		ChargeTweenTime = 0.05, -- T-254, s: a cursor bar's fill size change tweens over this (Quad InOut)
 		ZoneWidth = 90, -- T-025, px
 		ZoneHeight = 14, -- T-025, px
 		ZoneGap = 16, -- T-025, px between the zone bar's right edge and the stamina bar's left edge

@@ -1,6 +1,7 @@
 --!strict
 -- HUDMath (T-025): required cases from the task, real Config values.
 
+local fs = require("@lune/fs")
 local Config = require("../src/shared/Config")
 local HUDMath = require("../src/shared/HUDMath")
 local expect = require("./expect")
@@ -233,6 +234,169 @@ return function(test)
 			expect.equal(big.x, 60)
 			expect.equal(big.y, 558)
 			expect.equal(big.w, 120)
+		end
+	)
+
+	-- T-254 rows. Mutation notes: colour lerp reversed (red at 0) -> row 1 fails; visible at charge >= 0 -> row 2 fails;
+	-- the Feint drawn on its own key / the jump as a cursor bar -> row 3 fails; the inset added -> row 4 fails; SPIKED's
+	-- restart-the-tween-on-every-new-target -> row 5 (the 144 fps ramp lags) fails; no tween / Linear easing -> row 6 fails.
+	test("T-254 row 1: chargeBarColour goes green -> red, 0.5 = (128, 128, 0) +- 1, clamped", function()
+		local c0 = HUDMath.chargeBarColour(0)
+		expect.equal(c0.R, 0)
+		expect.equal(c0.G, 255)
+		expect.equal(c0.B, 0)
+		local c1 = HUDMath.chargeBarColour(1)
+		expect.equal(c1.R, 255)
+		expect.equal(c1.G, 0)
+		expect.equal(c1.B, 0)
+		local half = HUDMath.chargeBarColour(0.5)
+		expect.truthy(math.abs(half.R - 128) <= 1 and math.abs(half.G - 128) <= 1 and half.B == 0, "half")
+		local over = HUDMath.chargeBarColour(1.4)
+		expect.equal(over.R, 255)
+		local under = HUDMath.chargeBarColour(-0.2)
+		expect.equal(under.G, 255)
+		-- the colours live in Config (SPIKED's pure green / red)
+		expect.equal(Config.HUD.ChargeEmptyColour.G, 255)
+		expect.equal(Config.HUD.ChargeFilledColour.R, 255)
+	end)
+
+	test(
+		"T-254 row 2: a charge bar is up only while its charge is above 0, the same at 30 / 60 / 144",
+		function()
+			expect.equal(HUDMath.chargeBarVisible(nil), false, "no charge")
+			expect.equal(HUDMath.chargeBarVisible(0), false, "charge 0")
+			expect.equal(HUDMath.chargeBarVisible(1e-6), true, "first charging frame")
+			expect.equal(HUDMath.chargeBarVisible(1), true, "full")
+			-- a 0.57 s charge from press to release, sampled per frame: up from the first frame after the press to the
+			-- release frame, hidden the frame after (no linger)
+			for _, fps in { 30, 60, 144 } do
+				local dt = 1 / fps
+				local frames = math.floor(0.57 * fps)
+				for k = 0, frames + 2 do
+					local held = k <= frames
+					local charge: number? = if held then math.clamp(k * dt / 0.57, 0, 1) else nil
+					local want = held and k > 0
+					expect.equal(HUDMath.chargeBarVisible(charge), want, `{fps} fps frame {k}`)
+					expect.equal(
+						HUDMath.cursorBarFor(if held then "Receive" else nil, charge or 0) ~= nil,
+						want
+					)
+				end
+			end
+		end
+	)
+
+	test("T-254 row 3: cursorBarFor gives each action its own bar; the jump is not a cursor bar", function()
+		expect.equal(HUDMath.cursorBarFor("Receive", 0.3), "Receive")
+		expect.equal(HUDMath.cursorBarFor("Set", 0.3), "Set")
+		expect.equal(HUDMath.cursorBarFor("Spike", 0.3), "Spike")
+		expect.equal(HUDMath.cursorBarFor("Feint", 0.3), "Spike", "a feint is the converted spike charge")
+		expect.equal(HUDMath.cursorBarFor("Toss", 0.3), "Toss")
+		expect.equal(HUDMath.cursorBarFor("Jump", 0.3), nil)
+		expect.equal(HUDMath.cursorBarFor(nil, 0.3), nil)
+		for _, k in { "Receive", "Set", "Spike", "Feint", "Toss" } do
+			expect.equal(HUDMath.cursorBarFor(k, 0), nil, `{k} at 0`)
+		end
+	end)
+
+	test("T-254 row 4: the bar sits HUD.CursorBarOffset above the cursor, minus the GUI inset", function()
+		local x, y = HUDMath.cursorBarAnchor(960, 540, 0, 0, Config.HUD.CursorBarOffset)
+		expect.equal(x, 960)
+		expect.equal(y, 540 - Config.HUD.CursorBarOffset)
+		x, y = HUDMath.cursorBarAnchor(960, 598, 0, 58, 26)
+		expect.equal(x, 960)
+		expect.equal(y, 540 - 26)
+		expect.truthy(Config.HUD.CursorBarOffset > Config.HUD.CursorBarHeight, "clear of the cursor")
+	end)
+
+	test("T-254 row 5: a running charge is drawn as is at 30 / 60 / 144 (no lag behind the input)", function()
+		for _, charge in { 0.33, 0.57, 0.8 } do
+			for _, fps in { 30, 60, 144 } do
+				local tw = HUDMath.newBarTween()
+				local dt = 1 / fps
+				local k = 0
+				while k * dt <= charge + dt do
+					local now = 100 + k * dt
+					local target = math.clamp(k * dt / charge, 0, 1)
+					local drawn = HUDMath.tweenBar(tw, target, now, Config.HUD.ChargeTweenTime, k == 0)
+					expect.near(drawn, target, 1e-9, `{charge} s charge, {fps} fps frame {k}`)
+					k += 1
+				end
+			end
+		end
+	end)
+
+	test(
+		"T-254 row 6: a jump in size eases over HUD.ChargeTweenTime, Quad InOut, the same at 30 / 60 / 144",
+		function()
+			local T = Config.HUD.ChargeTweenTime
+			expect.equal(T, 0.05)
+			expect.near(HUDMath.quadInOut(0.25), 0.125, 1e-12)
+			expect.near(HUDMath.quadInOut(0.5), 0.5, 1e-12)
+			expect.near(HUDMath.quadInOut(0.75), 0.875, 1e-12)
+			expect.equal(HUDMath.quadInOut(1.5), 1)
+			for _, fps in { 30, 60, 144 } do
+				local tw = HUDMath.newBarTween()
+				local dt = 1 / fps
+				HUDMath.tweenBar(tw, 0.2, 0, T, true)
+				HUDMath.tweenBar(tw, 0.2, dt, T, false)
+				local jumpAt = 2 * dt
+				local mid = false
+				for n = 0, math.ceil(T * fps) + 2 do
+					local now = jumpAt + n * dt
+					local drawn = HUDMath.tweenBar(tw, 0.8, now, T, false)
+					local e = now - jumpAt
+					local want = 0.8 - 0.6 * (1 - HUDMath.quadInOut(e / T))
+					expect.near(drawn, want, 1e-9, `{fps} fps, {e} s after the jump`)
+					if e > 0 and e < T then
+						mid = mid or (drawn > 0.2 + 1e-6 and drawn < 0.8 - 1e-6)
+					end
+					if e >= T then
+						expect.near(drawn, 0.8, 1e-9, `{fps} fps: done by {T} s`)
+					end
+				end
+				expect.truthy(mid, `{fps} fps: drawn between the two values mid-tween`)
+			end
+			-- a reset (the bar just appeared) snaps
+			local tw = HUDMath.newBarTween()
+			HUDMath.tweenBar(tw, 0.1, 0, T, true)
+			expect.equal(HUDMath.tweenBar(tw, 0.9, 1 / 60, T, true), 0.9)
+		end
+	)
+
+	test(
+		"T-254 row 7 (real-input rule, 8:2x AM Dec 8): the cursor bar polls the real cursor every rendered frame, no button or delta",
+		function()
+			-- The real cursor: GetMouseLocation() is the same pixel the Roblox player draws the pointer at, with shift lock
+			-- on (screen centre) or off (free cursor), with no button held. A delta / InputChanged / button gate would only
+			-- move under RMB or a bridge's injected deltas (T-245's slip). The real-client look stays owed (lane A / human).
+			local src = fs.readFile("src/client/Controllers/HUDController.luau")
+			local s = string.find(src, "local function update(dt: number)", 1, true)
+			local e = string.find(src, "function HUDController:Init()", 1, true)
+			expect.truthy(s ~= nil and e ~= nil and e > s, "update() found")
+			local body = string.sub(src, s :: number, e :: number)
+			expect.truthy(
+				string.find(body, "UserInputService:GetMouseLocation()", 1, true) ~= nil,
+				"polls the cursor"
+			)
+			for _, banned in { "GetMouseDelta", "IsMouseButtonPressed", "InputChanged", "MouseBehavior" } do
+				expect.equal(string.find(body, banned, 1, true), nil, `no {banned} in the bar's path`)
+			end
+			expect.truthy(
+				string.find(
+					src,
+					'RunService.RenderStepped:Connect(PerfProbe.wrap("HUDController.update", update))',
+					1,
+					true
+				) ~= nil,
+				"every rendered frame"
+			)
+			local c = string.find(src, "local function buildCursorBars()", 1, true) :: number
+			local cEnd = string.find(src, "local function build()", c, true) :: number
+			expect.truthy(
+				string.find(string.sub(src, c, cEnd), "gui.IgnoreGuiInset = true", 1, true) ~= nil,
+				"cursor gui ignores the inset (GetMouseLocation pixels = gui pixels)"
+			)
 		end
 	)
 

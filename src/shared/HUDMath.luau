@@ -128,6 +128,98 @@ function HUDMath.chargeFull(fraction: number): boolean
 	return fraction >= 1 - 1e-6
 end
 
+-- T-254: a charge bar is up only while its charge is above 0 (shown on the first charging frame, hidden the frame the
+-- charge ends: nil = no charge running). No linger.
+function HUDMath.chargeBarVisible(charge: number?): boolean
+	return charge ~= nil and charge > 0
+end
+
+-- T-254: the cursor bar's fill colour, 0..255 RGB: lerp(HUD.ChargeEmptyColour (green), HUD.ChargeFilledColour (red),
+-- fill), fill clamped to 0..1, each channel rounded.
+function HUDMath.chargeBarColour(fill: number): { R: number, G: number, B: number }
+	local t = math.clamp(fill, 0, 1)
+	local a, b = Config.HUD.ChargeEmptyColour, Config.HUD.ChargeFilledColour
+	local function ch(x: number, y: number): number
+		return math.floor(x + (y - x) * t + 0.5)
+	end
+	return { R = ch(a.R, b.R), G = ch(a.G, b.G), B = ch(a.B, b.B) }
+end
+
+-- T-254: which cursor bar a running action charge draws on ("Spike" for a spike or its feint, "Receive", "Set" (F and
+-- R), "Toss"), nil for no charge or a charge at 0. The jump is not a cursor bar (it stays fixed).
+function HUDMath.cursorBarFor(actionKind: string?, charge: number): string?
+	if not HUDMath.chargeBarVisible(charge) then
+		return nil
+	end
+	if actionKind == "Spike" or actionKind == "Feint" then
+		return "Spike"
+	end
+	if actionKind == "Receive" or actionKind == "Set" or actionKind == "Toss" then
+		return actionKind
+	end
+	return nil
+end
+
+-- T-254: the cursor bar's anchor (its bottom centre) in pixels of a ScreenGui that ignores the GUI inset, from
+-- UserInputService:GetMouseLocation() (which counts from the very top of the window) minus the inset.
+function HUDMath.cursorBarAnchor(
+	mouseX: number,
+	mouseY: number,
+	insetX: number,
+	insetY: number,
+	offset: number
+): (number, number)
+	return mouseX - insetX, mouseY - insetY - offset
+end
+
+-- T-254: Quad InOut easing (Roblox's EasingStyle.Quad, EasingDirection.InOut) of t in 0..1.
+function HUDMath.quadInOut(t: number): number
+	local x = math.clamp(t, 0, 1)
+	if x < 0.5 then
+		return 2 * x * x
+	end
+	local u = -2 * x + 2
+	return 1 - u * u / 2
+end
+
+-- T-254: the cursor bar's size tween (SPIKED: `duration` s, Quad InOut). Drawn = target + an offset that eases out
+-- over `duration`. A running charge's own rise is drawn as is (no lag behind the input); only a jump, a change faster
+-- than HUDMath.BAR_JUMP_RATE bars a second (|delta| > elapsed * rate; every charge today is a linear ramp, the fastest
+-- 1 / 0.57 s = 1.75 bars/s), starts a tween from the value shown at that moment.
+-- (Restarting a tween on every frame's new target, as SPIKED does, lags a rising charge by 0.043 / 0.075 / 0.16 s at
+-- 30 / 60 / 144 fps (a 0.57 s ramp); this form is the same at any frame rate.) State in place; `reset` (the bar just appeared, or
+-- first use) snaps to the target. Returns the fill to draw.
+export type BarTween = { offset: number, at: number, last: number?, lastAt: number }
+
+HUDMath.BAR_JUMP_RATE = 10 -- bars/s: a faster change of the target is a jump (5.7x the fastest charge ramp)
+
+function HUDMath.newBarTween(): BarTween
+	return { offset = 0, at = 0, last = nil, lastAt = 0 }
+end
+
+local function residual(tw: BarTween, now: number, duration: number): number
+	if duration <= 0 or tw.offset == 0 then
+		return 0
+	end
+	return tw.offset * (1 - HUDMath.quadInOut((now - tw.at) / duration))
+end
+
+function HUDMath.tweenBar(tw: BarTween, target: number, now: number, duration: number, reset: boolean): number
+	local last = tw.last
+	if reset or last == nil then
+		tw.offset, tw.at, tw.last, tw.lastAt = 0, now, target, now
+		return target
+	end
+	local delta = target - last
+	if duration > 0 and math.abs(delta) > (now - tw.lastAt) * HUDMath.BAR_JUMP_RATE + 1e-9 then
+		-- a jump: start from the value drawn now (old target + what is left of the old offset)
+		tw.offset = last + residual(tw, now, duration) - target
+		tw.at = now
+	end
+	tw.last, tw.lastAt = target, now
+	return math.clamp(target + residual(tw, now, duration), 0, 1)
+end
+
 -- R-174: the top-centre lines (score, set banner, practice, spectator hint) in screen pixels (top-left x, y, width, height) for a viewport of viewW px wide. The
 -- HUD and practice ScreenGuis carry no UIScale, so `scale` is 1 there; it is a parameter so a row can check a scaled screen.
 export type Rect = { x: number, y: number, w: number, h: number }
