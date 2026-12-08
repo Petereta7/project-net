@@ -9475,3 +9475,54 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   the plain count (3762)`; re-run after the hash record 88 s; after rebasing onto B 6e57051 + the hash re-record (1cb2ec23): `test_all: PASS 1417 passed + 2357 cached + 0 unaffected + 2 pending = the plain count (3776)`, 662 s). WARN: the TASKS header is 24.1 KB (the Architect's file).
 - **Next (A):** the Architect's read of the Root-raise deviation / the hip bob; then the rest of T-211 part A's captures; A-238 / the flip
   when the human answers.
+
+### A-243 — the receive flip: `Anim.ReceiveContact.Rigid` 1 + `OneStepClose` 1 (+ `TiltSide` 12, already the default) (Coder A)
+- **Pick:** A's order (5:22 PM): next after T-211 slice 3; A-243 approves the flip. Claim 354b4a4.
+- **Code:** `Config.Anim.ReceiveContact.Rigid` 0 → **1**, `OneStepClose` 0 → **1** (FLAG tags `decide:A-243 state:FLIPPED`; the
+  legacy branches stay in the code, `tools/flags`: FLIPPED 24). `TiltSide` was already 12 (A-214), unchanged. No logic change.
+- **Rows:** `tests/ReceiveContact.spec`'s shared `P` was `Config.Anim.ReceiveContact` itself, so the flip moved every row written for the
+  legacy path onto the live one (10 failures: rows 23 / 24 / 29 / 36 / 46 / 46b / 53 / 59 / 62 / 64). P is now a clone **pinned to the legacy
+  side** (Rigid 0, OneStepClose 0, commented) so those rows keep testing the code that's still there; the Rigid rows' `P1` (Rigid 1) is now
+  the live default. Rows 46b / 53 assert Config at the flipped values (`OneStepClose` 1, `Rigid` 1). `ReceiveRigidRows` / `RigidDrive`
+  clone Config, so the T-208 / A-216 / A-217 / A-219 / R-223 rows now run at the flipped defaults (OneStepClose 1 included): all green.
+  - row 67 (PoseGuard, layer frames): Rigid 1 **0 / 13 balls, 0 / 737 frames** at 60 (0 at 30 / 144; grid 0 / 72); Rigid 0 7 / 13.
+  - rows 68 / 68b / 68c: every joint at its cap (12.00 deg a 60-fps frame, 24 at 30, 5 at 144), hips 0.100 / frame at 60.
+  - **R-223 skate, now on the live path:** planted ankles 0.18 (60) / 0.16 (144) / 0.51 (30, wide-right-5.5) a frame, mostly the rigid
+    hips' re-pin (the known item 4, A-224 (2)). It was gated on "the readout + the flip pick": the pick is in, so item 4 is next after the readout.
+  - Specs run at the flip: ReceiveContact 72 / 72, ReceiveRigidRows 22, ArmReach 18, HighReceive(+Wire) 16, ReceiveFit / Coverage / Ring /
+    Recoil / Seed, LateReceivePredict, PoseGuard: all pass.
+- **Hash:** **1cb2ec23 unchanged** (`tools/default_hash`, inputs 4f6bc08edb4c; re-recorded). Client pose only.
+- **Studio (Play Solo, test spike; Config / SyncStamp / ReceiveContact / ArmReach / BodyAnimator / TuneList length + FNV-1a match the
+  stamp 354b4a4e…; Rigid 1 / OneStepClose 1 / TiltSide 12 read back on server and client).** Practice Off, **input lock ON** for the
+  session and **OFF** at the end (read back false), ShiftLock off → back to true. Root at (-10, 3, 0) facing +X, re-placed before every
+  ball; driven only by InputInject (BumpStance held, PrimaryHit pressed < 6 studs from the aim, released at ≤ 0.6). Balls by
+  `BallDebugLaunch` Serve feel, v0 solved through `Trajectory` to pass root + (side, y, 1.4 fwd) at 1.0 s (the T-208 re-shoot set-up).
+  **7 / 7 touches** `Receive by Peter3ta`, reconcile 0.000, no game-code errors. Touch frame k = the last frame before the drawn ball
+  turns away; gap = ball centre → the LowerArms' mid (0.94 = resting on the forearms); shY = ball-side UpperArm − far one.
+
+  | ball | gap at k (min k-2..k+3) | T-208 re-shoot gap (OneStepClose 0) | hips side | hands | shY |
+  |---|---|---|---|---|---|
+  | left-low | 0.66 (0.15) | 1.48 | -2.22 | 1.29 | +0.13 |
+  | right-low | 0.71 (0.19) | 1.41 | +2.33 | 1.33 | +0.13 |
+  | left-waist | 0.65 | 1.98 | -2.28 | 1.42 | +0.13 |
+  | right-waist | 0.90 | 1.56 | +2.34 | 1.46 | +0.13 |
+  | left-high | 2.10 | 2.93 | -2.45 | 1.39 | +0.15 |
+  | right-high | 2.04 | 2.97 | +2.38 | 1.44 | +0.11 |
+  | wide-right-4.5 | 0.72 | 0.73 | +4.13 | 1.58 | +0.23 |
+
+  - **OneStepClose 1 fixes what the re-shoot called "where Rigid 1 is worse":** the one-step side balls now step-close 2.2–2.3 studs to
+    the ball (was the 1.2 hip shift), so the ball sits on the forearms (0.65–0.90, was 1.41–1.98). The platform is one joined unit on
+    every ball (hands 1.29–1.58) and the shoulder line is ball-side up on every one.
+  - **Still short: the high side balls (2.0–2.1)**, the platform under a ball by the head; side 2.5 is past T-213's `ReachSide` 2.0, so they
+    stay on the platform, not the hands. Same case the re-shoot flagged (better than its 2.9). Not changed here.
+  - Captures (`coord/coder/captures/`, anchored copies of the rig at frame k, forearms + hands red, the drawn ball yellow, a raised
+    three-quarter front view from the ball's side): `a243-flip-left-low.jpg`, `-right-low`, `-left-waist`, `-right-waist`, `-left-high`,
+    `-right-high`, `-wide-right-4.5`. **Architect: these are the strip for the human** (SendUserFile; left-low / right-waist / wide-right-4.5
+    show it best).
+- **Not done this slice:** the Bots6 reach re-measure (A-231 (a)), next in A's order.
+- **Checks:** `[check_all] PASS: all 7 checks (1692 s; step 4 local; cache + affected full)`; `test_all: PASS 3600 passed + 174 cached +
+  0 unaffected + 2 pending = the plain count (3776)`. WARN: the TASKS header is 25.9 KB (the Architect's file). After the rebase onto
+  B 20180b1 (R-230): hash re-measured **1cb2ec23** (inputs 4f0041bc8da7, re-recorded), `check_all` re-run → `PASS: all 7 checks (2375 s)`,
+  `test_all: PASS 3608 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3784)`.
+- **Next (A):** (the human is at the PC, 7:45 PM: T-202's 2-client strip while he is there) → the A-243 spike-tuck exception in PoseGuard (one whitelist entry) → T-211 part A's remaining captures → the Bots6 reach
+  re-measure → R-223 item 4 (Rigid 1's re-pin skate, now live) after its readout.

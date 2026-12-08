@@ -1970,8 +1970,8 @@ local Config = {
 			-- behind / above the stance for the rigid platform (ArmReach.hipsForRigidPlatform; down = DropMax, fore = ForeHips).
 			NoStep = 1.0,
 			OneStep = 3.0,
-			-- FLAG A made:A-216 decide:Q-176 rule:none state:BUILT
-			OneStepClose = 0, -- A-216 item 2 (discrete, Rigid only): 1 = one step-close pair on a one-step ball; 0 = the lunge (Q-176)
+			-- FLAG A made:A-216 decide:A-243 rule:none state:FLIPPED
+			OneStepClose = 1, -- A-216 item 2 (discrete, Rigid only): 1 = one step-close pair on a one-step ball; 0 = the lunge (Q-176). Flipped with Rigid (A-243)
 			ShuffleTime = 0.6,
 			Travel = 3.0, -- human pick (8:15 PM Dec 5): the travel cap S is 3.0 (was 1.5)
 			ShuffleStep = 0.15,
@@ -1985,8 +1985,8 @@ local Config = {
 			-- solvePlatform's per-hand aims. 0 = today's per-hand solve. Flipped after the T-208 re-shoot (the human's
 			-- with / without). Part A step 2: with Rigid on, the footwork above drives the feet too (frame latches the plan,
 			-- the budget is what's left after the travel, ReceiveContact.footLayer draws it before the body layer).
-			-- FLAG A made:T-208 decide:T-208 rule:none state:BUILT
-			Rigid = 0, -- T-208 (discrete)
+			-- FLAG A made:T-208 decide:A-243 rule:none state:FLIPPED
+			Rigid = 1, -- T-208 (discrete); flipped 1 with OneStepClose 1 + TiltSide 12 (A-243, the human's pick 5:55 PM Dec 7)
 			-- T-208 item 2 (part A step 2; SIDE_RECEIVE.md §1 item 4, "tilt, no twist"): with Rigid on, the trunk tilts
 			-- through the Waist roll so the platform's face turns toward the pass: the ball-side shoulder up, the far one
 			-- down, by the platform normal's sideways lean (ReceiveContact.tilt), at most TiltMax deg, chest yaw 0. It

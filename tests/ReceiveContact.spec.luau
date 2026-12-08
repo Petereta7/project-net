@@ -361,7 +361,12 @@ local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local expect = require("./expect")
 
-local P: ReceiveContact.Params = Config.Anim.ReceiveContact
+-- A-243 (5:55 PM Dec 7): Config's defaults are now the flipped side (Rigid 1, OneStepClose 1). This spec's shared P pins the
+-- legacy side (Rigid 0, OneStepClose 0) so the rows written against it keep testing that code, which stays (FLIPPED, not
+-- deleted); the Rigid rows clone it with Rigid / OneStepClose 1 (P1), which is today's live default (rows 46b and 53 check Config).
+local P: ReceiveContact.Params = table.clone(Config.Anim.ReceiveContact)
+P.Rigid = 0
+P.OneStepClose = 0
 local R = Config.Ball.Diameter / 2
 local G = Config.Ball.Gravity
 local FPS = { 30, 60, 144 }
@@ -3457,7 +3462,7 @@ return function(test)
 	test(
 		"row 46b (A-216 item 2): with OneStepClose 1 one-step balls take a single step-close pair at 30 / 60 / 144",
 		function()
-			expect.equal(Config.Anim.ReceiveContact.OneStepClose, 0, "built at 0 (Q-176)")
+			expect.equal(Config.Anim.ReceiveContact.OneStepClose, 1, "flipped to 1 (A-243)")
 			expect.equal(ReceiveContact.footwork(2.0, 1.2, P).kind, "Step", "OneStepClose 0: the lunge")
 			local P: ReceiveContact.Params = table.clone(P)
 			P.OneStepClose = 1
@@ -4692,7 +4697,7 @@ return function(test)
 					~= nil,
 				"warn-once behind isStudio"
 			)
-			expect.equal(Config.Anim.ReceiveContact.Rigid, 0, "BUILT: default off until the re-shoot")
+			expect.equal(Config.Anim.ReceiveContact.Rigid, 1, "FLIPPED: default on (A-243)")
 			local list = fs.readFile("src/shared/TuneList.luau")
 			expect.truthy(string.find(list, '"Anim.ReceiveContact.Rigid"', 1, true) ~= nil, "Rigid listed")
 		end)
