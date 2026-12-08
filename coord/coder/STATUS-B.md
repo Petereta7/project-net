@@ -3987,3 +3987,30 @@ today's Config, seeds 8500-8999.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (158 s; 22 of 333 specs affected + cache; `285 passed + 3572 cached +
   1 unaffected + 4 pending = 3862`). WARN: TASKS header 30.1 KB (Architect).
 - **Next (B):** slice 4: ThreatRead × 6 + RunAttack × 3 + the singles, then T-253 part B.
+
+### T-244 + T-246 + T-249 + T-247 part B — report commit, slice 4: ThreatRead × 6 + RunAttack × 3 twins; the read is stale on standing contacts (Q-199) (Coder B)
+Tests only; **hash bfbf7249 unchanged** (no src change). Every finder re-run unpinned on today's Config (Dec 8).
+- **ThreatRead (the middle's Quick, R-184 / A-155, three rows × old + T-234 twins):** on today's box the T-234 twin scene (16, -1) is no
+  longer blocked (Dive by 104) and nobody goes up under the mutant or at ChargedPeak 0; the list's "quick" (12, 1) is blocked by 103 but
+  also gets a blocker up under the mutant and at 0. Scan, start X 8..18 × Z -3..3 step 0.5 (143 starts, seed 14800): 86 blocked at the
+  default, **2 pass all three**: (13, -2) and (13, -2.5). Three twins `(live box)` on (13, -2); each is the others' mutant (blocked /
+  unblocked under the gate mutant / no block task at ChargedPeak 0 on one scene).
+- **RunAttack R-093 (gate on spike quality → read standing):** x -12 now runs on every set (the 0.33 s charge gives the run a full spike).
+  Scan x -24..-2 (0.5) then -9.5..-6.5 (0.25): all six sets pass the gate half at **x -8.5..-6**, but the read's tc is **0.083-0.150 s**
+  after the plan there (bar 1/60). Cause, one value at a time at x -7.5: Jump.ChargeTime 0.5 alone restores it (plans back on charge 0.5 =
+  Bot.ReadCharge); box / buffers change nothing. → **Q-199** (proposal: the reader takes the canonical plan's charge, or ReadCharge 1;
+  B task, hash move). Twin `(live box)` at x -7.5 asserts the gate half; the tc half is a pending row (`T-244 live box: Q-199`).
+  Mutant (by hand): Bot.ReadRunGate 0 for both reads fails "the gated read stands".
+- **RunAttack R-109 (read kind = hitter's kind at every offset):** unpinned, 4000 plans, 0 mismatches, 0 kind moves, 2304 running, but
+  only **4 half-charge plans** (bar 200): the full charge fits almost always now. `kindGrid` / `gridRow` take a decision time `now`;
+  half charges by now (default scale): 0.05: 176, 0.1: 388, 0.2: 686, 0.3: 1068. Twin `(live box)` decides at **0.1** (0 mismatches at
+  0.85 / 0.9 / 1). The body's RunKindVisible 0 control is the mutant. **Report only:** at TimeScale 1 (not the default) the read misses
+  the kind from now 0.15 on: 192 / 4000 at 0.15 and 0.2, 384 at 0.25, 608 at 0.3 (0 at 0.85 / 0.9). Not pinned by any row; noted for the
+  Q-199 task.
+- **Still pinned, next slices (18):** ReceiveRigidRows × 3 (70a / 70 re-record; 73 waits on Q-198), TakeoffContact × 2, SetCall × 2,
+  VisibleStateGuard × 2, AimCommit, BlockAudit, BlockersFromSet, Crn, JumpSet, MatchFormat, SetByTempo, SetPredictsHitter, SetterCall.
+- **Studio owed (lane A):** unchanged (d6c2b35 list + Q-197's EARLY look + Q-198).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (153 s; 25 of 333 specs affected + cache; `315 passed + 3548 cached +
+  5 pending = 3868`). WARN: TASKS header 30.8 KB (Architect).
+- **Next (B):** slice 5 (the 18 above, ReceiveRigidRows' re-record first), then T-253 part B (and part C per the 5:4x uptime line if C is
+  still silent).

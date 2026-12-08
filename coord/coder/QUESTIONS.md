@@ -2332,3 +2332,19 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   rows 24 / 55 `(live box)`, `pending = "T-244 live box: Q-198"`) go live in that commit. **B re-records T-206's contacts on today's box
   for rows 70a / 70** in the next slice, unless you say A's Bots6 re-measure should supply them.
 - **Until answered:** the pinned rows stay on the thin slab; rows 24 / 55's twins are pending, row 33's is live.
+
+### Q-199 — On today's 0.33 s jump charge the threat read is stale again on standing contacts: a standing hitter takes a full charge, the reader still assumes Bot.ReadCharge 0.5, read tc 0.083-0.150 s after the plan (Coder B, T-244 batch report slice 4)
+- **Measured (offline, bfbf7249 unpinned, Dec 8; RunAttack's R-093 scene: outside sets netX 2 / 3 / 4 x z -8 / 8 from (-10, 9, 0)):**
+  the R-093 gate itself holds (all six sets lose the gate and stand, the old read runs, the gated read stands) at hitter x -8.5..-6.
+  But in that whole window the read's contact time is **0.083-0.150 s after the hitter's plan** (bar READ_STEP 1/60; on the old values
+  0.017). Running reads are off too: 0.033-0.067 s at x -12 / -9.5.
+- **Cause (one batch value at a time, x -7.5):** `Jump.ChargeTime` 0.5 alone puts the standing plans back on charge 0.5 = `Bot.ReadCharge`
+  and the read lands within a frame; the box and the buffers change nothing. On 0.33 s the planner has time for a full charge, so the
+  hitter meets the set earlier and higher than the half-charge apex the reader assumes. Same class as Q-100 / A-145 (that one was the
+  running hitters; this is the standing ones).
+- **Whose:** BotBrain's read (lane B). Bot behaviour, so a hash move + 60 x set sweep, not a report-slice change.
+- **Proposed answer:** a small B task after T-253 part B: the reader assumes the charge the hitter's canonical plan uses
+  (`BotBrain.attackKind`'s plan already carries it; A-145's "visible state only": the charge from the visible take-off timing), falling
+  back to Bot.ReadCharge; or, simplest, `Bot.ReadCharge` 1 (Q-100's info arm: read error median 0.000). Rows: the pending
+  `R-093 ...: read tc within a read step of the plan (live box)` goes live in that commit; the block-timing / block-out counts before / after.
+- **Until answered:** the R-093 live-box twin asserts the gate half; the tc half is pending (`pending = "T-244 live box: Q-199"`).

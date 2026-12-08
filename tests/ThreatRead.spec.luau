@@ -34,7 +34,12 @@ local SEED = 14800
 
 -- T-234 re-pin pass: the quick scene's live twin (outside ThreatScenes.list; see the twins' comment below)
 local QUICK_LIVE = "quick@16,-1"
-local EXTRA: { [string]: (any) -> any } = { [QUICK_LIVE] = ThreatScenes.quickFrom(16, -1) }
+-- T-244 batch report, slice 4: the quick scene's twin on today's box
+local QUICK_BOX = "quick@13,-2"
+local EXTRA: { [string]: (any) -> any } = {
+	[QUICK_LIVE] = ThreatScenes.quickFrom(16, -1),
+	[QUICK_BOX] = ThreatScenes.quickFrom(13, -2),
+}
 
 local function scene(name: string): (any) -> any
 	for _, sc in ThreatScenes.list do
@@ -414,6 +419,21 @@ return function(test)
 	end)
 	test(`{NO_PEAK} (live ball)`, function()
 		noPeakContrast(QUICK_LIVE)
+	end)
+	-- T-244 batch report, slice 4: the six rows above keep their HitPre244 pin. Unpinned on bfbf7249 (Dec 8, seed
+	-- 14800): (16, -1) is no longer blocked (Dive by 104) and nobody goes up under the mutant or at ChargedPeak 0 either;
+	-- the list's "quick" (12, 1) is blocked by 103 at the default but someone goes up under the mutant and at 0 too.
+	-- Scan: the middle's start X 8..18 x Z -3..3 step 0.5 (143 starts): 86 blocked at the default, 2 pass all three,
+	-- (13, -2) and (13, -2.5). The twins use (13, -2); as before, each twin is the others' mutant (three different
+	-- outcomes of one scene).
+	test(`{QUICK_BLOCKED} (live box)`, function()
+		quickBlockedRow(QUICK_BOX)
+	end)
+	test(`{CPEAK_MUTANT} (live box)`, function()
+		cpeakGateMutant(QUICK_BOX)
+	end)
+	test(`{NO_PEAK} (live box)`, function()
+		noPeakContrast(QUICK_BOX)
 	end)
 
 	test("A-147: glideReach is the driver's glide arc; crossSlack signs", function()

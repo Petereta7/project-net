@@ -625,7 +625,8 @@ return function(test)
 	end
 
 	local R093_ROW = "R-093: a running plan that loses the hitter's spike-quality gate is read standing"
-	local function r093Row(hx: number): () -> ()
+	-- `noTc`: skip the read-tc-vs-plan bar (the live-box twin; that half is pending on Q-199)
+	local function r093Row(hx: number, noTc: boolean?): () -> ()
 		return humanLimits(function()
 			local n = 0
 			for _, z in { -8, 8 } do
@@ -650,10 +651,12 @@ return function(test)
 					local on, off = readBoth(traj, b)
 					expect.equal(off[4], "run", `{where}: the old read runs`)
 					expect.equal(on[4], "stand", `{where}: the gated read stands`)
-					expect.truthy(
-						math.abs(on[1] - plan.tc) <= BotBrain.READ_STEP + 1e-6,
-						`{where}: read tc {on[1]} vs plan {plan.tc}`
-					)
+					if not noTc then
+						expect.truthy(
+							math.abs(on[1] - plan.tc) <= BotBrain.READ_STEP + 1e-6,
+							`{where}: read tc {on[1]} vs plan {plan.tc}`
+						)
+					end
 					n += 1
 				end
 			end
@@ -667,6 +670,21 @@ return function(test)
 	-- twin stands in the middle, x -12. Mutant (by hand, Dec 7): Bot.ReadRunGate 0 for both reads fails "the gated read
 	-- stands".
 	test(`{R093_ROW} (live ball)`, r093Row(-12))
+	-- T-244 batch report, slice 4: the two rows above keep their HitPre244 pin. Scan (Dec 8, bfbf7249, unpinned, hitter
+	-- x -24..-2 step 0.5, then -9.5..-6.5 step 0.25): all six sets lose the gate, stand, the old read runs and the gated
+	-- read stands at x -8.5..-6 (x -12 now runs on every set: the 0.33 s charge (T-246) gives the run a full spike). But
+	-- the read's tc is 0.083-0.150 s after the plan's everywhere in that window (bar READ_STEP 1/60). Cause, one value at
+	-- a time at x -7.5: Jump.ChargeTime 0.5 alone brings the plans back to charge 0.5 = Bot.ReadCharge (read within a
+	-- frame); the box and the buffers change nothing. On 0.33 the standing hitter takes a full charge and meets the set
+	-- earlier and higher than the half-charge apex the reader assumes (A-145's stale read, now on standing contacts).
+	-- So the twin asserts the gate half at x -7.5 and the tc half is pending on Q-199. Mutant (by hand, Dec 8):
+	-- Bot.ReadRunGate 0 for both reads fails "the gated read stands".
+	test(`{R093_ROW} (live box)`, r093Row(-7.5, true))
+	test(
+		`{R093_ROW}: read tc within a read step of the plan (live box)`,
+		r093Row(-7.5),
+		{ pending = "T-244 live box: Q-199" }
+	)
 
 	test("R-093: a running plan that wins the gate is read running, as before", function()
 		for _, z in { -8, 8 } do
@@ -753,7 +771,12 @@ return function(test)
 	-- R-109: the hitter's run / stand kind vs the read's, over the hitter's hidden tc-grid offset (16 per step), on 125
 	-- sets x 2 hitter placements. Returns plans, kind mismatches, running plans, the sets whose hitter kind changes with
 	-- the offset, and plans / mismatches by the plan's jump charge (0 / 0.5 / 1).
-	local function kindGrid(): (number, number, number, number, { [number]: { n: number, mis: number } })
+	-- `now` (default 0): the decision time for the read and the plans (T-244 batch report: the live-box twin decides
+	-- 0.2 s into the set, where half-charge plans exist again)
+	local function kindGrid(
+		now: number?
+	): (number, number, number, number, { [number]: { n: number, mis: number } })
+		local t0 = now or 0
 		local n, mis, ran, varies = 0, 0, 0, 0
 		local byCharge: { [number]: { n: number, mis: number } } = {}
 		for _, zf in { 0.7, 1 } do
@@ -762,11 +785,11 @@ return function(test)
 					for _, netX in { 2, 3, 4, 6, 8 } do
 						local traj = setTo(netX, z)
 						local b = hitter(Vector3.new(hx, STAND, z * zf), 100)
-						local kind = select(4, BotBrain.readContact(traj, b, 0, 3, FACING))
+						local kind = select(4, BotBrain.readContact(traj, b, t0, 3, FACING))
 						local seen: { [boolean]: boolean } = {}
 						for k = 0, 15 do
 							local offset = k / 16 * BotBrain.ATTACK_STEP
-							local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING, offset)
+							local plan = BotBrain.planAttackChoice(b, traj, t0, 3, FACING, offset)
 							if plan then
 								n += 1
 								seen[plan.running] = true
@@ -794,11 +817,13 @@ return function(test)
 
 	-- R-184 item 1: on the one ball (T-155) at the default scale and at the two scales where a full-spike run's contact
 	-- window fits between two offset-grid points (TimeScale 0.9: 40, 1: 22 mismatches before the fix).
-	local function gridRow(): (number, number, number, number, { [number]: { n: number, mis: number } })
-		local n, mis, ran, varies, byCharge = kindGrid()
+	local function gridRow(
+		now: number?
+	): (number, number, number, number, { [number]: { n: number, mis: number } })
+		local n, mis, ran, varies, byCharge = kindGrid(now)
 		for _, scale in { 0.9, 1 } do
 			Tune.withOverrides({ ["Ball.TimeScale"] = scale }, function()
-				local ns, miss, _, variess = kindGrid()
+				local ns, miss, _, variess = kindGrid(now)
 				expect.equal(ns, 4000, `TimeScale {scale}: every (set, offset) has a plan`)
 				expect.equal(miss, 0, `TimeScale {scale}: kind mismatches {miss} / {ns}`)
 				expect.equal(
@@ -811,40 +836,48 @@ return function(test)
 		return n, mis, ran, varies, byCharge
 	end
 
-	test(
-		"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)",
-		function()
-			local n, mis, ran, varies, byCharge = gridRow()
-			expect.equal(n, 4000, "every (set, offset) has a plan")
-			expect.equal(mis, 0, `kind mismatches {mis} / {n}`)
-			for _, charge in { 0.5, 1 } do
-				local row = byCharge[charge] or { n = 0, mis = 0 }
-				expect.truthy(row.n >= 200, `charge {charge}: {row.n} plans`)
-				expect.equal(row.mis, 0, `charge {charge}: mismatches`)
-			end
-			expect.equal(varies, 0, "the hitter's kind never moves with its hidden offset")
-			-- both kinds present (R-184 item 1: the one ball runs more, 3232 of 4000 at 0.85; the old ball ran 1000-3000)
-			expect.truthy(ran >= 1000 and ran <= n - 500, `both kinds in the grid: {ran} running of {n}`)
-			-- the same grid with RunKindVisible 0 (the kind at the hidden offset, R-093's read): the row's control
-			withTune("Bot.RunKindVisible", 0, function()
-				local n0, mis0, _, varies0 = kindGrid()
-				expect.equal(n0, n)
-				-- R-184 item 1: the one ball at 0.85 moves fewer kinds with the offset (26 sets, 836 mismatches); the old
-				-- bound holds at TimeScale 1, where this row used to be pinned (90 sets, 800 mismatches)
-				expect.truthy(varies0 >= 20, `RunKindVisible 0: kind moves with the offset in {varies0} sets`)
-				expect.truthy(mis0 >= 400, `RunKindVisible 0: kind mismatches {mis0} / {n0}`)
-				Tune.withOverrides({ ["Ball.TimeScale"] = 1 }, function()
-					local _, mis1, _, varies1 = kindGrid()
-					expect.truthy(
-						varies1 >= 60,
-						`TimeScale 1, RunKindVisible 0: kind moves in {varies1} sets`
-					)
-					expect.truthy(mis1 >= 400, `TimeScale 1, RunKindVisible 0: kind mismatches {mis1}`)
-				end)
+	local R109_ROW =
+		"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)"
+	local function r109Row(now: number?)
+		local n, mis, ran, varies, byCharge = gridRow(now)
+		expect.equal(n, 4000, "every (set, offset) has a plan")
+		expect.equal(mis, 0, `kind mismatches {mis} / {n}`)
+		for _, charge in { 0.5, 1 } do
+			local row = byCharge[charge] or { n = 0, mis = 0 }
+			expect.truthy(row.n >= 200, `charge {charge}: {row.n} plans`)
+			expect.equal(row.mis, 0, `charge {charge}: mismatches`)
+		end
+		expect.equal(varies, 0, "the hitter's kind never moves with its hidden offset")
+		-- both kinds present (R-184 item 1: the one ball runs more, 3232 of 4000 at 0.85; the old ball ran 1000-3000)
+		expect.truthy(ran >= 1000 and ran <= n - 500, `both kinds in the grid: {ran} running of {n}`)
+		-- the same grid with RunKindVisible 0 (the kind at the hidden offset, R-093's read): the row's control
+		withTune("Bot.RunKindVisible", 0, function()
+			local n0, mis0, _, varies0 = kindGrid(now)
+			expect.equal(n0, n)
+			-- R-184 item 1: the one ball at 0.85 moves fewer kinds with the offset (26 sets, 836 mismatches); the old
+			-- bound holds at TimeScale 1, where this row used to be pinned (90 sets, 800 mismatches)
+			expect.truthy(varies0 >= 20, `RunKindVisible 0: kind moves with the offset in {varies0} sets`)
+			expect.truthy(mis0 >= 400, `RunKindVisible 0: kind mismatches {mis0} / {n0}`)
+			Tune.withOverrides({ ["Ball.TimeScale"] = 1 }, function()
+				local _, mis1, _, varies1 = kindGrid(now)
+				expect.truthy(varies1 >= 60, `TimeScale 1, RunKindVisible 0: kind moves in {varies1} sets`)
+				expect.truthy(mis1 >= 400, `TimeScale 1, RunKindVisible 0: kind mismatches {mis1}`)
 			end)
-		end,
-		{ slow = true }
-	)
+		end)
+	end
+	test(R109_ROW, function()
+		r109Row()
+	end, { slow = true })
+	-- T-244 batch report, slice 4: the row above keeps its HitPre244 pin. Unpinned on bfbf7249 (Dec 8) the grid at
+	-- now 0 still has 4000 plans, 0 mismatches, 0 kind moves, 2304 running, but only 4 half-charge plans (bar 200):
+	-- the 0.33 s jump charge (T-246) leaves time for a full charge on almost every set. Decided later into the set the
+	-- half charges come back (default scale: now 0.05: 176, 0.1: 388, 0.2: 686, 0.3: 1068). The twin decides at 0.1,
+	-- where every scale (0.85 / 0.9 / 1) has 0 mismatches and 0 kind moves. Report only (STATUS-B slice 4): at
+	-- TimeScale 1 the read misses the kind from now 0.15 on (192 / 4000 at 0.15 and 0.2, 384 at 0.25, 608 at 0.3); the
+	-- default and 0.9 stay at 0. Mutant: the control half (Bot.RunKindVisible 0) is in the body.
+	test(`{R109_ROW} (live box)`, function()
+		r109Row(0.1)
+	end, { slow = true })
 
 	-- R-184 item 1: the cause row. At TimeScale 1 on the one ball, the outside set 4 studs off the net at z -8 with the
 	-- hitter at (-8, -5.6) is a running attack on the canonical grid, but the full-spike run's contacts fit between two
