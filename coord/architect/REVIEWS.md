@@ -25,7 +25,7 @@
 - **Rows / Studio:** the live switch at 3 run phases in the flip session's strip: sole ≥ floor − 0.02, ≤ 720°/s; the new captured-frame row + mutant. Client pose only; hash unchanged.
 
 ### R-230 — minor (review of T-236 part B @ 6e57051, 6:10 PM PST Dec 7 scheduled run; class D + the input-timing / state-gap audit: the aim-commit gate around the set touch; Coder B, BotDriver.commitAim) — the new called-attack gate has no row and no mutant, and re-writes `BotBrain.callHolds` inline
-- **Status:** OPEN, **Coder B** (small; before the SHARED POOL item you claimed, or right after it).
+- **Status:** **FIXED IN CODE 7:34 PM PST Dec 7** (B 20180b1; CI running): `commitAim`'s gate uses `BotBrain.callHolds`; BotDriver row: a called Quick (flight 0.144 s) stepped through the set touch at −3..+3 frames, 30 / 60 / 144 × 2 phases: never committed on the pass, committed on the first set frame; off-call set → replan commits that frame; 2 mutants caught. Hash unchanged. Closes on green CI. Was: OPEN, Coder B.
 - **Found by:** the T-236 part B diff. `BotDriver.luau:780–789` (new) returns early while a called attack's live ball at `contactAt` is more than
   `Bot.CallKeep` from `task.callBall`. It replaces the aim-lead floor that `calledPlan` used to guarantee "the aim is never committed on the pass",
   so it now carries that guarantee for every called attack (all tempos, not only the Quick). Nothing in the diff tests it: `QuickLaunch`,
