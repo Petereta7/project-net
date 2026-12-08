@@ -416,8 +416,13 @@ function BotBrain.motion.cruise(stamina: number): number
 	return if stamina > 1 then Tune.get("Movement.SprintSpeed") else Tune.get("Movement.WalkSpeed")
 end
 
--- The bump-stance speed cap (studs/s).
-function BotBrain.motion.stanceSpeed(): number
+-- The bump stance's top speed (studs/s) for a bot with `stamina`. T-247 (human 10:05 PM Dec 7: "receive doesnt affect
+-- speed you can walk you can sprint"): the stance moves by the same walk / sprint rule as outside it; only its walking
+-- speed is scaled by Movement.BumpStanceSpeedMultiplier (1 since T-247; was 0.6 and walk only). `stamina` nil = walk.
+function BotBrain.motion.stanceSpeed(stamina: number?): number
+	if stamina ~= nil and stamina > 1 then
+		return Tune.get("Movement.SprintSpeed")
+	end
 	return Tune.get("Movement.WalkSpeed") * Config.Movement.BumpStanceSpeedMultiplier
 end
 
@@ -440,22 +445,22 @@ end
 
 -- The body's ground speed cap this step: `need` = the speed that arrives on time.
 function BotBrain.motion.speed(need: number, stamina: number, stance: boolean): number
-	if stance then
-		return BotBrain.motion.stanceSpeed()
-	end
 	local walk = Tune.get("Movement.WalkSpeed")
-	return if stamina > 1 and need > walk * 0.9 then Tune.get("Movement.SprintSpeed") else walk
+	if stamina > 1 and need > walk * 0.9 then
+		return Tune.get("Movement.SprintSpeed") -- T-247: the stance sprints too
+	end
+	return if stance then walk * Config.Movement.BumpStanceSpeedMultiplier else walk
 end
 
--- Whether a receive task holds the bump stance at game time `g` with the body at `pos`: from its stanceFrom on, once
--- the rest of the trip to its goal fits at stance speed by goalAt (always from goalAt on). 1e-3 studs absorbs the
+-- Whether a receive task holds the bump stance at game time `g` with the body at `pos` (and `stamina`, T-247: nil =
+-- walk): from its stanceFrom on, once the rest of the trip to its goal fits at stance speed by goalAt (always from goalAt on). 1e-3 studs absorbs the
 -- float32 Vector3 rounding of a trip stepped frame by frame (a walk exactly on time at 144 fps is ~1e-4 short).
-function BotBrain.motion.stanceAt(task: Task, g: number, pos: Vector3): boolean
+function BotBrain.motion.stanceAt(task: Task, g: number, pos: Vector3, stamina: number?): boolean
 	if task.pressKind ~= "Receive" or task.stanceFrom == nil or g < (task.stanceFrom :: number) then
 		return false
 	end
 	local left = task.goalAt - g
-	return left <= 0 or flatDist(pos, task.goal) <= BotBrain.motion.stanceSpeed() * left + 1e-3
+	return left <= 0 or flatDist(pos, task.goal) <= BotBrain.motion.stanceSpeed(stamina) * left + 1e-3
 end
 
 local function speedOf(b: BotView): number
@@ -5352,7 +5357,7 @@ function BotBrain.backupMeets(
 	facing: Vector3,
 	from: number
 ): boolean
-	local buffer = if kind == "Set" then Config.Set.BufferTime else Config.Receive.BufferTime
+	local buffer = if kind == "Set" then Tune.get("Set.BufferTime") else Tune.get("Receive.BufferTime") -- T-249: Tune (was Config)
 	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
 	local root = CFrame.new(spot, spot + f)
 	local step = 1 / 60

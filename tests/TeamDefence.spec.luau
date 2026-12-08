@@ -74,6 +74,11 @@ local function shadowOf(v: BotTeam.VisibleAttack, x: number): (number, number)
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover",
+	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"block window: one spike = blockPlan; a window centres the box on its crossing band",

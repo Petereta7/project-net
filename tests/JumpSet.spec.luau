@@ -392,6 +392,11 @@ local function assignRow(flag: number, seed: number)
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
+	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {

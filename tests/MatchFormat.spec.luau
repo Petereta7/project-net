@@ -79,6 +79,11 @@ local function wrongServers(lines: { string }): (number, number)
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live ball)",
+	})
 	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
 	test = require("./ChargePre234")(test, {
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",

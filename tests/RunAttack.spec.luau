@@ -92,6 +92,13 @@ local function apexOf(charge: number, running: boolean): number
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing (live ball)",
+		"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)",
+	})
 	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s) (tests/ChargePre234). T-234 re-pin pass: A-077's
 	-- live twin checks the weaker-spike half (the rescue half has no live scene); R-184 item 1 has none (see the rows)
 	test = require("./ChargePre234")(test, {

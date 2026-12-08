@@ -115,6 +115,16 @@ local function allUp(names: { string }, chargedPeak: number?)
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"R-184 / A-155: at the default the middle's Quick is blocked by a charged box",
+		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked",
+		"R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick",
+		"R-184 / A-155: at the default the middle's Quick is blocked by a charged box (live ball)",
+		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked (live ball)",
+		"R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick (live ball)",
+	})
 	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); tests/ChargePre234; live twins: T-234 re-pin pass
 	test = require("./ChargePre234")(test, {
 		"R-184: mid0.3 Medium on the one ball: the read crossing is out of reach, no block on the read",

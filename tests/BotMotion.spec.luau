@@ -183,21 +183,46 @@ return function(test)
 			local d, T = 12, 0.6
 			local goal = START + Vector3.new(0, 0, d)
 			expect.truthy(BotBrain.motion.reaches(START, goal, 100, 0, 0, T))
-			local newRule = newBody(START)
-			newRule.task = receiveAt(goal, T + 0.1)
-			local arrived = run(newRule, adapter(100), 1 / 60, T + 0.1)
-			expect.truthy(arrived ~= nil and arrived <= T + 1 / 60 + 1e-9, `new rule arrived {arrived}`)
-			local saved = BotBrain.motion.stanceAt
-			BotBrain.motion.stanceAt = function(task: Task, g: number, _pos: Vector3): boolean
-				return BotBrain.inStance(task, g) -- the old rule
+			-- T-247: today the stance sprints, so it never caps a sprinting bot and both stance rules arrive on time.
+			do
+				local today = newBody(START)
+				today.task = receiveAt(goal, T + 0.1)
+				local at = run(today, adapter(100), 1 / 60, T + 0.1)
+				expect.truthy(at ~= nil and at <= T + 1 / 60 + 1e-9, `T-247 model arrived {at}`)
+			end
+			-- R-063's trade-off is pinned on the stance model it was built for (pre-T-247: walk x 0.6, no sprint).
+			local walk = Tune.get("Movement.WalkSpeed")
+			local savedSpeed, savedStanceSpeed, savedAt =
+				BotBrain.motion.speed, BotBrain.motion.stanceSpeed, BotBrain.motion.stanceAt
+			BotBrain.motion.stanceSpeed = function(_stamina: number?): number
+				return walk * 0.6
+			end
+			BotBrain.motion.speed = function(need: number, stamina: number, stance: boolean): number
+				if stance then
+					return walk * 0.6
+				end
+				return savedSpeed(need, stamina, false)
 			end
 			local ok, err = pcall(function()
+				local newRule = newBody(START)
+				newRule.task = receiveAt(goal, T + 0.1)
+				local arrived = run(newRule, adapter(100), 1 / 60, T + 0.1)
+				expect.truthy(arrived ~= nil and arrived <= T + 1 / 60 + 1e-9, `new rule arrived {arrived}`)
+				BotBrain.motion.stanceAt = function(
+					task: Task,
+					g: number,
+					_pos: Vector3,
+					_s: number?
+				): boolean
+					return BotBrain.inStance(task, g) -- the old rule
+				end
 				local old = newBody(START)
 				old.task = receiveAt(goal, T + 0.1)
 				local oldArrived = run(old, adapter(100), 1 / 60, T + 0.1)
 				expect.truthy(oldArrived == nil or oldArrived > T + 0.05, `old rule arrived {oldArrived}`)
 			end)
-			BotBrain.motion.stanceAt = saved
+			BotBrain.motion.speed, BotBrain.motion.stanceSpeed, BotBrain.motion.stanceAt =
+				savedSpeed, savedStanceSpeed, savedAt
 			if not ok then
 				error(err)
 			end
@@ -232,7 +257,34 @@ return function(test)
 	)
 
 	test(
-		"R-063 + R-069 motion.speed = the old moveToward rule (walk, sprint over 0.9 x walk with stamina, stance cap)",
+		"T-247: the bump stance doesn't slow a bot: it walks at WalkSpeed x the multiplier (1) and sprints with stamina",
+		function()
+			local walk = Tune.get("Movement.WalkSpeed")
+			local sprint = Tune.get("Movement.SprintSpeed")
+			expect.equal(Config.Movement.BumpStanceSpeedMultiplier, 1) -- human 10:05 PM Dec 7 (was 0.6)
+			expect.near(BotBrain.motion.speed(sprint, 100, true), sprint, 1e-12) -- stance + stamina + a far goal: sprint
+			expect.near(
+				BotBrain.motion.speed(sprint, 100, true),
+				BotBrain.motion.speed(sprint, 100, false),
+				1e-12
+			)
+			expect.near(BotBrain.motion.speed(walk, 0.5, true), walk, 1e-12) -- no stamina: walk, not 0.6 x walk
+			expect.near(BotBrain.motion.stanceSpeed(100), sprint, 1e-12)
+			expect.near(BotBrain.motion.stanceSpeed(1), walk, 1e-12)
+			expect.near(BotBrain.motion.stanceSpeed(), walk, 1e-12)
+			-- stanceAt at stanceFrom with the trip's rest between walk x left and sprint x left: in the stance only with stamina
+			local task = receiveAt(START + Vector3.new(0, 0, 1), 1.0)
+			local sf = task.stanceFrom :: number
+			local left = task.goalAt - sf
+			local d = (walk + sprint) / 2 * left
+			task.goal = START + Vector3.new(0, 0, d)
+			expect.equal(BotBrain.motion.stanceAt(task, sf, START, 100), true)
+			expect.equal(BotBrain.motion.stanceAt(task, sf, START, 0.5), false)
+		end
+	)
+
+	test(
+		"R-063 + R-069 + T-247 motion.speed = the moveToward rule (walk, sprint over 0.9 x walk with stamina; the stance sprints too)",
 		function()
 			local walk = Tune.get("Movement.WalkSpeed")
 			local sprint = Tune.get("Movement.SprintSpeed")
@@ -240,7 +292,7 @@ return function(test)
 				for _, stamina in { 0.5, 1, 1.01, 100 } do
 					for _, stance in { false, true } do
 						local old = if stamina > 1 and need > walk * 0.9 then sprint else walk
-						if stance then
+						if stance and old == walk then -- T-247: the stance walks x the multiplier, sprints as usual
 							old = walk * Config.Movement.BumpStanceSpeedMultiplier
 						end
 						expect.near(BotBrain.motion.speed(need, stamina, stance), old, 1e-12)

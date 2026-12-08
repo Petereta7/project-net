@@ -78,6 +78,11 @@ local function read(path: string): string
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"T-203 row 3: a buffered press on a ball falling onto the platform grades PERFECT (30 / 60 / 144 fps)",
+	})
 	test("T-203 row 1: the sweet spot is RootOffset.Receive (= ReceiveContact), yaw only", function()
 		Tune.resetAll()
 		local off = Config.BallPhysicsEditor.RootOffset.Receive

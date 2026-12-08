@@ -397,6 +397,14 @@ local BALLS = {
 }
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"row 21: a box entry after a closest approach outside the box is the contact (R-207, 30 / 60 / 144)",
+		"row 24: the body layer moves the platform out to the ball (realised reach on the box points)",
+		"row 33 (T-202 item 7): the drawn ball's nudge around an armed receive, in the renderer's frame order",
+		"row 55 (T-202 part 2d): arming at entry - 0.17 / - 0.28 keeps dw, dbw <= 1.5 x the unarmed step",
+	})
 	test("row 1: the sweet spot is RootOffset.Receive's point and turns with the root", function()
 		local ro = Config.BallPhysicsEditor.RootOffset.Receive
 		expect.equal(P.Forward, ro.Back, "Forward = RootOffset.Receive.Back")

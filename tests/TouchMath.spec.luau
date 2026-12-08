@@ -59,16 +59,16 @@ local PINNED_RECEIVE: Scene = table.freeze({
 local LIVE_RECEIVE: Scene = table.freeze({
 	L = 83.333,
 	S = 18.3,
-	A = 39.057315, -- T-242: the level apex (was T-227's one 40.598)
-	Asteep = 42.167484, -- T-242: the straight-down apex (2.45 s)
+	A = 38.55815, -- T-244 re-fit for the new box's contact y 3.95 (T-242 39.057315; T-227's one 40.598)
+	Asteep = 41.666579, -- T-244 re-fit (T-242 42.167484): the straight-down apex (2.45 s)
 	half = 50.8165,
 	g = 57.8, -- 80 x 0.85^2 (today's TimeScale; the pinned row runs at 1 under BallTime1)
 	k = 0.17, -- 0.2 x 0.85
-	vy = 71.6914, -- T-242 (was 73.183)
-	flight = 2.36, -- T-242: the human's level 2.36 s exactly (was 2.405, the T-227 mean)
+	vy = 71.2028, -- T-244 re-fit (T-242 71.6914; was 73.183)
+	flight = 2.3452, -- T-244: from this row's contact y 3; the human's level 2.36 s is exact from the new box's contact y 3.95 (tests/ReceiveFit). T-242 2.36 (was 2.405, the T-227 mean)
 	charged = { 83.333, 58.3331, 33.3332, 34.99986, 7.32 },
 	floorPower = 0.1,
-	light = 18.632593, -- T-242: receiveArc(31.81°) 40.1565 x 0.464 (the row's aim pitch; was 40.598 x 0.464 = 18.837472)
+	light = 18.4007, -- T-244: receiveArc(31.81°) 39.6568 x 0.464 (the row's aim pitch; T-242 18.632593, T-227 18.837472)
 })
 local RECEIVE_OLD = table.freeze({
 	["Receive.LongDistance"] = 52.9,
@@ -79,6 +79,17 @@ local RECEIVE_OLD = table.freeze({
 local PAIR_ROWS: { [string]: (P: Scene) -> () } = {}
 
 return function(test)
+	-- T-244: the receive-box geometry rows below pin the box math on the slab they were written for (centred on the root,
+	-- Thickness 1.6; tests/HitPre244); the human's box (forward 0.55, up 0.95, Thickness 3.9) has its own row.
+	test = require("./HitPre244")(test, {
+		"R-006 / T-037: receive box, tilt 0, facing +X, root (0,3,0): x [-3,3], y [2.2,3.8], z [-4.6,4.6]",
+		"R-006: receive box follows root yaw only, Zone mult scales the size",
+		"R-006 / T-037: receive box, tilt -30: point 2.4 along the length axis in, 0.9 along the normal out",
+		"R-006: swept receive hit with ball radius 0.9375 (T-141; was 0.75)",
+		"T-022 / R-007: receiveBox / setBox geometry (shared with the visualizer)",
+		"T-037: receive box x2: tilted AABB Y extent 4.386, depth 5.996",
+		"R-006: receive slab crossed between two frames -> entry-time clientTime hits on the server",
+	})
 	test = require("./BallTime1")(test, {
 		"receive, level camera, full charge: apex 19, lands at x 52.9 (floor contact y, T-141) (T-063; was 39)",
 		"receive, pitch +-90: short pass lands at x 16.3 (T-063; was 12)",
@@ -110,7 +121,7 @@ return function(test)
 	})
 	-- T-229: each ReceivePre227 row is a function of its receive numbers; the pinned row runs the pre-T-227 scene (under
 	-- the pin), its twin "<name> (live ball)" the same assertions on today's T-227 receive. The live numbers are written
-	-- out (not read back from Config): Long 83.333 / Short 18.3 / ArcHeight 39.057315 (tests/ReceiveFit's fit), and the
+	-- out (not read back from Config): Long 83.333 / Short 18.3 / ArcHeight 38.55815 (tests/ReceiveFit's fit, T-244), and the
 	-- level full receive's flight 2.36 s at TimeScale 0.85 (the human's, T-242; was the T-227 mean 2.405 on 40.598). The pinned
 	-- rows also run at Ball.TimeScale 1 where tests/BallTime1 lists them; the twins run at today's scale.
 	local function pair(name: string, fn: (P: Scene) -> ())
@@ -174,7 +185,7 @@ return function(test)
 		function(P: Scene)
 			local traj, _, landPos = receive(0, 0)
 			local apex = Trajectory.positionAt(traj, Trajectory.apexTime(traj))
-			expect.near(apex.Y, 3 + P.A, 1e-6, `apex y = contact 3 + ArcHeight {P.A}`)
+			expect.near(apex.Y, 3 + P.A, 1e-5, `apex y = contact 3 + ArcHeight {P.A}`) -- T-244: 1e-5 = float32 at ~41.6 (was 1e-6)
 			expect.near(landPos.Y, FLOOR_Y, 1e-6, "floor contact y")
 			expect.vecNear(landPos, Vector3.new(P.L, FLOOR_Y, 0), 1e-4, "landing point")
 		end
@@ -321,6 +332,54 @@ return function(test)
 			expect.truthy(not inBox(Vector3.new(0, 3.9, 0)), "y 3.9 out")
 			expect.truthy(not inBox(Vector3.new(0, 3, 4.7)), "z 4.7 out")
 			expect.truthy(not inBox(Vector3.new(0, 3, -4.7)), "z -4.7 out")
+		end
+	)
+
+	test(
+		"T-244: the human's receive box: centre 0.55 forward + 0.95 up of the root, 9.2 x 3.9 x 6, yaw only",
+		function()
+			local R = Config.Receive
+			expect.near(R.BoxForward, 0.55, 1e-12, "BoxForward (human 9:58 PM Dec 7, was 0)")
+			expect.near(R.BoxUp, 0.95, 1e-12, "BoxUp (was 0)")
+			expect.near(R.BoxSize.Thickness, 3.9, 1e-12, "Thickness (was 1.6)")
+			expect.near(R.BoxSize.Width, 9.2, 1e-12, "Width kept")
+			expect.near(R.BoxSize.Length, 6, 1e-12, "Length kept")
+			expect.near(R.BoxSide, 0, 1e-12, "BoxSide kept")
+			-- facing -Z, the root pitched up: the offset is along the horizontal facing and world up
+			local root = CFrame.new(Vector3.new(5, 3, 5), Vector3.new(5, 4, 4))
+			local box, size = TouchMath.receiveBox(root, 1, 0)
+			expect.vecNear(box.Position, Vector3.new(5, 3 + 0.95, 5 - 0.55), 1e-5, "centre")
+			expect.vecNear(size, Vector3.new(9.2, 3.9, 6), 1e-5, "size (Width, Thickness, Length)")
+			local _, zs = TouchMath.receiveBox(root, 1.15, 0)
+			expect.vecNear(zs, Vector3.new(9.2, 3.9, 6) * 1.15, 1e-5, "Zone size")
+			-- tilt 0: in at the faces' insides, out just past them (y [3.95 -+ 1.95], z [4.45 -+ 3])
+			local function inBox(p: Vector3): boolean
+				return TouchMath.segmentHitsBox(p, p, box, size, 0) ~= nil
+			end
+			expect.truthy(inBox(Vector3.new(5, 5.85, 4.45)), "y 5.85 in")
+			expect.truthy(not inBox(Vector3.new(5, 5.95, 4.45)), "y 5.95 out")
+			expect.truthy(inBox(Vector3.new(5, 2.05, 4.45)), "y 2.05 in")
+			expect.truthy(not inBox(Vector3.new(5, 1.95, 4.45)), "y 1.95 out")
+			expect.truthy(inBox(Vector3.new(5, 3.95, 1.5)), "z 1.5 (front face 1.45) in")
+			expect.truthy(not inBox(Vector3.new(5, 3.95, 1.4)), "z 1.4 out")
+			expect.truthy(not inBox(Vector3.new(5, 3.95, 7.5)), "z 7.5 (back face 7.45) out")
+			-- the pre-T-244 slab (centred on the root, 1.6 thick) misses y 5.85: the mutant of the new numbers
+			Tune.withOverrides(
+				{ ["Receive.BoxUp"] = 0, ["Receive.BoxForward"] = 0, ["Receive.BoxSize.Thickness"] = 1.6 },
+				function()
+					local b0, s0 = TouchMath.receiveBox(root, 1, 0)
+					expect.truthy(
+						TouchMath.segmentHitsBox(
+							Vector3.new(5, 5.85, 4.45),
+							Vector3.new(5, 5.85, 4.45),
+							b0,
+							s0,
+							0
+						) == nil,
+						"old slab: y 5.85 out"
+					)
+				end
+			)
 		end
 	)
 
@@ -496,7 +555,12 @@ return function(test)
 		expect.truthy(ok, "Width is tunable")
 		local _, size = TouchMath.receiveBox(root, 1, 0)
 		expect.near(size.X, 4.6, 1e-5, "tuned width")
-		expect.near(size.Y, 1.6, 1e-5, "thickness unchanged")
+		expect.near(
+			size.Y,
+			Config.Receive.BoxSize.Thickness,
+			1e-5,
+			"thickness unchanged (Config; 3.9 since T-244)"
+		)
 		Tune.resetAll()
 		local _, size2 = TouchMath.receiveBox(root, 1, 0)
 		expect.near(size2.X, 9.2, 1e-5, "reset width")
@@ -1173,7 +1237,12 @@ return function(test)
 				expect.near(charge(0.25), 0.5, 1e-12, `{name}: reads {name}.ChargeTime`)
 			end)
 		end
-		expect.near(Tune.get("Jump.ChargeTime"), 0.5, 1e-12, "Jump.ChargeTime unchanged (not measured)")
+		expect.near(
+			Tune.get("Jump.ChargeTime"),
+			0.33,
+			1e-12,
+			"Jump.ChargeTime: T-246 human 10:02 PM Dec 7 (measured; was 0.5)"
+		)
 		expect.near(Tune.get("SelfToss.ChargeTime"), 0.8, 1e-12, "the toss unchanged (not measured)")
 	end)
 

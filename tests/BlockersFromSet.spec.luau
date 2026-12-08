@@ -98,6 +98,11 @@ local function line(name: string, fb: FirstBall): string
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"T-233: first-ball pins come back at flag 1 (seeds 8500-8501; flag 0 pinned; mutation)",
+	})
 	test(
 		"T-233: setBlockWindow counts from the set's contact at flag 1 (flag 0 from now; mutation)",
 		function()

@@ -481,6 +481,13 @@ local function cases(): { { any } }
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"row 70a (A-217): the real-contact fixture is in RigidDrive's frame (box entry at the logged touch)",
+		"row 70 (T-208 part A, A-217): rows 66b / 67b / 68b on T-206's real contacts (tests/data/ReceiveContacts.json)",
+		"row 73 (A-229): FrameCap as 720 deg/s: the high balls' arms turn at the same deg/s at 30 / 60 / 144",
+	})
 	test(
 		"row 66 (T-208 part A, A-206): the rigid platform's shape on every frame: spacing, V, flat",
 		function()

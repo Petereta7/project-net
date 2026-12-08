@@ -38,6 +38,11 @@ local function blockOn(p: Vector3): StillpointMath.Defender
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"sim: every attack commits, no knife-edge blocks, aimCommit 0 = no commits, replay matches",
+	})
 	test(
 		"aimCommitLead: Bot.AimCommit at max difficulty, + AimCommitPerLevel x (1 - d) below; override; 0 = off",
 		function()

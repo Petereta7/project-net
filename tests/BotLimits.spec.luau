@@ -53,12 +53,12 @@ local PLAYER_KEYS: { [string]: number } = {
 	["Net.RootReportSpeedMargin"] = 1.25,
 	["Net.RootTrustDistance"] = 14,
 	["Net.UnreliableMaxBytes"] = 900,
-	["Receive.BufferTime"] = 0.5,
+	["Receive.BufferTime"] = 0.85, -- T-249 (human 10:05 PM Dec 7, was 0.5)
 	["Receive.LateGrace"] = 0.08, -- T-133 (players only)
 	["Serve.BufferTime"] = 0.1,
 	["Serve.TossLandBuffer"] = 0.12,
-	["Set.BufferTime"] = 0.5, -- T-179 (human)
-	["Spike.BufferTime"] = 0.5, -- T-179 (human)
+	["Set.BufferTime"] = 0.85, -- T-249 (human; was 0.5, T-179)
+	["Spike.BufferTime"] = 0.85, -- T-249 (human; was 0.5, T-179)
 }
 
 local function configAt(path: string): any

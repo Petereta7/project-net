@@ -106,7 +106,7 @@ end
 return function(test)
 	for _, fps in RATES do
 		local dt = 1 / fps
-		-- T-179: the entry frame sits past one Set.BufferTime (0.5 s now), so the too-early release is on the timeline
+		-- T-179: the entry frame sits past one Set.BufferTime (0.85 s since T-249), so the too-early release is on the timeline
 		local T = math.round((0.5 + BUFFER) * fps)
 		local enterAt = (T - 0.5) * dt -- mid-frame: the ball is first inside on frame T
 		test(
@@ -192,7 +192,8 @@ return function(test)
 					"charge caps at 1"
 				)
 				-- released more than Set.BufferTime before the entry
-				local early = frameOf(enterAt - BUFFER - 0.03, dt)
+				-- T-249: 0.03 s + one frame past the buffer (at 0.85 s the 30 fps frame rounding put enter - 0.88 inside it)
+				local early = frameOf(enterAt - BUFFER - 0.03 - dt, dt)
 				local e = run(fps, T + 30, enterAt, {
 					{ frame = early - 1, action = "SetForward", down = true },
 					{ frame = early, action = "SetForward", down = false },

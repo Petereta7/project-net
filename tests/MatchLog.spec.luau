@@ -149,6 +149,15 @@ local function r070Contrast(seed: number)
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"R-070 regression (seed 8556 frame 720 on the one ball (R-184); seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
+		"R-070 regression: bot 1's covering pre-dive survives the spike's replan (seed 8522 frame 2354) (live ball)",
+		"R-070 contrast: seed 8522 with the sticky intercept off drops the ball (else the row above is empty) (live ball)",
+		"R-074 / R-065: owners that never press (ownersMiss): backups are assigned, and nothing is refused (no stale backup)",
+		"R-074 / R-065: owners that never press (ownersMiss): backups are assigned, and nothing is refused (no stale backup) (live ball)",
+	})
 	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); tests/ChargePre234; live twins: T-234 re-pin pass
 	test = require("./ChargePre234")(test, {
 		"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",

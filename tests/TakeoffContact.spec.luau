@@ -152,6 +152,12 @@ return function(rawTest)
 	test = require("./JumpPre241")(test, {
 		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
 	})
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
+		"T-234 mutation: the flat pass fails the flag-1 quick box row (live ball)",
+	})
 
 	rawTest("A-153(b): flag 0 (the default) keeps the flat pass even with the seen jump", function()
 		local h = hitter(BotBrain.launchVy(1, true))

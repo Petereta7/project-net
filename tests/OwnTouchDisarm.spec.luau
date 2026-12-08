@@ -218,7 +218,7 @@ local function rejectScenario(fps: number, o: RejectOpts): RejectRun
 	run.drawn =
 		{ traj = Trajectory.new(Vector3.new(-40, 30, 0), Vector3.zero, T1), kind = "Set", toucher = ME }
 	local pressed, rejected, answered = false, false, false
-	for f = 1, math.ceil(0.8 * fps) do
+	for f = 1, math.ceil(math.max(0.8, buffer + 0.2) * fps) do -- T-249: past the 0.85 s expiry too
 		local t = T1 + f * dt
 		if o.pressAt and not pressed and t >= T1 + o.pressAt then
 			pressed = true
@@ -296,12 +296,20 @@ return function(test)
 	)
 
 	test(
-		"armed Receive, our Set at frame 0, our set crosses the receive box at +0.2 / +0.3 / +0.45 s",
+		"armed Receive, our Set at frame 0, our set crosses the receive box at +0.25 / +0.3 / +0.45 s",
 		function()
 			local buffer = Tune.get("Receive.BufferTime")
-			expect.near(buffer, 0.5, 1e-12, "Receive.BufferTime default (the review's 0.5 s)")
+			expect.near(
+				buffer,
+				Config.Receive.BufferTime,
+				1e-12,
+				"Receive.BufferTime default (the review's 0.5 s; 0.85 since T-249)"
+			)
+			expect.truthy(buffer > 0.45, "the +0.45 s crossing is inside the buffer")
+			-- T-244: the deeper box (Thickness 3.9) is entered ~0.06 s before its centre, so the first crossing is +0.25
+			-- (was +0.2): its entry stays past Net.OwnRetouchGuard (0.15) and the mutant still sends a Receive.
 			for _, fps in { 30, 60, 144 } do
-				for _, d in { 0.2, 0.3, 0.45 } do
+				for _, d in { 0.25, 0.3, 0.45 } do
 					local tag = `+{d} s @ {fps} fps`
 					local traj = ballThrough(receiveCentre(), d)
 					local run = scenario(fps, "Receive", buffer, "Set", traj, true)
@@ -433,7 +441,9 @@ return function(test)
 
 	test("R-100: reject after the Receive's expiry -> nothing restored (30 / 60 / 144)", function()
 		for _, fps in { 30, 60, 144 } do
-			local run = rejectScenario(fps, { ballAt = 0.55, rejectAt = 0.45, restore = true })
+			local buffer = Tune.get("Receive.BufferTime") -- T-249: the expiry from Config (0.85; was 0.5 with ball 0.55 / reject 0.45)
+			local run =
+				rejectScenario(fps, { ballAt = buffer + 0.05, rejectAt = buffer - 0.05, restore = true })
 			expect.equal(#run.restored, 0, `nothing restored @ {fps} fps`)
 			expect.equal(count(run.sent, "Receive"), 0, `0 Receive @ {fps} fps`)
 		end

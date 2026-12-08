@@ -81,6 +81,11 @@ local function hits(rs: { SwapCause.Row }): (number, number, number, number)
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)",
+	})
 	-- T-242: the seed-8500 share was measured on the ball before T-242 (36 of 52 = 69 % on the T-242 ball, bar 70 %); the
 	-- live twin (seed 8501) is the row below it (T-234 re-pin pass) (tests/SetPre242)
 	test = require("./SetPre242")(test, {

@@ -53,6 +53,12 @@ local function withOracle<R>(fn: () -> R): R
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",
+		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row (live ball)",
+	})
 	-- T-235: the Q-054 candidate's two scenes were placed on the jump float before T-235 (tests/JumpPre235)
 	test = require("./JumpPre235")(test, {
 		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row",

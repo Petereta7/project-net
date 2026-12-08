@@ -166,7 +166,7 @@ local Config = {
 	Movement = {
 		WalkSpeed = 16, -- GDD 3.2, studs/s
 		SprintSpeed = 24.4, -- T-065 human: SPIKED baseline to baseline in 5 s sprinting, round(Court.Length / 5, 0.1) (was 24); GDD 3.2, studs/s
-		BumpStanceSpeedMultiplier = 0.6, -- GDD 3.2
+		BumpStanceSpeedMultiplier = 1, -- T-247 human 10:05 PM Dec 7, was 0.6: bump stance doesn't slow you (walk or sprint as usual); key kept for a re-tune. GDD 3.2
 	},
 
 	Stamina = {
@@ -186,7 +186,7 @@ local Config = {
 	},
 
 	Jump = {
-		ChargeTime = 0.5, -- GDD 3.3, seconds for charge 0 -> 1
+		ChargeTime = 0.33, -- T-246 human 10:02 PM Dec 7 (measured), was 0.5; GDD 3.3, seconds for charge 0 -> 1
 		-- T-057 human: no player-height scaling anywhere (movement speeds don't depend on body height either).
 		-- T-061 human: SPIKED 7 ft. Standing jumps use Min/MaxHeight, running jumps (sprinting at take-off, see
 		-- RunSpeedThreshold) use RunMin/RunMaxHeight; the charge lerps Min -> Max within each.
@@ -211,27 +211,27 @@ local Config = {
 		MaxAngularErrorDegrees = 22, -- GDD 3.4 / T-016 (was 35), error at charge 0 (scaled by 1 - charge)
 		ShortDistance = 18.3, -- T-227 human (9:33 AM Dec 6): full power looking straight down from our baseline lands on our back middle (0.3 x halfLength = 18.3; tools/receive_fit) (was 16.3); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
 		LongDistance = 83.333, -- T-227 human (9:21 AM Dec 6): full power, level, from our baseline lands 2 behind their 10-ft line (4 / 3 x halfLength + 2 = 83.333; tools/receive_fit) (was 52.9); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-040 human: court 1.5x (was 26); GDD 3.4 / T-015, studs, pass distance with a level camera
-		ArcHeightSteep = 42.167484, -- T-242 fit (human 9:56 AM Dec 7: "The arc depends on power and where u aim"), studs: the full apex looking straight down (or up); TouchMath.receiveArc lerps ArcHeight -> this by |pitch| / 90; (D) straight down, full, standing: our back middle in 2.450 s (exact; tools/receive_fit)
-		ArcHeight = 39.057315, -- T-242 fit (was 40.598): the full apex at a level look, (L) 2.360 s exact (tools/receive_fit). T-227 human: one apex for both timed full receives (level 2.36 s, straight down 2.45 s; fitted to the mean 2.405 s from a standing contact y 3; tools/receive_fit) (was 16); GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
+		ArcHeightSteep = 41.666579, -- T-244 re-fit (contact y 3.95 on the new box, was 42.167484). T-242 fit (human 9:56 AM Dec 7: "The arc depends on power and where u aim"), studs: the full apex looking straight down (or up); TouchMath.receiveArc lerps ArcHeight -> this by |pitch| / 90; (D) straight down, full, standing: our back middle in 2.450 s (exact; tools/receive_fit)
+		ArcHeight = 38.55815, -- T-244 re-fit (the box centre 0.95 up moves the fit contact to y 3.95; was 39.057315). T-242 fit (was 40.598): the full apex at a level look, (L) 2.360 s exact (tools/receive_fit). T-227 human: one apex for both timed full receives (level 2.36 s, straight down 2.45 s; fitted to the mean 2.405 s from a standing contact y 3; tools/receive_fit) (was 16); GDD 3.4 / T-032 human feel note: +33 % (was 12); studs, apex above the contact point
 		DistanceAtZeroCharge = 0.4, -- GDD 3.4 / T-033 TUNE, fraction of the pass distance at charge 0 (1 at full charge)
 		ArcAtZeroCharge = 0.4, -- T-153 human ("power dictates distance and height") TUNE: fraction of ArcHeight at charge 0 (1 at full charge); apex above the contact = ArcHeight x lerp(this, 1, charge) x touch power
 		MinApex = 2, -- T-153, studs: the receive apex never goes below this above the contact (a 0-charge / exhausted pass still clears the passer's head)
 		-- T-021 / R-006 receive hitbox: thin oriented slab centred on the body, front edge low, back edge high; T-037
 		-- human: doubled in every dimension (~9 studs across, ~4.4 tall once tilted). See TouchMath.receiveBox.
-		BoxForward = 0, -- R-006 TUNE, studs, box centre = root part + horizontal facing x this ...
-		BoxUp = 0, -- R-006 TUNE, studs, ... + up x this
+		BoxForward = 0.55, -- T-244 human 9:58 PM Dec 7 (was 0). R-006 TUNE, studs, box centre = root part + horizontal facing x this ...
+		BoxUp = 0.95, -- T-244 human 9:58 PM Dec 7 (was 0). R-006 TUNE, studs, ... + up x this
 		BoxSide = 0, -- T-111 TUNE, studs, ... + the horizontal facing's right x this
 		BoxSize = { -- R-006 TUNE, studs, before the Zone hitbox multiplier
 			Width = 9.2, -- T-037 human: x2 (was 4.6); sideways (box local X)
-			Thickness = 1.6, -- T-037 human: x2 (was 0.8); perpendicular to the length axis (box local Y)
+			Thickness = 3.9, -- T-244 human 9:58 PM Dec 7 (was 1.6; T-037 x2 of 0.8); perpendicular to the length axis (box local Y)
 			Length = 6, -- T-037 human: x2 (was 3); along the tilted forward axis (box local Z)
 		},
 		BoxTiltFromFlat = 30, -- T-021 TUNE, degrees the length axis is tilted from horizontal
 		BoxTiltFrontUp = false, -- R-006, false = front edge lower than the back edge (human feel test)
 		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape)
 		Radius = 4.6, -- T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
-		BufferTime = 0.5, -- GDD 3.4 / T-033 human: hitbox stays live 0.5 s after release (was 0.2); LMB released before
-		-- the ball is in the box arms the receive this long. T-179 human: receive, set and spike all use 0.5 s
+		BufferTime = 0.85, -- T-249 human 10:05 PM Dec 7, was 0.5. GDD 3.4 / T-033: hitbox stays live this long after release; LMB released before
+		-- the ball is in the box arms the receive this long. T-249: receive, set and spike all use 0.85 s
 		LateGrace = 0.08, -- T-133 human (players only, bots get none): a receive release up to this long after the ball left the box still receives (server: the rewound path in [t - this, t] touches the box)
 	},
 
@@ -248,7 +248,7 @@ local Config = {
 		},
 		Shape = 0, -- T-111 part 1b TUNE (discrete): hit shape, 0 = Box (the BoxSize box), 1 = Sphere (Radius around the box centre; TouchMath.hitShape)
 		Radius = 2.45, -- T-225: half the new Height 4.9 (was 2.3). T-111 part 1b TUNE, studs before the Zone multiplier: the Sphere's radius (used only when Shape = 1; default = half the box's largest side)
-		BufferTime = 0.5, -- T-179 human (was 0.1, T-021): F / R pressed before the ball is in the set hitbox stays armed this long (the receive window)
+		BufferTime = 0.85, -- T-249 human 10:05 PM Dec 7, was 0.5 (T-179; 0.1 T-021): F / R pressed before the ball is in the set hitbox stays armed this long (the receive window)
 		TravelTime = 1.1, -- GDD 3.5, seconds; T-096: only the legacy set (a request without `setCharge`: bots, old clients)
 		ShortDistance = 12.2, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 9); T-040 human: court 1.5x (was 6); T-018 TUNE, studs, set distance with the camera pitched fully up or down
 		LongDistance = 36.6, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 27); T-040 human: court 1.5x (was 18); T-018 TUNE, studs, set distance with a level camera
@@ -292,7 +292,7 @@ local Config = {
 			Height = 10, -- vertical (box local Y)
 			Depth = 10, -- along the facing (box local Z)
 		},
-		BufferTime = 0.5, -- T-179 human (was 0.1, T-021): LMB released before the ball is in the spike hitbox stays armed this long (the receive window)
+		BufferTime = 0.85, -- T-249 human 10:05 PM Dec 7, was 0.5 (T-179; 0.1 T-021): LMB released before the ball is in the spike hitbox stays armed this long (the receive window)
 		TakeoffGrace = 0.15, -- T-052, s: a charge started at take-off (LMB held from the ground) isn't cancelled by the floor this early
 		MinSpeed = 60, -- GDD 3.6, studs/s at charge 0
 		MaxSpeed = 194.13, -- T-226 human fit (with BallFeel.Spike; tests/SpikeBallFit), studs/s at charge 1 (was 140, GDD 3.6)

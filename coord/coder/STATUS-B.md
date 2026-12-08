@@ -3823,3 +3823,48 @@ The Architect's 9:35 PM revision (the human: "i dont think jump affects the sets
   urgent batch (CLAIMS-C checked).
 - **Next (B):** the URGENT ship-first commit (T-244 / T-246 / T-249 / T-247 part B), then its deferred report, T-253 part B, T-255 part B,
   T-252 (the refit numbers re-solved at the new scale).
+
+### T-244 + T-246 + T-249 + T-247 part B — DONE (ship-first): the human's receive box, jump charge 0.33 s, 0.85 s hitboxes, bump stance at full speed (Coder B)
+The 10:28 PM URGENT batch, one commit, values + what check_all needs. The report items (phase standard, plan-change counts, live twins,
+mutants) are the next commit.
+- **Config:** `Receive.BoxForward` 0 → **0.55**, `BoxUp` 0 → **0.95**, `BoxSize.Thickness` 1.6 → **3.9** (T-244); `Jump.ChargeTime` 0.5 →
+  **0.33** (T-246); `Receive / Set / Spike.BufferTime` 0.5 → **0.85** (T-249; `Serve.BufferTime` 0.1 unchanged);
+  `Movement.BumpStanceSpeedMultiplier` 0.6 → **1** (T-247 B, key kept). Every comment names the human's time and the old value.
+- **Bots (T-247 B):** `BotBrain.motion.speed` in the stance = the outside rule (sprint when stamina > 1 and the need > 0.9 × walk, else
+  walk × the multiplier); `stanceSpeed(stamina?)` / `stanceAt(task, g, pos, stamina?)` take the stamina (BotDriver passes
+  `a.staminaValue()`), so the late stance entry counts a sprinting stance. `BotBrain.backupMeets` reads the buffers through `Tune.get`
+  (was `Config.*.BufferTime` directly, so a tune or a pin didn't reach it).
+- **T-244 step 3, the receive timings:** the fit's contact **moved** (ReceiveFit's contact = the box centre: y 3 → 3.95), so
+  `tools/receive_fit` re-solved: `Receive.ArcHeight` 39.057315 → **38.55815**, `ArcHeightSteep` 42.167484 → **41.666579**: (L) level full
+  **2.3600 s**, lands 22.3330 (LongDistance 83.333 kept); (D) straight down **2.4500 s**, −42.7000 (ShortDistance 18.3 kept). ReceiveFit rows
+  pass unchanged.
+- **Rows that pinned the old values, now read Config / the new value:** BotLimits' player-side table (0.85 × 3); StanceMoveKeys (1 / 0.33);
+  TouchMath's T-234 row (Jump 0.33), "receiveBox reads BoxSize" (thickness from Config) and the live receive scene (A 38.55815, Asteep
+  41.666579, vy 71.2028, light 18.4007; flight 2.3452 from that row's contact y 3: the human's 2.36 s is exact from the box contact 3.95;
+  apex tolerance 1e-5 for float32 at y 41.6); PressWindow (the T-249 rows: **BufferTime − 0.01 = 0.84 s touches and the server accepts it,
+  + 0.01 = 0.86 s whiffs**, receive / set / spike × 30 / 60 / 144; defaults row 0.85; the 0.1 mutant still whiffs); OwnTouchDisarm (the first
+  crossing +0.25 s, was +0.2: the 3.9-thick box is entered ~0.06 s before its centre, which put the entry inside OwnRetouchGuard 0.15; the
+  R-100 expiry row from the buffer); SetInput (the early release one frame further past the buffer: at 0.85 the 30 fps rounding put it inside);
+  BotMotion (the speed table with the T-247 rule; the R-063 fix-2 trade-off row runs on the pre-T-247 stance model, and states that today
+  both stance rules arrive on time); BallPhysicsEdit's export text (28.92 / 31.25); HitboxEdit / BallPhysicsDrag tolerances (float32 /
+  solver convergence, 1.35e-6 and 0.0010 seen).
+- **New rows:** TouchMath "T-244: the human's receive box" (centre 0.55 forward + 0.95 up, 9.2 × 3.9 × 6, Zone size, the faces in / out;
+  the old slab misses y 5.85); BotMotion "T-247: the bump stance doesn't slow a bot" (stance + stamina sprints, no stamina walks at 16, not
+  9.6; stanceAt with / without stamina).
+- **Pinned (new `tests/HitPre244`: the box, arcs, jump charge, buffers and the walk-only 0.6 stance before this batch; composable): 49 rows**
+  that replay scenes / boxes found on the old values: AimCommit 1, BlockAudit 1, BlockersFromSet 1, BotIntercept 2, Crn 1, JumpSet 1,
+  MatchFormat 1, MatchLog 5, PerfectPlatform 1, ReceiveContact 4, ReceiveRigidRows 3, Reflex 2, RunAttack 3, SetByTempo 1, SetCall 2,
+  SetPredictsHitter 1, SetterCall 1, TakeoffContact 2, TeamDefence 1, ThreatRead 6, TouchMath 7 (the R-006 / T-037 slab-geometry rows: the
+  box math is unchanged, the human's box has its own row above), VisibleStateGuard 2. **Live twins / re-found scenes owed in the deferred
+  commit** (next).
+- **Measure:** `default_hash --record` **1cb2ec23 → bfbf7249** (60 sets run, inputs 7024b7b80881; p0 kill 59.9 %, pass quality 0.817).
+  Phase standard, the bot receive-plan / full-charge / buffered-touch change counts: **the deferred commit**.
+- **Client:** CharacterController still walks the stance at WalkSpeed × the multiplier (now 16) and doesn't sprint in it: that's T-247
+  part C (lane C). The charge bar / armed ring read the same keys.
+- **Studio owed (lane A):** the receive gap on the 7 flip balls with the new box; the jump bar fills in 0.33 s; a 0.85 s early bump / set /
+  spike still touches.
+- **Checks:** first serial run (59 min): 60 failures, all fixed / pinned above; `lune run tools/check_all` **PASS: all 7 checks** (997 s;
+  `705 passed + 3124 cached + 0 unaffected + 2 pending = the plain count (3831)`). WARN: TASKS header 27.0 KB (Architect).
+  **After the push's rebase** (A's 7a8558c: TuneList / Config): `default_hash --record` again **bfbf7249** (inputs 7610f2da7329), then
+  `check_all` **PASS: all 7 checks** (1711 s; `3657 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3833)`).
+- **Next (B):** the deferred report commit (phase standard vs 1cb2ec23, plan-change counts, HitPre244 live twins, mutants), then T-253 part B.

@@ -94,6 +94,11 @@ local function rejectRate(shift: number, trials: number, z: number?): number
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"isolation: a Stillpoint-chance change keeps every serve spot (CRN); one shared rng does not (mutation)",
+	})
 	test("streamSeed: pure, in range, distinct over seeds x keys x streams", function()
 		expect.equal(MatchSim.streamSeed(7, 3, 5), MatchSim.streamSeed(7, 3, 5), "pure")
 		local seen: { [number]: string } = {}

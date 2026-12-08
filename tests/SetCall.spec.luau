@@ -330,6 +330,12 @@ local function assignRow(flag: number, seed: number, fixedQuick: boolean?)
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"T-236: the fall-back path on the fixed-flight Quick world (Bot.SetByTempo 0, seed 8400, live ball)",
+		"T-236: the fall-back path on the fixed-flight Quick world (Bot.SetByTempo 1, seed 8411, live ball)",
+	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"assign (Bot.SetByTempo 1): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs",

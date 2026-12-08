@@ -601,7 +601,7 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 		t = cut
 	end
 	if plan then
-		b.stance = BotBrain.motion.stanceAt(plan, g, b.pos) -- R-063 fix 2: late stance entry (BotBrain.motion)
+		b.stance = BotBrain.motion.stanceAt(plan, g, b.pos, a.staminaValue()) -- R-063 fix 2: late stance entry; T-247: stance sprints
 	end
 	a.stamina(dt, g, sprinting)
 	a.grounded(t)

@@ -190,6 +190,12 @@ local function touches(
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"R-101 receiveRoot bias: the ball ends `bias` in front of the root; clamped like today; 0 = today",
+		"A-091 Bot.ReceiveFrontWait 0 at bias 1 takes the earliest makeable sample: 0 / 60 in front, none lost",
+	})
 	test = require("./BallTime1")(test, {
 		"R-063 fix 1 a ball 4 studs to the side of a standing bot: planned with almost no move (old point: 4 studs); R-101 bias 1 keeps the side stretch",
 	})

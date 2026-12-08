@@ -10,9 +10,10 @@
 -- The server half is TouchService's hit test: <kind>SweepHit over TouchMath.serverSweepSegment(traj, clientTime) with
 -- Net.HitTolerance, at the clientTime the client sends.
 --
--- Rows: each kind fires when the ball enters 0.49 s after the release and the server accepts that time; 0.51 s ->
+-- T-249 (human 10:05 PM Dec 7): 0.85 s for all three (was 0.5). Rows: each kind fires when the ball enters
+-- BufferTime - 0.01 s after the release and the server accepts that time; BufferTime + 0.01 s ->
 -- expires with no touch; released with the ball inside -> fires at the last drawn frame (never after the release) and
--- the server accepts it. Defaults row (0.5 / 0.5 / 0.5, Serve 0.1). Mutation row: <kind>.BufferTime 0.1 (the old
+-- the server accepts it. Defaults row (0.85 x 3, Serve 0.1). Mutation row: <kind>.BufferTime 0.1 (the old
 -- set / spike value) turns the 0.49 s row into a whiff. Source row: the three arm sites read their own key.
 
 local fs = require("@lune/fs")
@@ -132,26 +133,26 @@ local function serverAccepts(k: Kind, traj: Trajectory.Trajectory, clientTime: n
 end
 
 return function(test)
-	test("T-179 defaults: receive / set / spike 0.5 s, serve unchanged 0.1", function()
+	test("T-249 defaults: receive / set / spike 0.85 s (T-179's 0.5 before), serve unchanged 0.1", function()
 		for _, k in KINDS do
-			expect.near(Tune.get(k.key), 0.5, 1e-12, k.key)
-			expect.near(Tune.default(k.key) :: number, 0.5, 1e-12, `{k.key} default`)
+			expect.near(Tune.get(k.key), 0.85, 1e-12, k.key)
+			expect.near(Tune.default(k.key) :: number, 0.85, 1e-12, `{k.key} default`)
 		end
 		expect.near(Tune.get("Serve.BufferTime"), 0.1, 1e-12, "Serve.BufferTime unchanged")
 	end)
 
 	for _, k in KINDS do
 		test(
-			`{k.name}: released 0.49 s before the ball enters -> touches, the server accepts the time`,
+			`{k.name}: released BufferTime - 0.01 (0.84 s) before the ball enters -> touches, the server accepts the time`,
 			function()
 				local traj = pathFor(k)
 				local entry = entryOf(k, traj)
 				for _, fps in FPS do
-					local r = entry - 0.49
+					local r = entry - (Tune.get(k.key) - 0.01)
 					assert(r >= T0, "the release is on the path")
 					expect.truthy(not inside(k, traj, r), `{fps}: outside at the release`)
 					local at = armed(k, traj, fps, r)
-					assert(at, `{k.name} {fps} fps: 0.49 s early must touch`)
+					assert(at, `{k.name} {fps} fps: 0.84 s early must touch`)
 					expect.near(at, entry, 2e-3, `{fps}: clientTime = the entry`)
 					expect.truthy(at >= r, `{fps}: never before the release`)
 					expect.truthy(
@@ -162,15 +163,18 @@ return function(test)
 			end
 		)
 
-		test(`{k.name}: released 0.51 s before the ball enters -> no touch (expires)`, function()
-			local traj = pathFor(k)
-			local entry = entryOf(k, traj)
-			for _, fps in FPS do
-				local r = entry - 0.51
-				assert(r >= T0, "the release is on the path")
-				expect.equal(armed(k, traj, fps, r), nil, `{k.name} {fps} fps: 0.51 s early whiffs`)
+		test(
+			`{k.name}: released BufferTime + 0.01 (0.86 s) before the ball enters -> no touch (expires)`,
+			function()
+				local traj = pathFor(k)
+				local entry = entryOf(k, traj)
+				for _, fps in FPS do
+					local r = entry - (Tune.get(k.key) + 0.01)
+					assert(r >= T0, "the release is on the path")
+					expect.equal(armed(k, traj, fps, r), nil, `{k.name} {fps} fps: 0.86 s early whiffs`)
+				end
 			end
-		end)
+		)
 
 		test(`{k.name}: released with the ball already inside -> touches on that frame`, function()
 			local traj = pathFor(k)

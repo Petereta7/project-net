@@ -70,6 +70,11 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live ball)",
+	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block)",

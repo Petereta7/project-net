@@ -149,6 +149,12 @@ local G = BotLimits.reaction() + 0.05 -- past the team's reaction to the ball se
 local AT = G + 0.3 -- the ball reaches the box 0.3 s later (inside Bot.ReflexHorizon 0.6)
 
 return function(test)
+	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
+	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	test = require("./HitPre244")(test, {
+		"R-069 fix 2: reflexEntry finds the box entry inside the window, nothing outside it",
+		"R-069 fix 2: flag 0, the reaction, a busy body, a human claim, a toss: no reflex",
+	})
 	test("R-069 fix 2: reflexTouchNo follows the touch rules", function()
 		local function no(r: Rally, id: number, kind: string?, one: boolean?): number?
 			return BotBrain.reflexTouchNo(r, "B", id, kind, one == true)

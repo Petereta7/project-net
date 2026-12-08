@@ -408,7 +408,7 @@ return function(test)
 				text,
 				"-- Ball (all touches) | Ball.Drag = 0.4 -- was 0.2 | Ball.TimeScale = 1.02 -- was 0.85"
 					.. " | -- Spike | Spike.MaxSpeed = 233 -- was 194.1 | Spike.MinSpeed = 72 -- was 60" -- T-226
-					.. " | -- Receive | Receive.ArcHeight = 29.29 -- was 39.06 | Receive.ArcHeightSteep = 31.63 -- was 42.17", -- T-242: both apexes x 0.75 (39.057 / 42.167; the export shows 4 significant digits)
+					.. " | -- Receive | Receive.ArcHeight = 28.92 -- was 38.56 | Receive.ArcHeightSteep = 31.25 -- was 41.67", -- T-244: both apexes x 0.75 (38.558 / 41.667; the export shows 4 significant digits)
 				"global first, once (T-155: the Set's Curve is the global Ball.Drag); then Spike, Receive"
 			)
 			local count = 0

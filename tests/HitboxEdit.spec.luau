@@ -79,7 +79,8 @@ return function(test)
 							for _, root in ROOTS do
 								local cf0, s0 = boxOf(name, start.values, root)
 								local cf1, s1 = boxOf(name, r.box.values, root)
-								local tol = if tilted(name, axis) then r.residual + 1e-6 else 1e-6
+								-- T-244: 4e-6 = Vector3's float32 rounding on the new receive box (offset centre, 1.35e-6 seen; was 1e-6)
+								local tol = if tilted(name, axis) then r.residual + 4e-6 else 4e-6
 								near(
 									faceCentre(cf1, s1, axis, -sign),
 									faceCentre(cf0, s0, axis, -sign),
