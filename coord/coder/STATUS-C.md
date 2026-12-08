@@ -2887,3 +2887,57 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Not touched:** bots (BotService / BotBrain / BotDriver, hook above); the ball; every hitbox except the block box.
 - **Owed:** real-client look of the roll and remote rigs (lane A / human); Q-203 (25° bots vs 30° players).
 - **Next (C):** the next lane C item in TASKS.
+
+### T-250 slice 1 — DONE: VFX pass 3 on the spike family (+ T-256 part C item 3) (Coder C)
+- **Config = pass 3** (`Config.Anim.Fx`):
+  - every changed field in `docs/art/vfx/pass3/recipe.json` for ImpactCore / ImpactBurst / ShockRing / Sparks / FloorRing;
+  - `DistanceComp.Max` 2 → 1.4; `Spike.Life` 0.3 → 0.22;
+  - the burst is emitted on the contact frame; the rings 0.016 s later; the spike ends at 0.236 s (was 0.33).
+- **New layer fields** (`FxMath.Layer`): `RotationFrame` ("VOut"), `AxisSign`, `Squash` (keys), `LifetimeRange`.
+  `FxMath.spec` row 1 reads `pass3/recipe.json` and checks each of them.
+- **Textures:** `ImpactNeedle` / `ShockThin` are `""` until A uploads them. `Fx.TextureFallback` maps them to the uploaded
+  pass-2 `ImpactBurst` / `ShockRing`. `FxMath.textureKey` picks the layer's own sheet if uploaded, else the fallback. So the
+  pass-3 curves play on the pass-2 sheets today, and the effect is never blank.
+- **Aimed burst:**
+  - `FxMath.screenAngle(cameraCF, contact, vOut)` gives counter-clockwise degrees on this viewer's screen (screen-right = 0,
+    perspective, nil when there's no on-screen direction).
+  - `FxMath.burstRotation` turns that into Rotation ± 12° of jitter.
+  - `SpikeFx.play` computes the angle per viewer at the contact. `fire` sets Rotation from `SpikeFxModel.emitLook` before `:Emit`.
+  - **Two things for A to verify (Studio):**
+    - New `Fx.RotationSense` = −1 assumes Rotation turns clockwise on screen. If frame 1's long needle points the mirror way, flip it to +1.
+    - **I read `AxisSign` −1 as +180°** (the needles trail behind the ball, as the recipe meta says), not `angle × −1` as the
+      TASKS line literally says. Negating an angle mirrors the direction instead of reversing it.
+- **Sparks:**
+  - needles: 0.35 → 0.08 studs, `Squash` 3 through `emitLook`, `VelocityParallel`;
+  - `Lifetime` NumberRange 0.1–0.22 (`Props.lifetimeMin` / `lifetime`); speeds 32–72; drag 0.07;
+  - a forward cone 8–35° around v_out.
+- **The star shape is removed** (`Shapes.StarDeg` deleted; star rows draw no spark shape). Each touch kind now gets:
+  - Spike / jump serve: the forward cone.
+  - Receive: the flat squashed burst, upright, Rotation 0.
+  - Block: the band burst plus radial sparks in the net plane; a stuff also gets the net-plane ring.
+  - Set / dive: the layer's cone (T-251 removes their bursts next).
+- **T-256 item 3:** LightEmission is 0 on the burst / ring / floor ring. Only the cores, sparks and wind-up keep > 0. Row 1
+  overrides the recipe's 0.4 / 0.5 / 0.3 for those three; row 14 checks the rule.
+- **Peak burst size at near range** (5.5 × tier.size / 4, spike rows × chargeScale 0.8–1.15; pass 2 in brackets):
+  - spike perfect 4.4–6.3 (6.3–9.1); spike good 3.3–4.7; spike late 1.4–3.2;
+  - stuff 4.8; soft block 2.75;
+  - serve perfect 4.1; serve good 3.4; serve late 2.75; float 2.1;
+  - set 2.5 / 1.9 / 1.65 (perfect / good / late);
+  - receive 2.2 / 1.8 / 1.5 (perfect / good / late); dive 2.2 / 1.65.
+  - Far viewers × at most 1.4 (was 2).
+  - The tier rows are unchanged (T-250 item 5). T-256 item 1 (absolute studs per action) comes with T-251 in the next slice.
+- **Rows:**
+  - `FxMath.spec` rows 1 / 2 / 4–9 / 12 / 13 re-pinned to pass 3. New row 14 covers: the fallback, screenAngle (incl. the
+    perspective and the opponent's mirror), burstRotation / AxisSign, burst peak by 12 % then shrink ≤ 5.5, needle sparks,
+    the LightEmission rule.
+  - `SpikeFxModel.spec` rows 1 / 8 / 13 re-pinned. New row 14 covers emitLook and the view pins.
+  - `Config.spec`: RotationSense signed; TextureFallback strings.
+- **Mutants:** 10 / 10 killed (`.cache/t250mut/run.py`, restored):
+  - random rotation; pass 2's growing burst; square sparks; no squash; no fallback;
+  - the star restored; orthographic angle; AxisSign ignored; a glowing burst; the spark range ignored.
+- **Checks:** `lune run tools/check_all` PASS (all 7 checks; 3815 passed + 167 cached + 5 pending).
+- **Hash:** 125696e2 measured unchanged (`tools/default_hash`, 60 x set; client presentation only). `tools/default_hash.txt` re-recorded.
+- **Not done (next slices):**
+  - T-256 item 1 (absolute studs) and item 2 (the lingering sparks layer), with T-251.
+  - The optional TimeScale hold (needs A's Studio check).
+- **Owed (lane A):** upload the 3 pass-3 sheets; check the Rotation zero / sense and the Squash sign; the 60 fps strip.

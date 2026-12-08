@@ -54,6 +54,11 @@
 --      crackle; >= Power (exactly 0.85 included) = width x 1.5, life x 1.33 (<= 0.3 s, R7), crackle; a full spike's
 --      launch speed is heavy, a charge-0.5 one is not; source pins (the rig fans sparkFan, fire resets the squash /
 --      orientation / rotation on every emit, BallFrame reads trailLook from the path's v0, clearTrail clears the crackle).
+-- T-250 (Coder C, 2026-12-08): row 1's contact frame is core + burst + sparks (pass 3: the burst on the contact frame);
+--   row 8 the sparks' lifetime range through props; row 13 the star rows keep the Sparks layer's forward cone (StarDeg
+--   removed); row 14 emitLook (the aimed burst, the needle sparks' Squash, the upright flat / band shapes at Rotation 0)
+--   + view pins (play aims per viewer, Rotation before :Emit, textureKey, the lifetime range). Mutants (seen failing,
+--   reverted): the star shape restored (row 13); emitLook dropping the layer's Squash (row 14).
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   T-188 part A (hand-run 2026-12-06): (a1) touchView sparks on `layers.burst` instead of the graded stage; (a2) the core
 --   without the sparkle check; (a3) FloorRing on every burst; (a4) the marker spark ignored; (a5) spread putting the
@@ -107,7 +112,7 @@ return function(test)
 			for _, f in first do
 				expect.equal(f.emit.at, 0, "only the t = 0 emits on the contact frame")
 			end
-			expect.equal(#first, 2, "core + sparks on the contact frame (own)")
+			expect.equal(#first, 3, "core + burst + sparks on the contact frame (own; T-250 pass 3)")
 			for _, f in first do
 				seen[key(f.slot, f.emit)] = 0
 			end
@@ -347,7 +352,14 @@ return function(test)
 			"far viewer: distance comp"
 		)
 		expect.equal(#burst.Size, 3, "the recipe's keys untouched")
-		expect.equal(burst.Size[1][2], 6.4, "the recipe's keys untouched")
+		expect.equal(burst.Size[1][2], 5.2, "the recipe's keys untouched (pass 3)")
+		-- T-250: the sparks' mixed lifetimes ride through props (min .. max)
+		local sparks = FxMath.layer("Spike", "Sparks") :: FxMath.Layer
+		local sp = SpikeFxModel.props(sparks, { own = true, dist = 12, aligned = false })
+		local lo, hi = FxMath.lifetimeRange(sparks)
+		expect.equal(sp.lifetimeMin, lo, "spark lifetime min")
+		expect.equal(sp.lifetime, hi, "spark lifetime max")
+		expect.equal(front.lifetimeMin, front.lifetime, "no range: min = max")
 	end)
 
 	test(
@@ -833,41 +845,34 @@ return function(test)
 		local whole = FeedbackMath.wholeLayers()
 		local fast = 200
 
-		-- star rows
+		-- star rows: T-250 pass 3, the Sparks layer's forward cone around v_out (no star shape any more)
+		local sparksL = FxMath.layer("Spike", "Sparks") :: FxMath.Layer
+		local cone = sparksL.SpreadDeg :: { number }
+		expect.equal(SH.StarDeg, nil, "StarDeg removed")
 		for _, c in
 			{
 				{ "Spike", "perfect" },
 				{ "Spike", "good" },
 				{ "JumpServe", "perfect" },
 				{ "JumpServe", "good" },
+				{ "Spike", "late" },
+				{ "Set", "perfect" },
+				{ "Receive", "perfect" },
+				{ "Dive", nil },
 			}
 		do
 			local t = tier(c[1], fast, c[2], true)
-			local sh = SpikeFxModel.shapes(t, 1).Sparks
-			expect.truthy(sh ~= nil and sh.spread ~= nil, `{c[1]} {c[2]}: star sparks`)
-			local spread = (sh :: any).spread
-			expect.equal(spread[1], SH.StarDeg, `{c[1]} {c[2]}: star min`)
-			expect.equal(spread[2], SH.StarDeg, `{c[1]} {c[2]}: star max`)
-			expect.truthy(not (sh :: any).net, `{c[1]} {c[2]}: along v_out`)
-		end
-		for _, c in { { "Spike", "late" }, { "Set", "perfect" }, { "Receive", "perfect" }, { "Dive", nil } } do
-			local t = tier(c[1], fast, c[2], true)
-			expect.equal(SpikeFxModel.shapes(t, 1).Sparks, nil, `{c[1]} {c[2]}: the recipe's cone`)
+			expect.equal(SpikeFxModel.shapes(t, 1).Sparks, nil, `{c[1]} {c[2]}: the layer's forward cone`)
 		end
 		local v = Vector3.new(0.3, 0.8, -0.5).Unit
-		local dirs = FxMath.sparkDirs(v, 8, SH.StarDeg, SH.StarDeg)
+		local dirs = FxMath.sparkDirs(v, 8, cone[1], cone[2])
 		for i, d in dirs do
 			local ang = math.deg(math.acos(math.clamp(d:Dot(v), -1, 1)))
-			expect.near(ang, SH.StarDeg, 1e-3, `star ray {i}: StarDeg off v_out`)
-			local nextD = dirs[i % 8 + 1]
-			local a = (d - v * d:Dot(v)).Unit
-			local b = (nextD - v * nextD:Dot(v)).Unit
-			expect.near(
-				math.deg(math.acos(math.clamp(a:Dot(b), -1, 1))),
-				45,
-				1e-3,
-				`star ray {i}: 45 deg to the next`
+			expect.truthy(
+				ang >= cone[1] - 1e-3 and ang <= cone[2] + 1e-3,
+				`perfect ray {i}: {ang} deg, forward`
 			)
+			expect.truthy(ang <= 35 + 1e-3, `perfect ray {i}: never sideways`)
 		end
 
 		-- flat (receive) and band (block)
@@ -1066,5 +1071,58 @@ return function(test)
 			"pin: BallFrame reads trailLook from the path's v0"
 		)
 		expect.truthy(clear:find("crackle:Clear()", 1, true) ~= nil, "pin: clearTrail clears the crackle")
+	end)
+	test("14. T-250: emitLook (aimed burst, needle sparks, upright shapes) + the view pins", function()
+		local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
+		local sparks = FxMath.layer("Spike", "Sparks") :: FxMath.Layer
+		local ring = FxMath.layer("Spike", "ShockRing") :: FxMath.Layer
+		local SH = (Config.Feedback.Impact :: any).Shapes
+		-- the spike burst: aimed (FxMath.burstRotation), unsquashed, its own orientation
+		local b = SpikeFxModel.emitLook(burst, nil, 30)
+		expect.equal(b.upright, false, "burst: FacingCamera")
+		local want = FxMath.burstRotation(burst, 30)
+		expect.equal(b.rotation[1], want[1], "burst aimed lo")
+		expect.equal(b.rotation[2], want[2], "burst aimed hi")
+		expect.truthy(b.rotation[2] - b.rotation[1] <= 24 + 1e-9, "not a random 0..360")
+		expect.equal(b.squash[1][2], 0, "burst unsquashed")
+		-- a flat receive / band block burst: upright, its squash, Rotation 0 (not aimed)
+		local f = SpikeFxModel.emitLook(burst, { squash = SH.FlatSquash }, 30)
+		expect.equal(f.upright, true, "flat: upright")
+		expect.equal(f.squash[1][2], SH.FlatSquash, "flat squash")
+		expect.equal(f.rotation[1], 0, "flat: Rotation 0")
+		expect.equal(f.rotation[2], 0, "flat: Rotation 0 (hi)")
+		-- the needle sparks: the layer's Squash keys, their own orientation (VelocityParallel)
+		local s = SpikeFxModel.emitLook(sparks, nil, 30)
+		expect.equal(s.upright, false, "sparks: VelocityParallel")
+		expect.equal(s.squash, sparks.Squash, "sparks: the layer's squash")
+		expect.truthy(s.squash[1][2] >= 3, "needles (squash >= 3), not squares")
+		expect.equal(s.rotation[1], 0, "sparks not aimed (VelocityParallel aims them)")
+		local sn = SpikeFxModel.emitLook(sparks, { net = true, spread = { 90, 90 } }, nil)
+		expect.equal(sn.squash, sparks.Squash, "a net-plane spark shape keeps the needles")
+		local r = SpikeFxModel.emitLook(ring, nil, 30)
+		expect.equal(r.rotation[1], 0, "ring 0..360")
+		expect.equal(r.rotation[2], 360, "ring 0..360 (hi)")
+		-- the view: the angle per viewer at the contact, fed to emitLook before :Emit; textures via textureKey; the
+		-- emitter lifetime is a range
+		local src = fs.readFile("src/client/Controllers/SpikeFx.luau"):gsub("\r", "")
+		local fireFn = src:match("\nlocal function fire%(.-\nend\n") or ""
+		local playFn = src:match("\nlocal function play%(.-\nend\n") or ""
+		local texFn = src:match("\nlocal function texture%(.-\nend\n") or ""
+		local applyFn = src:match("\nlocal function apply%(.-\nend\n") or ""
+		expect.truthy(
+			playFn:find("FxMath.screenAngle(camera.CFrame, pos, vOut)", 1, true) ~= nil,
+			"pin: play aims per viewer"
+		)
+		local look = fireFn:find("SpikeFxModel.emitLook(layer, shape, shot.angle)", 1, true)
+		local emit = fireFn:find(":Emit(", 1, true)
+		expect.truthy(
+			look ~= nil and emit ~= nil and (look :: number) < (emit :: number),
+			"pin: Rotation set before :Emit"
+		)
+		expect.truthy(texFn:find("FxMath.textureKey(layer)", 1, true) ~= nil, "pin: the texture fallback")
+		expect.truthy(
+			applyFn:find("NumberRange.new(p.lifetimeMin, p.lifetime)", 1, true) ~= nil,
+			"pin: lifetime range"
+		)
 	end)
 end

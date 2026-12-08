@@ -1539,12 +1539,12 @@ local Config = {
 			MarkerScale = 0.6, -- T-188 part C, x the toucher's own size (= Remote)
 			-- T-188 part A slice 2 (GAMEFEEL_IMPACT_VFX §3, case-study §3-4): the per-touch shapes, drawn with the pass-2
 			-- layers already uploaded (no new texture, no new particle: the per-touch cap <= 12 holds, A-223). Star rows: the
-			-- sparks fan as an even star at StarDeg off v_out (one ray each, equal angles). Flat rows (receive): the burst
+			-- sparks fly in the Sparks layer's forward cone around v_out (T-250 pass 3; was an even star at StarDeg 70
+			-- off v_out, removed). Flat rows (receive): the burst
 			-- drawn upright and squashed sideways (ParticleEmitter.Squash FlatSquash < 0 = wider than tall) off the forearms.
 			-- Band rows (block): the burst squashed into a band (BandSquash), the sparks radial in the net plane; a stuff
 			-- adds the shock ring flat in the net plane at the hands, BandScale x the spike perfect ring, BandLife s.
 			Shapes = {
-				StarDeg = 70, -- T-188 part A slice 2, degrees off v_out (the sparks' cone is 55-85)
 				FlatSquash = -1, -- T-188 part A slice 2 (ParticleEmitter.Squash, -3..3)
 				BandSquash = -1.5, -- T-188 part A slice 2
 				BandScale = 1.5, -- T-188 part A slice 2 ("~1.5x the spike puff"), x the rally scale, remote x Remote
@@ -3863,9 +3863,19 @@ local Config = {
 				CoreFlash = "rbxassetid://122477505128980", -- pass2/core_flash.png
 				SparkStreak = "rbxassetid://103169340192981", -- pass2/spark_streak.png
 				RunSmear = "rbxassetid://93787865984192", -- run_smear_2x2_v3.png (T-170 replaces the old sheet)
+				-- T-250 pass 3 sheets ("" until lane A uploads them: FxMath.textureKey draws the pass-2 sheet named in
+				-- TextureFallback with the pass-3 curves meanwhile, so a spike is never blank)
+				ImpactNeedle = "", -- pass3/impact_needle_4x4.png (Grid4x4)
+				ShockThin = "", -- pass3/shock_thin_4x4.png (Grid4x4)
 			},
+			-- T-250: a pass-3 sheet not uploaded yet plays this uploaded pass-2 sheet (FxMath.textureKey)
+			TextureFallback = { ImpactNeedle = "ImpactBurst", ShockThin = "ShockRing" },
+			-- T-250: ParticleEmitter.Rotation's screen sense: +1 = counter-clockwise, -1 = clockwise (FxMath.burstRotation
+			-- turns the counter-clockwise screen angle of v_out into Rotation with this). Lane A verifies in Studio: frame 1's
+			-- long needle (+x of the cell) must lie along the ball's screen direction; flip it here if it points the mirror way.
+			RotationSense = -1,
 			-- T-194 per-viewer distance compensation: sizes x clamp(|camera - effect| / Ref, 1, Max) (FxMath.distanceComp)
-			DistanceComp = { Ref = 12, Max = 2 }, -- T-194 TUNE (Max 2.0: an opponent at 20-40 studs still sees >= 164 px)
+			DistanceComp = { Ref = 12, Max = 1.4 }, -- T-250 pass 3 TUNE (was 2.0, T-194; the human: "a little too big")
 			-- T-194: a viewer whose camera looks within AlignedAngle of the ball's outgoing direction (own shoulder camera,
 			-- teammates behind, overhead) gets the layers' aligned variant: ZOffset AlignedZOffset + the faster fade.
 			AlignedAngle = 65, -- T-194 TUNE, degrees
@@ -3874,7 +3884,7 @@ local Config = {
 			AutoQuality = 10, -- T-194 part 2: the quality used when SavedQualityLevel is Automatic (0): the full recipe (budget <= 15)
 			Spike = {
 				BurstScale = 1, -- T-194 TUNE (0.8-1.3): every impact layer's size x this (the wind-up keeps its own)
-				Life = 0.3, -- T-194 TUNE, s: the burst's lifetime; the other Fades layers scale with it (<= 0.35 total)
+				Life = 0.22, -- T-250 pass 3 TUNE, s (was 0.3, T-194): the burst's lifetime; the other Fades layers scale with it
 				ChargeWriteRate = 10, -- T-194, Hz: the own client rewrites the wind-up size from the charge at most this often
 				MaxAlive = 15, -- T-194 budget: particles alive per spike at any moment (pooled, :Emit only)
 				Pool = 3, -- T-194 part 2: impact rigs made in Init (a 4th overlapping spike takes the oldest rig's place)
@@ -3924,7 +3934,9 @@ local Config = {
 			-- ChargeSize ({ own at charge 0, own at 1 }) + RemoteSize (every other viewer: fixed, R5 no power leak),
 			-- Comp (distance compensation), Aligned (has the aligned variant), OwnOnly (own screen only), Flash (behind
 			-- the Flash effects toggle), LowQuality (kept at low quality), Fades (lifetime scales with Spike.Life),
-			-- Scaled (size x BurstScale / RippleScale), Locked (LockedToPart).
+			-- Scaled (size x BurstScale / RippleScale), Locked (LockedToPart). T-250 pass 3: RotationFrame ("VOut": Rotation =
+			-- the screen angle of v_out for this viewer + the Rotation range as jitter) with AxisSign (+1 along / -1 behind the
+			-- ball), Squash ({ t, value }: ParticleEmitter.Squash), LifetimeRange ({ min, max }: each particle's lifetime).
 			Layers = {
 				-- (cast: the layers have different optional fields; FxMath.Layer is the type)
 				Spike = {
@@ -3978,9 +3990,9 @@ local Config = {
 						Orientation = "FacingCamera",
 						Anchor = "Contact",
 						Along = "BackOut",
-						Offset = 0.9,
+						Offset = 0.3, -- T-250 pass 3 (was 0.9)
 						EmitAt = 0,
-						Lifetime = 0.05,
+						Lifetime = 0.04, -- T-250 pass 3 (was 0.05)
 						Count = 1,
 						Comp = true,
 						Aligned = true,
@@ -3988,7 +4000,7 @@ local Config = {
 						Flash = true,
 						LowQuality = true,
 						Scaled = true,
-						Size = { { 0, 2.7 }, { 0.35, 4.2 }, { 1, 3.75 } },
+						Size = { { 0, 2.8 }, { 1, 2.4 } }, -- T-250 pass 3: at peak from frame 0
 						Color = { { 0, 255, 255, 255 }, { 1, 255, 224, 244 } },
 						Transparency = { { 0, 0 }, { 0.5, 0.15 }, { 1, 1 } },
 						LightEmission = 1,
@@ -3997,54 +4009,56 @@ local Config = {
 					},
 					{
 						Name = "ImpactBurst",
-						Texture = "ImpactBurst",
+						Texture = "ImpactNeedle", -- T-250 pass 3 needles (falls back to ImpactBurst until uploaded)
 						Flipbook = "Grid4x4",
 						Orientation = "FacingCamera",
 						Anchor = "Contact",
 						Along = "BackOut",
-						Offset = 0.9,
-						EmitAt = 0.03,
-						Lifetime = 0.3,
+						Offset = 0.3, -- T-250 pass 3 (was 0.9)
+						EmitAt = 0, -- T-250 pass 3: on the contact frame (was 0.03); the ball draws over it (ZOffset < 0)
+						Lifetime = 0.22, -- T-250 pass 3 (was 0.3)
 						Count = 1,
 						Comp = true,
 						Aligned = true,
 						LowQuality = true,
 						Fades = true,
 						Scaled = true,
-						Size = { { 0, 6.4 }, { 0.25, 7.5 }, { 1, 7.9 } },
+						Size = { { 0, 5.2 }, { 0.12, 5.5 }, { 1, 3.9 } }, -- T-250 pass 3: 95 % at once, peak by 12 %, shrinks
 						Color = {
 							{ 0, 255, 224, 244 },
 							{ 0.12, 255, 95, 200 },
 							{ 0.5, 155, 77, 255 },
 							{ 1, 155, 77, 255 },
 						},
-						Transparency = { { 0, 0 }, { 0.4, 0 }, { 0.55, 0.45 }, { 1, 0.75 } },
-						TransparencyAligned = { { 0, 0 }, { 0.3, 0 }, { 0.4, 0.55 }, { 1, 0.8 } },
-						LightEmission = 0.4,
+						Transparency = { { 0, 0 }, { 0.55, 0 }, { 1, 0.35 } },
+						TransparencyAligned = { { 0, 0 }, { 0.4, 0 }, { 1, 0.5 } },
+						LightEmission = 0, -- T-256 part C item 3: bodies alpha-blended (recipe pass 3: 0.4)
 						ZOffset = -1,
-						Rotation = { 0, 360 },
+						Rotation = { -12, 12 }, -- T-250: jitter around the aimed angle (was 0..360, random)
+						RotationFrame = "VOut", -- T-250: Rotation = the screen angle of v_out for this viewer (FxMath.burstRotation)
+						AxisSign = 1, -- T-250: +1 the long needles point where the ball goes, -1 they trail behind it
 					},
 					{
 						Name = "ShockRing",
-						Texture = "ShockRing",
+						Texture = "ShockThin", -- T-250 pass 3 hairline ring (falls back to ShockRing until uploaded)
 						Flipbook = "Grid4x4",
 						Orientation = "VelocityPerpendicular",
 						Anchor = "Contact",
 						Along = "BackOut",
-						Offset = 0.6,
-						EmitAt = 0.03,
-						Lifetime = 0.27,
+						Offset = 0.3, -- T-250 pass 3 (was 0.6)
+						EmitAt = 0.016, -- T-250 pass 3: one frame after the burst (was 0.03)
+						Lifetime = 0.2, -- T-250 pass 3 (was 0.27)
 						Count = 1,
 						Speed = { 0.01, 0.01 },
 						Comp = true,
 						Aligned = true,
 						Fades = true,
 						Scaled = true,
-						Size = { { 0, 1.0 }, { 0.25, 5.2 }, { 0.6, 7.0 }, { 1, 7.8 } },
+						Size = { { 0, 0.7 }, { 0.3, 4.6 }, { 1, 5.4 } }, -- T-250 pass 3 (was 7.8 at the end)
 						Color = { { 0, 255, 224, 244 }, { 0.25, 255, 95, 200 }, { 1, 155, 77, 255 } },
-						Transparency = { { 0, 0 }, { 0.3, 0.1 }, { 0.42, 0.5 }, { 1, 0.85 } },
-						TransparencyAligned = { { 0, 0 }, { 0.25, 0.1 }, { 0.35, 0.55 }, { 1, 0.9 } },
-						LightEmission = 0.5,
+						Transparency = { { 0, 0 }, { 0.3, 0 }, { 0.6, 0.3 }, { 1, 0.8 } },
+						TransparencyAligned = { { 0, 0 }, { 0.25, 0 }, { 0.5, 0.4 }, { 1, 0.9 } },
+						LightEmission = 0, -- T-256 part C item 3: bodies alpha-blended (recipe pass 3: 0.5)
 						ZOffset = -1,
 						Rotation = { 0, 360 },
 					},
@@ -4057,16 +4071,18 @@ local Config = {
 						Along = "BackOut",
 						Offset = 0.3,
 						EmitAt = 0,
-						Lifetime = 0.2,
+						Lifetime = 0.18, -- T-250 pass 3 (was 0.2): nominal; each spark draws LifetimeRange
+						LifetimeRange = { 0.1, 0.22 }, -- T-250 pass 3: mixed lifetimes (ParticleEmitter.Lifetime min / max)
 						Count = 5,
-						Speed = { 28, 42 },
-						SpreadDeg = { 55, 85 },
-						Drag = 0.1,
+						Speed = { 32, 72 }, -- T-250 pass 3 (was 28-42)
+						SpreadDeg = { 8, 35 }, -- T-250 pass 3: a forward cone around v_out (was a sideways 55-85)
+						Drag = 0.07, -- T-250 pass 3 (was 0.1): they shoot out and stop
 						Comp = true,
 						Aligned = true,
 						Fades = true,
 						Scaled = true,
-						Size = { { 0, 1.6 }, { 1, 0.9 } },
+						Size = { { 0, 0.35 }, { 1, 0.08 } }, -- T-250 pass 3: needles, not 1.6-stud squares
+						Squash = { { 0, 3 }, { 1, 3 } }, -- T-250 pass 3: ParticleEmitter.Squash (> 0 thinner + taller; sign: A in Studio)
 						Color = { { 0, 255, 255, 255 }, { 0.3, 255, 95, 200 }, { 1, 155, 77, 255 } },
 						Transparency = { { 0, 0 }, { 0.6, 0.2 }, { 1, 1 } },
 						LightEmission = 0.8,
@@ -4075,22 +4091,22 @@ local Config = {
 					},
 					{
 						Name = "FloorRing",
-						Texture = "ShockRing",
+						Texture = "ShockThin", -- T-250 pass 3 (falls back to ShockRing until uploaded)
 						Flipbook = "Grid4x4",
 						Orientation = "VelocityPerpendicular",
 						Anchor = "Floor",
 						Along = "Up",
 						Offset = 0.05,
-						EmitAt = 0.03,
-						Lifetime = 0.3,
+						EmitAt = 0.016, -- T-250 pass 3 (was 0.03)
+						Lifetime = 0.22, -- T-250 pass 3 (was 0.3)
 						Count = 1,
 						Speed = { 0.01, 0.01 },
 						Fades = true,
 						Scaled = true,
-						Size = { { 0, 1.3 }, { 0.4, 5.9 }, { 1, 7.8 } },
+						Size = { { 0, 0.9 }, { 0.3, 5.0 }, { 1, 6.0 } }, -- T-250 pass 3 (was 7.8 at the end)
 						Color = { { 0, 255, 95, 200 }, { 1, 155, 77, 255 } },
 						Transparency = { { 0, 0.35 }, { 1, 1 } },
-						LightEmission = 0.3,
+						LightEmission = 0, -- T-256 part C item 3: bodies alpha-blended (recipe pass 3: 0.3)
 						ZOffset = -1,
 						Rotation = { 0, 360 },
 					},

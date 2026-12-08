@@ -42,6 +42,8 @@ local function isPoseData(path: string): boolean
 		-- uploaded); FxMath.spec row 1 checks them
 		or string.sub(path, 1, 15) == "Anim.Fx.Layers."
 		or string.sub(path, 1, 17) == "Anim.Fx.Textures."
+		-- T-250: the pass-3 sheets' fallback Textures keys (strings; FxMath.spec row 14 checks them)
+		or string.sub(path, 1, 24) == "Anim.Fx.TextureFallback."
 end
 
 return function(test)
@@ -98,6 +100,8 @@ return function(test)
 				or path == "Anim.Run.HipExtendMin"
 				-- T-194: the aligned viewers' ParticleEmitter ZOffset (toward the camera is negative)
 				or path == "Anim.Fx.AlignedZOffset"
+				-- T-250: ParticleEmitter.Rotation's screen sense (-1 = clockwise), a sign
+				or path == "Anim.Fx.RotationSense"
 				-- T-202: the receive zones' heights are signed offsets from the root (the low zone is below the hips)
 				or path == "Anim.ReceiveContact.LowY"
 				-- T-202 part 2b: the receive zone keys are delta poses (signed joint angles)

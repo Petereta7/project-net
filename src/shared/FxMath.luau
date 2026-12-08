@@ -49,6 +49,11 @@ export type Layer = {
 	Fades: boolean?,
 	Scaled: boolean?,
 	Locked: boolean?,
+	-- T-250 pass 3 (optional)
+	RotationFrame: string?, -- "VOut": Rotation = the screen angle of v_out for this viewer + the Rotation jitter
+	AxisSign: number?, -- +1 the cell's +x along the ball's screen direction, -1 behind it
+	Squash: { Key }?, -- ParticleEmitter.Squash keys
+	LifetimeRange: { number }?, -- { min, max } of each particle's lifetime (Lifetime = the nominal value)
 }
 
 -- Who is looking and what is switched on. `own` = the local player made this effect (its spike / its Stillpoint);
@@ -113,14 +118,37 @@ function FxMath.transparency(layer: Layer, aligned: boolean): { Key }
 	return layer.Transparency
 end
 
+-- The Spike.Life factor on a layer's lifetimes: 1 for layers that don't fade with it.
+local function lifeFactor(layer: Layer): number
+	if not layer.Fades then
+		return 1
+	end
+	local burst = FxMath.layer("Spike", "ImpactBurst") :: Layer
+	return Tune.get("Anim.Fx.Spike.Life") / burst.Lifetime
+end
+
 -- The layer's lifetime: the Fades layers scale with Spike.Life (the burst's own lifetime is Life; the others keep
 -- their ratio to it), every other layer keeps the recipe's.
 function FxMath.lifetime(layer: Layer): number
-	if not layer.Fades then
-		return layer.Lifetime
+	return layer.Lifetime * lifeFactor(layer)
+end
+
+-- T-250: the { min, max } particle lifetime (ParticleEmitter.Lifetime): LifetimeRange when the layer has one (pass 3's
+-- mixed spark lifetimes), else { lifetime, lifetime }; the Fades layers scaled with Spike.Life like lifetime().
+function FxMath.lifetimeRange(layer: Layer): (number, number)
+	local r = layer.LifetimeRange
+	if not r then
+		local l = FxMath.lifetime(layer)
+		return l, l
 	end
-	local burst = FxMath.layer("Spike", "ImpactBurst") :: Layer
-	return layer.Lifetime * Tune.get("Anim.Fx.Spike.Life") / burst.Lifetime
+	local k = lifeFactor(layer)
+	return r[1] * k, r[2] * k
+end
+
+-- How long the layer's longest particle lives (endTime / aliveAt: the budget counts the worst case).
+local function longest(layer: Layer): number
+	local _, hi = FxMath.lifetimeRange(layer)
+	return hi
 end
 
 local function isStillpoint(layer: Layer): boolean
@@ -285,7 +313,7 @@ end
 function FxMath.endTime(plan: { Emit }): number
 	local t = 0
 	for _, e in plan do
-		t = math.max(t, e.at + FxMath.lifetime(e.layer))
+		t = math.max(t, e.at + longest(e.layer))
 	end
 	return t
 end
@@ -294,7 +322,7 @@ end
 function FxMath.aliveAt(plan: { Emit }, t: number): number
 	local n = 0
 	for _, e in plan do
-		if t >= e.at and t < e.at + FxMath.lifetime(e.layer) then
+		if t >= e.at and t < e.at + longest(e.layer) then
 			n += e.count
 		end
 	end
@@ -381,20 +409,76 @@ function FxMath.trailOn(sinceSpike: number?, speed: number): boolean
 	return sinceSpike < Tune.get("Anim.Fx.Trail.Window") and speed >= Tune.get("Anim.Fx.Trail.MinSpeed")
 end
 
--- A Textures entry is set (an uploaded id): until all of a kind's textures are, the views keep today's puff.
-function FxMath.texturesReady(kind: string): boolean
-	local tex = fx().Textures
+local function uploaded(tex: { [string]: any }, key: string?): boolean
+	local id = if key then tex[key] else nil
+	return type(id) == "string" and id ~= ""
+end
+
+-- T-250: the Textures key a layer draws: its own once uploaded; until then the uploaded sheet TextureFallback names
+-- for it (the pass-3 needles / thin ring play on the pass-2 burst / ring sheets with the pass-3 curves: never blank);
+-- nil when neither is uploaded. `textures` (rows only) stands in for Config.Anim.Fx.Textures.
+function FxMath.textureKey(layer: Layer, textures: { [string]: any }?): string?
+	local tex = textures or fx().Textures
+	if uploaded(tex, layer.Texture) then
+		return layer.Texture
+	end
+	local fb = fx().TextureFallback[layer.Texture]
+	if uploaded(tex, fb) then
+		return fb
+	end
+	return nil
+end
+
+-- Every layer of the kind has a sheet to draw (its own or the fallback): until then the views keep today's puff.
+function FxMath.texturesReady(kind: string, textures: { [string]: any }?): boolean
 	local layers = FxMath.layers(kind)
 	if #layers == 0 then
 		return false
 	end
 	for _, l in layers do
-		local id = tex[l.Texture]
-		if type(id) ~= "string" or id == "" then
+		if FxMath.textureKey(l, textures) == nil then
 			return false
 		end
 	end
 	return true
+end
+
+-- T-250: the counter-clockwise screen angle (degrees, -180..180; screen-right 0, screen-up +90) of a ball leaving
+-- `contact` along `vOut`, as the camera at `camera` sees it (perspective: the contact's and a point 0.5 stud along
+-- v_out's projections). nil when there's no direction on screen (no v_out, the ball going straight along the view
+-- line, or the contact behind the camera).
+function FxMath.screenAngle(camera: CFrame, contact: Vector3, vOut: Vector3?): number?
+	if vOut == nil or vOut.Magnitude < 1e-6 then
+		return nil
+	end
+	local right, up, look = camera.RightVector, camera.UpVector, camera.LookVector
+	local function project(p: Vector3): (number, number, number)
+		local d = p - camera.Position
+		return d:Dot(right), d:Dot(up), d:Dot(look)
+	end
+	local x0, y0, z0 = project(contact)
+	local x1, y1, z1 = project(contact + vOut.Unit * 0.5)
+	if z0 <= 1e-3 or z1 <= 1e-3 then
+		return nil
+	end
+	local dx, dy = x1 / z1 - x0 / z0, y1 / z1 - y0 / z0
+	if math.sqrt(dx * dx + dy * dy) < 1e-6 then
+		return nil
+	end
+	return math.deg(math.atan2(dy, dx))
+end
+
+-- T-250: a layer's ParticleEmitter.Rotation { min, max } for one viewer. RotationFrame "VOut" with a screen angle:
+-- the angle (+180 when AxisSign < 0: the needles trail behind the ball) in Rotation's sense (RotationSense), plus the
+-- layer's Rotation range as jitter. Any other layer, or no angle: the layer's Rotation range.
+function FxMath.burstRotation(layer: Layer, angle: number?): { number }
+	local r = layer.Rotation
+	if layer.RotationFrame ~= "VOut" or angle == nil or angle ~= angle then
+		return { r[1], r[2] }
+	end
+	local a = angle + (if (layer.AxisSign or 1) < 0 then 180 else 0)
+	local base = fx().RotationSense * a
+	return { base + r[1], base + r[2] }
 end
 
 return FxMath

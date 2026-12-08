@@ -82,6 +82,15 @@ local function numberSeq(keys: { FxMath.Key }): NumberSequence
 	return NumberSequence.new(points)
 end
 
+-- Squash keys are signed (numberSeq clamps at 0 for sizes / transparency).
+local function numberSeqSigned(keys: { FxMath.Key }): NumberSequence
+	local points = {}
+	for _, k in keys do
+		table.insert(points, NumberSequenceKeypoint.new(k[1], k[2]))
+	end
+	return NumberSequence.new(points)
+end
+
 local function colorSeq(keys: { FxMath.Key }): ColorSequence
 	local points = {}
 	for _, k in keys do
@@ -90,8 +99,10 @@ local function colorSeq(keys: { FxMath.Key }): ColorSequence
 	return ColorSequence.new(points)
 end
 
+-- T-250: the layer's own sheet once uploaded, else its pass-2 fallback (FxMath.textureKey: never blank).
 local function texture(layer: Layer): string
-	local id = FX.Textures[layer.Texture]
+	local key = FxMath.textureKey(layer)
+	local id = if key then FX.Textures[key] else nil
 	return if type(id) == "string" then id else ""
 end
 
@@ -107,8 +118,12 @@ local function makeEmitter(layer: Layer, parent: Attachment): ParticleEmitter
 	e.Size = numberSeq(layer.Size)
 	e.LightEmission = layer.LightEmission
 	e.ZOffset = layer.ZOffset
-	e.Lifetime = NumberRange.new(layer.Lifetime)
+	local lo, hi = FxMath.lifetimeRange(layer)
+	e.Lifetime = NumberRange.new(lo, hi)
 	e.Rotation = NumberRange.new(layer.Rotation[1], layer.Rotation[2])
+	if layer.Squash then
+		e.Squash = numberSeqSigned(layer.Squash)
+	end
 	local speed = layer.Speed or { 0, 0 }
 	e.Speed = NumberRange.new(speed[1], speed[2])
 	e.Drag = layer.Drag or 0
@@ -160,7 +175,7 @@ local function apply(e: ParticleEmitter, p: SpikeFxModel.Props)
 	e.Size = numberSeq(p.size)
 	e.Transparency = numberSeq(p.transparency)
 	e.ZOffset = p.zOffset
-	e.Lifetime = NumberRange.new(p.lifetime)
+	e.Lifetime = NumberRange.new(p.lifetimeMin, p.lifetime)
 end
 
 local function quality(): number
@@ -193,6 +208,7 @@ type Shot = {
 	own: boolean,
 	dist: number,
 	aligned: boolean,
+	angle: number?, -- T-250: v_out's screen angle for this viewer at the contact (FxMath.screenAngle; nil = not aimed)
 	mul: number,
 	palette: string,
 	white: boolean,
@@ -270,14 +286,14 @@ local function fire(slot: number, emit: FxMath.Emit)
 		SpikeFxModel.props(layer, { own = shot.own, dist = shot.dist, aligned = shot.aligned, mul = mul })
 	local counts = SpikeFxModel.spread(emit.count, fan)
 	local colour = paletteSeq(layer, shot.palette, shot.white)
-	-- slice 2: a squashed (flat / band) burst is drawn upright; every emit sets these (the rigs are pooled)
-	local squash = if shape and shape.squash then shape.squash else 0
-	local orientation = if squash ~= 0
+	-- slice 2: a squashed (flat / band) burst is drawn upright; T-250: the layer's own squash (needle sparks) and the
+	-- burst aimed along v_out's screen angle. Every emit sets these (the rigs are pooled).
+	local look = SpikeFxModel.emitLook(layer, shape, shot.angle)
+	local squash = numberSeqSigned(look.squash)
+	local orientation = if look.upright
 		then Enum.ParticleOrientation.FacingCameraWorldUp
 		else (Enum.ParticleOrientation :: any)[layer.Orientation]
-	local rotation = if squash ~= 0
-		then NumberRange.new(0)
-		else NumberRange.new(layer.Rotation[1], layer.Rotation[2])
+	local rotation = NumberRange.new(look.rotation[1], look.rotation[2])
 	for i, e in em.emitters do
 		apply(e, p)
 		if alpha < 1 then
@@ -286,10 +302,10 @@ local function fire(slot: number, emit: FxMath.Emit)
 		if shape and shape.life then
 			e.Lifetime = NumberRange.new(shape.life)
 		elseif shot.life ~= 1 then
-			e.Lifetime = NumberRange.new(p.lifetime * shot.life)
+			e.Lifetime = NumberRange.new(p.lifetimeMin * shot.life, p.lifetime * shot.life)
 		end
 		e.Color = colour
-		e.Squash = NumberSequence.new(squash)
+		e.Squash = squash
 		e.Orientation = orientation
 		e.Rotation = rotation
 		local c = counts[i] or 0
@@ -325,6 +341,7 @@ local function play(
 		own = own,
 		dist = dist,
 		aligned = FxMath.isAligned(look, vOut),
+		angle = if camera then FxMath.screenAngle(camera.CFrame, pos, vOut) else nil, -- T-250 (per viewer, R5: after contact)
 		mul = mul,
 		palette = if view then view.palette else "Spike",
 		white = if view then view.white else true,

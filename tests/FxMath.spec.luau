@@ -30,6 +30,18 @@
 --      reads the charge back from TouchMath.spikeVelocity at any TimeScale (a tired hitter reads lower, Zone power is
 --      clamped at 1); sizeScale's `mul` multiplies BurstScale x distanceComp for every viewer; the wind-up rule is
 --      unchanged; releasePlan = burst + ring at 0 (burst only at low quality, nothing with ImpactEffects off).
+--  14. T-250 pass 3 (Coder C): row 1 now reads docs/art/vfx/pass3/recipe.json (+ rotation_frame / axis_sign / squash /
+--      lifetime_range; T-256's LightEmission 0 on the burst / ring / floor ring over the recipe's 0.4 / 0.5 / 0.3);
+--      textureKey: a pass-3 sheet not uploaded plays its uploaded pass-2 fallback (never blank), neither -> nil + the
+--      puff; screenAngle (CCW degrees on this viewer's screen, perspective, per viewer; nil with no on-screen
+--      direction); burstRotation (the angle in RotationSense +- 12, AxisSign -1 = +180, other layers their range); the
+--      burst starts >= 90 % of its peak, peaks by 12 %, shrinks, <= 5.5 studs; needle sparks (<= 0.35, Squash >= 3,
+--      mixed lifetimes, 8..35 deg forward cone); LightEmission > 0 only on cores / sparks / the wind-up.
+-- T-250 mutations (Coder C, 2026-12-08, each seen failing then reverted; with SpikeFxModel.spec): (t1) burstRotation
+--   ignoring the angle (random 0..360 / unaimed): row 14; (t2) pass 2's growing burst Size: rows 1, 14; (t3) square
+--   1.6-stud sparks: rows 1, 14; (t4) no texture fallback: rows 12, 14; (t5) screenAngle without the perspective
+--   divide: row 14; (t6) AxisSign ignored: row 14; (t7) LightEmission 0.4 on the burst: rows 1, 14; (t8) the spark
+--   LifetimeRange ignored: rows 8, 14.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   (m8) T-196: chargeScale without the clamp (a charge 1.5 grows past Max): row 13 fails.
 --   (m9) T-196: chargeScale with NaN not mapped to Min: row 13 fails.
@@ -72,6 +84,8 @@ local RECIPE_NAMES = {
 	sp_lines = "SpLines",
 }
 local TEXTURE_FILES = {
+	["impact_needle_4x4.png"] = "ImpactNeedle", -- T-250 pass 3
+	["shock_thin_4x4.png"] = "ShockThin", -- T-250 pass 3
 	["impact_burst_4x4.png"] = "ImpactBurst",
 	["shock_ring_4x4.png"] = "ShockRing",
 	["stillpoint_lines_4x4.png"] = "StillpointLines",
@@ -86,6 +100,10 @@ local ANCHORS = {
 	floor_below_torso = "TorsoFloor",
 }
 local ALONG = { none = "None", ["-v_out"] = "BackOut", ["+Y"] = "Up" }
+local ROTATION_FRAMES = { v_out = "VOut" } -- T-250
+-- T-256 part C item 3 (our rule, VFX_DESIGNER_ANALYSIS.md §3): the bodies (burst, ring, floor ring) are alpha-blended,
+-- LightEmission 0, where pass 3's recipe still has 0.4 / 0.5 / 0.3. Every other layer keeps the recipe's value.
+local LIGHT_OVERRIDES = { ["Spike.ImpactBurst"] = 0, ["Spike.ShockRing"] = 0, ["Spike.FloorRing"] = 0 }
 
 local function names(list: { FxMath.Emit }): string
 	local out = {}
@@ -158,7 +176,7 @@ end
 
 return function(test)
 	test("1. Config.Anim.Fx.Layers is recipe.json, and every field is well-formed", function()
-		local recipe = serde.decode("json", fs.readFile("docs/art/vfx/pass2/recipe.json"))
+		local recipe = serde.decode("json", fs.readFile("docs/art/vfx/pass3/recipe.json")) -- T-250 (pass 2 = history)
 		for _, kind in { "Spike", "Stillpoint" } do
 			local theirs = recipe[string.lower(kind)].layers
 			local ours = FxMath.layers(kind)
@@ -177,7 +195,31 @@ return function(test)
 				expect.equal(l.Rate, r.rate, `{n} rate`)
 				expect.near(l.Lifetime, r.lifetime, 1e-9, `{n} lifetime`)
 				expect.equal(l.Count, r.count, `{n} count`)
-				expect.near(l.LightEmission, r.light_emission, 1e-9, `{n} light_emission`)
+				expect.near(
+					l.LightEmission,
+					if LIGHT_OVERRIDES[n] ~= nil then LIGHT_OVERRIDES[n] else r.light_emission,
+					1e-9,
+					`{n} light_emission`
+				)
+				-- T-250 pass 3's new optional fields
+				expect.equal(
+					l.RotationFrame,
+					if r.rotation_frame then ROTATION_FRAMES[r.rotation_frame] else nil,
+					`{n} rotation_frame`
+				)
+				expect.equal(l.AxisSign, r.axis_sign, `{n} axis_sign`)
+				if r.squash then
+					keysMatch(l.Squash :: any, r.squash, `{n} squash`)
+				else
+					expect.equal(l.Squash, nil, `{n} no squash`)
+				end
+				if r.lifetime_range then
+					local lr = l.LifetimeRange :: { number }
+					expect.near(lr[1], r.lifetime_range[1], 1e-9, `{n} lifetime_range lo`)
+					expect.near(lr[2], r.lifetime_range[2], 1e-9, `{n} lifetime_range hi`)
+				else
+					expect.equal(l.LifetimeRange, nil, `{n} no lifetime_range`)
+				end
 				expect.near(l.ZOffset, r.zoffset, 1e-9, `{n} zoffset`)
 				expect.equal(l.Rotation[1], r.rotation[1], `{n} rotation min`)
 				expect.equal(l.Rotation[2], r.rotation[2], `{n} rotation max`)
@@ -247,9 +289,10 @@ return function(test)
 		expect.equal(FxMath.distanceComp(0), 1, "on top of it")
 		expect.equal(FxMath.distanceComp(6), 1, "close: never shrinks")
 		expect.equal(FxMath.distanceComp(12), 1, "at Ref")
-		expect.near(FxMath.distanceComp(18), 1.5, 1e-12, "linear")
-		expect.near(FxMath.distanceComp(24), 2, 1e-12, "at Max")
-		expect.equal(FxMath.distanceComp(40), 2, "capped")
+		expect.equal(FX.DistanceComp.Max, 1.4, "T-250 pass 3: Max 1.4 (was 2)")
+		expect.near(FxMath.distanceComp(15), 1.25, 1e-12, "linear")
+		expect.near(FxMath.distanceComp(16.8), 1.4, 1e-12, "at Max")
+		expect.equal(FxMath.distanceComp(40), 1.4, "capped")
 		expect.equal(FxMath.distanceComp(nil), 1, "no camera")
 		expect.equal(FxMath.distanceComp(0 / 0), 1, "NaN")
 		Tune.withOverrides({ ["Anim.Fx.DistanceComp.Max"] = 3 }, function()
@@ -315,7 +358,7 @@ return function(test)
 		local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
 		local floor = FxMath.layer("Spike", "FloorRing") :: FxMath.Layer
 		expect.equal(FxMath.sizeScale(burst, { own = true, dist = 8 }), 1, "close burst")
-		expect.near(FxMath.sizeScale(burst, { own = false, dist = 30 }), 2, 1e-12, "far burst x Max")
+		expect.near(FxMath.sizeScale(burst, { own = false, dist = 30 }), 1.4, 1e-12, "far burst x Max")
 		expect.equal(
 			FxMath.sizeScale(floor, { own = false, dist = 30 }),
 			1,
@@ -325,8 +368,8 @@ return function(test)
 			{ ["Anim.Fx.Spike.BurstScale"] = 1.2, ["Anim.Fx.Stillpoint.RippleScale"] = 0.5 },
 			function()
 				expect.near(
-					FxMath.sizeScale(burst, { own = true, dist = 18 }),
-					1.8,
+					FxMath.sizeScale(burst, { own = true, dist = 15 }),
+					1.5,
 					1e-12,
 					"BurstScale x comp"
 				)
@@ -349,22 +392,22 @@ return function(test)
 	test("5. plan / shows: own, remote, flash, quality, ImpactEffects", function()
 		expect.equal(
 			names(FxMath.plan("Spike", OWN)),
-			"ImpactCore@0,Sparks@0,ImpactBurst@0.03,ShockRing@0.03,FloorRing@0.03",
+			"ImpactCore@0,ImpactBurst@0,Sparks@0,ShockRing@0.016,FloorRing@0.016",
 			"own spike"
 		)
 		expect.equal(
 			names(FxMath.plan("Spike", REMOTE)),
-			"Sparks@0,ImpactBurst@0.03,ShockRing@0.03,FloorRing@0.03",
+			"ImpactBurst@0,Sparks@0,ShockRing@0.016,FloorRing@0.016",
 			"remote: no white core"
 		)
 		expect.equal(
 			names(FxMath.plan("Spike", { own = true, impact = true, flash = false, quality = 10 })),
-			"Sparks@0,ImpactBurst@0.03,ShockRing@0.03,FloorRing@0.03",
+			"ImpactBurst@0,Sparks@0,ShockRing@0.016,FloorRing@0.016",
 			"Flash effects off"
 		)
 		expect.equal(
 			names(FxMath.plan("Spike", { own = true, impact = true, flash = true, quality = 3 })),
-			"ImpactCore@0,ImpactBurst@0.03",
+			"ImpactCore@0,ImpactBurst@0",
 			"low quality: core + burst"
 		)
 		expect.equal(
@@ -441,20 +484,20 @@ return function(test)
 				`{kind} ends by 0.35 s ({FxMath.endTime(plan)})`
 			)
 		end
-		-- the ball has left before the burst / rings: nothing big starts at the contact
+		-- T-250 pass 3: the burst on the contact frame (the ball draws over it: ZOffset < 0), the rings one 60 fps frame later
 		for _, e in FxMath.plan("Spike", OWN) do
-			if e.layer.Name ~= "ImpactCore" and e.layer.Name ~= "Sparks" then
-				expect.truthy(e.at >= 0.03 - 1e-9, `{e.layer.Name} starts at 0.03`)
-			end
+			local want = if e.layer.Name == "ShockRing" or e.layer.Name == "FloorRing" then 0.016 else 0
+			expect.near(e.at, want, 1e-9, `{e.layer.Name} at {want}`)
+			expect.truthy(e.layer.ZOffset < 0, `{e.layer.Name} never covers the ball`)
 		end
-		expect.near(FxMath.endTime(FxMath.plan("Spike", OWN)), 0.33, 1e-9, "spike end")
-		-- the 3-frame core: gone after 3 frames at 60 fps
-		expect.near((FxMath.layer("Spike", "ImpactCore") :: any).Lifetime, 3 / 60, 0.0005, "core 3 frames")
+		expect.near(FxMath.endTime(FxMath.plan("Spike", OWN)), 0.236, 1e-9, "spike end (the floor ring)")
+		-- the 2-3 frame core
+		expect.near((FxMath.layer("Spike", "ImpactCore") :: any).Lifetime, 0.04, 1e-9, "core 0.04 s")
 		-- a frame exactly on an emit time fires it on that frame, not the next one too
 		local plan = FxMath.plan("Spike", OWN)
-		expect.equal(#FxMath.due(plan, 0.02, 0.03), 3, "boundary frame fires the 0.03 emits")
-		expect.equal(#FxMath.due(plan, 0.03, 0.04), 0, "and the next frame doesn't again")
-		expect.equal(#FxMath.due(plan, nil, 0), 2, "the contact frame: core + sparks")
+		expect.equal(#FxMath.due(plan, 0.01, 0.016), 2, "boundary frame fires the 0.016 rings")
+		expect.equal(#FxMath.due(plan, 0.016, 0.02), 0, "and the next frame doesn't again")
+		expect.equal(#FxMath.due(plan, nil, 0), 3, "the contact frame: core + burst + sparks")
 	end)
 
 	test("7. budget: <= Spike.MaxAlive particles per spike", function()
@@ -468,7 +511,7 @@ return function(test)
 			expect.truthy(FxMath.windupPeak(v) <= FX.Spike.MaxAlive, `wind-up peak {FxMath.windupPeak(v)}`)
 			expect.equal(FxMath.aliveAt(plan, 0.5), 0, "all gone")
 		end
-		expect.equal(FxMath.aliveAt(FxMath.plan("Spike", OWN), 0.035), 9, "own peak 9")
+		expect.equal(FxMath.aliveAt(FxMath.plan("Spike", OWN), 0.02), 9, "own peak 9")
 		expect.equal(FxMath.windupPeak(OWN), 4, "wind-up: 3 lines (10/s x 0.27 s) + 1 core")
 		local sp = FxMath.plan("Stillpoint", OWN)
 		expect.equal(FxMath.aliveAt(sp, 0.01), 4, "Stillpoint 4")
@@ -479,11 +522,15 @@ return function(test)
 		local ring = FxMath.layer("Spike", "ShockRing") :: FxMath.Layer
 		local core = FxMath.layer("Spike", "ImpactCore") :: FxMath.Layer
 		local sp = FxMath.layer("Stillpoint", "SpRipple") :: FxMath.Layer
-		expect.near(FxMath.lifetime(burst), 0.3, 1e-12, "default")
-		Tune.withOverrides({ ["Anim.Fx.Spike.Life"] = 0.2 }, function()
-			expect.near(FxMath.lifetime(burst), 0.2, 1e-12, "burst = Life")
-			expect.near(FxMath.lifetime(ring), 0.18, 1e-12, "ring keeps its ratio")
-			expect.near(FxMath.lifetime(core), 0.05, 1e-12, "the core keeps 3 frames")
+		local sparks = FxMath.layer("Spike", "Sparks") :: FxMath.Layer
+		expect.near(FxMath.lifetime(burst), 0.22, 1e-12, "default (T-250 pass 3: 0.22)")
+		Tune.withOverrides({ ["Anim.Fx.Spike.Life"] = 0.11 }, function()
+			expect.near(FxMath.lifetime(burst), 0.11, 1e-12, "burst = Life")
+			expect.near(FxMath.lifetime(ring), 0.1, 1e-12, "ring keeps its ratio")
+			local lo, hi = FxMath.lifetimeRange(sparks)
+			expect.near(lo, 0.05, 1e-12, "the spark range keeps its ratio (lo)")
+			expect.near(hi, 0.11, 1e-12, "the spark range keeps its ratio (hi)")
+			expect.near(FxMath.lifetime(core), 0.04, 1e-12, "the core keeps 0.04")
 			expect.near(FxMath.lifetime(sp), 0.27, 1e-12, "Stillpoint untouched")
 		end)
 		local maxLife = 0
@@ -506,7 +553,7 @@ return function(test)
 		local floor = FxMath.layer("Spike", "FloorRing") :: FxMath.Layer
 		local lines = FxMath.layer("Spike", "ChargeLines") :: FxMath.Layer
 		local p = FxMath.anchorPos(burst, contact, vOut, 0)
-		expect.near((p - contact).Magnitude, 0.9, 1e-5, "Offset 0.9 (Vector3 is float32)")
+		expect.near((p - contact).Magnitude, 0.3, 1e-5, "Offset 0.3 (pass 3; Vector3 is float32)")
 		expect.truthy((p - contact):Dot(vOut) < 0, "behind the ball")
 		local last = 0
 		for i = 0, 20 do
@@ -596,8 +643,10 @@ return function(test)
 		expect.truthy(FxMath.texturesReady("Stillpoint"), "uploaded: the Stillpoint views play the textures")
 		expect.truthy(not FxMath.texturesReady("Dive"), "unknown kind")
 		for key, id in FX.Textures do
+			-- T-250: a pass-3 sheet may be "" until lane A uploads it, while its fallback is uploaded (row 14)
+			local pending = id == "" and FX.TextureFallback[key] ~= nil
 			expect.truthy(
-				type(id) == "string" and string.match(id, "^rbxassetid://%d+$") ~= nil,
+				pending or (type(id) == "string" and string.match(id, "^rbxassetid://%d+$") ~= nil),
 				`Textures.{key} is an rbxassetid ({tostring(id)})`
 			)
 		end
@@ -664,13 +713,13 @@ return function(test)
 			for _, own in { true, false } do
 				expect.near(
 					FxMath.sizeScale(burst, { own = own, dist = 18, mul = FxMath.chargeScale(1) }),
-					1.2 * 1.5 * 1.15,
+					1.2 * 1.4 * 1.15,
 					1e-12,
 					`full charge x BurstScale x comp (own {own})`
 				)
 				expect.near(
 					FxMath.sizeScale(burst, { own = own, dist = 18, mul = FxMath.chargeScale(0.3) }),
-					1.2 * 1.5 * (0.8 + 0.35 * 0.3),
+					1.2 * 1.4 * (0.8 + 0.35 * 0.3),
 					1e-12,
 					`0.3 charge (own {own})`
 				)
@@ -702,5 +751,128 @@ return function(test)
 		end
 		expect.equal(FX.Stillpoint.ReleaseBurstScale, 0.6, "ReleaseBurstScale 0.6")
 		expect.equal(FxMath.releaseScale(), 0.6, "releaseScale")
+	end)
+	test("14. T-250 pass 3: texture fallback, screenAngle, burstRotation, the sharper shapes", function()
+		-- the texture fallback: the pass-3 sheets play on the uploaded pass-2 sheets until A uploads them
+		local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
+		local ring = FxMath.layer("Spike", "ShockRing") :: FxMath.Layer
+		local floor = FxMath.layer("Spike", "FloorRing") :: FxMath.Layer
+		local sparks = FxMath.layer("Spike", "Sparks") :: FxMath.Layer
+		local ripple = FxMath.layer("Stillpoint", "SpRipple") :: FxMath.Layer
+		expect.equal(burst.Texture, "ImpactNeedle", "the burst draws the needle sheet")
+		expect.equal(ring.Texture, "ShockThin", "the ring draws the thin ring")
+		expect.equal(floor.Texture, "ShockThin", "the floor ring draws the thin ring")
+		expect.equal(ripple.Texture, "ShockRing", "Stillpoint keeps pass 2")
+		expect.equal(FX.TextureFallback.ImpactNeedle, "ImpactBurst", "needles -> the pass-2 burst")
+		expect.equal(FX.TextureFallback.ShockThin, "ShockRing", "thin ring -> the pass-2 ring")
+		local tex = table.clone(FX.Textures)
+		tex.ImpactNeedle, tex.ShockThin = "", ""
+		expect.equal(FxMath.textureKey(burst, tex), "ImpactBurst", "not uploaded: the fallback")
+		expect.equal(FxMath.textureKey(ring, tex), "ShockRing", "not uploaded: the fallback (ring)")
+		expect.equal(FxMath.textureKey(ripple, tex), "ShockRing", "a pass-2 layer draws its own")
+		expect.truthy(FxMath.texturesReady("Spike", tex), "never blank: the spike plays on the fallback")
+		expect.equal(
+			FxMath.textureKey(burst),
+			FxMath.textureKey(burst, FX.Textures),
+			"default = Config's Textures"
+		)
+		tex.ImpactNeedle = "rbxassetid://1"
+		expect.equal(FxMath.textureKey(burst, tex), "ImpactNeedle", "uploaded: its own sheet")
+		tex.ImpactNeedle, tex.ImpactBurst = "", ""
+		expect.equal(FxMath.textureKey(burst, tex), nil, "neither uploaded: nothing")
+		expect.truthy(not FxMath.texturesReady("Spike", tex), "then the views keep the puff")
+
+		-- screenAngle: counter-clockwise degrees on this viewer's screen, screen-right 0
+		local cam = CFrame.lookAt(Vector3.new(0, 0, -20), Vector3.zero) -- looking +Z: screen-right is world -X
+		local o = Vector3.zero
+		expect.near(
+			FxMath.screenAngle(cam, o, Vector3.new(-60, 0, 0)) :: number,
+			0,
+			1e-4,
+			"screen-right -> 0"
+		)
+		expect.near(FxMath.screenAngle(cam, o, Vector3.new(0, 60, 0)) :: number, 90, 1e-4, "screen-up -> 90")
+		expect.near(
+			math.abs(FxMath.screenAngle(cam, o, Vector3.new(60, 0, 0)) :: number),
+			180,
+			1e-4,
+			"left -> 180"
+		)
+		expect.near(FxMath.screenAngle(cam, o, Vector3.new(0, -60, 0)) :: number, -90, 1e-4, "down -> -90")
+		expect.near(FxMath.screenAngle(cam, o, Vector3.new(-30, -30, 0)) :: number, -45, 1e-4, "down-right")
+		expect.equal(FxMath.screenAngle(cam, o, Vector3.new(0, 0, 60)), nil, "straight away from the viewer")
+		expect.equal(FxMath.screenAngle(cam, o, nil), nil, "no v_out")
+		expect.equal(FxMath.screenAngle(cam, o, Vector3.zero), nil, "no speed")
+		expect.equal(
+			FxMath.screenAngle(cam, Vector3.new(0, 0, -30), Vector3.new(0, 60, 0)),
+			nil,
+			"behind the camera"
+		)
+		-- perspective: a ball right of centre flying away from the viewer runs toward the centre (screen-left)
+		local a = FxMath.screenAngle(cam, Vector3.new(-5, 0, 0), Vector3.new(0, 0, 60)) :: number
+		expect.near(math.abs(a), 180, 1e-3, "away, right of centre -> toward the centre")
+		-- an opponent sees the same ball the mirror way
+		local opp = CFrame.lookAt(Vector3.new(0, 0, 20), Vector3.zero)
+		expect.near(FxMath.screenAngle(opp, o, Vector3.new(-60, 0, 0)) :: number, 180, 1e-4, "per viewer")
+
+		-- burstRotation: the angle in Rotation's sense +- the jitter; AxisSign -1 trails behind; others keep their range
+		local sense = FX.RotationSense
+		expect.equal(math.abs(sense), 1, "RotationSense is a sign")
+		local r = FxMath.burstRotation(burst, 90)
+		expect.near(r[1], sense * 90 - 12, 1e-9, "aimed lo")
+		expect.near(r[2], sense * 90 + 12, 1e-9, "aimed hi")
+		expect.equal(r[2] - r[1], 24, "+-12 deg of jitter")
+		local behind = table.clone(burst)
+		behind.AxisSign = -1
+		local rb = FxMath.burstRotation(behind, 90)
+		expect.near(rb[1], sense * 270 - 12, 1e-9, "AxisSign -1: the needles point back along the ball")
+		local r0 = FxMath.burstRotation(burst, nil)
+		expect.equal(r0[1], -12, "no direction on screen: the jitter around 0")
+		expect.equal(r0[2], 12, "no direction on screen: the jitter around 0 (hi)")
+		local rr = FxMath.burstRotation(ring, 37)
+		expect.equal(rr[1], 0, "the ring is not aimed")
+		expect.equal(rr[2], 360, "the ring keeps 0..360")
+		local rn = FxMath.burstRotation(burst, 0 / 0)
+		expect.equal(rn[1], -12, "NaN angle -> unaimed")
+
+		-- sharper: the burst starts near its peak, peaks by 12 % of its life, then shrinks (pass 2 grew all its life)
+		local peak, peakAt = 0, 0
+		for _, k in burst.Size do
+			if k[2] > peak then
+				peak, peakAt = k[2], k[1]
+			end
+		end
+		expect.truthy(peakAt <= 0.12 + 1e-9, `peaks by 12 % ({peakAt})`)
+		expect.truthy(burst.Size[1][2] >= 0.9 * peak, "starts at >= 90 % of the peak")
+		expect.truthy(burst.Size[#burst.Size][2] < peak, "shrinks after the peak")
+		expect.truthy(peak <= 5.5 + 1e-9, `the peak is 5.5 studs at most ({peak})`)
+		-- needles, not squares: thin, squashed, mixed lifetimes, a forward cone around v_out
+		expect.equal(sparks.Orientation, "VelocityParallel", "sparks stretch along their flight")
+		for _, k in sparks.Size do
+			expect.truthy(k[2] <= 0.35 + 1e-9, `spark size {k[2]} <= 0.35`)
+		end
+		for _, k in sparks.Squash :: { FxMath.Key } do
+			expect.truthy(k[2] >= 3 - 1e-9, `spark squash {k[2]} >= 3`)
+		end
+		local lo, hi = FxMath.lifetimeRange(sparks)
+		expect.truthy(lo < hi, "mixed spark lifetimes")
+		expect.near(FxMath.lifetimeRange(burst), 0.22, 1e-12, "a layer without a range: lifetime both ends")
+		local spread = sparks.SpreadDeg :: { number }
+		expect.truthy(
+			spread[1] > 0 and spread[2] <= 35,
+			"a forward cone (8..35 deg), off the ball's own line"
+		)
+		local v = Vector3.new(0.2, -0.5, 1)
+		for i, d in FxMath.sparkDirs(v, 5, spread[1], spread[2]) do
+			local ang = math.deg(math.acos(math.clamp(d:Dot(v.Unit), -1, 1)))
+			expect.truthy(ang >= 8 - 1e-3 and ang <= 35 + 1e-3, `spark {i} {ang} deg off v_out`)
+		end
+		-- T-256 part C item 3: LightEmission > 0 only on the small hot pieces (cores, sparks, the wind-up); bodies 0
+		local hot = { ImpactCore = true, Sparks = true, ChargeLines = true, ChargeCore = true }
+		for _, l in FxMath.layers("Spike") do
+			if not hot[l.Name] then
+				expect.equal(l.LightEmission, 0, `{l.Name}: a body, alpha-blended`)
+			end
+		end
 	end)
 end

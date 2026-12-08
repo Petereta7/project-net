@@ -226,7 +226,8 @@ export type Props = {
 	size: { FxMath.Key },
 	transparency: { FxMath.Key },
 	zOffset: number,
-	lifetime: number,
+	lifetime: number, -- the longest particle's (T-250: LifetimeRange's max)
+	lifetimeMin: number, -- T-250: the shortest particle's (= lifetime without a LifetimeRange)
 }
 
 -- One layer's per-viewer emitter values: Size keys x FxMath.sizeScale, the aligned variant's transparency and
@@ -247,11 +248,29 @@ function SpikeFxModel.props(
 	for _, k in layer.Size do
 		table.insert(size, { k[1], k[2] * s })
 	end
+	local lo, hi = FxMath.lifetimeRange(layer)
 	return {
 		size = size,
 		transparency = FxMath.transparency(layer, v.aligned),
 		zOffset = FxMath.zOffset(layer, v.aligned),
-		lifetime = FxMath.lifetime(layer),
+		lifetime = hi,
+		lifetimeMin = lo,
+	}
+end
+
+-- T-250: how one emit draws on the pooled emitter (every emit sets all three: the rigs are pooled). A shape's squash
+-- (the flat / band burst) draws upright (FacingCameraWorldUp, Rotation 0); else the layer's own Squash keys (pass 3's
+-- needle sparks; none = 0) in its own orientation, and Rotation from FxMath.burstRotation (the burst aimed along
+-- v_out's screen angle for this viewer; `angle` nil = not aimed).
+export type EmitLook = { squash: { FxMath.Key }, upright: boolean, rotation: { number } }
+function SpikeFxModel.emitLook(layer: FxMath.Layer, shape: Shape?, angle: number?): EmitLook
+	if shape and shape.squash and shape.squash ~= 0 then
+		return { squash = { { 0, shape.squash }, { 1, shape.squash } }, upright = true, rotation = { 0, 0 } }
+	end
+	return {
+		squash = layer.Squash or { { 0, 0 }, { 1, 0 } },
+		upright = false,
+		rotation = FxMath.burstRotation(layer, angle),
 	}
 end
 
@@ -291,9 +310,7 @@ export type TouchView = {
 function SpikeFxModel.shapes(tier: FeedbackMath.ImpactTier, s: number): { [string]: Shape }
 	local cfg = (Config.Feedback.Impact :: any).Shapes
 	local out: { [string]: Shape } = {}
-	if tier.star then
-		out.Sparks = { spread = { cfg.StarDeg, cfg.StarDeg } }
-	end
+	-- T-250 pass 3: star rows keep the Sparks layer's forward cone around v_out (no shape: was an even star at 70 deg)
 	if tier.flat then
 		out.ImpactBurst = { squash = cfg.FlatSquash }
 	end
