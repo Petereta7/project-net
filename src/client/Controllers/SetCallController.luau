@@ -3,7 +3,9 @@
 --
 --   * Hold CallSet (C, bindable; InputController already drops presses while typing in chat, so it is chat-safe) ->
 --     a wheel in thirds opens at the mouse: top-left Quick, top-right Medium, bottom-middle High. The mouse's deltas
---     move a virtual cursor (it works with the mouse locked at the centre); the third under it is lit. Release C ->
+--     move a virtual cursor (it works with the mouse locked at the centre); the third under it is lit. T-245: while
+--     open, CameraController locks the cursor where it is and hides it (shift lock off; shift lock on keeps its
+--     centre lock), so the deltas flow with no button held in the published client too. Release C ->
 --     SetCallRules.wheelPick: a third sends Net.SetCall { tempo }; the dead zone sends nothing. A forced release (a menu
 --     opened, the test input lock, a freeze) closes the wheel without a call. While the wheel is open the camera
 --     doesn't turn (CameraController:HoldTurn).
@@ -345,13 +347,12 @@ function SetCallController:Start()
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input: InputObject)
-		-- T-107: under the test input lock the real mouse never reaches the wheel (the bridge's "move" does)
-		if
-			isOpen
-			and input.UserInputType == Enum.UserInputType.MouseMovement
-			and not InputController:IsInputLocked()
-		then
-			moveCursor(input.Delta.X, input.Delta.Y)
+		-- T-107: under the test input lock the real mouse never reaches the wheel (the bridge's "move" does). T-245:
+		-- no button gate; the camera captures the mouse while the wheel is open, so deltas flow with no button held.
+		local dx, dy =
+			SetCallRules.wheelInput(isOpen, InputController:IsInputLocked(), input.UserInputType, input.Delta)
+		if dx and dy then
+			moveCursor(dx, dy)
 		end
 	end)
 	Net.SetCall().OnClientEvent:Connect(onPayload)

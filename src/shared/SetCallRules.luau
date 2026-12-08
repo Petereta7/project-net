@@ -7,7 +7,8 @@
 --     (straight up), 210 and 330 degrees, maths angle with +y up). Inside the dead zone = no call. A release past the
 --     wheel's rim still counts as the third it points at ("drag toward a third").
 --   * wheelMove(offset, delta): the virtual cursor (mouse deltas, so it works with the mouse locked at the centre),
---     clamped to Config.SetCall.WheelMaxDrag so coming back to the centre is quick.
+--     clamped to Config.SetCall.WheelMaxDrag so coming back to the centre is quick. T-245: wheelInput(open, locked,
+--     type, delta) = the share of one real InputChanged event (MouseMovement only, never under the test input lock).
 --   * window(ctx): may this player call now? (ok) or (false, reason). T-237 (human 2:13 AM PST Dec 7: "when i use C to
 --     call a set it can be from any point in the game not just when the ball is on my side"): a call is accepted at any
 --     moment of a match (rally live or dead, either serve, their possession, after our set) and waits for our team's
@@ -60,6 +61,22 @@ function SetCallRules.wheelPick(dx: number, dy: number, deadZone: number?): stri
 		return "High" -- bottom-middle third
 	end
 	return "Medium" -- top-right third (330 .. 90 through 0)
+end
+
+-- T-245: the wheel's share of one real UserInputService.InputChanged event (the InputObject's UserInputType and
+-- Delta) -> the cursor delta in pixels, or nil. Only MouseMovement while the wheel is open and the T-107 test input
+-- lock is off; no button or MouseBehavior gate (the camera captures the mouse while the wheel is open, so these deltas
+-- flow in every mode: CameraMath.mouseRule).
+function SetCallRules.wheelInput(
+	open: boolean,
+	inputLocked: boolean,
+	inputType: any,
+	delta: Vector3?
+): (number?, number?)
+	if not open or inputLocked or inputType ~= Enum.UserInputType.MouseMovement or delta == nil then
+		return nil, nil
+	end
+	return delta.X, delta.Y
 end
 
 -- The virtual cursor after one mouse delta, clamped to `maxDrag` pixels from the centre.

@@ -347,6 +347,27 @@ function CameraMath.cameraMode(
 	return "aim"
 end
 
+-- T-245: the aim camera's mouse rule this frame -> (MouseBehavior name, mouse icon shown). `lock` = the shift-lock
+-- mouse lock (wantsLock), `dragTurn` = shift lock off + RMB held (wantsDragTurn), `captured` = a C call wheel is open
+-- (HoldTurn) and input is free. The wheel moves only on mouse deltas, and a free cursor (MouseBehavior Default) gives
+-- the published Roblox client no usable delta (the human, 8:22 AM Dec 8: "in studio it worked when published it
+-- didn't"), so while the wheel is open the cursor is locked where it is (LockCurrentPosition: it is back at the same
+-- pixel on close) and hidden (the wheel's dot is the cursor), with no button held, shift lock on or off. Shift lock on
+-- keeps LockCenter (already a delta source). Closing the wheel (a call or a forced close) drops `captured`, so the
+-- next frame is the mode's own rule again.
+export type MouseRule = "LockCenter" | "LockCurrentPosition" | "Default"
+
+function CameraMath.mouseRule(lock: boolean, dragTurn: boolean, captured: boolean): (MouseRule, boolean)
+	if lock then
+		return "LockCenter", false
+	elseif captured then
+		return "LockCurrentPosition", false
+	elseif dragTurn then
+		return "LockCurrentPosition", true
+	end
+	return "Default", true
+end
+
 -- T-117: the look the game reads for the character (facing, set / spike / serve aim). `aimLook` = the aim camera's
 -- angles (lookVector(yaw, pitch)): the mouse turns them while unlocked; while the test input lock is on only the harness
 -- sets them (NetDebugClient.CameraLook, FaceRequest / SetFlatLook), so they are the harness look vector. `viewportLook`

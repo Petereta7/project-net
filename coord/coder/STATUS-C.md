@@ -2660,3 +2660,31 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Q-201 (new):** `HUD.ChargeLinger`, `HUD.PressFlashTime` / `PressFlashColour` and `PressAck.flash` are now unused by the HUD. I propose removing them in a small C clean-up. They stay until answered.
 - **Owed (lane A or the human, real client: the published place or Team Test, per the 8:2x AM real-input rule):** each bar at the crosshair with shift lock on and at the cursor with shift lock off, **no button held**; green → red; gone the frame after release; the jump bar's drain and cancel (with T-253 B); a strip at 30 fps. T-254 is done in code only until that check is named here.
 - **Next (C):** T-245 (moved up by the Architect, 8:22 AM: the C wheel without RMB in the published client).
+
+### T-245 — DONE: the C wheel follows the mouse with no button held, shift lock on or off (Coder C)
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (149 s; affected 48 of 337 specs). Two analyze failures on the way: a dynamic `Enum.MouseBehavior[rule]` lookup, then a too-narrow map key. Fixed with a fixed `MOUSE_BEHAVIOR` map in CameraController. Studio: none (lane C); the real-client check is owed to lane A / the human (below).
+- **Cause (confirmed in the code):** the wheel moves only on `InputChanged` MouseMovement `Delta`. With shift lock off and no button held, `CameraController` left `MouseBehavior` at Default. The published client gives no usable delta for a free cursor (Studio Play does, which is why it passed there and in T-136's bridge rows). RMB set `LockCurrentPosition`, so deltas flowed only while it was held: that's the "drag the white ball holding right click".
+- **Fix, option (a), and why:** while the wheel is open the aim camera **locks the cursor where it is** (`LockCurrentPosition`) and hides it (the wheel's dot is the cursor). Shift lock on keeps its `LockCenter`. Why (a) and not (b):
+  - (a) uses one input path in every mode: locked-mouse deltas. That is the path the human already proved works in the published client (the RMB drag moved the dot; the shift-lock camera turns).
+  - (b) needs two sources: `GetMouseLocation` when free, deltas when locked. RMB pressed or released mid-wheel flips the mouse between free and locked, and the cursor would jump between an absolute and an accumulated offset, which could change the third. That breaks "RMB while open must not cancel the call".
+  - On close the cursor is at the same pixel it was at on open (LockCurrentPosition never moves it).
+- **Code:**
+  - Pure `CameraMath.mouseRule(lock, dragTurn, captured)` → (MouseBehavior name, icon). The order is: shift lock → LockCenter, hidden; wheel open → LockCurrentPosition, hidden; RMB drag → LockCurrentPosition, shown; else Default, shown.
+  - `CameraController.step`'s aim branch now applies it. `captured` = `wheelCaptures()`, which is HoldTurn held and input free (a TextBox / the Roblox menu drops it). The camera still never turns while the wheel is open (HoldTurn, unchanged).
+  - Pure `SetCallRules.wheelInput(open, inputLocked, inputType, delta)` is the wheel's share of one real InputChanged event. MouseMovement only, never under the T-107 test lock, no button / MouseBehavior gate. `SetCallController`'s handler calls it with `input.UserInputType` and `input.Delta`.
+  - Kept: dead zone, past-the-rim, the WheelMaxDrag clamp, a forced close sends nothing, chat-safe, the bridge's `move`. Under the T-107 lock the camera is in testFree mode, which owns the mouse, so nothing is captured and the real mouse never reaches the wheel.
+- **Rows (`tests/SetCallRules.spec`, 4 new, 13 / 13):**
+  1. `mouseRule`: all 8 (lock, drag, wheel) cases, and each name is a real `Enum.MouseBehavior`.
+  2. **Real event, every mode:** C opens → the hand moves 60 px up-left / up-right / down over 0.1 s of frames at 30 / 60 / 144 → release = Quick / Medium / High. The four modes are shift lock off / on × RMB up / down. Each frame applies the camera's rule, then the `InputChanged` MouseMovement event under the published client's rule ("a free cursor gives Delta 0"). The cursor is hidden on every open frame. **Mutant built into the row:** the pre-T-245 rule fails it (shift lock off, no button → no call).
+  3. Restore: on the frame after the close, each mode's own rule and icon are back. `closeWheel` releases the hold before it picks, so a forced close restores too.
+  4. `wheelInput`: passes Delta exactly; nil when closed, under the test lock, or for MouseButton1 / 2, MouseWheel and Keyboard. The shift-lock LockCenter path is unchanged. Wiring: the handler passes the event in, with no `IsMouseButtonPressed` / `MouseBehavior` / `GetMouseLocation` / `MouseButton2` gate; the camera applies `mouseRule(lockActive, dragTurn, wheelCaptures())`.
+- **Mutants on the real files (6 / 6 killed; backups `.cache/T-245-*.bak`, restored):** capture branch removed · cursor shown while open · capture beats shift lock · test lock ignored by wheelInput · camera passes `false` for the wheel · an RMB gate in the handler.
+- **Hash:** client input only (CameraMath / SetCallRules add pure functions; nothing the server or sim calls changed). check_all: `default hash: bfbf7249 -> bfbf7249 (sim inputs unchanged)`.
+- **Owed (lane A or the human, real client: the published place or Team Test, per the 8:2x AM real-input rule), named here before T-245 counts as done:**
+  - shift lock off, no button: C + move + release calls each third.
+  - shift lock on: the same.
+  - RMB pressed while the wheel is open neither is needed nor cancels the call.
+  - the camera never turns while the wheel is open.
+  - after the release the cursor is back at the pixel where C was pressed, and visible.
+- **Not covered:** in the Stillpoint map / replay camera modes the mouse rule belongs to that mode, so a free mouse there still doesn't move the wheel. Those modes aren't play moments for a call.
+- **Next (C):** T-255 part C.

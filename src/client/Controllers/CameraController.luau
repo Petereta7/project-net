@@ -37,6 +37,9 @@
 -- NetHitboxes exclusion list stays (a character not yet tagged in its first frame).
 --
 -- T-136: CameraController:HoldTurn(owner, true) stops the mouse turning the camera while the C call wheel is open.
+-- T-245: it also captures the mouse (CameraMath.mouseRule): LockCurrentPosition + icon hidden with shift lock off (no
+-- button held), LockCenter kept with shift lock on, so the wheel gets mouse deltas in the published client; released
+-- the frame after the wheel closes (call or forced close).
 --
 -- T-162: CameraController:Kick(charge) on our spike contact: the aim camera adds CameraMath.kick (a small rotation that
 -- eases out over Config.Camera.Kick.Decay s), x ClientSettings "ScreenEffects" (T-189 part C; it replaced the CameraKick
@@ -166,6 +169,18 @@ local function wantsDragTurn(): boolean
 		and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
 		and not InputController:IsMenuOpen()
 		and inputFree()
+end
+
+-- T-245: CameraMath.mouseRule's names -> the engine enum.
+local MOUSE_BEHAVIOR: { [string]: Enum.MouseBehavior } = {
+	LockCenter = Enum.MouseBehavior.LockCenter,
+	LockCurrentPosition = Enum.MouseBehavior.LockCurrentPosition,
+	Default = Enum.MouseBehavior.Default,
+}
+
+-- T-245: an open call wheel (HoldTurn) captures the mouse, unless a TextBox / the Roblox menu has the input.
+local function wheelCaptures(): boolean
+	return next(turnHeldBy) ~= nil and inputFree()
 end
 
 local function turnByMouse()
@@ -301,19 +316,14 @@ local function step(dt: number)
 	end
 
 	lockActive = wantsLock()
-	if lockActive then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-		UserInputService.MouseIconEnabled = false
-		if followsRealInput() then
-			turnByMouse()
-		end
-	elseif wantsDragTurn() then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
-		UserInputService.MouseIconEnabled = true
-		turnByMouse()
-	else
-		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
-		UserInputService.MouseIconEnabled = true
+	local dragTurn = not lockActive and wantsDragTurn()
+	-- T-245: an open call wheel locks the cursor where it is (no button held, shift lock on or off) so the mouse
+	-- gives the wheel deltas in the published client too; CameraMath.mouseRule
+	local rule, icon = CameraMath.mouseRule(lockActive, dragTurn, wheelCaptures())
+	UserInputService.MouseBehavior = MOUSE_BEHAVIOR[rule]
+	UserInputService.MouseIconEnabled = icon
+	if (lockActive and followsRealInput()) or dragTurn then
+		turnByMouse() -- a no-op while the wheel holds the turn (T-136)
 	end
 	crosshair.Visible = lockActive
 
@@ -445,8 +455,8 @@ function CameraController:SetFlatLook(look: Vector3)
 end
 
 -- Current yaw in degrees (0 = looking along -Z).
--- T-136: while any owner holds it, the mouse doesn't turn the camera (shift lock or RMB drag); the lock / cursor rule
--- is unchanged.
+-- T-136: while any owner holds it, the mouse doesn't turn the camera (shift lock or RMB drag). T-245: and the aim
+-- camera captures the mouse (CameraMath.mouseRule) so the wheel gets deltas with no button held.
 function CameraController:HoldTurn(owner: string, held: boolean)
 	if held then
 		turnHeldBy[owner] = true

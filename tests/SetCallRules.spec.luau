@@ -12,12 +12,17 @@
 --     caller leaving / the mode clears; a side swap moves it (moveTeam);
 --   * the marker target: SetCall.target at the caller's lateral, clamped, never deep, tracking him along the net;
 --   * the binding: CallSet = C, a Controls row, bindable, C bound to nothing else; the remote is reliable.
+--   * T-245: the camera's mouse rule (an open wheel captures a free mouse: LockCurrentPosition, hidden; shift lock keeps
+--     LockCenter); C + a 60 px move + release calls each third through the real InputChanged event in every mouse mode
+--     (shift lock on / off, RMB up / down) at 30 / 60 / 144 under the published client's "no delta from a free cursor";
+--     the mode's own rule back after any close; wheelInput's event filter; the wiring. The pre-T-245 rule fails the row.
 -- Mutations: a swapped wheel (top-left Medium), the pre-T-237 window, the pre-T-237 clear test (touches >= 2) and the
 -- dead-ball clear back are caught (copies / the module's test hooks).
 
 local fs = require("@lune/fs")
 
 local Actions = require("../src/shared/Actions")
+local CameraMath = require("../src/shared/CameraMath")
 local Config = require("../src/shared/Config")
 local NetNames = require("../src/shared/NetNames")
 local SetCall = require("../src/shared/SetCall")
@@ -65,6 +70,109 @@ local function wheelRowsHold(pick: PickFn): boolean
 	-- the dead zone: nothing inside, a call from the rim on
 	if pick(0, 0) ~= nil or pick(C.WheelDeadZone - 0.01, 0) ~= nil or pick(0, C.WheelDeadZone) ~= "High" then
 		return false
+	end
+	return true
+end
+
+-- T-245: the published Roblox client (the human, 8:22 AM PST Dec 8: the wheel "wasn't tracking my mouse" unless RMB
+-- was held; "in studio it worked when published it didn't"): InputChanged MouseMovement carries the hand's motion
+-- as Delta only while the mouse is locked; a free cursor (MouseBehavior Default) gives the wheel nothing.
+local function publishedDelta(behavior: string, hand: Vector3): Vector3
+	return if behavior == "Default" then Vector3.zero else hand
+end
+
+type RuleFn = (lock: boolean, dragTurn: boolean, captured: boolean) -> (string, boolean)
+
+-- One call through real frames: C opens the wheel at frame 0, the hand moves (hx, hy) pixels evenly over `frames`
+-- frames (each frame: the camera's rule, then the InputChanged event the hand fires), then C is released. Returns
+-- the tempo sent, whether every open frame hid the cursor, and the rule / icon on the frame after the close.
+local function wheelCall(
+	rule: RuleFn,
+	shiftLock: boolean,
+	rmb: boolean,
+	hx: number,
+	hy: number,
+	frames: number
+): (string?, boolean, string, boolean)
+	local cx, cy = 0, 0
+	local hidden = true
+	local lock = shiftLock -- wantsLock: shift lock on, FreeMouse up, input free
+	local drag = not lock and rmb -- wantsDragTurn
+	for _ = 1, frames do
+		local behavior, icon = rule(lock, drag, true)
+		hidden = hidden and not icon
+		local dx, dy = SetCallRules.wheelInput(
+			true,
+			false,
+			Enum.UserInputType.MouseMovement,
+			publishedDelta(behavior, Vector3.new(hx / frames, hy / frames, 0))
+		)
+		if dx and dy then
+			cx, cy = SetCallRules.wheelMove(cx, cy, dx, dy)
+		end
+	end
+	local after, afterIcon = rule(lock, drag, false)
+	return SetCallRules.wheelPick(cx, cy), hidden, after, afterIcon
+end
+
+-- The pre-T-245 camera rule: the open wheel didn't change the mouse (lock or RMB drag only).
+local function preT245Rule(lock: boolean, dragTurn: boolean, _captured: boolean): (string, boolean)
+	if lock then
+		return "LockCenter", false
+	elseif dragTurn then
+		return "LockCurrentPosition", true
+	end
+	return "Default", true
+end
+
+-- 60 px up-left / up-right / straight down, in 0.1 s of frames at 30 / 60 / 144 fps, in every mouse mode
+local MOVES = {
+	{ hx = -60 / math.sqrt(2), hy = -60 / math.sqrt(2), want = "Quick" },
+	{ hx = 60 / math.sqrt(2), hy = -60 / math.sqrt(2), want = "Medium" },
+	{ hx = 0, hy = 60, want = "High" },
+}
+local MODES = {
+	{
+		name = "shift lock off, no button",
+		shiftLock = false,
+		rmb = false,
+		after = "Default",
+		afterIcon = true,
+	},
+	{
+		name = "shift lock on, no button",
+		shiftLock = true,
+		rmb = false,
+		after = "LockCenter",
+		afterIcon = false,
+	},
+	{
+		name = "shift lock off, RMB held",
+		shiftLock = false,
+		rmb = true,
+		after = "LockCurrentPosition",
+		afterIcon = true,
+	},
+	{
+		name = "shift lock on, RMB held",
+		shiftLock = true,
+		rmb = true,
+		after = "LockCenter",
+		afterIcon = false,
+	},
+}
+
+local function freeMouseRowsHold(rule: RuleFn): boolean
+	for _, mode in MODES do
+		for _, fps in { 30, 60, 144 } do
+			local frames = math.max(1, math.round(0.1 * fps))
+			for _, mv in MOVES do
+				local tempo = wheelCall(rule, mode.shiftLock, mode.rmb, mv.hx, mv.hy, frames)
+				if tempo ~= mv.want then
+					return false
+				end
+			end
+		end
 	end
 	return true
 end
@@ -468,6 +576,146 @@ return function(test)
 			end
 		end
 	end)
+
+	test(
+		"T-245: the camera's mouse rule: an open wheel captures a free mouse (hidden, kept where it is)",
+		function()
+			for _, lock in { false, true } do
+				for _, drag in { false, true } do
+					for _, captured in { false, true } do
+						local rule, icon = CameraMath.mouseRule(lock, drag, captured)
+						local want, wantIcon = "Default", true
+						if lock then
+							want, wantIcon = "LockCenter", false
+						elseif captured then
+							want, wantIcon = "LockCurrentPosition", false
+						elseif drag then
+							want, wantIcon = "LockCurrentPosition", true
+						end
+						local tag = `lock {lock} drag {drag} wheel {captured}`
+						expect.equal(rule, want, tag)
+						expect.equal(icon, wantIcon, tag .. " icon")
+						expect.truthy((Enum.MouseBehavior :: any)[rule] ~= nil, rule .. " is a MouseBehavior")
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"T-245: C + a 60 px move + release calls each third with no button held, in every mouse mode",
+		function()
+			expect.truthy(
+				freeMouseRowsHold(CameraMath.mouseRule :: any),
+				"every mode x 30 / 60 / 144 x each third"
+			)
+			for _, mode in MODES do
+				local tempo, hidden =
+					wheelCall(CameraMath.mouseRule :: any, mode.shiftLock, mode.rmb, -42.43, -42.43, 6)
+				expect.equal(tempo, "Quick", mode.name)
+				expect.truthy(
+					hidden,
+					mode.name .. ": the cursor is hidden while open (the dot is the cursor)"
+				)
+			end
+			-- mutant: the pre-T-245 rule (deltas only from shift lock or RMB) -> a free mouse never moves the wheel
+			expect.equal(freeMouseRowsHold(preT245Rule), false, "the old delta-only path fails the row")
+			expect.equal(
+				wheelCall(preT245Rule, false, false, -42.43, -42.43, 6),
+				nil,
+				"old path: no call, no button held"
+			)
+		end
+	)
+
+	test(
+		"T-245: the mode's own mouse rule is back on the frame after the wheel closes (a call or a forced close)",
+		function()
+			for _, mode in MODES do
+				local _, _, after, afterIcon =
+					wheelCall(CameraMath.mouseRule :: any, mode.shiftLock, mode.rmb, 0, 60, 6)
+				expect.equal(after, mode.after, mode.name)
+				expect.equal(afterIcon, mode.afterIcon, mode.name .. " icon")
+			end
+			-- every close (a call or forced: menu / test lock / freeze) releases the hold before anything else
+			local client = fs.readFile("src/client/Controllers/SetCallController.luau")
+			local close =
+				string.match(client, "local function closeWheel%(send: boolean%): string%?(.-)\nend")
+			expect.truthy(close ~= nil, "closeWheel found")
+			local hold = string.find(close :: string, "HoldTurn(HOLD_OWNER, false)", 1, true)
+			local pick = string.find(close :: string, "wheelPick", 1, true)
+			expect.truthy(
+				hold ~= nil and pick ~= nil and hold < pick,
+				"the hold is released whether or not a call is sent"
+			)
+		end
+	)
+
+	test(
+		"T-245: the wheel reads the real InputChanged event; the locked-mode delta path is unchanged",
+		function()
+			local mm = Enum.UserInputType.MouseMovement
+			local dx, dy = SetCallRules.wheelInput(true, false, mm, Vector3.new(3.25, -7.5, 0))
+			expect.equal(dx, 3.25, "dx passes exactly")
+			expect.equal(dy, -7.5, "dy passes exactly")
+			expect.equal(
+				SetCallRules.wheelInput(false, false, mm, Vector3.new(3, 3, 0)),
+				nil,
+				"closed: nothing"
+			)
+			expect.equal(
+				SetCallRules.wheelInput(true, true, mm, Vector3.new(3, 3, 0)),
+				nil,
+				"T-107 test lock: nothing"
+			)
+			for _, t in
+				{
+					Enum.UserInputType.MouseButton1,
+					Enum.UserInputType.MouseButton2,
+					Enum.UserInputType.MouseWheel,
+					Enum.UserInputType.Keyboard,
+				}
+			do
+				expect.equal(SetCallRules.wheelInput(true, false, t, Vector3.new(3, 3, 0)), nil, tostring(t))
+			end
+			-- shift lock on: LockCenter whether or not the wheel is open (the delta source it always had)
+			expect.equal((CameraMath.mouseRule(true, false, true)), "LockCenter", "shift lock + wheel")
+			expect.equal((CameraMath.mouseRule(true, false, false)), "LockCenter", "shift lock")
+			-- the wiring: the controller feeds the real event's type and Delta, with no button / MouseBehavior gate
+			local client = fs.readFile("src/client/Controllers/SetCallController.luau")
+			local handler = string.match(
+				client,
+				"UserInputService%.InputChanged:Connect%(function%(input: InputObject%)(.-)\n\tend%)"
+			)
+			expect.truthy(handler ~= nil, "the InputChanged handler")
+			local h = handler :: string
+			expect.truthy(
+				string.find(
+					h,
+					"SetCallRules.wheelInput(isOpen, InputController:IsInputLocked(), input.UserInputType, input.Delta)",
+					1,
+					true
+				),
+				"wheelInput gets the event"
+			)
+			for _, gate in { "IsMouseButtonPressed", "MouseBehavior", "GetMouseLocation", "MouseButton2" } do
+				expect.equal(string.find(h, gate, 1, true), nil, "no " .. gate .. " gate")
+			end
+			local camera = fs.readFile("src/client/Controllers/CameraController.luau")
+			expect.truthy(
+				string.find(camera, "CameraMath.mouseRule(lockActive, dragTurn, wheelCaptures())", 1, true),
+				"the aim camera uses the rule"
+			)
+			expect.truthy(
+				string.find(camera, "UserInputService.MouseBehavior = MOUSE_BEHAVIOR[rule]", 1, true),
+				"applied"
+			)
+			expect.truthy(
+				string.find(camera, "return next(turnHeldBy) ~= nil and inputFree()", 1, true),
+				"the wheel's hold captures the mouse"
+			)
+		end
+	)
 
 	test("T-136: CallSet = C, a Controls row, bindable; the SetCall remote is reliable", function()
 		expect.truthy(table.find(Actions.List, "CallSet"), "an action")
