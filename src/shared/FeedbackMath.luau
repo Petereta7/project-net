@@ -194,8 +194,8 @@ end
 
 -- T-188 part 1 (GAMEFEEL_IMPACT_VFX §3 / §4): the touch impact's tier, pure. Rows: Config.Feedback.Impact.
 --
---     local t = FeedbackMath.impactTier("Spike", 128, "perfect", true, 0)   -- own perfect spike: size 4, 8 sparks, white
---     local r = FeedbackMath.impactTier("Spike", 128, nil, false, 30)       -- a remote viewer: speed tier, x0.6, no white
+--     local t = FeedbackMath.impactTier("Spike", 128, "perfect", true, 0)   -- own perfect spike: 5.5 studs, 8 sparks, white
+--     local r = FeedbackMath.impactTier("Spike", 128, nil, false, 30)       -- a remote viewer: speed tier, x Remote.Scale, no white
 --
 -- - `kind`: the touch kind (Spike / Feint / Block / Serve / JumpServe / Set / Receive / Dig / Dive; pass
 --   FeedbackMath.impactKind(kind, serve) so a jump serve reads JumpServe); unknown kinds -> nil. Serve = the floater:
@@ -205,7 +205,7 @@ end
 --   when `isLocal` (R5: a remote viewer never sees the grade, its tier comes from the speed). One public qualifier is
 --   read for every viewer: Block "stuff" / "soft" (no qualifier = soft).
 -- - `isLocal`: the local player made the touch (flash, white core and full size are its own); `dist`: camera to the
---   contact, studs (R4 cull / minimum size, remote only); `teammate`: a remote toucher on our team (x Teammate).
+--   contact, studs (R4 cull / minimum size, remote only); `teammate`: a remote toucher on our team (alpha x Teammate; size x its Remote.Scale, T-251).
 export type ImpactTier = {
 	kind: string, -- the row table used (Feint -> Set, Dig -> Receive)
 	tier: string, -- the row's name ("perfect" / "good" / "late" / "stuff" / "soft" / "float" / "hard")
@@ -221,11 +221,14 @@ export type ImpactTier = {
 	flashFrames: number, -- 0 = no flash
 	bothHold: boolean,
 	palette: string, -- a Config.Feedback.Impact.Palette key
-	star: boolean,
-	ring: boolean,
-	band: boolean,
-	flat: boolean,
-	dust: boolean,
+	-- T-251: the layers this row draws for this viewer (Config.Feedback.Impact.Rows; a remote viewer reads the row's
+	-- Remote sub-row over it)
+	burst: boolean, -- the needle burst
+	ring: boolean, -- the thin ring (across v_out)
+	netRing: boolean, -- the ring lies in the net plane instead
+	floor: boolean, -- the floor ring
+	band: boolean, -- the burst squashed into a band
+	dust: boolean, -- the dive's floor dust (T-251 slice 2)
 }
 
 -- Which row table and which palette a touch kind uses. Feint: the set's soft rows in the spike's colours (an attack
@@ -312,7 +315,17 @@ function FeedbackMath.impactTier(
 		tier = speedTier(rowsName, v)
 	end
 	local row = ((imp.Rows :: any)[rowsName] :: any)[tier]
-	local scale = if isLocal then 1 elseif teammate then imp.Teammate else imp.Remote
+	-- T-251: every other player sees the row's Remote sub-row (its fields over the row's; Scale x Size); a row without
+	-- one keeps T-188's Remote / Teammate scale
+	local rem = if isLocal then nil else row.Remote
+	local function field(name: string): any
+		if rem ~= nil and rem[name] ~= nil then
+			return rem[name]
+		end
+		return row[name]
+	end
+	local teamScale = if isLocal then 1 elseif teammate then imp.Teammate else imp.Remote
+	local scale = if rem ~= nil and rem.Scale ~= nil then rem.Scale else teamScale
 	local size = row.Size * scale
 	local d = if dist == dist then math.max(dist, 0) else 0
 	if not isLocal then
@@ -338,19 +351,22 @@ function FeedbackMath.impactTier(
 		holdFrames = hold,
 		spikerHold = spikerHold,
 		size = size,
-		sparks = if isLocal then row.Sparks else math.floor(row.Sparks * imp.RemoteSparks),
-		life = row.Life,
-		alpha = row.Alpha * scale,
+		sparks = if isLocal or (rem ~= nil and rem.Sparks ~= nil)
+			then field("Sparks")
+			else math.floor(row.Sparks * imp.RemoteSparks),
+		life = field("Life"),
+		alpha = row.Alpha * teamScale,
 		white = isLocal and row.White == true,
 		flashFill = if flash then row.FlashFill else 1,
 		flashFrames = if flash then row.FlashFrames else 0,
 		bothHold = row.BothHold == true,
 		palette = IMPACT_PALETTE[kind],
-		star = row.Star == true,
-		ring = row.Ring == true,
-		band = row.Band == true,
-		flat = row.Flat == true,
-		dust = row.Dust == true,
+		burst = field("Burst") == true,
+		ring = field("Ring") == true,
+		netRing = field("NetRing") == true,
+		floor = field("Floor") == true,
+		band = field("Band") == true,
+		dust = field("Dust") == true,
 	}
 end
 

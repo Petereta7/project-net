@@ -2941,3 +2941,47 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   - T-256 item 1 (absolute studs) and item 2 (the lingering sparks layer), with T-251.
   - The optional TimeScale hold (needs A's Studio check).
 - **Owed (lane A):** upload the 3 pass-3 sheets; check the Rotation zero / sense and the Squash sign; the 60 fps strip.
+
+### T-251 slice 1 + T-256 part C item 1 — DONE: each action draws only its own layers, sizes in absolute studs (Coder C)
+- **Per-row layers** (`Config.Feedback.Impact.Rows`): each row names what it draws, and nothing else plays (`SpikeFxModel.touchView`):
+  - `Burst` (the needle burst), `Ring` (the thin ring across v_out; `NetRing` = in the net plane), `Floor` (the floor ring),
+    `Sparks` (count), `White` (own core), `Band` (the burst squashed into a band), `Dust` (the dive's dust, slice 2).
+  - `Ring` / `NetRing` are booleans, not "Perp" / "Band" strings: Config.spec wants number / boolean leaves.
+  - `Star` / `Flat` and the `Shapes.FlatSquash` / `BandScale` keys are gone (no receive burst; the stuff ring is sized by its row).
+- **What each touch plays now** (own / every other player):
+  - Spike perfect: needles + white core + 8 sparks + thin ring + floor ring / needles + 4 sparks (5 particles, 0.18 s).
+  - Spike good: needles + 5 sparks / needles + 2 sparks. Spike late: needles (alpha 0.5) / needles.
+  - Jump serve (spike class x 0.8): perfect needles + **white core** (PER_ACTION "own only") + 5 sparks + ring, no floor ring /
+    needles + 2 sparks; good needles + 3 sparks; late needles.
+  - Float serve: one 0.9-stud pop (the burst layer, 0.1 s) / x 0.6. No ring any more.
+  - Stuff: band burst + net-plane ring + 6 net-plane sparks + white core / the same x 0.6, 3 sparks.
+  - Soft block: the thin net-plane ring, 1.5 studs, 0.12 s / x 0.7 (no burst: only spike / jump serve / stuff burst).
+  - Set / feint: **nothing** on the rigs (the glints + ribbon are slice 2). Receive / dig: the thin ring across v_out
+    (the platform plane), 0.16 s (late alpha 0.5) / x 0.6, 0.14 s. Dive: the same ring (the floor ring is gone; the dust is slice 2).
+  - The public perfect marker no longer draws a spark (a receive / set never sparks); its value stays on the Impact for slice 2's ribbon.
+  - At quality <= LowQuality only the core + burst layers play, so a receive / soft block shows nothing there (the ring isn't a LowQuality layer).
+- **Others** read the row's `Remote` sub-row (`FeedbackMath.impactTier`): its fields replace the row's (Scale x Size, Sparks, Life,
+  a layer flag false = not drawn). A teammate gets the same size as an opponent now (PER_ACTION: "Others" = both); the alpha keeps
+  T-188's x 0.8 / x 0.6.
+- **Absolute studs (T-256 item 1):** Size = the main layer's peak (the burst, else the ring) at charge 1, distance 0;
+  `mul` = Size / that layer's peak x the rally scale x chargeScale(c) / chargeScale(1) on Spike rows; `life` = Life / its lifetime.
+  The `/ 4` is gone. Peak studs at distance 0 (x 1.4 at the far cap):
+  - spike perfect 5.5 at charge 1, 3.83 at charge 0; good 4.1; late 3.3 (remote x 0.55);
+  - jump serve 4.4 / 3.3 / 2.6; float 0.9; stuff 3.5 (its ring 3.4); soft block 1.5;
+  - receive / dive ring 3.2 / 2.8 / 2.4 (the Architect's 2.4-3.2 visible ring; TUNE in Studio).
+- **Textures:** A's three ids are in `Config.Anim.Fx.Textures`: ImpactNeedle 128515099519472, ShockThin 97569373137612
+  (was "Reviewing" at A's read-back: if Roblox rejects it, set it back to "" and the pass-2 ring plays), Puff 118840307083805
+  (for slice 2). The pass-3 layers now draw their own sheets.
+- **R-235:** the three lean comments (AnimSource, RootReportService, TouchService) now say "a fraction of Block.LeanAngle within
+  ±TouchMath.leanBound".
+- **Rows:** SpikeFxModel.spec rows 11 / 13 / 14 re-pinned. New row 15: PER_ACTION's table through the real touchView (own + remote,
+  every kind), "a set never draws", "a receive never bursts / sparks", "only Spike / JumpServe / stuff / the float pop burst", and
+  the peak studs at charge 1 / 0 and distance 0 / far. FeedbackMath.spec: the T-188 kind order row replaced by T-251's (only the attack
+  bursts; spike > jump serve > stuff), white rows (+ jump serve perfect), the Remote sub-row, and the 3.3 / 0.9 sizes.
+- **Mutants:** 7 / 7 killed (`.cache/t251-mut.py`, restored): the burst for every kind; a set ring; `/ 4` restored; the charge scale
+  not normalised at 1; the marker spark restored; the Remote sub-row ignored; the net ring only with a band.
+- **Not done (slice 2):** the new layers: set glints + ribbon, receive puffs, dig streaks, dive dust, the stuff's streaks, and T-256
+  item 2 (the lingering forward sparks on spike / jump serve / stuff).
+- **Hash:** 243eb678 measured unchanged (`tools/default_hash`, 60 x set; client presentation only); `tools/default_hash.txt` re-recorded.
+- **Checks:** `lune run tools/check_all` PASS (all 7 checks; 287 passed + 3706 cached + 4 pending). StillpointFxModel.spec row 10's source pin follows the removed sparkMul (`mul = shot.mul`).
+- **Owed (lane A, Studio):** the strip of each touch (own + a teammate's view) beside today's; whether ShockThin passed moderation.

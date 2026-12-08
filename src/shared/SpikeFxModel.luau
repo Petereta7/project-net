@@ -274,30 +274,31 @@ function SpikeFxModel.emitLook(layer: FxMath.Layer, shape: Shape?, angle: number
 	}
 end
 
--- T-188 part A: one touch's view (ContactFeedback.Impact) on the pooled spike rigs: the uploaded pass-2 sheets in the
--- touch's own palette (FeedbackMath.impactColors), sized / timed / faded by its tier (FeedbackMath.impactTier).
---   * the burst (input frame: `layers.burst`): ImpactBurst always, ShockRing on Ring rows, FloorRing on the spike's
---     rows and the Dust rows (the dive);
+-- T-188 part A / T-251: one touch's view (ContactFeedback.Impact) on the pooled spike rigs, in the touch's own palette
+-- (FeedbackMath.impactColors), sized / timed / faded by its tier (FeedbackMath.impactTier). T-251
+-- (docs/art/vfx/pass3/PER_ACTION.md): a touch draws ONLY the layers its row names (Config.Feedback.Impact.Rows; a remote
+-- viewer the row's Remote sub-row), so only the spike, the jump serve, the stuff and the floater's pop burst:
+--   * the input frame (`layers.burst`): ImpactBurst on Burst rows, ShockRing on Ring rows, FloorRing on Floor rows;
 --   * the graded layer (the echo in time: `layers.sparkle`; a remote touch's speed tier: stage "remote"): Sparks x
---     tier.sparks (0 = none), and the white ImpactCore on White rows (own only; the Flash gate is the view's);
---   * the public perfect marker (`marker`, teammates / spectators): one spark at x marker when no sparks play.
--- `mul` = tier.size / the spike perfect row's Size x `scale` (the rally's size, T-199) x the spike's chargeScale
--- (T-196, Spike rows only); `life` / `alpha` the same against the spike perfect row. nil = nothing to draw (culled,
--- ImpactEffects off, an echo whose sparkle came too late, a row with no graded layer).
--- Slice 2: `shapes` = the per-touch shapes by layer name (Config.Feedback.Impact.Shapes): the star / band sparks, the
--- flat / band burst, the stuff's net-plane shock ring. A layer without an entry plays the recipe's own shape.
+--     tier.sparks (0 = none), and the white ImpactCore on White rows (own only; the Flash gate is the view's).
+-- T-256 part C item 1: sizes are absolute studs. `mul` = tier.size / the main layer's peak (SpikeFxModel.mainLayer: the
+-- burst, else the ring) x `scale` (the rally's size, T-199) x chargeScale(charge) / chargeScale(1) on Spike rows (T-196;
+-- tier.size is the peak at charge 1, distance 0, BurstScale 1); `life` = tier.life / the main layer's lifetime;
+-- `alpha` the tier's. nil = nothing to draw (culled, ImpactEffects off, an echo whose sparkle came too late, a row that
+-- draws no layer: a set, a feint). `_marker` (the public perfect marker) draws nothing since T-251 (a receive or a set
+-- never sparks; T-251 slice 2's set ribbon reads it).
+-- Slice 2: `shapes` = the per-touch shapes by layer name (Config.Feedback.Impact.Shapes): the band burst + net-plane
+-- sparks, the net-plane ring. A layer without an entry plays the recipe's own shape.
 export type Shape = {
 	net: boolean?, -- emit along the net's normal (world X) instead of v_out: the ring / sparks lie in the net plane
 	spread: { number }?, -- Sparks: { min, max } degrees off the direction instead of the layer's SpreadDeg
 	squash: number?, -- ParticleEmitter.Squash (< 0 = wider than tall), drawn upright (FacingCameraWorldUp, Rotation 0)
-	mul: number?, -- this layer's size multiplier instead of the touch's `mul`
 	life: number?, -- this layer's lifetime, s, instead of its own x the touch's `life`
 }
 
 export type TouchView = {
 	plan: { FxMath.Emit },
 	mul: number,
-	sparkMul: number,
 	life: number,
 	alpha: number,
 	palette: string,
@@ -305,32 +306,44 @@ export type TouchView = {
 	shapes: { [string]: Shape },
 }
 
--- T-188 part A slice 2: the shapes a tier's row flags (Star / Flat / Band; a stuff adds the net-plane ring). `s` = the
--- rally scale. Pure; touchView puts them on the view.
-function SpikeFxModel.shapes(tier: FeedbackMath.ImpactTier, s: number): { [string]: Shape }
+-- T-188 part A slice 2 / T-251: the shapes a tier's row flags (Band: the burst squashed into a band, the sparks radial in
+-- the net plane; NetRing: the thin ring in the net plane, BandLife s next to a burst, else the row's own life). Pure;
+-- touchView puts them on the view.
+function SpikeFxModel.shapes(tier: FeedbackMath.ImpactTier): { [string]: Shape }
 	local cfg = (Config.Feedback.Impact :: any).Shapes
 	local out: { [string]: Shape } = {}
-	-- T-250 pass 3: star rows keep the Sparks layer's forward cone around v_out (no shape: was an even star at 70 deg)
-	if tier.flat then
-		out.ImpactBurst = { squash = cfg.FlatSquash }
-	end
+	-- T-250 pass 3: burst rows keep the Sparks layer's forward cone around v_out (no shape)
 	if tier.band then
 		out.ImpactBurst = { squash = cfg.BandSquash }
 		out.Sparks = { net = true, spread = { 90, 90 } }
-		if tier.tier == "stuff" then
-			local stuff = (Config.Feedback.Impact.Rows :: any).Block.stuff
-			out.ShockRing =
-				{ net = true, mul = cfg.BandScale * s * tier.size / stuff.Size, life = cfg.BandLife }
-		end
+	end
+	if tier.ring and tier.netRing then
+		out.ShockRing = { net = true, life = if tier.burst then cfg.BandLife else nil }
 	end
 	return out
+end
+
+-- T-256 part C item 1: a layer's peak size, studs at x1 (its largest Size key).
+function SpikeFxModel.peak(layer: FxMath.Layer): number
+	local p = 0
+	for _, k in layer.Size do
+		p = math.max(p, k[2])
+	end
+	return p
+end
+
+-- T-256 part C item 1: the layer a row's Size and Life are measured on: the burst on Burst rows (and rows with no
+-- ring), else the ring.
+function SpikeFxModel.mainLayer(tier: FeedbackMath.ImpactTier): FxMath.Layer
+	local name = if tier.burst or not tier.ring then "ImpactBurst" else "ShockRing"
+	return FxMath.layer("Spike", name) :: FxMath.Layer
 end
 
 function SpikeFxModel.touchView(
 	stage: string,
 	tier: FeedbackMath.ImpactTier,
 	layers: FeedbackMath.Layers,
-	marker: number?,
+	_marker: number?,
 	scale: number?,
 	charge: number?,
 	v: FxMath.Viewer
@@ -341,27 +354,22 @@ function SpikeFxModel.touchView(
 	local burst = layers.burst
 	local graded = layers.sparkle or stage == "remote"
 	local plan: { FxMath.Emit } = {}
-	local sparkMul = 1
 	for _, e in FxMath.plan("Spike", v) do
 		local name = e.layer.Name
 		local count = e.count
 		local keep
 		if name == "ImpactCore" then
 			keep = tier.white and layers.sparkle
+		elseif name == "ImpactBurst" then
+			keep = burst and tier.burst
 		elseif name == "ShockRing" then
-			keep = burst and (tier.ring or (tier.band and tier.tier == "stuff")) -- slice 2: the stuff's net-plane ring
+			keep = burst and tier.ring
 		elseif name == "FloorRing" then
-			keep = burst and (tier.kind == "Spike" or tier.dust)
+			keep = burst and tier.floor
 		elseif name == "Sparks" then
-			if graded and tier.sparks > 0 then
-				keep, count = true, tier.sparks
-			elseif marker ~= nil and marker == marker and marker > 0 then
-				keep, count, sparkMul = true, 1, marker
-			else
-				keep = false
-			end
+			keep, count = graded and tier.sparks > 0, tier.sparks
 		else
-			keep = burst -- ImpactBurst (and any later burst layer)
+			keep = false -- T-251: a layer no row names never plays on a touch
 		end
 		if keep then
 			table.insert(plan, { layer = e.layer, at = e.at, count = count })
@@ -370,21 +378,20 @@ function SpikeFxModel.touchView(
 	if #plan == 0 then
 		return nil
 	end
-	local ref = (Config.Feedback.Impact.Rows :: any).Spike.perfect
+	local main = SpikeFxModel.mainLayer(tier)
 	local s = if scale ~= nil and scale == scale then math.max(scale, 0) else 1
-	local mul = tier.size / ref.Size * s
+	local mul = tier.size / SpikeFxModel.peak(main) * s
 	if tier.kind == "Spike" then
-		mul *= FxMath.chargeScale(charge)
+		mul *= FxMath.chargeScale(charge) / FxMath.chargeScale(1)
 	end
 	return {
 		plan = plan,
 		mul = mul,
-		sparkMul = sparkMul,
-		life = tier.life / ref.Life,
+		life = tier.life / FxMath.lifetime(main),
 		alpha = math.clamp(tier.alpha, 0, 1),
 		palette = tier.palette,
 		white = tier.white,
-		shapes = SpikeFxModel.shapes(tier, s),
+		shapes = SpikeFxModel.shapes(tier),
 	}
 end
 

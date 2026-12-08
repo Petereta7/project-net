@@ -286,87 +286,126 @@ return function(test)
 		)
 	end)
 
-	test("T-188: across kinds the top tiers run spike > block > serve > set > receive", function()
-		local tops = {
-			own("Spike", "perfect"),
-			own("Block", "stuff"),
-			own("JumpServe", "perfect"),
-			own("Set", "perfect"),
-			own("Receive", "perfect"),
-		}
+	test("T-251: only the attack bursts; spike > jump serve > stuff; a set / receive never bursts", function()
+		-- docs/art/vfx/pass3/PER_ACTION.md: the burst follows how much the touch changes the ball and matters
+		local tops = { own("Spike", "perfect"), own("JumpServe", "perfect"), own("Block", "stuff") }
 		for i = 1, #tops - 1 do
 			local a, b = tops[i], tops[i + 1]
+			expect.truthy(a.burst and b.burst, `{a.kind} / {b.kind} burst`)
 			expect.truthy(a.size > b.size, `{a.kind} size > {b.kind}`)
-			expect.truthy(
-				a.sparks > b.sparks or (a.sparks == 0 and b.sparks == 0),
-				`{a.kind} sparks > {b.kind}`
-			)
-			expect.truthy(
-				a.holdFrames >= b.holdFrames and a.life >= b.life,
-				`{a.kind} hit-stop / life >= {b.kind}`
-			)
+			expect.truthy(a.holdFrames >= b.holdFrames, `{a.kind} hit-stop >= {b.kind}`)
 		end
-		expect.near(tops[1].size, 4, 1e-9, "spike perfect 4 studs")
+		expect.near(tops[1].size, 5.5, 1e-9, "spike perfect: 5.5 studs (T-256: absolute)")
+		expect.near(tops[2].size, 5.5 * 0.8, 1e-9, "jump serve perfect: spike x 0.8")
 		expect.equal(tops[1].sparks, 8, "spike perfect 8 sparks")
 		expect.equal(tops[1].holdFrames, 3, "spike perfect at p 0: floor(2 x 1.5) = 3 (T-188 part C)")
-	end)
-
-	test("T-188: only spike perfect and block stuff are white, only the own touch flashes", function()
-		for kind, rows in Config.Feedback.Impact.Rows :: any do
-			for tier in rows do
-				local grade = tier
-				-- R-222: the Serve table's graded rows are the jump serve's; a "Serve" touch is the floater
-				local k = if kind == "Serve" and tier ~= "float" then "JumpServe" else kind
-				local t = FeedbackMath.impactTier(k, 0, grade, true, 0) :: FeedbackMath.ImpactTier
-				if kind ~= "Block" and kind ~= "Dive" then
-					expect.equal(t.tier, tier, `{kind} {tier} reached`)
+		expect.truthy(tops[1].ring and tops[1].floor, "spike perfect: + the thin ring and the floor ring")
+		expect.truthy(tops[2].ring and not tops[2].floor, "jump serve perfect: the ring, no floor ring")
+		local stuff = own("Block", "stuff")
+		expect.truthy(stuff.band and stuff.ring and stuff.netRing, "stuff: the band + the net-plane ring")
+		for _, kind in { "Set", "Feint", "Receive", "Dig", "Dive" } do
+			for _, g in { "perfect", "good", "late" } do
+				for _, isLocal in { true, false } do
+					local t = FeedbackMath.impactTier(kind, 95, g, isLocal, 10) :: FeedbackMath.ImpactTier
+					local at = `{kind} {g} local {isLocal}`
+					expect.truthy(not t.burst and not t.floor, `{at}: no burst, no floor ring`)
+					expect.equal(t.sparks, 0, `{at}: no sparks`)
+					expect.equal(t.white, false, `{at}: no white`)
+					local wantRing = kind ~= "Set" and kind ~= "Feint"
+					expect.equal(t.ring, wantRing, `{at}: ring`)
+					expect.equal(t.netRing, false, `{at}: across v_out`)
 				end
-				local white = (kind == "Spike" and t.tier == "perfect")
-					or (kind == "Block" and t.tier == "stuff")
-				expect.equal(t.white, white, `{kind} {t.tier} white`)
-				local r = FeedbackMath.impactTier(k, 0, grade, false, 10) :: FeedbackMath.ImpactTier
-				expect.equal(r.white, false, `{kind} {tier} remote never white`)
-				expect.equal(r.flashFrames, 0, `{kind} {tier} remote never flashes`)
-				expect.equal(r.flashFill, 1, `{kind} {tier} remote fill clear`)
 			end
 		end
-		expect.equal(own("Spike", "perfect").flashFrames, 2, "own spike perfect flashes 2 frames")
-		expect.equal(own("Spike", "late").flashFrames, 0, "spike late: no flash")
+		local soft = own("Block", "soft")
+		expect.truthy(
+			not soft.burst and soft.ring and soft.netRing,
+			"soft block: the small net-plane ring only"
+		)
+		local float = own("Serve", "perfect")
+		expect.truthy(float.burst and not float.ring and float.size <= 0.9, "the floater: one 0.9-stud pop")
 	end)
 
-	test("T-188: remote <= local on every column, teammate x0.8, other x0.6, half the sparks", function()
-		local kinds = { "Spike", "Feint", "Block", "Serve", "JumpServe", "Set", "Receive", "Dig", "Dive" }
-		local speeds = { 0, 40, 50, 60, 89.9, 90, 95, 115, 140 }
-		local dists = { 0, 5, 20, 45, 80, 90 }
-		for _, kind in kinds do
-			for _, v in speeds do
-				local mine = FeedbackMath.impactTier(kind, v, nil, true, 0) :: FeedbackMath.ImpactTier
-				for _, d in dists do
-					for _, mate in { false, true } do
-						local r =
-							FeedbackMath.impactTier(kind, v, nil, false, d, mate) :: FeedbackMath.ImpactTier
-						local at = `{kind} v {v} d {d} mate {mate}`
-						expect.equal(r.tier, mine.tier, `{at}: same speed tier`)
-						expect.truthy(r.size <= mine.size + 1e-9, `{at}: size`)
-						expect.truthy(
-							r.alpha <= mine.alpha and r.sparks <= mine.sparks,
-							`{at}: alpha / sparks`
-						)
-						expect.truthy(r.visible, `{at}: visible inside the cull`)
+	test(
+		"T-188 / T-251: spike perfect, jump serve perfect, block stuff are white, only the own touch flashes",
+		function()
+			for kind, rows in Config.Feedback.Impact.Rows :: any do
+				for tier in rows do
+					local grade = tier
+					-- R-222: the Serve table's graded rows are the jump serve's; a "Serve" touch is the floater
+					local k = if kind == "Serve" and tier ~= "float" then "JumpServe" else kind
+					local t = FeedbackMath.impactTier(k, 0, grade, true, 0) :: FeedbackMath.ImpactTier
+					if kind ~= "Block" and kind ~= "Dive" then
+						expect.equal(t.tier, tier, `{kind} {tier} reached`)
+					end
+					local white = (kind == "Spike" and t.tier == "perfect")
+						or (kind == "Serve" and t.tier == "perfect") -- T-251: the jump serve is spike class
+						or (kind == "Block" and t.tier == "stuff")
+					expect.equal(t.white, white, `{kind} {t.tier} white`)
+					local r = FeedbackMath.impactTier(k, 0, grade, false, 10) :: FeedbackMath.ImpactTier
+					expect.equal(r.white, false, `{kind} {tier} remote never white`)
+					expect.equal(r.flashFrames, 0, `{kind} {tier} remote never flashes`)
+					expect.equal(r.flashFill, 1, `{kind} {tier} remote fill clear`)
+				end
+			end
+			expect.equal(own("Spike", "perfect").flashFrames, 2, "own spike perfect flashes 2 frames")
+			expect.equal(own("Spike", "late").flashFrames, 0, "spike late: no flash")
+		end
+	)
+
+	test(
+		"T-188 / T-251: remote <= local on every column, size x the row's Remote.Scale, alpha x0.8 / x0.6",
+		function()
+			local kinds = { "Spike", "Feint", "Block", "Serve", "JumpServe", "Set", "Receive", "Dig", "Dive" }
+			local speeds = { 0, 40, 50, 60, 89.9, 90, 95, 115, 140 }
+			local dists = { 0, 5, 20, 45, 80, 90 }
+			for _, kind in kinds do
+				for _, v in speeds do
+					local mine = FeedbackMath.impactTier(kind, v, nil, true, 0) :: FeedbackMath.ImpactTier
+					for _, d in dists do
+						for _, mate in { false, true } do
+							local r =
+								FeedbackMath.impactTier(kind, v, nil, false, d, mate) :: FeedbackMath.ImpactTier
+							local at = `{kind} v {v} d {d} mate {mate}`
+							expect.equal(r.tier, mine.tier, `{at}: same speed tier`)
+							expect.truthy(r.size <= mine.size + 1e-9, `{at}: size`)
+							expect.truthy(
+								r.alpha <= mine.alpha and r.sparks <= mine.sparks,
+								`{at}: alpha / sparks`
+							)
+							expect.truthy(r.visible, `{at}: visible inside the cull`)
+						end
 					end
 				end
 			end
+			local s = own("Spike", "good")
+			local good = (SPIKE_TIER.Top + SPIKE_TIER.Mid) / 2 -- R-221: inside the public "good" band
+			local near = FeedbackMath.impactTier("Spike", good, nil, false, 1) :: FeedbackMath.ImpactTier
+			local mate =
+				FeedbackMath.impactTier("Spike", good, nil, false, 1, true) :: FeedbackMath.ImpactTier
+			local rs = (Config.Feedback.Impact.Rows :: any).Spike
+			expect.near(near.size, s.size * rs.good.Remote.Scale, 1e-9, "other: x Remote.Scale (0.55)")
+			expect.near(near.alpha, 0.6, 1e-9, "other x0.6 alpha")
+			expect.near(
+				mate.size,
+				s.size * rs.good.Remote.Scale,
+				1e-9,
+				"teammate: the same Remote.Scale (T-251)"
+			)
+			expect.near(mate.alpha, 0.8, 1e-9, "teammate x0.8 alpha")
+			expect.near(near.life, rs.good.Remote.Life, 1e-9, "other: Remote.Life 0.18 s")
+			expect.equal(near.sparks, 2, "5 sparks -> 2 (half, rounded down)")
+			expect.equal(mate.sparks, 2, "a teammate's sparks are halved too")
+			-- T-251: the Remote sub-row's fields replace the row's (spike perfect: <= 5 particles, no rings)
+			local top =
+				FeedbackMath.impactTier("Spike", SPIKE_TIER.Top, nil, false, 1) :: FeedbackMath.ImpactTier
+			expect.equal(top.sparks, rs.perfect.Remote.Sparks, "remote spike perfect: Remote.Sparks")
+			expect.truthy(
+				top.burst and not top.ring and not top.floor,
+				"remote spike perfect: the needles, no rings"
+			)
 		end
-		local s = own("Spike", "good")
-		local good = (SPIKE_TIER.Top + SPIKE_TIER.Mid) / 2 -- R-221: inside the public "good" band
-		local near = FeedbackMath.impactTier("Spike", good, nil, false, 1) :: FeedbackMath.ImpactTier
-		local mate = FeedbackMath.impactTier("Spike", good, nil, false, 1, true) :: FeedbackMath.ImpactTier
-		expect.near(near.size, s.size * 0.6, 1e-9, "other x0.6 size")
-		expect.near(near.alpha, 0.6, 1e-9, "other x0.6 alpha")
-		expect.near(mate.size, s.size * 0.8, 1e-9, "teammate x0.8 size")
-		expect.equal(near.sparks, 2, "5 sparks -> 2 (half, rounded down)")
-		expect.equal(mate.sparks, 2, "a teammate's sparks are halved too")
-	end)
+	)
 
 	test(
 		"R-221: the public spike tiers keep T-188's charge shares on the T-226 spike (real speed, from Config)",
@@ -418,7 +457,7 @@ return function(test)
 			for _, g in { "perfect", "good", "late", "early" } do
 				local t = own("Serve", g, 140)
 				expect.equal(t.tier, "float", `own floater grade {g} -> float`)
-				expect.near(t.size, floatRow.Size, 1e-9, `own floater {g}: the 1.5-stud ring`)
+				expect.near(t.size, floatRow.Size, 1e-9, `own floater {g}: the 0.9-stud pop`)
 			end
 			for _, v in { 0, 60, 200 } do
 				local r = FeedbackMath.impactTier("Serve", v, nil, false, 10) :: FeedbackMath.ImpactTier
@@ -447,7 +486,7 @@ return function(test)
 				1e-9,
 				"the Serve good row"
 			)
-			expect.near(good.size, 2.5, 1e-9, "Size 2.5")
+			expect.near(good.size, 3.3, 1e-9, "Size 3.3 studs (T-251: 4.4 x 3 / 4)")
 			expect.equal(good.white, false, "no white core on a jump serve")
 			-- the remote jump serve's hold is the Serve row's (3 / 2 / 2 own), not the spike's power hold
 			expect.equal(
@@ -489,13 +528,18 @@ return function(test)
 			"own: never culled"
 		)
 		-- floor = 24 x 2 d tan(fov / 2) / 1080 studs at the default FOV setting (T-255 part C: 80, was 70): at 80 studs
-		-- 2.983 (2.489 at 70) > 4 x 0.6 = 2.4
+		-- 2.983 (2.489 at 70) > the remote good spike's 4.1 x 0.55 = 2.255 (T-251)
 		local floor80 = 24 * 2 * 80 * math.tan(math.rad(Config.Settings.Defaults.FieldOfView / 2)) / 1080
 		expect.near(floor80, 2.983465, 1e-5, "the 80-degree reference camera")
 		local far = FeedbackMath.impactTier("Spike", 128, nil, false, 80) :: FeedbackMath.ImpactTier
 		expect.near(far.size, floor80, 1e-9, "a far remote burst keeps 24 px")
 		local setFar = FeedbackMath.impactTier("Set", 30, nil, false, 80) :: FeedbackMath.ImpactTier
-		expect.near(setFar.size, 1.2, 1e-9, "the floor never grows a burst past the own size")
+		expect.near(
+			setFar.size,
+			(Config.Feedback.Impact.Rows :: any).Set.late.Size,
+			1e-9,
+			"the floor never grows a burst past the own size"
+		)
 	end)
 
 	test(

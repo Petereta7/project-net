@@ -1315,41 +1315,58 @@ local Config = {
 		},
 		-- T-188 part 1 (GAMEFEEL_IMPACT_VFX §3 / §4; human 7:20 AM PST Dec 5: every touch gets its own colour). The
 		-- touch impact's tier rows, read by FeedbackMath.impactTier. Client-only, cosmetic: starting proposals for the
-		-- HUMAN's eye; the sim hash never reads them. Per row: HoldFrames (the body hit-stop frames at 60 fps), Size (studs, the
-		-- burst), Sparks (streak sparks), Life (s), Alpha (x the layers' opacity), White (the full-white hot core: only
-		-- spike perfect + block stuff), FlashFill / FlashFrames (own Highlight; FlashFrames 0 = no flash), BothHold
-		-- (the hitter holds too: a stuff), and the shape flags Star / Ring / Band / Flat / Dust.
+		-- HUMAN's eye; the sim hash never reads them. Per row: HoldFrames (the body hit-stop frames at 60 fps), Size,
+		-- Sparks (streak sparks), Life (s), Alpha (x the layers' opacity), White (the full-white hot core, own screen
+		-- only), FlashFill / FlashFrames (own Highlight; FlashFrames 0 = no flash), BothHold (the hitter holds too: a stuff).
+		-- T-251 (docs/art/vfx/pass3/PER_ACTION.md): each row names the layers it draws and nothing else plays: Burst (the
+		-- needle burst: only the spike, the jump serve, the stuff, and the floater's 0.9-stud pop), Ring (the thin ring
+		-- across v_out: the receive's platform plane; NetRing = in the net plane instead), Floor (the floor ring), Band
+		-- (the burst squashed into a band), Dust (the dive's floor dust, T-251 slice 2). A set / feint draws no layer.
+		-- T-256 part C item 1: Size = absolute peak studs of the row's main layer (the burst, else the ring) at charge 1,
+		-- distance 0, BurstScale 1; Life = that layer's lifetime, s. Remote = what every other player (teammate or
+		-- opponent) sees: its fields replace the row's (Scale x Size; Sparks; Life; a layer flag false = not drawn).
 		Impact = {
 			Rows = {
 				Spike = {
 					perfect = {
 						HoldFrames = 4,
-						Size = 4,
+						Size = 5.5, -- T-256 / PER_ACTION "needle burst 5.5 studs" (was 4 = x1 of the burst)
 						Sparks = 8,
-						Life = 0.25,
+						Life = 0.22, -- T-251 (was 0.25)
 						Alpha = 1,
 						White = true,
 						FlashFill = 0.5,
 						FlashFrames = 2,
-						Star = true,
+						Burst = true,
 						Ring = true,
-					}, -- T-188, §3 "Spike perfect"
+						Floor = true,
+						Remote = { Scale = 0.55, Life = 0.18, Sparks = 4, Ring = false, Floor = false }, -- T-251: <= 5 particles
+					}, -- T-188, §3 "Spike perfect"; T-251 "+ the thin ring and the floor ring"
 					good = {
 						HoldFrames = 3,
-						Size = 3,
+						Size = 4.1, -- T-256 (5.5 x the old good / perfect, 3 / 4)
 						Sparks = 5,
 						Life = 0.22,
 						Alpha = 1,
 						FlashFill = 0.7,
 						FlashFrames = 1,
-						Star = true,
-					}, -- T-188, §3 "Spike good"
-					late = { HoldFrames = 2, Size = 2, Sparks = 0, Life = 0.18, Alpha = 0.5, Ring = true }, -- T-188, §3 "Spike late" (ring only, alpha 0.5)
+						Burst = true,
+						Remote = { Scale = 0.55, Life = 0.18 }, -- T-251 (sparks 5 -> 2)
+					}, -- T-188, §3 "Spike good"; T-251 "needles + sparks, no ring"
+					late = {
+						HoldFrames = 2,
+						Size = 3.3, -- T-251 "the needles at x 0.6"
+						Sparks = 0,
+						Life = 0.18,
+						Alpha = 0.5,
+						Burst = true,
+						Remote = { Scale = 0.55, Life = 0.18 },
+					}, -- T-188, §3 "Spike late"; T-251 "no sparks, no ring"
 				},
 				Block = {
 					stuff = {
 						HoldFrames = 3,
-						Size = 3.5,
+						Size = 3.5, -- T-251 "the band 3.5 x 1.2"
 						Sparks = 6,
 						Life = 0.2,
 						Alpha = 1,
@@ -1357,86 +1374,145 @@ local Config = {
 						FlashFill = 0.6,
 						FlashFrames = 2,
 						BothHold = true,
+						Burst = true,
 						Band = true,
+						Ring = true,
+						NetRing = true, -- T-251: the ring in the net plane
+						Remote = { Scale = 0.6 }, -- T-251 "the same at x 0.6: decisive for both teams"
 					}, -- T-188, §3 "Block stuff" (the ball goes down on the hitter's side)
-					soft = { HoldFrames = 2, Size = 2, Sparks = 0, Life = 0.18, Alpha = 1, Band = true }, -- T-188, §3 "Block soft"
+					soft = {
+						HoldFrames = 2,
+						Size = 1.5, -- T-251 "a small band 1.5 x 0.6, 0.12 s": the thin ring in the net plane
+						Sparks = 0,
+						Life = 0.12,
+						Alpha = 1,
+						Ring = true,
+						NetRing = true, -- T-251: the ring in the net plane
+						Remote = { Scale = 0.7 }, -- T-251 "others x 0.7"
+					}, -- T-188, §3 "Block soft"
 				},
 				Serve = {
 					perfect = {
 						HoldFrames = 3,
-						Size = 3,
+						Size = 4.4, -- T-251 "spike class at x 0.8 (needles ~4.4 studs), no floor ring"
 						Sparks = 5,
 						Life = 0.2,
 						Alpha = 1,
+						White = true, -- T-251 "white: own only" (spike class)
 						FlashFill = 0.7,
 						FlashFrames = 1,
-						Star = true,
+						Burst = true,
 						Ring = true,
-					}, -- T-188, §3 "Jump serve perfect" (sparks / life: between spike good and set perfect)
+						Remote = { Scale = 0.55, Life = 0.18, Ring = false }, -- T-251 "x 0.55"
+					}, -- T-188, §3 "Jump serve perfect"
 					good = {
 						HoldFrames = 2,
-						Size = 2.5,
+						Size = 3.3, -- T-251 (4.4 x 3 / 4, as the spike's good)
 						Sparks = 3,
 						Life = 0.2,
 						Alpha = 1,
-						Star = true,
-						Ring = true,
+						Burst = true,
+						Remote = { Scale = 0.55, Life = 0.18 },
 					}, -- T-188, §3 "Jump serve good"
-					late = { HoldFrames = 2, Size = 2, Sparks = 0, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Jump serve late"
-					float = { HoldFrames = 1, Size = 1.5, Sparks = 0, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Float serve" (no spin cue)
+					late = {
+						HoldFrames = 2,
+						Size = 2.6, -- T-251 (4.4 x 0.6, as the spike's late)
+						Sparks = 0,
+						Life = 0.18,
+						Alpha = 1,
+						Burst = true,
+						Remote = { Scale = 0.55, Life = 0.18 },
+					}, -- T-188, §3 "Jump serve late"
+					float = {
+						HoldFrames = 1,
+						Size = 0.9, -- T-251 "a small sharp pop at the hand: 0.9 studs, 0.1 s"
+						Sparks = 0,
+						Life = 0.1,
+						Alpha = 1,
+						Burst = true,
+						Remote = { Scale = 0.6 },
+					}, -- T-188, §3 "Float serve"; T-251: no ring
 				},
+				-- T-251: a set draws no layer here (no burst, no ring; the glints + ribbon come in slice 2): Size = the
+				-- ribbon's width, Life its life (slice 2).
 				Set = {
-					perfect = { HoldFrames = 1, Size = 1.8, Sparks = 4, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Set perfect" (4 sparkles, no white)
-					good = { HoldFrames = 1, Size = 1.4, Sparks = 0, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Set good"
-					late = { HoldFrames = 0, Size = 1.2, Sparks = 0, Life = 0.18, Alpha = 1, Ring = true }, -- T-188, §3 "Set late"
+					perfect = {
+						HoldFrames = 1,
+						Size = 0.35,
+						Sparks = 0,
+						Life = 0.25,
+						Alpha = 1,
+						Remote = { Scale = 0.6 },
+					}, -- T-188, §3 "Set perfect"; T-251 (was a 1.8 burst + ring + 4 sparkles)
+					good = {
+						HoldFrames = 1,
+						Size = 0.3,
+						Sparks = 0,
+						Life = 0.2,
+						Alpha = 1,
+						Remote = { Scale = 0.6 },
+					}, -- T-251
+					late = {
+						HoldFrames = 0,
+						Size = 0.25,
+						Sparks = 0,
+						Life = 0.2,
+						Alpha = 1,
+						Remote = { Scale = 0.6 },
+					}, -- T-251 (nothing)
 				},
+				-- T-251: the thin ring in the platform's plane only (no star, no sparks); Architect ruling (1): the visible
+				-- ring 2.4-3.2 studs [TUNE in Studio]. Others: the ring x 0.6, 0.14 s.
 				Receive = {
 					perfect = {
 						HoldFrames = 1,
-						Size = 1.6,
+						Size = 3.2,
 						Sparks = 0,
 						Life = 0.16,
 						Alpha = 1,
 						Ring = true,
-						Flat = true,
-					}, -- T-188, §3 "Receive perfect" (flat ring on the platform)
+						Remote = { Scale = 0.6, Life = 0.14 },
+					}, -- T-188, §3 "Receive perfect"
 					good = {
 						HoldFrames = 0,
-						Size = 1.3,
+						Size = 2.8,
 						Sparks = 0,
 						Life = 0.16,
 						Alpha = 1,
 						Ring = true,
-						Flat = true,
+						Remote = { Scale = 0.6, Life = 0.14 },
 					}, -- T-188, §3 "Receive good"
 					late = {
 						HoldFrames = 0,
-						Size = 1.1,
+						Size = 2.4,
 						Sparks = 0,
 						Life = 0.16,
-						Alpha = 1,
+						Alpha = 0.5, -- T-251 "late: the ring only, alpha 0.5"
 						Ring = true,
-						Flat = true,
+						Remote = { Scale = 0.6, Life = 0.14 },
 					}, -- T-188, §3 "Receive late"
 				},
+				-- T-251: the ring as for its incoming speed + the floor dust (slice 2; no floor ring any more)
 				Dive = {
 					hard = {
 						HoldFrames = 2,
-						Size = 1.6,
+						Size = 3.2,
 						Sparks = 0,
 						Life = 0.16,
 						Alpha = 1,
 						Ring = true,
 						Dust = true,
+						Remote = { Scale = 0.6, Life = 0.14 },
 					}, -- T-188, §3 "Dive" (hard |v_in|)
 					soft = {
 						HoldFrames = 1,
-						Size = 1.2,
+						Size = 2.8,
 						Sparks = 0,
 						Life = 0.16,
 						Alpha = 1,
 						Ring = true,
 						Dust = true,
+						Remote = { Scale = 0.6, Life = 0.14 },
 					}, -- T-188, §3 "Dive" (soft)
 				},
 			},
@@ -1537,17 +1613,13 @@ local Config = {
 			-- and the grade text stays private. After contact only, so it reveals nothing early.
 			Marker = { Receive = true, Dig = true, Dive = true, Set = true }, -- T-188 part C ("a PERFECT dig or set")
 			MarkerScale = 0.6, -- T-188 part C, x the toucher's own size (= Remote)
-			-- T-188 part A slice 2 (GAMEFEEL_IMPACT_VFX §3, case-study §3-4): the per-touch shapes, drawn with the pass-2
-			-- layers already uploaded (no new texture, no new particle: the per-touch cap <= 12 holds, A-223). Star rows: the
-			-- sparks fly in the Sparks layer's forward cone around v_out (T-250 pass 3; was an even star at StarDeg 70
-			-- off v_out, removed). Flat rows (receive): the burst
-			-- drawn upright and squashed sideways (ParticleEmitter.Squash FlatSquash < 0 = wider than tall) off the forearms.
-			-- Band rows (block): the burst squashed into a band (BandSquash), the sparks radial in the net plane; a stuff
-			-- adds the shock ring flat in the net plane at the hands, BandScale x the spike perfect ring, BandLife s.
+			-- T-188 part A slice 2 (GAMEFEEL_IMPACT_VFX §3, case-study §3-4): the per-touch shapes on the pooled layers.
+			-- Burst rows: the sparks fly in the Sparks layer's forward cone around v_out (T-250 pass 3). Band rows (block):
+			-- the burst squashed into a band (BandSquash), the sparks radial in the net plane. NetRing rows: the thin
+			-- ring in the net plane at the hands; next to a burst (the stuff) it lives BandLife s. T-251: the receive's
+			-- flat burst (FlatSquash) and the stuff ring's BandScale are gone (no receive burst; sizes are the row's studs).
 			Shapes = {
-				FlatSquash = -1, -- T-188 part A slice 2 (ParticleEmitter.Squash, -3..3)
-				BandSquash = -1.5, -- T-188 part A slice 2
-				BandScale = 1.5, -- T-188 part A slice 2 ("~1.5x the spike puff"), x the rally scale, remote x Remote
+				BandSquash = -1.5, -- T-188 part A slice 2 (ParticleEmitter.Squash, -3..3)
 				BandLife = 0.15, -- T-188 part A slice 2, s ("0.15 s, stuff only")
 			},
 		},
@@ -3863,10 +3935,13 @@ local Config = {
 				CoreFlash = "rbxassetid://122477505128980", -- pass2/core_flash.png
 				SparkStreak = "rbxassetid://103169340192981", -- pass2/spark_streak.png
 				RunSmear = "rbxassetid://93787865984192", -- run_smear_2x2_v3.png (T-170 replaces the old sheet)
-				-- T-250 pass 3 sheets ("" until lane A uploads them: FxMath.textureKey draws the pass-2 sheet named in
-				-- TextureFallback with the pass-3 curves meanwhile, so a spike is never blank)
-				ImpactNeedle = "", -- pass3/impact_needle_4x4.png (Grid4x4)
-				ShockThin = "", -- pass3/shock_thin_4x4.png (Grid4x4)
+				-- T-250 pass 3 sheets ("" = not uploaded: FxMath.textureKey draws the pass-2 sheet named in
+				-- TextureFallback with the pass-3 curves, so a spike is never blank)
+				-- Uploaded 2026-12-08 by lane A (4c123a2, STATUS-A T-256 part A item 1); ShockThin was still in moderation
+				-- ("Reviewing") at read-back: if it is rejected, set it back to "" (the pass-2 ring plays meanwhile)
+				ImpactNeedle = "rbxassetid://128515099519472", -- pass3/impact_needle_4x4.png (Grid4x4)
+				ShockThin = "rbxassetid://97569373137612", -- pass3/shock_thin_4x4.png (Grid4x4)
+				Puff = "rbxassetid://118840307083805", -- pass3/puff_2x2.png (Grid2x2; T-251 slice 2's puffs / dust)
 			},
 			-- T-250: a pass-3 sheet not uploaded yet plays this uploaded pass-2 sheet (FxMath.textureKey)
 			TextureFallback = { ImpactNeedle = "ImpactBurst", ShockThin = "ShockRing" },

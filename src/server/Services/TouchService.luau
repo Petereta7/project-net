@@ -219,7 +219,7 @@ type Request = {
 	clientTime: number,
 	setBack: boolean,
 	setCharge: number?, -- T-096 part 1: Set only, clamped 0..1; nil = legacy set
-	lean: number, -- T-109: Block only, the held side -1 / 0 / 1 (TouchMath.parseBlockLean); other kinds 0
+	lean: number, -- T-109: Block only, the lean, a fraction of Block.LeanAngle within +-TouchMath.leanBound (0 upright; TouchMath.parseBlockLean, R-235); other kinds 0
 	leanAt: number?, -- T-109: Block only, game time the held side began
 	root: CFrame?,
 }

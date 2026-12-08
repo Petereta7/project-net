@@ -8,7 +8,8 @@
 --     SafeUntil (how far a human blocker's history is final).
 --   * TouchService.sampleAt (R-087): LeanAt, the reported block lean side at t (server-resolved blocks, feint tops).
 -- T-109 part 3: each accepted report that carries `lean` also sets the character attribute NetBlockLean
--- (TouchMath.netBlockLean: -1 / 1, nil upright), which every other client draws (BodyAnimator, the visualizer, replays).
+-- (TouchMath.netBlockLean: the lean, a fraction of Block.LeanAngle within +-TouchMath.leanBound, nil / 0 upright;
+-- R-235), which every other client draws (BodyAnimator, the visualizer, replays).
 -- R-088: a dropped report, the fall-back, a stale newest report (past limits.fresh) and CharacterRemoving clear it.
 -- Each returns nil when the player has no fresh report, and the caller uses the server's own root. Bots never report
 -- (their roots are server truth).

@@ -16,12 +16,12 @@
 -- T-188 part A: every touch with impact rows (ContactFeedback.Impact -> Touch) plays on the same pooled rigs in its own
 -- palette (the pass-2 sheets are luminance-only: FeedbackMath.impactColors recolours each layer's ColorSequence), sized,
 -- timed and faded by its tier (SpikeFxModel.touchView): the burst on the input frame, the graded sparks / white core on
--- the echo in time, the public perfect marker; plus our own body's flash (one pooled Highlight, SpikeFxModel.ownFlash,
+-- the echo in time (T-251: only the layers the touch's row names; sizes in absolute studs, T-256); plus our own body's flash (one pooled Highlight, SpikeFxModel.ownFlash,
 -- the perfect spike's 1-frame rim). Every white core and the flash ask FlashGate.tryStart() first (a refused flash is
 -- skipped, never late; a touch asks once for its core and body flash together, R-224) and scale their peak by
 -- FlashLimit.intensity (Reduce flashing).
--- T-188 part A slice 2: the per-touch shapes on the same layers (SpikeFxModel.shapes: the star sparks, the sideways
--- receive burst, the block's band + the stuff's net-plane shock ring; the Sparks rigs fan one direction per spark,
+-- T-188 part A slice 2: the per-touch shapes on the same layers (SpikeFxModel.shapes: the block's band + net-plane
+-- sparks, the net-plane ring of a stuff / soft block; the Sparks rigs fan one direction per spark,
 -- SpikeFxModel.sparkFan), and the heavier trail + crackle after a spike at charge >= Trail.Heavy.Power
 -- (SpikeFxModel.trailLook, from the drawn path's launch velocity: public, after contact).
 -- Cosmetic, client only: no remotes, no sim input; the default hash doesn't move.
@@ -200,7 +200,7 @@ function SpikeFx:Active(): boolean
 end
 
 -- The impact's per-contact data, kept for the delayed emits of its rig. T-188 part A: a touch's palette / white core,
--- lifetime / opacity factors and the sparks' extra size (SpikeFxModel.touchView); the spike's own paths use the spike
+-- lifetime / opacity factors (SpikeFxModel.touchView); the spike's own paths use the spike
 -- palette at 1.
 type Shot = {
 	pos: Vector3,
@@ -214,7 +214,6 @@ type Shot = {
 	white: boolean,
 	life: number,
 	alpha: number,
-	sparkMul: number,
 	flashOk: boolean?, -- R-224: the touch's one FlashGate answer (nil = ask at the core: the spike / release paths)
 	shapes: { [string]: SpikeFxModel.Shape }, -- slice 2: the touch's shapes by layer (empty = the recipe's own)
 }
@@ -278,12 +277,10 @@ local function fire(slot: number, emit: FxMath.Emit)
 	local shape = shot.shapes[layer.Name]
 	local fan = SpikeFxModel.fan(emit.count, #em.emitters)
 	place(em, shot, fan, shape)
-	local mul = if shape and shape.mul
-		then shape.mul
-		elseif layer.Name == "Sparks" then shot.mul * shot.sparkMul
-		else shot.mul
-	local p =
-		SpikeFxModel.props(layer, { own = shot.own, dist = shot.dist, aligned = shot.aligned, mul = mul })
+	local p = SpikeFxModel.props(
+		layer,
+		{ own = shot.own, dist = shot.dist, aligned = shot.aligned, mul = shot.mul }
+	)
 	local counts = SpikeFxModel.spread(emit.count, fan)
 	local colour = paletteSeq(layer, shot.palette, shot.white)
 	-- slice 2: a squashed (flat / band) burst is drawn upright; T-250: the layer's own squash (needle sparks) and the
@@ -347,7 +344,6 @@ local function play(
 		white = if view then view.white else true,
 		life = if view then view.life else 1,
 		alpha = if view then view.alpha else 1,
-		sparkMul = if view then view.sparkMul else 1,
 		flashOk = flashOk,
 		shapes = if view then view.shapes else {},
 	}
