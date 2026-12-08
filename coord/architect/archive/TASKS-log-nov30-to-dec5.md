@@ -843,7 +843,7 @@
 **11:43 PM PST Dec 6 (live check-in):** reviewed ad4ed94..b8e386a. CI green on b71dc61 (T-208 let-go: confirmed) and 0ed020a (covers 070171f). **C is back** (silent 9:06–11:23): **A-221** IN CODE (take-off ≤ 720°/s); C claimed R-224. **B 0ed020a (T-183 part C)** IN CODE; B claimed A-225's drill re-cut. A on R-223 item 2.
 (B order line replaced 6:10 PM PST Dec 7:)
 > - **B (6:09 PM PST Dec 7; T-236 part B IN CODE 6e57051):** the SHARED POOL: **T-186 part C slice 2** (claimed 8de091c, the dive keys) → the next pool item.
-(header lines archived 8:42 PM PST Dec 7, U2 trim:)
+(header lines archived 8:39 PM PST Dec 7, U2 trim:)
 **2:20 PM PST Dec 7 (live check-in):** **A 7f1602b (R-227)** → FIXED IN CODE (the block hit-stop release ≤ 720°/s; closes on green CI). A next: A-239. B on T-242 (since 10:41), C quiet since 9:51 (A-236 redo claimed).
 **12:48 PM PST Dec 7 (live check-in):** **B f78c7be (T-241)** → IN CODE: the jump hang is exact (1.000 / 1.100 s), hash → **dc9fe43d**. **A 4d6d5e2** → the block elbow fold fixed; A found the hit-stop release snap → **R-227**. Q-186 → **A-239** (the pose fix). CI green on 784bba1.
 **12:31 PM PST Dec 7 (live check-in):** **A f45d81b (T-210 part A Studio)** → done; Q-185 → **A-238** (asked the human: the set box top is above the hands' reach). CI green on 784bba1 pending slow-tests 2. The stale Studio `FxMath` twin (HUMAN.md Dec 5) now throws on every spike frame: the human deletes it in Studio.
