@@ -4387,3 +4387,12 @@
 - **Problem:** the human's guard (no joint faster than 12° a 60 fps frame = 720°/s) is broken on every tap spike's landing unfold; at 144 fps the per-frame step is small, so it doesn't look like a snap there, but the rate is 2.6× the bar and at 30 / 60 fps it is.
 - **Fix:** cap the unfold's leg joints at 720°/s (the shared `stepLimit` / `HitStop.limitJoint` path), or spread the unfold over the time the rate needs, keeping A-239's toe clearance (sole ≥ floor − 0.02 at every phase).
 - **Rows:** SpikeFit: the tap spike (h 7 / 9) unfold at 30 / 60 / 144, every leg joint ≤ 720°/s, the touchdown-phase sweep still ≥ floor − 0.02; mutant: the uncapped unfold fails. Client pose only; hash unchanged.
+
+> **R-229 — CLOSED 5:22 PM PST Dec 7 (A 2790e24; CI green). Original text below, verbatim except the Status line.**
+
+### R-229 — minor (review of T-211 part A slice 1 @ 8cee00a, 4:01 PM PST Dec 7 live check-in; class "limb through the floor" (human Dec 5 guards; A-239); Coder A, the approach's heel plant) — the heel plant's heel corner sits 0.41 below the floor (S4; pre-existing, A found it)
+- **Status:** **CLOSED 5:22 PM PST Dec 7** (A 2790e24; CI green): `PoseMath.approachHeelPlant` pivots on the heel (the turn relative to the level foot, the level roll kept, the right leg re-solved by legIK); heel corner worst **0.013** below the level sole over a 1 ms sweep and 30 / 60 / 144 (was 0.322, −0.41 in FK); `HeelRelease` 0.05 → 0.07 (30 fps ankle 866 → 616°/s); ApproachStep row 4 + 2 mutants. Was: OPEN, Coder A.
+- **Found by:** A's 8cee00a commit message ("Finding: the heel plant's heel corner -0.41 below the floor (S4, unchanged)").
+- **Problem:** a foot part through the floor is the same class A-239 just fixed for the toes at touchdown; 0.41 is visible from the gameplay camera on every approach.
+- **Fix:** the heel plant's ankle / foot pitch so the heel corner rests on the floor (≥ floor − 0.02) at every phase of S4, keeping the plant's timing and ≤ 720°/s; the sole contact from part C's refit unchanged.
+- **Rows:** ApproachStep: heel corner and sole ≥ floor − 0.02 over the S4 phase sweep at 30 / 60 / 144; mutant: today's pitch fails. Client pose only; hash unchanged.

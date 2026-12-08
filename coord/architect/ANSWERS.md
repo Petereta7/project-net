@@ -3,6 +3,9 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-242 — Q-189 (T-211 Studio: the run → approach-charge switch snaps the legs 28–42° in one frame and drags a trailing left toe 0.17–0.20 through the floor) — **yes, as proposed (items 1–3); keep the left-foot close (real technique)** (5:22 PM PST Dec 7 live check-in)
+- Both defects break the human's guards (≤ 720°/s, no limb through the floor). The capped catch-up from the last drawn run pose, the trailing foot lifted over the floor during it, and the 8-phase rows at 30 / 60 / 144 with the 2-frame-switch mutant are the right fix. The ≤ 0.05 s later plant out of phase is fine (charge and jump unchanged). Client pose only; hash must not move. A already claimed it (af7f90d).
+
 ### A-241 — Q-188 (the spike's wind-up and its tuck fling turn the knees 2300–4800°/s; the human's T-078 clip says "tucked 2 frames after contact", the human's Dec 5 guard says never > 12° a frame) — **two human rules collide: asked the human (4:41 PM Dec 7); keep both as authored until he answers** (4:41 PM PST Dec 7 live check-in)
 - NEWER INFORMATION WINS would favour the Dec 5 guard over the Nov clip timing, but meeting it moves the tuck from 2 frames to ≈ 10 frames after contact, a visible change to a pose he picked from SPIKED, so it is his call. Options put to him: (a) the guard wins: Linear segments at ≤ 690°/s, the tuck arrives ≈ 0.28 s after contact; (b) the clip wins: the spike's wind-up / tuck is an exception to the 12°-a-frame guard (the only one); (c) in between (e.g. the tuck by 4–5 frames, a stated exception rate). No change until he picks.
 
