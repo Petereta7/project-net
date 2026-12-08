@@ -1,0 +1,10 @@
+PASS  docs/art/vfx/pass5/thump_ring_net_2x2_v2.png  (2x2, cell 512x512, pad 16px)
+  W last visible frame still has > 50% of the peak's ink: the effect pops off instead of eroding into fragments
+  hidden RGB: 800260 alpha-0 px, 0 white, 800260 non-white (bleed/other); mip fringe p5/p95 by level: L1 -0.004/+0.020, L2 -0.013/+0.026, L3 -0.054/+0.019
+  drawings: 1 unique runs, holds [4]; 55.0 ms/cell
+  contrast (best tone vs bg): sky top 5.0, sky mid 8.0, sky horizon 11.8, wood near 6.0, wood far 10.2, court line 15.9, out floor 4.3
+  frame  cover%  energy%  soft  edge_px  bbox
+      1    23.7     21.3   5.0       28  (28, 49, 483, 463)
+      2    23.7     21.3   5.0       28  (28, 49, 483, 463)
+      3    23.7     21.3   5.0       28  (28, 49, 483, 463)
+      4    23.7     21.3   5.0       28  (28, 49, 483, 463)

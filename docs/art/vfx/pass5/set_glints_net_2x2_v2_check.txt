@@ -1,0 +1,12 @@
+PASS  docs/art/vfx/pass5/set_glints_net_2x2_v2.png  (2x2, cell 512x512, pad 16px)
+  W peak at frame 3 of 4: impacts read best when they peak in the first 25-40% (anticipation is short, the hit is early)
+  W last visible frame still has > 50% of the peak's ink: the effect pops off instead of eroding into fragments
+  W soft edges in frames [1, 2, 3, 4] (> 6 partial-alpha px per edge px; crisp art measures ~3): the anime look needs hard edges; keep any feather under ~1 px
+  hidden RGB: 947050 alpha-0 px, 3093 white, 943957 non-white (bleed/other); mip fringe p5/p95 by level: L1 -0.002/+0.035, L2 -0.006/+0.045, L3 -0.025/+0.045
+  drawings: 4 unique runs, holds [1, 1, 1, 1]; 55.0 ms/cell
+  contrast (best tone vs bg): sky top 4.4, sky mid 7.0, sky horizon 10.3, wood near 5.2, wood far 8.9, court line 13.9, out floor 4.4
+  frame  cover%  energy%  soft  edge_px  bbox
+      1     9.2      7.9   6.1       28  (51, 30, 457, 483)
+      2    10.0      8.5   6.3       67  (67, 89, 443, 404)
+      3    10.9      9.5   6.1       36  (90, 36, 430, 451)
+      4     8.7      7.5   6.8       89  (91, 110, 422, 402)

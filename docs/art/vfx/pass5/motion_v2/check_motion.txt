@@ -1,0 +1,59 @@
+PASS  9 textures, 2 spec file(s), 42 layers: 0 FAIL, 15 WARN
+  WARN W1 motion.json:spike_perfect layer core: reads as a sticker: a single drawing (no flipbook) whose only change over its 40 ms life is uniform scale / fade (moves 0% of its size, turns 0 deg, squash and colour constant). Give it Speed + Drag, RotSpeed, Squash over life, or real flipbook frames.
+  WARN W2 motion.json:spike_perfect layer star: OneShot 16 cells in 220 ms = 13.8 ms each: a 30 fps client never draws cells 2,4,6-7,9,11-12,14,16 (9 of 16; 8 of 15 drawings lost), emitted on a frame; at 60 fps it skips 6,12
+  WARN W2 motion.json:jump_serve layer star: OneShot 16 cells in 220 ms = 13.8 ms each: a 30 fps client never draws cells 2,4,6-7,9,11-12,14,16 (9 of 16; 9 of 16 drawings lost), emitted on a frame; at 60 fps it skips 6,12
+  WARN W4 motion.json:stuff_block layer band: "Cells": [1, 2, 3] is not a Roblox feature: Random picks from every cell of the sheet. Bake these cells into their own sheet (or a Custom layout).
+  WARN W2 motion.json:stuff_block layer star: OneShot 16 cells in 220 ms = 13.8 ms each: a 30 fps client never draws cells 2,4,6-7,9,11-12,14,16 (9 of 16; 9 of 16 drawings lost), emitted on a frame; at 60 fps it skips 6,12
+  WARN W4 motion.json:soft_block layer band: "Cells": [4] is not a Roblox feature: Random picks from every cell of the sheet. Bake these cells into their own sheet (or a Custom layout).
+  WARN W2 motion.json:dive layer dust: OneShot 16 cells in 320 ms = 20.0 ms each: a 30 fps client never draws cells 3,5,8,10,13,15 (6 of 16; 6 of 16 drawings lost), emitted on a frame; 60 fps shows every cell
+  WARN W2 motion.json:float_serve layer pop: OneShot 4 cells in 100 ms = 25.0 ms each: a 30 fps client never draws cells 4 (1 of 4; 1 of 4 drawings lost), emitted on a frame; 60 fps shows every cell
+  WARN W2 motion_v2.json:spike_perfect layer star: OneShot 16 cells in 220 ms = 13.8 ms each: a 30 fps client never draws cells 2,4,6-7,9,11-12,14,16 (9 of 16; 8 of 15 drawings lost), emitted on a frame; at 60 fps it skips 6,12
+  WARN W2 motion_v2.json:spike_perfect_side layer star: OneShot 16 cells in 220 ms = 13.8 ms each: a 30 fps client never draws cells 2,4,6-7,9,11-12,14,16 (9 of 16; 8 of 15 drawings lost), emitted on a frame; at 60 fps it skips 6,12
+  WARN W2 motion_v2.json:spike_remote layer star: OneShot 16 cells in 180 ms = 11.2 ms each: a 30 fps client never draws cells 2,4-5,7-8,10-11,13-14,16 (10 of 16; 9 of 15 drawings lost), emitted on a frame; at 60 fps it skips 4,7,10,13,16
+  WARN W2 motion_v2.json:jump_serve layer star: OneShot 16 cells in 220 ms = 13.8 ms each: a 30 fps client never draws cells 2,4,6-7,9,11-12,14,16 (9 of 16; 8 of 15 drawings lost), emitted on a frame; at 60 fps it skips 6,12
+  WARN W2 motion_v2.json:stuff_block layer star: OneShot 16 cells in 220 ms = 13.8 ms each: a 30 fps client never draws cells 2,4,6-7,9,11-12,14,16 (9 of 16; 8 of 15 drawings lost), emitted on a frame; at 60 fps it skips 6,12
+  WARN W2 motion_v2.json:dive layer dust: OneShot 16 cells in 300 ms = 18.8 ms each: a 30 fps client never draws cells 3,5,7,10,12,14,16 (7 of 16; 7 of 16 drawings lost), emitted on a frame; 60 fps shows every cell
+  WARN W2 motion_v2.json:float_serve layer pop: OneShot 4 cells in 100 ms = 25.0 ms each: a 30 fps client never draws cells 4 (1 of 4; 1 of 4 drawings lost), emitted on a frame; 60 fps shows every cell
+  info motion.json:spike_perfect layer star: RotationFrame v_out puts the cell's +x along the ball; the art is aimed +6 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion.json:spike_perfect layer sparks: single drawing (no flipbook); in motion because it moves 882% of its size, colour changes
+  info motion.json:spike_perfect layer ink: single drawing (Random = one cell per particle); in motion because it moves 82% of its size
+  info motion.json:spike_perfect layer ink: RotationFrame v_out puts the cell's +x along the ball; the art is aimed -1 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion.json:jump_serve layer star: RotationFrame v_out puts the cell's +x along the ball; the art is aimed +25 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion.json:jump_serve layer sparks: single drawing (no flipbook); in motion because it moves 808% of its size, colour changes
+  info motion.json:stuff_block layer band: single drawing (Random = one cell per particle); in motion because it squash changes 0.45, colour changes
+  info motion.json:stuff_block layer star: RotationFrame v_out puts the cell's +x along the ball; the art is aimed +25 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion.json:stuff_block layer ink: single drawing (Random = one cell per particle); in motion because it moves 71% of its size
+  info motion.json:stuff_block layer ink: RotationFrame v_out puts the cell's +x along the ball; the art is aimed -1 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion.json:soft_block layer band: single drawing (Random = one cell per particle); in motion because it moves 17% of its size, squash changes 0.35, colour changes
+  info motion.json:receive layer ring: single drawing (all 4 cells are one drawing); in motion because it moves 20% of its size, turns ~45 deg, colour changes
+  info motion.json:dive layer ring: single drawing (all 4 cells are one drawing); in motion because it moves 23% of its size, turns ~45 deg, colour changes
+  info motion.json:set_perfect layer glints: single drawing (Random = one cell per particle); in motion because it moves 210% of its size, turns ~25 deg, colour changes
+  info motion_v2.json:spike_perfect layer star: RotationFrame v_out puts the cell's +x along the ball; the art is aimed +6 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion_v2.json:spike_perfect layer sparks: single drawing (no flipbook); in motion because it moves 790% of its size, colour changes
+  info motion_v2.json:spike_perfect layer ink: single drawing (Random = one cell per particle); in motion because it moves 82% of its size
+  info motion_v2.json:spike_perfect layer ink: RotationFrame v_out puts the cell's +x along the ball; the art is aimed -0 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion_v2.json:spike_perfect_side layer star: RotationFrame v_out puts the cell's +x along the ball; the art is aimed +6 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion_v2.json:spike_perfect_side layer sparks: single drawing (no flipbook); in motion because it moves 790% of its size, colour changes
+  info motion_v2.json:spike_perfect_side layer ink: single drawing (Random = one cell per particle); in motion because it moves 82% of its size
+  info motion_v2.json:spike_perfect_side layer ink: RotationFrame v_out puts the cell's +x along the ball; the art is aimed -0 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion_v2.json:spike_remote layer star: RotationFrame v_out puts the cell's +x along the ball; the art is aimed +6 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion_v2.json:spike_remote layer sparks: single drawing (no flipbook); in motion because it moves 891% of its size, colour changes
+  info motion_v2.json:jump_serve layer star: RotationFrame v_out puts the cell's +x along the ball; the art is aimed +27 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion_v2.json:jump_serve layer sparks: single drawing (no flipbook); in motion because it moves 808% of its size, colour changes
+  info motion_v2.json:stuff_block layer star: RotationFrame v_out puts the cell's +x along the ball; the art is aimed +27 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion_v2.json:stuff_block layer ink: single drawing (Random = one cell per particle); in motion because it moves 71% of its size
+  info motion_v2.json:stuff_block layer ink: RotationFrame v_out puts the cell's +x along the ball; the art is aimed -0 deg (ccw) from +x (mean direction from its origin, peak frame)
+  info motion_v2.json:receive layer ring: single drawing (all 4 cells are one drawing); in motion because it moves 32% of its size, colour changes
+  info motion_v2.json:receive_remote layer ring: single drawing (all 4 cells are one drawing); in motion because it moves 48% of its size, colour changes
+  info motion_v2.json:jump_takeoff layer swirl: single drawing (all 4 cells are one drawing); in motion because it turns ~30 deg, colour changes
+  info motion_v2.json:dive layer ring: single drawing (all 4 cells are one drawing); in motion because it moves 32% of its size, colour changes
+  info motion_v2.json:set_perfect layer glints: single drawing (Random = one cell per particle); in motion because it moves 210% of its size, turns ~25 deg, colour changes
+  uses ball_trail_net_strip_v2.png: motion_v2.json:jump_serve, motion_v2.json:spike_perfect, motion_v2.json:spike_perfect_side
+  uses block_band_net_2x2_v2.png: motion_v2.json:soft_block, motion_v2.json:stuff_block
+  uses dive_dust_net_4x4_v2.png: motion_v2.json:dive
+  uses ink_flecks_net_2x2_v2.png: motion_v2.json:spike_perfect, motion_v2.json:spike_perfect_side, motion_v2.json:stuff_block
+  uses serve_pop_net_2x2_v2.png: motion_v2.json:float_serve
+  uses set_glints_net_2x2_v2.png: motion_v2.json:set_perfect
+  uses spike_star_aimed_12_net_4x4_v2.png: motion_v2.json:jump_serve, motion_v2.json:stuff_block
+  uses spike_star_aimed_13_net_4x4_v2.png: motion_v2.json:spike_perfect, motion_v2.json:spike_perfect_side, motion_v2.json:spike_remote
+  uses thump_ring_net_2x2_v2.png: motion_v2.json:dive, motion_v2.json:jump_takeoff, motion_v2.json:receive, motion_v2.json:receive_remote
