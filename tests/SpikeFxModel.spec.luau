@@ -67,6 +67,12 @@
 --   the floater's pop burst) + the main layer's peak studs at charge 1 / 0 and distance 0 / far. Mutants (killed,
 --   .cache/t251-mut.py, restored): the burst for every kind; a set ring; `/ 4` restored; the charge scale not
 --   normalised at 1; the marker spark restored; the Remote sub-row ignored (FeedbackMath); the net ring only with a band.
+-- T-251 slice 2 + T-256 part C item 2 (Coder C, 2026-12-08): rows 11 / 13 / 15 re-pinned (spike perfect 5 sparks + 3
+--   lingering, stuff 4 + 3, jump serve 4 + 3; a set perfect = 2 glints, a feint nothing; receive perfect / good + 2 puffs;
+--   a dive + 4 dust (remote 3)); row 16 = the touch-only layers (Config.Anim.Fx.Layers.Touch): well-formed, each at its
+--   own absolute studs / lifetime (x the Remote Scale, never the burst's mul / life), Linger's 0.2-0.4 s spread and drag,
+--   LightEmission 0 on the bodies, the fan per row field, the gates (Puff / Dust on the input frame, Glint / Linger on
+--   the graded echo), the rig budget, and the view pins (Init builds them, Grid2x2, shape.mul / ownLife in fire).
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   T-188 part A (hand-run 2026-12-06): (a1) touchView sparks on `layers.burst` instead of the graded stage; (a2) the core
 --   without the sparkle check; (a3) FloorRing on every burst; (a4) the marker spark ignored; (a5) spread putting the
@@ -484,13 +490,19 @@ return function(test)
 		-- own echo in time: the graded layer only
 		local e = SpikeFxModel.touchView("echo", tier("Spike", fast, "perfect", true), echo, nil, 1, 1, OWN)
 		n = names(e)
-		expect.equal(n.Sparks, 8, "spike perfect: 8 sparks")
+		expect.equal(n.Sparks, 5, "spike perfect: 5 sparks (T-256 item 2: + 3 lingering)")
+		expect.equal(n.Linger, 3, "spike perfect: 3 lingering sparks")
 		expect.equal(n.ImpactCore, 1, "spike perfect: the white core")
 		expect.equal(n.ImpactBurst, nil, "echo: no second burst")
 		expect.equal(
-			SpikeFxModel.touchView("echo", tier("Set", 50, "perfect", true), echo, nil, 1, nil, OWN),
+			names(SpikeFxModel.touchView("echo", tier("Set", 50, "perfect", true), echo, nil, 1, nil, OWN)).Glint,
+			2,
+			"T-251 slice 2 set perfect: the 2 glints only (was 4 sparkles)"
+		)
+		expect.equal(
+			SpikeFxModel.touchView("echo", tier("Set", 50, "good", true), echo, nil, 1, nil, OWN),
 			nil,
-			"T-251 set perfect: nothing on the rigs (was 4 sparkles)"
+			"T-251 set good: nothing on the rigs (the ribbon: slice 3)"
 		)
 		expect.equal(
 			SpikeFxModel.touchView("echo", tier("Spike", fast, "perfect", true), late, nil, 1, 1, OWN),
@@ -506,8 +518,8 @@ return function(test)
 		-- whole: block stuff
 		n = names(SpikeFxModel.touchView("echo", tier("Block", fast, "stuff", true), whole, nil, 1, nil, OWN))
 		expect.truthy(
-			n.ImpactBurst == 1 and n.ImpactCore == 1 and n.Sparks == 6,
-			"stuff: burst + core + 6 sparks"
+			n.ImpactBurst == 1 and n.ImpactCore == 1 and n.Sparks == 4 and n.Linger == 3,
+			"stuff: burst + core + 4 sparks + 3 lingering (T-256 item 2; was 6 sparks)"
 		)
 		expect.equal(n.ShockRing, 1, "stuff: the net-plane shock ring (slice 2)")
 		expect.equal(n.FloorRing, nil, "stuff: no floor ring")
@@ -581,7 +593,7 @@ return function(test)
 			SpikeFxModel.touchView("echo", tier("Spike", fast, "perfect", true), echo, nil, 1, 1, noFlash)
 		)
 		expect.equal(n.ImpactCore, nil, "Flash off: no core")
-		expect.equal(n.Sparks, 8, "Flash off: the sparks stay")
+		expect.equal(n.Sparks, 5, "Flash off: the sparks stay")
 		local low: FxMath.Viewer = { own = true, impact = true, flash = true, quality = 1 }
 		for _, em in
 			(
@@ -947,7 +959,7 @@ return function(test)
 		end
 		local rig = SpikeFxModel.sparkFan(sparksLayer)
 		expect.equal(rig, math.max(sparksLayer.Count, maxRow), "sparkFan = the largest row's sparks")
-		expect.equal(rig, 8, "sparkFan 8 today")
+		expect.equal(rig, 5, "sparkFan 5 today (T-256 item 2: spike perfect 8 -> 5 + 3 lingering)")
 		expect.equal(
 			SpikeFxModel.fan(sparksLayer.Count, rig),
 			sparksLayer.Count,
@@ -966,7 +978,7 @@ return function(test)
 		for i = 1, #d0 do
 			expect.near((d1[i] - d0[i]).Magnitude, 0, 1e-12, `recipe spark dir {i} unchanged`)
 		end
-		expect.equal(SpikeFxModel.fan(8, rig), 8, "perfect: 8 rays")
+		expect.equal(SpikeFxModel.fan(5, rig), 5, "perfect: 5 rays")
 		expect.equal(SpikeFxModel.fan(1, rig), 1, "marker: 1")
 		expect.equal(SpikeFxModel.fan(0, rig), 1, "0 -> 1")
 		expect.equal(SpikeFxModel.fan(12, rig), rig, "clamped to the rig")
@@ -1148,26 +1160,28 @@ return function(test)
 		end
 		-- the own screen (whole: the input frame + the graded echo), PER_ACTION.md's "Own view"
 		local OWN_TABLE = {
-			{ "Spike", "perfect", "FloorRingx1 ImpactBurstx1 ImpactCorex1 ShockRingx1 Sparksx8" },
-			{ "Spike", "good", "ImpactBurstx1 Sparksx5" },
+			{ "Spike", "perfect", "FloorRingx1 ImpactBurstx1 ImpactCorex1 Lingerx3 ShockRingx1 Sparksx5" },
+			{ "Spike", "good", "ImpactBurstx1 Lingerx3 Sparksx5" },
 			{ "Spike", "late", "ImpactBurstx1" },
-			{ "JumpServe", "perfect", "ImpactBurstx1 ImpactCorex1 ShockRingx1 Sparksx5" },
-			{ "JumpServe", "good", "ImpactBurstx1 Sparksx3" },
+			{ "JumpServe", "perfect", "ImpactBurstx1 ImpactCorex1 Lingerx3 ShockRingx1 Sparksx4" },
+			{ "JumpServe", "good", "ImpactBurstx1 Lingerx3 Sparksx3" },
 			{ "JumpServe", "late", "ImpactBurstx1" },
 			{ "Serve", "perfect", "ImpactBurstx1" }, -- the floater's pop
-			{ "Block", "stuff", "ImpactBurstx1 ImpactCorex1 ShockRingx1 Sparksx6" },
+			{ "Block", "stuff", "ImpactBurstx1 ImpactCorex1 Lingerx3 ShockRingx1 Sparksx4" },
 			{ "Block", "soft", "ShockRingx1" },
-			{ "Set", "perfect", "" },
+			{ "Set", "perfect", "Glintx2" }, -- T-251 slice 2 (the ribbon: slice 3)
 			{ "Set", "good", "" },
 			{ "Set", "late", "" },
 			{ "Feint", "perfect", "" },
-			{ "Receive", "perfect", "ShockRingx1" },
+			{ "Receive", "perfect", "Puffx2 ShockRingx1" },
+			{ "Receive", "good", "Puffx2 ShockRingx1" },
 			{ "Receive", "late", "ShockRingx1" },
-			{ "Dig", "perfect", "ShockRingx1" },
-			{ "Dive", "hard", "ShockRingx1" },
+			{ "Dig", "perfect", "Puffx2 ShockRingx1" },
+			{ "Dive", "hard", "Dustx4 ShockRingx1" },
+			{ "Dive", "soft", "Dustx4 ShockRingx1" },
 		}
 		for _, c in OWN_TABLE do
-			local speed = if c[2] == "hard" then 95 else 60
+			local speed = if c[2] == "hard" then 95 elseif c[2] == "soft" then 30 else 60
 			local t = FeedbackMath.impactTier(c[1], speed, c[2], true, 10) :: FeedbackMath.ImpactTier
 			local got = sig(SpikeFxModel.touchView("echo", t, whole, nil, 1, 1, OWN))
 			expect.equal(got, c[3], `own {c[1]} {c[2]}`)
@@ -1186,7 +1200,8 @@ return function(test)
 			{ "Feint", 200, "" },
 			{ "Receive", 95, "ShockRingx1" },
 			{ "Dig", 30, "ShockRingx1" },
-			{ "Dive", 95, "ShockRingx1" },
+			{ "Dive", 95, "Dustx3 ShockRingx1" }, -- "the ring + 3 dust puffs"
+			{ "Dive", 30, "Dustx3 ShockRingx1" },
 		}
 		for _, c in REMOTE_TABLE do
 			local t = FeedbackMath.impactTier(c[1], c[2], c[4], false, 10) :: FeedbackMath.ImpactTier
@@ -1221,7 +1236,28 @@ return function(test)
 						end
 						local at = `{kind} {g} {speed} {st[1]}`
 						if kind == "Set" or kind == "Feint" then
-							expect.equal(view, nil, `{at}: a set draws nothing`)
+							-- T-251 slice 2: a set draws only its glints (own perfect); a feint nothing
+							for name in n do
+								expect.equal(name, "Glint", `{at}: a set draws no burst, ring or spark`)
+							end
+							if kind == "Feint" or st[1] == "remote" or t.tier ~= "perfect" then
+								expect.equal(view, nil, `{at}: nothing (only an own perfect set glints)`)
+							end
+						end
+						if kind == "Receive" or kind == "Dig" or kind == "Dive" then
+							expect.truthy(
+								not n.Linger and not n.Glint,
+								`{at}: no lingering sparks, no glints`
+							)
+						end
+						if n.Linger then
+							local ok = st[1] ~= "remote"
+								and (
+									kind == "Spike"
+									or kind == "JumpServe"
+									or (kind == "Block" and t.tier == "stuff")
+								)
+							expect.truthy(ok, `{at}: lingers only on an own spike / jump serve / stuff`)
 						end
 						if kind == "Receive" or kind == "Dig" or kind == "Dive" then
 							expect.truthy(not n.ImpactBurst and not n.Sparks, `{at}: no star, no sparks`)
@@ -1283,5 +1319,203 @@ return function(test)
 			)
 		end
 		expect.truthy(compMax <= 1.4 and FxMath.chargeScale(1) <= 1.15, "the pass-3 caps stay")
+	end)
+
+	test("16. T-251 slice 2 / T-256 item 2: the touch-only layers (glints, puffs, dust, linger)", function()
+		local touch = FxMath.layers("Touch")
+		local names = {}
+		for _, l in touch do
+			table.insert(names, l.Name)
+			-- well-formed: what the view's makeEmitter / place read
+			expect.truthy(FX.Textures[l.Texture] ~= nil, `{l.Name}: a Textures key`)
+			expect.truthy(FxMath.textureKey(l) ~= nil, `{l.Name}: a sheet to draw`)
+			expect.truthy(l.Flipbook == "None" or l.Flipbook == "Grid2x2", `{l.Name} flipbook`)
+			expect.truthy(l.EmitAt >= 0 and l.Rate == nil, `{l.Name}: a one-shot emit`)
+			expect.truthy(l.SpreadDeg ~= nil and l.SpreadDeg[1] <= l.SpreadDeg[2], `{l.Name}: a fanned cone`)
+			expect.truthy(
+				not l.Fades and not l.Scaled,
+				`{l.Name}: own lifetime / size (no Spike.Life, no BurstScale)`
+			)
+			local _, hi = FxMath.lifetimeRange(l)
+			expect.truthy(hi <= 0.4 + 1e-9, `{l.Name}: <= 0.4 s`)
+			-- T-256 item 3: LightEmission > 0 only on the glints / sparks; the bodies alpha-blended
+			if l.Name == "Puff" or l.Name == "Dust" then
+				expect.equal(l.LightEmission, 0, `{l.Name}: a body, LightEmission 0`)
+			end
+		end
+		expect.equal(table.concat(names, " "), "Glint Puff Dust Linger", "the four layers")
+		local glint = FxMath.layer("Touch", "Glint") :: FxMath.Layer
+		local puff = FxMath.layer("Touch", "Puff") :: FxMath.Layer
+		local dust = FxMath.layer("Touch", "Dust") :: FxMath.Layer
+		local linger = FxMath.layer("Touch", "Linger") :: FxMath.Layer
+		-- PER_ACTION's numbers
+		expect.near(SpikeFxModel.peak(glint), 0.3, 1e-9, "glints 0.3 studs")
+		expect.near(FxMath.lifetime(glint), 0.12, 1e-9, "glints 0.12 s")
+		expect.near(SpikeFxModel.peak(puff), 0.8, 1e-9, "puffs 0.8 studs")
+		expect.near(1 - puff.Transparency[1][2], 0.6, 1e-9, "puffs alpha 0.6")
+		expect.truthy(SpikeFxModel.peak(dust) >= 1 and SpikeFxModel.peak(dust) <= 1.5, "dust 1-1.5 studs")
+		expect.near(FxMath.lifetime(dust), 0.35, 1e-9, "dust 0.35 s (Architect ruling 2)")
+		expect.equal(dust.Along, "Up", "dust on the floor, out along it")
+		local lo, hi = FxMath.lifetimeRange(linger)
+		expect.truthy(lo >= 0.2 - 1e-9 and hi <= 0.4 + 1e-9 and hi - lo >= 0.15, "linger 0.2-0.4 s, mixed")
+		expect.truthy(
+			hi > FxMath.lifetime(FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer),
+			"outlives the burst"
+		)
+		expect.truthy((linger.Drag or 0) > 0, "linger: drag so they slow")
+		expect.truthy(linger.EmitAt > 0, "linger: after the burst")
+
+		-- through the real touchView: absolute studs / lifetimes, x the Remote Scale only
+		local whole = FeedbackMath.wholeLayers()
+		local predict = FeedbackMath.confirmLayers("predict")
+		local echo = FeedbackMath.confirmLayers("echo", 0.05)
+		local function view(
+			kind: string,
+			g: string?,
+			own: boolean,
+			layers: any,
+			speed: number?,
+			scale: number?
+		)
+			local t = FeedbackMath.impactTier(kind, speed or 60, g, own, 10) :: FeedbackMath.ImpactTier
+			return SpikeFxModel.touchView(
+				if own then "echo" else "remote",
+				t,
+				layers,
+				nil,
+				scale or 1,
+				1,
+				if own then OWN else REMOTE
+			),
+				t
+		end
+		local function count(v: SpikeFxModel.TouchView?, name: string): number
+			for _, e in (if v then v.plan else {}) :: { FxMath.Emit } do
+				if e.layer.Name == name then
+					return e.count
+				end
+			end
+			return 0
+		end
+		local function studs(v: SpikeFxModel.TouchView, layer: FxMath.Layer, dist: number?): number
+			local sh = v.shapes[layer.Name]
+			local p =
+				SpikeFxModel.props(layer, { own = true, dist = dist or 0, aligned = false, mul = sh.mul })
+			local m = 0
+			for _, k in p.size do
+				m = math.max(m, k[2])
+			end
+			return m
+		end
+		local sp = view("Spike", "perfect", true, whole) :: SpikeFxModel.TouchView
+		expect.equal(count(sp, "Linger"), 3, "spike perfect: 3 lingering")
+		expect.near(studs(sp, linger), SpikeFxModel.peak(linger), 1e-9, "linger at its own studs")
+		local js = view("JumpServe", "perfect", true, whole) :: SpikeFxModel.TouchView
+		expect.near(js.mul, 0.8, 1e-9, "the jump serve's burst mul 4.4 / 5.5")
+		expect.near(studs(js, linger), SpikeFxModel.peak(linger), 1e-9, "linger not x the burst's mul")
+		expect.truthy(sp.shapes.Linger.ownLife == true, "linger keeps its own lifetime")
+		expect.near(
+			studs(sp, linger, 1000),
+			SpikeFxModel.peak(linger) * FX.DistanceComp.Max,
+			1e-9,
+			"x DistanceComp far"
+		)
+		local set = view("Set", "perfect", true, whole) :: SpikeFxModel.TouchView
+		expect.equal(count(set, "Glint"), 2, "set perfect: 2 glints")
+		expect.near(
+			studs(set, glint),
+			0.3,
+			1e-9,
+			"glints 0.3 studs (not the ribbon width / the burst's peak)"
+		)
+		expect.equal(set.palette, "Set", "glints in the set palette")
+		expect.equal(
+			view("Set", "perfect", true, predict),
+			nil,
+			"glints on the graded echo, not the input frame"
+		)
+		expect.equal(count(view("Set", "perfect", true, echo), "Glint"), 2, "the echo in time: glints")
+		local rc = view("Receive", "perfect", true, predict) :: SpikeFxModel.TouchView
+		expect.equal(count(rc, "Puff"), 2, "receive: the puffs on the input frame")
+		expect.near(studs(rc, puff), 0.8, 1e-9, "puffs 0.8 studs")
+		expect.equal(count(view("Receive", "late", true, whole), "Puff"), 0, "receive late: the ring only")
+		local dv = view("Dive", nil, true, predict, 95) :: SpikeFxModel.TouchView
+		expect.equal(count(dv, "Dust"), 4, "dive: 4 dust puffs (3-5)")
+		expect.near(studs(dv, dust), SpikeFxModel.peak(dust), 1e-9, "dust at its own studs")
+		local rally = view("Dive", nil, true, predict, 95, 1.2) :: SpikeFxModel.TouchView
+		expect.near(studs(rally, dust), SpikeFxModel.peak(dust) * 1.2, 1e-9, "x the rally scale")
+		local rdv, rt = view("Dive", nil, false, predict, 95)
+		expect.equal(count(rdv, "Dust"), 3, "others: 3 dust puffs")
+		expect.near(
+			studs(rdv :: SpikeFxModel.TouchView, dust),
+			SpikeFxModel.peak(dust) * rt.scale,
+			1e-9,
+			"remote dust x the tier's scale"
+		)
+		expect.near(
+			rt.scale,
+			rt.size / Config.Feedback.Impact.Rows.Dive.hard.Size,
+			1e-9,
+			"scale = size / row size"
+		)
+		-- far away the MinPixels floor lifts the remote size: the dust follows it
+		local far = FeedbackMath.impactTier("Dive", 95, nil, false, 80) :: FeedbackMath.ImpactTier
+		expect.truthy(
+			far.scale > 0.6 + 1e-3,
+			`far remote dive scale {far.scale} > the Remote Scale (MinPixels)`
+		)
+		expect.near(
+			far.scale,
+			far.size / Config.Feedback.Impact.Rows.Dive.hard.Size,
+			1e-9,
+			"far: size / row size"
+		)
+		local _, ot = view("Dive", nil, true, predict, 95)
+		expect.near(ot.scale, 1, 1e-9, "own scale 1")
+		-- others: never lingering, never glints, never puffs
+		for _, kind in { "Spike", "JumpServe", "Block", "Set", "Receive" } do
+			for _, speed in { 0, 60, 130, 200 } do
+				local v = view(kind, if kind == "Block" then "stuff" else nil, false, predict, speed)
+				expect.equal(
+					count(v, "Linger") + count(v, "Glint") + count(v, "Puff"),
+					0,
+					`remote {kind} {speed}`
+				)
+			end
+		end
+		-- the fan: one emitter per particle of the largest row count; a Remote sub-row never counts more (R3)
+		for kindName, rs in Config.Feedback.Impact.Rows :: any do
+			for tierName, row in rs do
+				for _, f in { "Sparks", "Glints", "Puffs", "Dust", "Linger" } do
+					local r = row.Remote and row.Remote[f]
+					if r ~= nil then
+						expect.truthy(r <= (row[f] or 0), `{kindName}.{tierName}.Remote.{f} <= the row's`)
+					end
+				end
+			end
+		end
+		expect.equal(SpikeFxModel.sparkFan(glint), 2, "glint fan 2")
+		expect.equal(SpikeFxModel.sparkFan(puff), 2, "puff fan 2")
+		expect.equal(SpikeFxModel.sparkFan(dust), 4, "dust fan 4")
+		expect.equal(SpikeFxModel.sparkFan(linger), 3, "linger fan 3")
+		-- the rigs: <= Spike.MaxAlive alive at once on the worst own touch (spike perfect, whole)
+		local peak = 0
+		for i = 0, 240 do
+			peak = math.max(peak, FxMath.aliveAt(sp.plan, i / 240))
+		end
+		expect.truthy(peak <= FX.Spike.MaxAlive and peak <= 12, `spike perfect alive peak {peak} <= 12`)
+		expect.truthy(FxMath.endTime(sp.plan) >= hi, "the rig is held until the lingering sparks die")
+
+		-- the view pins
+		local src = fs.readFile("src/client/Controllers/SpikeFx.luau")
+		expect.truthy(
+			string.find(src, 'for _, layer in FxMath.layers("Touch") do', 1, true) ~= nil,
+			"Init builds them"
+		)
+		expect.truthy(string.find(src, "ParticleFlipbookLayout.Grid2x2", 1, true) ~= nil, "Grid2x2 puffs")
+		expect.truthy(
+			string.find(src, "elseif shot.life ~= 1 and not (shape and shape.ownLife) then", 1, true) ~= nil,
+			"ownLife skips the touch's life"
+		)
 	end)
 end

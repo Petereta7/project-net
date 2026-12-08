@@ -378,9 +378,11 @@ return function(test)
 			string.find(impact, "FxMath.chargeScale(FxMath.contactCharge(vOut))", 1, true) ~= nil,
 			"the impact x chargeScale for every viewer"
 		)
-		-- T-188 part A: the shot's mul goes to props (T-251: no marker sparkMul / shape mul any more: every layer x shot.mul)
+		-- T-188 part A: the shot's mul goes to props (T-251 slice 2: a touch-only layer's own shape.mul instead)
 		expect.truthy(
-			string.find(spike, "aligned = shot.aligned, mul = shot.mul }", 1, true) ~= nil,
+			string.find(spike, "local mul = if shape and shape.mul then shape.mul else shot.mul", 1, true)
+					~= nil
+				and string.find(spike, "aligned = shot.aligned, mul = mul }", 1, true) ~= nil,
 			"the multiplier reaches props"
 		)
 	end)

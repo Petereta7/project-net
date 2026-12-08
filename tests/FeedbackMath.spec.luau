@@ -297,7 +297,8 @@ return function(test)
 		end
 		expect.near(tops[1].size, 5.5, 1e-9, "spike perfect: 5.5 studs (T-256: absolute)")
 		expect.near(tops[2].size, 5.5 * 0.8, 1e-9, "jump serve perfect: spike x 0.8")
-		expect.equal(tops[1].sparks, 8, "spike perfect 8 sparks")
+		expect.equal(tops[1].sparks, 5, "spike perfect 5 sparks (T-256 item 2: + 3 lingering)")
+		expect.equal(tops[1].linger, 3, "spike perfect 3 lingering sparks")
 		expect.equal(tops[1].holdFrames, 3, "spike perfect at p 0: floor(2 x 1.5) = 3 (T-188 part C)")
 		expect.truthy(tops[1].ring and tops[1].floor, "spike perfect: + the thin ring and the floor ring")
 		expect.truthy(tops[2].ring and not tops[2].floor, "jump serve perfect: the ring, no floor ring")
@@ -324,6 +325,44 @@ return function(test)
 		)
 		local float = own("Serve", "perfect")
 		expect.truthy(float.burst and not float.ring and float.size <= 0.9, "the floater: one 0.9-stud pop")
+		-- T-251 slice 2 / T-256 item 2: the touch-only layer counts (own, then every other player)
+		local COUNTS = {
+			-- kind, grade, speed, own { glints, puffs, dust, linger }, remote
+			{ "Set", "perfect", 60, { 2, 0, 0, 0 }, { 0, 0, 0, 0 } },
+			{ "Set", "good", 50, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },
+			{ "Feint", "perfect", 200, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } }, -- a feint on the set rows: nothing
+			{ "Receive", "perfect", 95, { 0, 2, 0, 0 }, { 0, 0, 0, 0 } },
+			{ "Receive", "good", 60, { 0, 2, 0, 0 }, { 0, 0, 0, 0 } },
+			{ "Receive", "late", 30, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },
+			{ "Dive", nil, 95, { 0, 0, 4, 0 }, { 0, 0, 3, 0 } },
+			{ "Dive", nil, 30, { 0, 0, 4, 0 }, { 0, 0, 3, 0 } },
+			{ "Spike", "perfect", 200, { 0, 0, 0, 3 }, { 0, 0, 0, 0 } },
+			{ "Spike", "good", 130, { 0, 0, 0, 3 }, { 0, 0, 0, 0 } },
+			{ "Spike", "late", 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },
+			{ "JumpServe", "perfect", 200, { 0, 0, 0, 3 }, { 0, 0, 0, 0 } },
+			{ "Block", "stuff", 0, { 0, 0, 0, 3 }, { 0, 0, 0, 0 } },
+			{ "Block", "soft", 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },
+			{ "Serve", nil, 100, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },
+		}
+		for _, c in COUNTS do
+			for i, isLocal in { true, false } do
+				local t = FeedbackMath.impactTier(c[1], c[3], c[2], isLocal, 10) :: FeedbackMath.ImpactTier
+				local want = c[3 + i]
+				local got = { t.glints, t.puffs, t.dust, t.linger }
+				for j = 1, 4 do
+					expect.equal(got[j], want[j], `{c[1]} {c[2] or ""} local {isLocal}: count {j}`)
+				end
+				if isLocal then
+					expect.near(t.scale, 1, 1e-9, `{c[1]}: own scale 1`)
+				else
+					-- <= 1: the MinPixels floor may lift a tiny row (the set's 0.35) back to its own size
+					expect.truthy(t.scale > 0 and t.scale <= 1, `{c[1]}: remote scale {t.scale} in (0, 1]`)
+					if c[1] == "Dive" then
+						expect.near(t.scale, 0.6, 1e-9, "a remote dive: the Remote Scale 0.6")
+					end
+				end
+			end
+		end
 	end)
 
 	test(

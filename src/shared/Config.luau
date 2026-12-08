@@ -1321,7 +1321,9 @@ local Config = {
 		-- T-251 (docs/art/vfx/pass3/PER_ACTION.md): each row names the layers it draws and nothing else plays: Burst (the
 		-- needle burst: only the spike, the jump serve, the stuff, and the floater's 0.9-stud pop), Ring (the thin ring
 		-- across v_out: the receive's platform plane; NetRing = in the net plane instead), Floor (the floor ring), Band
-		-- (the burst squashed into a band), Dust (the dive's floor dust, T-251 slice 2). A set / feint draws no layer.
+		-- (the burst squashed into a band). T-251 slice 2 counts (Config.Anim.Fx.Layers.Touch, own absolute studs and
+		-- lifetimes, x the Remote Scale): Glints (the set's fingertip glints), Puffs (the receive's sideways puffs), Dust
+		-- (the dive's floor puffs), Linger (T-256 item 2: the forward sparks that outlive the burst). A feint draws nothing.
 		-- T-256 part C item 1: Size = absolute peak studs of the row's main layer (the burst, else the ring) at charge 1,
 		-- distance 0, BurstScale 1; Life = that layer's lifetime, s. Remote = what every other player (teammate or
 		-- opponent) sees: its fields replace the row's (Scale x Size; Sparks; Life; a layer flag false = not drawn).
@@ -1331,7 +1333,8 @@ local Config = {
 					perfect = {
 						HoldFrames = 4,
 						Size = 5.5, -- T-256 / PER_ACTION "needle burst 5.5 studs" (was 4 = x1 of the burst)
-						Sparks = 8,
+						Sparks = 5, -- T-256 item 2: 5 + Linger 3 + core / burst / 2 rings = 12 (was 8)
+						Linger = 3, -- T-256 item 2: the forward sparks that outlive the burst
 						Life = 0.22, -- T-251 (was 0.25)
 						Alpha = 1,
 						White = true,
@@ -1340,18 +1343,26 @@ local Config = {
 						Burst = true,
 						Ring = true,
 						Floor = true,
-						Remote = { Scale = 0.55, Life = 0.18, Sparks = 4, Ring = false, Floor = false }, -- T-251: <= 5 particles
+						Remote = {
+							Scale = 0.55,
+							Life = 0.18,
+							Sparks = 4,
+							Ring = false,
+							Floor = false,
+							Linger = 0,
+						}, -- T-251: <= 5 particles
 					}, -- T-188, §3 "Spike perfect"; T-251 "+ the thin ring and the floor ring"
 					good = {
 						HoldFrames = 3,
 						Size = 4.1, -- T-256 (5.5 x the old good / perfect, 3 / 4)
 						Sparks = 5,
+						Linger = 3, -- T-256 item 2
 						Life = 0.22,
 						Alpha = 1,
 						FlashFill = 0.7,
 						FlashFrames = 1,
 						Burst = true,
-						Remote = { Scale = 0.55, Life = 0.18 }, -- T-251 (sparks 5 -> 2)
+						Remote = { Scale = 0.55, Life = 0.18, Linger = 0 }, -- T-251 (sparks 5 -> 2); never lingering
 					}, -- T-188, §3 "Spike good"; T-251 "needles + sparks, no ring"
 					late = {
 						HoldFrames = 2,
@@ -1367,7 +1378,8 @@ local Config = {
 					stuff = {
 						HoldFrames = 3,
 						Size = 3.5, -- T-251 "the band 3.5 x 1.2"
-						Sparks = 6,
+						Sparks = 4, -- T-256 item 2: PER_ACTION "4-6 streaks"; 4 + Linger 3 + core / band / ring = 10 (was 6)
+						Linger = 3, -- T-256 item 2
 						Life = 0.2,
 						Alpha = 1,
 						White = true,
@@ -1378,7 +1390,7 @@ local Config = {
 						Band = true,
 						Ring = true,
 						NetRing = true, -- T-251: the ring in the net plane
-						Remote = { Scale = 0.6 }, -- T-251 "the same at x 0.6: decisive for both teams"
+						Remote = { Scale = 0.6, Sparks = 3, Linger = 0 }, -- T-251 "the same at x 0.6: decisive for both teams" (3 sparks kept)
 					}, -- T-188, §3 "Block stuff" (the ball goes down on the hitter's side)
 					soft = {
 						HoldFrames = 2,
@@ -1395,7 +1407,8 @@ local Config = {
 					perfect = {
 						HoldFrames = 3,
 						Size = 4.4, -- T-251 "spike class at x 0.8 (needles ~4.4 studs), no floor ring"
-						Sparks = 5,
+						Sparks = 4, -- T-256 item 2: 4 + Linger 3 + core / burst / ring = 10 (was 5)
+						Linger = 3, -- T-256 item 2
 						Life = 0.2,
 						Alpha = 1,
 						White = true, -- T-251 "white: own only" (spike class)
@@ -1403,16 +1416,17 @@ local Config = {
 						FlashFrames = 1,
 						Burst = true,
 						Ring = true,
-						Remote = { Scale = 0.55, Life = 0.18, Ring = false }, -- T-251 "x 0.55"
+						Remote = { Scale = 0.55, Life = 0.18, Ring = false, Linger = 0 }, -- T-251 "x 0.55"
 					}, -- T-188, §3 "Jump serve perfect"
 					good = {
 						HoldFrames = 2,
 						Size = 3.3, -- T-251 (4.4 x 3 / 4, as the spike's good)
 						Sparks = 3,
+						Linger = 3, -- T-256 item 2
 						Life = 0.2,
 						Alpha = 1,
 						Burst = true,
-						Remote = { Scale = 0.55, Life = 0.18 },
+						Remote = { Scale = 0.55, Life = 0.18, Linger = 0 },
 					}, -- T-188, §3 "Jump serve good"
 					late = {
 						HoldFrames = 2,
@@ -1433,16 +1447,17 @@ local Config = {
 						Remote = { Scale = 0.6 },
 					}, -- T-188, §3 "Float serve"; T-251: no ring
 				},
-				-- T-251: a set draws no layer here (no burst, no ring; the glints + ribbon come in slice 2): Size = the
-				-- ribbon's width, Life its life (slice 2).
+				-- T-251: a set draws no burst and no ring; perfect = 2 glints (slice 2), the ribbon comes in slice 3: Size =
+				-- the ribbon's width, Life its life.
 				Set = {
 					perfect = {
 						HoldFrames = 1,
 						Size = 0.35,
 						Sparks = 0,
+						Glints = 2, -- T-251 slice 2: "2 tiny glints at the fingertips" (own only)
 						Life = 0.25,
 						Alpha = 1,
-						Remote = { Scale = 0.6 },
+						Remote = { Scale = 0.6, Glints = 0 },
 					}, -- T-188, §3 "Set perfect"; T-251 (was a 1.8 burst + ring + 4 sparkles)
 					good = {
 						HoldFrames = 1,
@@ -1468,19 +1483,21 @@ local Config = {
 						HoldFrames = 1,
 						Size = 3.2,
 						Sparks = 0,
+						Puffs = 2, -- T-251 slice 2: "2 sideways puffs off the forearms"
 						Life = 0.16,
 						Alpha = 1,
 						Ring = true,
-						Remote = { Scale = 0.6, Life = 0.14 },
+						Remote = { Scale = 0.6, Life = 0.14, Puffs = 0 },
 					}, -- T-188, §3 "Receive perfect"
 					good = {
 						HoldFrames = 0,
 						Size = 2.8,
 						Sparks = 0,
+						Puffs = 2, -- T-251 slice 2
 						Life = 0.16,
 						Alpha = 1,
 						Ring = true,
-						Remote = { Scale = 0.6, Life = 0.14 },
+						Remote = { Scale = 0.6, Life = 0.14, Puffs = 0 },
 					}, -- T-188, §3 "Receive good"
 					late = {
 						HoldFrames = 0,
@@ -1492,7 +1509,7 @@ local Config = {
 						Remote = { Scale = 0.6, Life = 0.14 },
 					}, -- T-188, §3 "Receive late"
 				},
-				-- T-251: the ring as for its incoming speed + the floor dust (slice 2; no floor ring any more)
+				-- T-251: the ring as for its incoming speed + the floor dust (Dust = puffs; no floor ring any more)
 				Dive = {
 					hard = {
 						HoldFrames = 2,
@@ -1501,8 +1518,8 @@ local Config = {
 						Life = 0.16,
 						Alpha = 1,
 						Ring = true,
-						Dust = true,
-						Remote = { Scale = 0.6, Life = 0.14 },
+						Dust = 4, -- T-251 slice 2: "3-5 puffs" on the floor
+						Remote = { Scale = 0.6, Life = 0.14, Dust = 3 }, -- "the ring + 3 dust puffs"
 					}, -- T-188, §3 "Dive" (hard |v_in|)
 					soft = {
 						HoldFrames = 1,
@@ -1511,8 +1528,8 @@ local Config = {
 						Life = 0.16,
 						Alpha = 1,
 						Ring = true,
-						Dust = true,
-						Remote = { Scale = 0.6, Life = 0.14 },
+						Dust = 4, -- T-251 slice 2: "3-5 puffs" on the floor
+						Remote = { Scale = 0.6, Life = 0.14, Dust = 3 }, -- "the ring + 3 dust puffs"
 					}, -- T-188, §3 "Dive" (soft)
 				},
 			},
@@ -3944,7 +3961,7 @@ local Config = {
 				Puff = "rbxassetid://118840307083805", -- pass3/puff_2x2.png (Grid2x2; T-251 slice 2's puffs / dust)
 			},
 			-- T-250: a pass-3 sheet not uploaded yet plays this uploaded pass-2 sheet (FxMath.textureKey)
-			TextureFallback = { ImpactNeedle = "ImpactBurst", ShockThin = "ShockRing" },
+			TextureFallback = { ImpactNeedle = "ImpactBurst", ShockThin = "ShockRing", Puff = "CoreFlash" }, -- T-251 slice 2: Puff
 			-- T-250: ParticleEmitter.Rotation's screen sense: +1 = counter-clockwise, -1 = clockwise (FxMath.burstRotation
 			-- turns the counter-clockwise screen angle of v_out into Rotation with this). Lane A verifies in Studio: frame 1's
 			-- long needle (+x of the cell) must lie along the ball's screen direction; flip it here if it points the mirror way.
@@ -4269,6 +4286,102 @@ local Config = {
 						LightEmission = 0.5,
 						ZOffset = -1,
 						Rotation = { 0, 360 },
+					},
+				} :: { any },
+				-- T-251 slice 2 + T-256 item 2: the touch-only layers (not in the recipe; FxMath.plan("Touch")), on the same
+				-- pooled impact rigs. A touch plays each only where its row names a count (Glints / Puffs / Dust / Linger,
+				-- SpikeFxModel.touchView); sizes and lifetimes are each layer's own absolute studs / s (x the Remote Scale
+				-- and the rally scale), never the burst's. LightEmission > 0 only on the glints / sparks (T-256 item 3).
+				-- Colours in the spike palette are recoloured per touch (FeedbackMath.impactColors); the dust's beige is kept.
+				Touch = {
+					{
+						Name = "Glint", -- the set's fingertip glints (PER_ACTION: 0.3 studs, 0.12 s, set mint)
+						Texture = "CoreFlash",
+						Flipbook = "None",
+						Orientation = "FacingCamera",
+						Anchor = "Contact",
+						Along = "None",
+						Offset = 0,
+						EmitAt = 0,
+						Lifetime = 0.12,
+						Count = 2,
+						Speed = { 2, 3 },
+						SpreadDeg = { 55, 70 }, -- off v_out: the two glints sit apart, one per hand
+						Drag = 6,
+						Comp = true,
+						Size = { { 0, 0.3 }, { 1, 0.15 } },
+						Color = { { 0, 255, 255, 255 }, { 1, 255, 224, 244 } },
+						Transparency = { { 0, 0 }, { 0.5, 0.1 }, { 1, 1 } },
+						LightEmission = 0.6,
+						ZOffset = -1,
+						Rotation = { 0, 0 },
+					},
+					{
+						Name = "Puff", -- the receive's sideways puffs off the forearms (PER_ACTION: 0.8 studs, alpha 0.6)
+						Texture = "Puff",
+						Flipbook = "Grid2x2",
+						Orientation = "FacingCamera",
+						Anchor = "Contact",
+						Along = "None",
+						Offset = 0,
+						EmitAt = 0,
+						Lifetime = 0.2,
+						Count = 2,
+						Speed = { 3, 5 },
+						SpreadDeg = { 80, 90 }, -- sideways off v_out (the platform's plane)
+						Drag = 6,
+						Comp = true,
+						Size = { { 0, 0.5 }, { 0.4, 0.8 }, { 1, 0.8 } },
+						Color = { { 0, 255, 224, 244 }, { 1, 255, 95, 200 } },
+						Transparency = { { 0, 0.4 }, { 0.5, 0.5 }, { 1, 1 } },
+						LightEmission = 0, -- T-256 item 3: a body
+						ZOffset = -1,
+						Rotation = { 0, 360 },
+					},
+					{
+						Name = "Dust", -- the dive's floor dust (PER_ACTION: 3-5 puffs, 1-1.5 studs, 0.35 s, neutral beige, low)
+						Texture = "Puff",
+						Flipbook = "Grid2x2",
+						Orientation = "FacingCamera",
+						Anchor = "Floor",
+						Along = "Up",
+						Offset = 0.3,
+						EmitAt = 0,
+						Lifetime = 0.35, -- Architect ruling (2): the one exception to <= 0.3 s
+						Count = 4,
+						Speed = { 3, 6 },
+						SpreadDeg = { 72, 84 }, -- off straight up: out along the floor
+						Drag = 5,
+						Size = { { 0, 1.0 }, { 1, 1.5 } },
+						Color = { { 0, 214, 198, 168 }, { 1, 176, 160, 132 } },
+						Transparency = { { 0, 0.35 }, { 0.6, 0.55 }, { 1, 1 } },
+						LightEmission = 0, -- T-256 item 3: a body
+						ZOffset = -1,
+						Rotation = { 0, 360 },
+					},
+					{
+						Name = "Linger", -- T-256 item 2: forward sparks that outlive the burst (spike / jump serve / stuff)
+						Texture = "SparkStreak",
+						Flipbook = "None",
+						Orientation = "VelocityParallel",
+						Anchor = "Contact",
+						Along = "BackOut",
+						Offset = 0.3,
+						EmitAt = 0.016, -- a frame after the burst
+						Lifetime = 0.3,
+						LifetimeRange = { 0.2, 0.4 }, -- T-256 item 2: 0.2-0.4 s (0.3 +- 30 %)
+						Count = 3,
+						Speed = { 14, 26 }, -- slower than the sparks: they trail the burst
+						SpreadDeg = { 5, 25 }, -- forward, around v_out
+						Drag = 3, -- they slow
+						Comp = true,
+						Size = { { 0, 0.25 }, { 1, 0.06 } },
+						Squash = { { 0, 3 }, { 1, 3 } }, -- needles, like the sparks
+						Color = { { 0, 255, 255, 255 }, { 0.3, 255, 95, 200 }, { 1, 155, 77, 255 } },
+						Transparency = { { 0, 0 }, { 0.6, 0.25 }, { 1, 1 } },
+						LightEmission = 0.8,
+						ZOffset = -1,
+						Rotation = { 0, 0 },
 					},
 				} :: { any },
 			},

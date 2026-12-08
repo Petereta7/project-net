@@ -62,13 +62,15 @@ export type Viewer = { own: boolean, impact: boolean, flash: boolean, quality: n
 
 export type Emit = { layer: Layer, at: number, count: number }
 
-local KINDS = { Spike = true, Stillpoint = true }
+-- T-251 slice 2: "Touch" = the touch-only layers (Config.Anim.Fx.Layers.Touch: glints / puffs / dust / linger; not in
+-- the recipe), played on the spike's pooled impact rigs.
+local KINDS = { Spike = true, Stillpoint = true, Touch = true }
 
 local function fx(): any
 	return Config.Anim.Fx
 end
 
--- The recipe's layers for "Spike" / "Stillpoint", in recipe order (empty for anything else).
+-- The recipe's layers for "Spike" / "Stillpoint" (+ T-251's "Touch"), in recipe order (empty for anything else).
 function FxMath.layers(kind: string): { Layer }
 	if not KINDS[kind] then
 		return {}

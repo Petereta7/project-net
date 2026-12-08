@@ -2985,3 +2985,40 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Hash:** 243eb678 measured unchanged (`tools/default_hash`, 60 x set; client presentation only); `tools/default_hash.txt` re-recorded.
 - **Checks:** `lune run tools/check_all` PASS (all 7 checks; 287 passed + 3706 cached + 4 pending). StillpointFxModel.spec row 10's source pin follows the removed sparkMul (`mul = shot.mul`).
 - **Owed (lane A, Studio):** the strip of each touch (own + a teammate's view) beside today's; whether ShockThin passed moderation.
+
+### T-251 slice 2 + T-256 part C item 2 — DONE: glints, puffs, dust and the lingering sparks (Coder C)
+- **New layer group** `Config.Anim.Fx.Layers.Touch` (not in the recipe, so FxMath.spec row 1 is untouched; `FxMath.plan("Touch")`),
+  built on the same pooled impact rigs (`SpikeFx:Init`):
+  - `Glint`: CoreFlash, 2 per set perfect (own only), 0.3 studs, 0.12 s, fanned 55-70 deg off v_out, set palette.
+  - `Puff`: A's `puff_2x2` (Grid2x2 flipbook, new in `makeEmitter`), 2 sideways puffs on a receive / dig perfect + good,
+    0.8 studs, alpha 0.6, 0.2 s, receive palette, LightEmission 0. Late: the ring only. `TextureFallback.Puff = "CoreFlash"`.
+  - `Dust`: the same sheet on the floor under the contact, 4 puffs on every dive touch (others 3), 1.0 -> 1.5 studs, 0.35 s
+    (Architect ruling 2), beige (not recoloured), out along the floor, LightEmission 0.
+  - `Linger` (T-256 item 2): needle sparks along v_out one frame after the burst, lifetimes 0.2-0.4 s, drag 3, own spike
+    perfect / good, jump serve perfect / good, stuff: 3 each. Others: none ("never lingering on the ball's path").
+- **Counts are row fields** (`Glints` / `Puffs` / `Dust` / `Linger`, Remote sub-rows override); `Dust` changed from a flag to a
+  count. `FeedbackMath.impactTier` returns `glints / puffs / dust / linger` and `scale` (size / row size: 1 own, the Remote
+  Scale after the MinPixels floor). A feint (set rows) gets 0 glints (PER_ACTION: nothing).
+- **The 12-particle budget:** to fit 3 lingering sparks, spike perfect Sparks 8 -> 5 (core + burst + 2 rings + 5 + 3 = 12),
+  jump serve perfect 5 -> 4 (10), stuff 6 -> 4 (PER_ACTION's "4-6 streaks"; 10). The stuff's remote keeps 3 sparks.
+- **Sizes / lifetimes:** each touch layer is its own absolute studs and lifetime: the view's `Shape` gets `mul` (= tier.scale x the
+  rally scale, never the burst's mul) and `ownLife` (skips the touch's `life` factor). Distance comp as the other layers.
+- **Gates:** Puff / Dust on the input frame (`layers.burst`), Glint / Linger on the graded echo (like the sparks).
+- **sparkFan** reads the layer's own row field (Sparks / Glints / Puffs / Dust / Linger); a Remote sub-row never counts more than
+  its row (a row pins it).
+- **Rows:** SpikeFxModel.spec rows 11 / 13 / 15 re-pinned (OWN / REMOTE tables gain Linger / Glint / Puff / Dust; a set draws only
+  glints; no linger / glint / puff for others; linger only on own spike / jump serve / stuff); new row 16 (the four layers
+  well-formed, PER_ACTION's studs / lifetimes, absolute sizes through the real touchView incl. remote x scale and the far
+  MinPixels case, the gates, the fan, alive peak <= 12, the rig held until the last linger dies, view pins). FeedbackMath.spec:
+  the per-kind count table (own + remote) and `scale`. StillpointFxModel.spec row 10's pin follows `mul = shape.mul or shot.mul`.
+- **Mutants:** 9 / 9 killed (`.cache/t251s2-mut.py`, restored): touch mul without tier.scale; Puff / Dust on the graded stage;
+  no gate; feint glints; remote linger on the spike; ownLife ignored; shape.mul ignored in the view; a Remote Dust above its
+  row; `scale` without the MinPixels floor.
+- **Not done (slice 3):** the set ribbon (the ball Trail per kind: palette / width / life, outgoing ball only) and the dig's
+  streaks back along -v_in (needs the incoming velocity plumbed from ContactFeedback to the Impact); dust on a dive landing with
+  no touch (ruling 5). Then the pass-5 sheets once A uploads them.
+- **Hash:** 243eb678 measured unchanged (`tools/default_hash --record`, 60 x set; client presentation only).
+- **Checks:** `lune run tools/check_all` PASS (all 7 checks; the Config change reached the whole suite: 3827 passed + 167 cached
+  + 4 pending, then a cached re-run after the hash record: 292 passed + 3702 cached + 4 pending).
+- **Owed (lane A, Studio):** the strip of a set perfect (glints), a receive (puffs), a dive (dust) and a spike / stuff (the
+  lingering sparks) beside slice 1's; the Grid2x2 puff flipbook reads as a puff; the Linger drag / speed.

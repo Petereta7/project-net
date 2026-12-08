@@ -228,7 +228,12 @@ export type ImpactTier = {
 	netRing: boolean, -- the ring lies in the net plane instead
 	floor: boolean, -- the floor ring
 	band: boolean, -- the burst squashed into a band
-	dust: boolean, -- the dive's floor dust (T-251 slice 2)
+	-- T-251 slice 2 / T-256 item 2: the touch-only layers' counts (Config.Anim.Fx.Layers.Touch; 0 = not drawn)
+	glints: number, -- the set's fingertip glints
+	puffs: number, -- the receive's sideways puffs
+	dust: number, -- the dive's floor puffs
+	linger: number, -- the forward sparks that outlive the burst
+	scale: number, -- this viewer's size factor on the row (1 own; the Remote Scale, after the MinPixels floor)
 }
 
 -- Which row table and which palette a touch kind uses. Feint: the set's soft rows in the spike's colours (an attack
@@ -324,6 +329,11 @@ function FeedbackMath.impactTier(
 		end
 		return row[name]
 	end
+	-- T-251 slice 2: a layer count (a non-number / missing = 0)
+	local function count(name: string): number
+		local n = field(name)
+		return if type(n) == "number" and n == n then math.max(math.floor(n), 0) else 0
+	end
 	local teamScale = if isLocal then 1 elseif teammate then imp.Teammate else imp.Remote
 	local scale = if rem ~= nil and rem.Scale ~= nil then rem.Scale else teamScale
 	local size = row.Size * scale
@@ -366,7 +376,11 @@ function FeedbackMath.impactTier(
 		netRing = field("NetRing") == true,
 		floor = field("Floor") == true,
 		band = field("Band") == true,
-		dust = field("Dust") == true,
+		glints = if kind == "Feint" then 0 else count("Glints"), -- PER_ACTION: a feint on the set rows draws nothing
+		puffs = count("Puffs"),
+		dust = count("Dust"),
+		linger = count("Linger"),
+		scale = if row.Size > 0 then size / row.Size else scale,
 	}
 end
 

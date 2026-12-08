@@ -20,6 +20,8 @@
 -- the perfect spike's 1-frame rim). Every white core and the flash ask FlashGate.tryStart() first (a refused flash is
 -- skipped, never late; a touch asks once for its core and body flash together, R-224) and scale their peak by
 -- FlashLimit.intensity (Reduce flashing).
+-- T-251 slice 2 / T-256 item 2: the touch-only layers (Config.Anim.Fx.Layers.Touch) on the same impact rigs: the set's
+-- glints, the receive's puffs, the dive's floor dust and the lingering forward sparks, each at its own studs / lifetime.
 -- T-188 part A slice 2: the per-touch shapes on the same layers (SpikeFxModel.shapes: the block's band + net-plane
 -- sparks, the net-plane ring of a stuff / soft block; the Sparks rigs fan one direction per spark,
 -- SpikeFxModel.sparkFan), and the heavier trail + crackle after a spike at charge >= Trail.Heavy.Power
@@ -133,6 +135,9 @@ local function makeEmitter(layer: Layer, parent: Attachment): ParticleEmitter
 	e.LockedToPart = layer.Locked == true
 	if layer.Flipbook == "Grid4x4" then
 		e.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+		e.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+	elseif layer.Flipbook == "Grid2x2" then -- T-251 slice 2: puff_2x2
+		e.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
 		e.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
 	end
 	e.Parent = parent
@@ -277,10 +282,10 @@ local function fire(slot: number, emit: FxMath.Emit)
 	local shape = shot.shapes[layer.Name]
 	local fan = SpikeFxModel.fan(emit.count, #em.emitters)
 	place(em, shot, fan, shape)
-	local p = SpikeFxModel.props(
-		layer,
-		{ own = shot.own, dist = shot.dist, aligned = shot.aligned, mul = shot.mul }
-	)
+	-- T-251 slice 2: a touch-only layer keeps its own absolute size (shape.mul) and lifetime (shape.ownLife)
+	local mul = if shape and shape.mul then shape.mul else shot.mul
+	local p =
+		SpikeFxModel.props(layer, { own = shot.own, dist = shot.dist, aligned = shot.aligned, mul = mul })
 	local counts = SpikeFxModel.spread(emit.count, fan)
 	local colour = paletteSeq(layer, shot.palette, shot.white)
 	-- slice 2: a squashed (flat / band) burst is drawn upright; T-250: the layer's own squash (needle sparks) and the
@@ -298,7 +303,7 @@ local function fire(slot: number, emit: FxMath.Emit)
 		end
 		if shape and shape.life then
 			e.Lifetime = NumberRange.new(shape.life)
-		elseif shot.life ~= 1 then
+		elseif shot.life ~= 1 and not (shape and shape.ownLife) then
 			e.Lifetime = NumberRange.new(p.lifetimeMin * shot.life, p.lifetime * shot.life)
 		end
 		e.Color = colour
@@ -680,6 +685,9 @@ function SpikeFx:Init()
 	local windupLayers: { Layer } = {}
 	for _, layer in FxMath.layers("Spike") do
 		table.insert(if layer.EmitAt < 0 then windupLayers else impactLayers, layer)
+	end
+	for _, layer in FxMath.layers("Touch") do -- T-251 slice 2: glints / puffs / dust / linger on the same rigs
+		table.insert(impactLayers, layer)
 	end
 	for i = 1, Config.Anim.Fx.Spike.Pool do
 		impactRigs[i] = makeRig(`NetSpikeFx{i}`, impactLayers)

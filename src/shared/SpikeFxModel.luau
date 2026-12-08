@@ -287,6 +287,10 @@ end
 -- `alpha` the tier's. nil = nothing to draw (culled, ImpactEffects off, an echo whose sparkle came too late, a row that
 -- draws no layer: a set, a feint). `_marker` (the public perfect marker) draws nothing since T-251 (a receive or a set
 -- never sparks; T-251 slice 2's set ribbon reads it).
+-- T-251 slice 2 / T-256 item 2: the touch-only layers (FxMath.plan("Touch")) where the row names a count: Glint x
+-- tier.glints and Linger x tier.linger on the graded layer (Linger: spike / jump serve / stuff; never remote), Puff x
+-- tier.puffs and Dust x tier.dust on the input frame; each in its own absolute studs / lifetime (shapes: mul = tier.scale
+-- x `scale`, ownLife).
 -- Slice 2: `shapes` = the per-touch shapes by layer name (Config.Feedback.Impact.Shapes): the band burst + net-plane
 -- sparks, the net-plane ring. A layer without an entry plays the recipe's own shape.
 export type Shape = {
@@ -294,6 +298,10 @@ export type Shape = {
 	spread: { number }?, -- Sparks: { min, max } degrees off the direction instead of the layer's SpreadDeg
 	squash: number?, -- ParticleEmitter.Squash (< 0 = wider than tall), drawn upright (FacingCameraWorldUp, Rotation 0)
 	life: number?, -- this layer's lifetime, s, instead of its own x the touch's `life`
+	-- T-251 slice 2: the touch-only layers keep their own absolute size and lifetime: `mul` = this layer's size
+	-- multiplier instead of the touch's (the Remote Scale x the rally scale), `ownLife` = its own lifetime unscaled
+	mul: number?,
+	ownLife: boolean?,
 }
 
 export type TouchView = {
@@ -339,6 +347,11 @@ function SpikeFxModel.mainLayer(tier: FeedbackMath.ImpactTier): FxMath.Layer
 	return FxMath.layer("Spike", name) :: FxMath.Layer
 end
 
+-- T-251 slice 2: each touch-only layer's count on the ImpactTier
+local TOUCH_COUNT = { Glint = "glints", Puff = "puffs", Dust = "dust", Linger = "linger" }
+-- ... and its row field (SpikeFxModel.sparkFan)
+local ROW_FIELD = { Sparks = "Sparks", Glint = "Glints", Puff = "Puffs", Dust = "Dust", Linger = "Linger" }
+
 function SpikeFxModel.touchView(
 	stage: string,
 	tier: FeedbackMath.ImpactTier,
@@ -375,11 +388,22 @@ function SpikeFxModel.touchView(
 			table.insert(plan, { layer = e.layer, at = e.at, count = count })
 		end
 	end
+	local s = if scale ~= nil and scale == scale then math.max(scale, 0) else 1
+	local shapes = SpikeFxModel.shapes(tier)
+	for _, e in FxMath.plan("Touch", v) do
+		local name = e.layer.Name
+		local field = TOUCH_COUNT[name]
+		local count = if field then (tier :: any)[field] else 0
+		local gate = if name == "Puff" or name == "Dust" then burst else graded
+		if gate and type(count) == "number" and count > 0 then
+			table.insert(plan, { layer = e.layer, at = e.at, count = count })
+			shapes[name] = { mul = tier.scale * s, ownLife = true }
+		end
+	end
 	if #plan == 0 then
 		return nil
 	end
 	local main = SpikeFxModel.mainLayer(tier)
-	local s = if scale ~= nil and scale == scale then math.max(scale, 0) else 1
 	local mul = tier.size / SpikeFxModel.peak(main) * s
 	if tier.kind == "Spike" then
 		mul *= FxMath.chargeScale(charge) / FxMath.chargeScale(1)
@@ -391,17 +415,25 @@ function SpikeFxModel.touchView(
 		alpha = math.clamp(tier.alpha, 0, 1),
 		palette = tier.palette,
 		white = tier.white,
-		shapes = SpikeFxModel.shapes(tier),
+		shapes = shapes,
 	}
 end
 
 -- T-188 part A slice 2: the spark emitters a rig makes for `layer` (one per fanned direction): the recipe's Count or the
--- largest Sparks of any impact row, whichever is more (8: the perfect spike's star has one ray per spark).
+-- largest count of any impact row for that layer (Sparks; T-251 slice 2: Glints / Puffs / Dust / Linger), whichever is
+-- more. A Remote sub-row never counts more than its row (R3; SpikeFxModel.spec row 16).
 function SpikeFxModel.sparkFan(layer: FxMath.Layer): number
 	local n = layer.Count
+	local field = ROW_FIELD[layer.Name]
+	if not field then
+		return n
+	end
 	for _, rows in Config.Feedback.Impact.Rows :: any do
 		for _, row in rows do
-			n = math.max(n, row.Sparks or 0)
+			local c = row[field]
+			if type(c) == "number" then
+				n = math.max(n, c)
+			end
 		end
 	end
 	return n
