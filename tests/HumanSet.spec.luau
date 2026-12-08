@@ -352,7 +352,7 @@ local function calledRows(flag: number): ({ [string]: number }, { [string]: numb
 							n.stepped += 1
 						end
 						local path = pressedSet(w, task)
-						local tPoint = info.at + TouchMath.setTempoTime(info.tempo)
+						local tPoint = info.at + (task.setFlight :: number) -- T-236 part B: the plan's own flight
 						local q = Trajectory.positionAt(path, tPoint)
 						if math.abs(q.Y - BotBrain.humanHitY()) > HEIGHT_EPS then
 							v.height += 1
@@ -849,7 +849,7 @@ return function(test)
 					if at then
 						over += 1
 						if first == nil then
-							local v = Trajectory.velocityAt(path, info.at + TouchMath.setTempoTime("Quick"))
+							local v = Trajectory.velocityAt(path, info.at + (task.setFlight :: number))
 							first = string.format(
 								"contact (%.2f, %.2f, %.2f), %.2f studs from the setter target; the point (X %.1f, Y %.2f) at %.2f s, rising %.1f and %.1f studs/s toward the net; at the net plane %.2f s",
 								info.contact.X,
@@ -862,7 +862,7 @@ return function(test)
 								)).Magnitude,
 								(task.setTarget :: Vector3).X,
 								(task.setTarget :: Vector3).Y,
-								TouchMath.setTempoTime("Quick"),
+								task.setFlight :: number,
 								v.Y,
 								-v.X * side,
 								at
@@ -913,10 +913,10 @@ return function(test)
 							`depth {d}`
 						)
 						local path = pressedSet(w, task)
-						local q = Trajectory.positionAt(path, info.at + TouchMath.setTempoTime(info.tempo))
+						local q = Trajectory.positionAt(path, info.at + (task.setFlight :: number))
 						expect.near(q.Y, BotBrain.humanHitY(), HEIGHT_EPS, "at the hitbox top")
 						expect.equal(
-							denseBefore(path, side, info.at + TouchMath.setTempoTime(info.tempo)),
+							denseBefore(path, side, info.at + (task.setFlight :: number)),
 							nil,
 							"not over before his point"
 						)

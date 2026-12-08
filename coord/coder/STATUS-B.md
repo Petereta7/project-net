@@ -3609,3 +3609,67 @@ four failed (A-077 rescues 0, R-093 "the old read runs" at netX 4, R-184 "the ca
 - **Checks:** the three specs PASS (`--select`; RunAttack 25, SetPredictsHitter 4, MatchLog 22 rows). `lune run tools/check_all`
   **PASS: all 7 checks** (242 s; cache + affected 24 of 327 specs; 3752 tests). Hash 1cb2ec23 unchanged (tests only).
 - **Next (B):** T-236 part B (every Quick at full power).
+
+### T-236 part B — DONE: every Quick is a full-power set (charge 1, the flattest look through the hitter's point), its flight an output; the called hitter meets it at its point (Coder B)
+Human (2:12 AM PST Dec 7): "a quick should always be a full power set ... as much charge as it can possibly achieve".
+- **`BotBrain.quickLaunch(contact, target, power, accept?)`** (new): `TouchMath.setLookAtCharge` (part C) at charge 1 → `{ tempo = "Quick",
+  charge = 1, look, flight (real s, to the point), target }`. With an `accept` rule that refuses charge 1, the **highest charge it passes**
+  (charges 0.95 … 0.05 down, then 8 bisections in the step: 0.05 / 256). nil when charge 1 can't reach the point: no lower charge reaches
+  farther (QuickLaunch row: 36 points just past the charge-1 reach in 12 directions, charges 0.05–0.95 all nil), so lower charges are
+  only tried for an accept rule. No hold cap (bots have none: PERFECT BOTS).
+- **Wiring:** `tempoLaunch(…, "Quick")` → `quickLaunch` (so `tempoTarget`, `pinSlideTarget`, `callSet`, `trackCall` and `chooseSet`
+  all get it); `humanSet`'s Quick = `quickLaunch` at `humanHitY` with **T-238's guard as the accept rule** (charge 1, else the highest
+  charge not over the net before his point; per depth as before). `plan.flight` is the real flight; `trackCall` now also refreshes
+  `task.setFlight` (a Quick's flight changes when it re-aims). Mutation hook `BotBrain._fixedQuickForTests` = the old fixed-flight Quick.
+- **Hitter timing (reads the plan's flight, as asked):** `chooseSet`'s ready check (`arr + HitterReady <= tc + plan.flight - now`) and
+  the hitter's `goalAt` already read `plan.flight`, so a bot hitter that can't be ready for the fast Quick isn't offered it (another tempo).
+  **`calledPlan` for a Quick:** contacts start **at the Quick's point** (`at + plan.flight`), with neither the replan floor (set + 0.2) nor
+  the aim lead (set + 0.167): both are later than most Quicks' points (0.05–0.19 s), and the called attack is the only one that can meet
+  them. **`BotDriver.commitAim`:** a called attack's aim waits until the live ball matches its planned ball (within `Bot.CallKeep`), so the
+  aim is never committed on the pass (before, the lead bound guaranteed that; identical for every other tempo). A human's called Quick is
+  always set (humanSet; he times himself).
+- **`Set.TempoQuick` uses left (bounds / thresholds only):** `maxSet`'s flight grid lower bound [TempoQuick, TempoHigh] (A-109's "Max"
+  fall-back); `quickRead`'s blocker threshold (Quick + Medium) / 2 = 0.74 s (every new Quick, 0.05–0.5 s even to a pin, is under it);
+  the `_fixedQuickForTests` path; tests' scene builders (ThreatScenes, PartialBlock). `TuneList` keeps the key.
+- **Measure, default:** `Bot.SetByTempo` is **0** by default, so bots-only play has no tempo sets: **default hash 1cb2ec23 unchanged**
+  (`default_hash` re-ran the 60 sets: 1cb2ec23; re-recorded for the new inputs 83c7e7dbb724). Quicks happen for human hitters (humanSet)
+  and called sets, and at `Bot.SetByTempo 1`.
+- **Measure, `Bot.SetByTempo 1` arm** (60 × set × 4 phases, seeds 8500–8559, before = e7c90068 in a worktree, logs kept; report only):
+  | | before | after |
+  |---|---|---|
+  | Quick sets (of all bot sets) | 68 of 14 776 (0.5 %) | 11 685 of 20 874 (56.0 %) |
+  | Quick charge | median **0.219**, all 68 < 0.5 | **1.000**, all 11 685 at 1 (none capped) |
+  | Quick flight | 0.529 s (fixed) | min 0.053, median 0.087, p90 0.097, max 0.188 s |
+  | pass → Set touch < Set.ChargeTime 0.57 | 0 of 68 | 0 of 11 685 (min 1.10 s; information only) |
+  | middle Quick kill / dig / block | 77.3 / 19.7 / 21.2 % (66 attacks) | **36.7 / 62.9 / 0.4 %** (11 610) |
+  | middle Medium kill (before's main play) | 87.4 % (12 778) | — (middle is Quick-first) |
+  Phase means (paired, 95 % CI): side-out 89.6 → **49.1** (−40.5 [−41.6, −39.4]); first-ball 87.4 → 34.7 (−52.7); dig 11.8 → 46.8
+  (+34.9); kill 86.9 → 50.8 (−36.1); pass 0.824 → 0.812. N4 WARN: attacks +42.6 %, rallies −16.9 % (longer rallies). 0 invariant fails,
+  0 rejected touches. **Reading:** the old arm's middle couldn't make a Quick (the fixed flight needed a weak, slow set) and ran Mediums
+  that killed 87 %. Now the middle runs the full-power Quick first (`tempoOrder`), almost never blocked (0.4 %), but the hitter meets it on
+  a half-charge jump (spike power 154 vs 162) and it is dug 63 %. **For the Architect / human:** `setValue` scores the Quick by blockers
+  only, so it wins over a Medium that kills more; worth a look before `Bot.SetByTempo` is ever flipped (not changed here: the task's rule
+  is "a Quick is full power", not which tempo the bot prefers).
+- **Called Quicks ("Called Quick → Medium"):** SetCall scenes before / after: seed 8402 flag 0 (SetT155 set) **10 → 0** of 168 calls;
+  8411 flag 1 **4 → 0** of 252; 8400 flag 0 **2 → 0** of 336; flag-0 / flag-1 8402 today's Config 0 → 0. After: every called Quick set as
+  a Quick at charge 1 (56 / 56 / 98 / 112 Quicks, 0 under charge 1); before, every Quick under charge 1. SetCallMarker's out-of-system
+  fall-back cells: 11 → 0 (25 planned cells, all Quick at charge 1). None left to list.
+- **Bot Quicks in play** (QuickLaunch MatchSim row, seed 8500, SetByTempo 1): 13 Quicks, all charge 1, all spiked by the team at the
+  point (worst 0.030 s off; 3 scratch seeds: 36 / 36, −0.009 … +0.032 s). Fixed-Quick mutant: 0 Quicks there.
+- **Rows:** new `tests/QuickLaunch.spec` (9): charge 1 + the solver's look + flight, round trip ≤ 0.05 at power 0.7 / 0.85 / 1 (72 rows);
+  middle Quick 0.178 / 0.144 / 0.106 s from y 6.5 / 9 / 12 (old 0.529); the flattest (no earlier root, independent 0.002 s scan); nil
+  past the reach and no lower charge reaches; accept caps 0.97 / 0.63 / 0.31 → the highest passing charge (± 0.05 / 256), nothing passes
+  → nil; humanSet's Quick charge 1 and, under a guard that refuses > 0.8, 0.8 at the top of his hitbox; the MatchSim row. **Mutants
+  (in-spec):** fixed-flight Quick fails the charge-1 row and the MatchSim row; the lofted root fails the flattest row. SetCall: the assign
+  rows require 0 called-Quick fall-backs and every Quick at charge 1; SetCall.order's fall-back path now runs on the fixed-Quick world
+  (3 new rows + T-229's order mutant there; the pinned name kept); "T-236 mutation: the fixed-flight Quick fails the assign row".
+  SetCallMarker: the fall-back row runs on the fixed-Quick world; new row: every cell a Quick at charge 1. SetByTempo: round trip / reach
+  table / A-108 (a) / MatchSim rows read a Quick's own flight and charge 1; A-108 (a) keeps its out-of-reach teeth at the old fixed flight;
+  OUT_OF_REACH_LIVE_Z 72 → 84 (last Quick z 78); R-148's power row covers Medium / High (dz up to 52). SetterCall: a Quick contact at its
+  point (≤ one grid step after). HumanSet: the point time = `task.setFlight`. JumpSet live twin: "low stands" asserted when the low pass has
+  no jump candidate (world 15's low pass still drops through the charge-0 box and now keeps the value with a full-power Quick; counted).
+- **Tools:** `tools/tempo_table` prints the Quicks' charge histogram, flight min / median / p90 / max and pass → Set times.
+- **Studio owed (lane A, next batch):** a called Quick from the human's spot 1–3: fast, top of his hitbox, never over before his point.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (310 s; cache + affected 138 of 329 specs; 3770 tests); after the rebase onto f8f88398 (A: T-211 slice 2 + Config anim keys; default_hash.txt conflict, re-recorded: still 1cb2ec23, inputs 12aedf2008ad) **PASS** again (702 s, affected 140). Default hash
+  1cb2ec23 unchanged.
+- **Next (B):** the SHARED POOL.

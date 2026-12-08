@@ -777,6 +777,16 @@ function BotDriver.commitAim(b: Body, a: AimAdapter, g: number): boolean
 	if not traj or not BotBrain.aimCommitDue(task, g, a.lead()) then
 		return false
 	end
+	-- T-236 part B: a called attack's aim waits for the set it was planned on (a Quick's contact can come sooner after
+	-- the set than the lead: before the touch the live ball is still the pass, whose contact point means nothing)
+	if
+		task.callBall
+		and (task.contactAt :: number) > g
+		and (Trajectory.positionAt(traj, task.contactAt :: number) - (task.callBall :: Vector3)).Magnitude
+			> Tune.get("Bot.CallKeep")
+	then
+		return false
+	end
 	local tc = math.max(task.contactAt :: number, g)
 	local contact = Trajectory.positionAt(traj, tc)
 	local from = b.spikeFrom or task.jumpAt or tc

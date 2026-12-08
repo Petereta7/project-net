@@ -276,6 +276,7 @@ local function assignRow(flag: number, seed: number)
 	-- longer, so most captured passes are dive pops and transition balls with the setter out of place
 	-- (jumpSetCandidates turns those down on "move", as before); count the waiting setter's passes on their own.
 	local waitJumped, waiting = 0, 0
+	local lowNone, lowCand = 0, 0 -- T-236 part B: low passes with no jump candidate / with one
 	for i, c in caps do
 		-- flag 0: the plan is the captured one
 		Tune.withOverrides({ ["Bot.SetByTempo"] = flag, ["Bot.JumpSet"] = 0 }, function()
@@ -346,7 +347,18 @@ local function assignRow(flag: number, seed: number)
 					local human = deepCopy(wt)
 					viewOf(human, c.setter).human = true
 					stands(human, "human")
-					stands(reshaped(c, 3.5, 0.3), "low")
+					-- the low-pass limit (jumpSetCandidates: a pass too low for a jump has none): a low pass with no jump
+					-- candidate stands. T-236 part B: a low pass that still drops through the charge-0 jump's box is a
+					-- candidate, and a full-power Quick from it can keep the choice's value (world 15 of the live twin), so
+					-- such a pass may jump set; it is counted, not asserted
+					local low = reshaped(c, 3.5, 0.3)
+					local lv = viewOf(low, c.setter)
+					if #BotBrain.jumpSetCandidates(low, lv, low.traj, low.now + 3, lv.side) == 0 then
+						lowNone += 1
+						stands(low, "low")
+					else
+						lowCand += 1
+					end
 				end
 			end
 		end, flag)
@@ -365,6 +377,8 @@ local function assignRow(flag: number, seed: number)
 			tempos
 		)
 	)
+	print(`  [JumpSet] low passes: {lowNone} with no jump candidate (stand), {lowCand} with one`)
+	expect.truthy(lowNone >= math.ceil(jumped / 2), `the low-pass limit is exercised ({lowNone} of {jumped})`)
 	expect.truthy(jumped > 0, `tight passes jump set: {jumped} of {tight}`)
 	expect.truthy(
 		-- T-235: 2/3 (was 0.75): the whole-jump float puts the apex later, so a setter waiting at its spot has less room

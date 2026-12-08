@@ -64,7 +64,9 @@ end
 -- outside at Medium / High capped between setHitY and the full hand - 1, the rest at the full hand) and the pin slide's
 -- (outside Medium / High slide to the full hand; PinSlideMax 0 keeps the capped plan) hold at y 3.0..5.3, none above
 -- 5.4; A-108 (a)'s at every y. 4.0 is interior (the standing set box's lower half: centre 3 + BoxUp 2.3, height 4.9).
-local OUT_OF_REACH_LIVE_Z = 72
+-- T-236 part B: the full-power Quick (its own flight) reaches farther than the fixed tempos: from (6, 6.5, -4) at setHitY
+-- the last Quick z is 78 (1-stud scan); 84 is 6 studs past it (Medium nil from 54, High from 67).
+local OUT_OF_REACH_LIVE_Z = 84
 local LIVE_SET_Y = 4.0
 local function livePower(): number
 	return Config.Stamina.ExhaustedPowerMultiplier
@@ -157,18 +159,38 @@ return function(test)
 					for _, tempo in { "Quick", "Medium", "High" } do
 						local target = Vector3.new(contact.X + dx, hitY, contact.Z + dz)
 						local plan = BotBrain.tempoLaunch(contact, target, tempo)
-						local look, charge =
-							TouchMath.setLaunchFor(contact, target, Tune.get("Set.Tempo" .. tempo))
+						-- T-236 part B: a Quick is the full-power flattest set (setLookAtCharge at charge 1), its flight
+						-- its own; Medium / High the tempo's flight through setLaunchFor
+						local quick = tempo == "Quick"
+						local look, charge, flight
+						if quick then
+							look, flight = TouchMath.setLookAtCharge(contact, target, 1)
+							charge = 1
+						else
+							look, charge =
+								TouchMath.setLaunchFor(contact, target, Tune.get("Set.Tempo" .. tempo))
+							flight = Tune.get("Set.Tempo" .. tempo)
+						end
 						expect.equal(
 							plan ~= nil,
 							look ~= nil,
-							`{tempo} dz {dz} dx {dx}: nil exactly when setLaunchFor is`
+							`{tempo} dz {dz} dx {dx}: nil exactly when the solver is`
 						)
 						if plan then
 							rows += 1
 							expect.equal(plan.tempo, tempo)
-							expect.near(plan.flight, Tune.get("Set.Tempo" .. tempo), 1e-12)
+							expect.near(plan.flight, flight :: number, 1e-12)
 							expect.near(plan.charge, charge :: number, 1e-12)
+							if quick then
+								expect.truthy(
+									(plan.look - (look :: Vector3)).Magnitude < 1e-9,
+									"the solver's flattest look"
+								)
+								expect.truthy(
+									plan.flight < Tune.get("Set.TempoQuick"),
+									`faster than the old fixed Quick ({plan.flight})`
+								)
+							end
 							expect.truthy(plan.charge >= 0 and plan.charge <= 1, "charge in 0..1")
 							expect.truthy(plan.target == target, "target kept")
 							local traj = setWith(contact, plan)
@@ -251,7 +273,8 @@ return function(test)
 					end
 				end
 				-- the outside pin (31.5 studs): High reaches it with no slide; Medium too since T-155 (63.5 reaches 62.4 at
-				-- High, and any MaxSpeed that does also reaches Medium at the set hand); Quick never
+				-- High, and any MaxSpeed that does also reaches Medium at the set hand); Quick never at its old fixed flight
+				local medium0 = BotBrain.tempoLaunch(contact, outTarget, "Medium", power)
 				local high = BotBrain.tempoLaunch(contact, outTarget, "High", power)
 				expect.truthy(
 					high ~= nil,
@@ -278,10 +301,23 @@ return function(test)
 						)
 					end
 				end
+				-- T-236 part B: the Quick is a full-power set with its own flight, so it reaches the outside too (on target,
+				-- charge 1); the bots never offer a pin a Quick (BotTeam.tempoOrder), a human may call one
+				local quick = BotBrain.tempoLaunch(contact, outTarget, "Quick", power)
+				expect.truthy(quick ~= nil, `side {side} outside Quick: a full-power Quick reaches it`)
+				if quick then
+					expect.near(quick.charge, 1, 1e-12, "the Quick at charge 1")
+					onTarget(quick, outTarget, "outside Quick")
+					expect.truthy(
+						quick.flight < (medium0 :: BotBrain.TempoPlan).flight,
+						"faster than the Medium"
+					)
+				end
+				-- A-108 (a)'s out-of-reach case kept: no set reaches the outside at the old fixed Quick flight
 				expect.equal(
-					BotBrain.tempoLaunch(contact, outTarget, "Quick", power),
+					TouchMath.setLaunchFor(contact, outTarget, TouchMath.setTempoTime("Quick"), power),
 					nil,
-					`side {side} outside Quick`
+					`side {side} outside at the fixed Quick flight`
 				)
 				local medium = BotBrain.tempoLaunch(contact, outTarget, "Medium", power)
 				expect.truthy(medium ~= nil, `side {side} outside Medium: reachable at power {power} (T-155)`)
@@ -452,27 +488,39 @@ return function(test)
 							)
 							else "out of reach"
 						if side == 1 then
-							print(
-								string.format(
-									"    [fit] %-8s %-6s %.2f s: %s",
-									opt,
-									tempo,
-									Tune.get("Set.Tempo" .. tempo),
-									line
-								)
-							)
+							print(string.format(
+								"    [fit] %-8s %-6s %.2f s: %s",
+								opt,
+								tempo,
+								if plan then plan.flight else Tune.get("Set.Tempo" .. tempo), -- T-236: a Quick's own flight
+								line
+							))
 						end
-						if opt == "outside" or (opt == "opposite" and tempo == "Quick") then
-							if opt == "outside" and tempo ~= "Quick" then
-								expect.truthy(plan ~= nil, `side {side} outside {tempo} reachable`)
-								local y = (plan :: BotBrain.TempoPlan).target.Y
-								expect.truthy(
-									y < fullY - 1 and y > BotBrain.setHitY(),
-									`side {side} outside {tempo} capped ({y})`
+						if tempo == "Quick" then
+							-- T-236 part B: a full-power Quick with its own flight reaches the full hand at every option
+							expect.truthy(plan ~= nil, `side {side} {opt} Quick reachable`)
+							local q = plan :: BotBrain.TempoPlan
+							-- (the outside on the low tired contact is capped, the rest at the full hand)
+							expect.truthy(
+								q.target.Y <= fullY + 1e-3 and q.target.Y > BotBrain.setHitY(),
+								`side {side} {opt} Quick at or capped under the full hand ({q.target.Y})`
+							)
+							if opt ~= "outside" then
+								expect.near(
+									q.target.Y,
+									fullY,
+									1e-3,
+									`side {side} {opt} Quick at the full hand`
 								)
-							else
-								expect.equal(plan, nil, `side {side} {opt} {tempo}`)
 							end
+							expect.near(q.charge, 1, 1e-12, `side {side} {opt} Quick at charge 1`)
+						elseif opt == "outside" then
+							expect.truthy(plan ~= nil, `side {side} outside {tempo} reachable`)
+							local y = (plan :: BotBrain.TempoPlan).target.Y
+							expect.truthy(
+								y < fullY - 1 and y > BotBrain.setHitY(),
+								`side {side} outside {tempo} capped ({y})`
+							)
 						else
 							expect.truthy(plan ~= nil, `side {side} {opt} {tempo} reachable`)
 							expect.near(
@@ -892,8 +940,9 @@ return function(test)
 			local ex = Config.Stamina.ExhaustedPowerMultiplier
 			local zp = Config.Zone.PowerMultiplier
 			local rows, lost = 0, 0
-			for _, dz in { 2, 4.5, 8, 12, 18, 24 } do
-				for _, tempo in { "Quick", "Medium", "High" } do
+			for _, dz in { 2, 4.5, 8, 12, 18, 24, 36, 44, 52 } do
+				-- T-236 part B: a Quick is charge 1 at every power (another look, not a scaled charge): QuickLaunch.spec
+				for _, tempo in { "Medium", "High" } do
 					local target = Vector3.new(contact.X + 4, hitY, contact.Z + dz)
 					local full = BotBrain.tempoLaunch(contact, target, tempo)
 					for _, power in { ex, zp } do
@@ -1001,7 +1050,14 @@ return function(test)
 						byTempo[c.tempo] = (byTempo[c.tempo] or 0) + 1
 						expect.truthy(type(c.setCharge) == "number", "a tempo set carries its charge")
 						local flight = c.setFlight :: number
-						if c.tempo ~= "Max" then
+						if c.tempo == "Quick" then
+							-- T-236 part B: a Quick is a full-power set with its own (shorter) flight
+							expect.near(c.setCharge, 1, 1e-9, "a Quick at charge 1")
+							expect.truthy(
+								flight > 0 and flight < Tune.get("Set.TempoQuick"),
+								`a Quick's flight {flight}`
+							)
+						elseif c.tempo ~= "Max" then
 							expect.near(
 								flight,
 								Tune.get("Set.Tempo" .. c.tempo),

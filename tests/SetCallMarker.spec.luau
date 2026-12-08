@@ -195,7 +195,7 @@ local function gridRows(cells: { Cell }): ({ [string]: number }, { [string]: num
 		end
 		-- the ball the setter presses comes down through the disc at the tempo's time
 		local path = TouchMath.buildSet(cell.w.traj, info.at, p.look, p.look, false, info.power, p.charge)
-		local q = Trajectory.positionAt(path, info.at + TouchMath.setTempoTime(info.tempo))
+		local q = Trajectory.positionAt(path, info.at + p.flight) -- T-236 part B: the plan's own flight
 		local off = Vector3.new(q.X - disc.X, 0, q.Z - disc.Z).Magnitude
 		if off > PASS_EPS then
 			bad("pass", string.format("%s: the set passes %.2f studs from the disc", cell.what, off))
@@ -282,45 +282,79 @@ return function(test)
 	)
 
 	test("T-230: a fall-back tempo moves the disc to the fall-back's point, with the note", function()
-		-- a called Quick from out of system: the Quick can't reach (SetCall.order falls back to Medium / High)
-		local found = 0
-		for _, side in { -1, 1 } do
-			for _, c in contacts(side) do
-				for _, z in { -30, -14, 0, 6, 14 } do
-					local callerPos = Vector3.new(side * 4, BotBrain.STANDING_Y, z)
-					local cell = plan(side, c.p, callerPos, "Quick")
-					local info, p = cell.info, cell.plan
-					if info and p and info.tempo ~= "Quick" then
-						found += 1
-						local a = sent(side, "Quick", info) :: SetCallRules.Active
-						local disc = SetCall.marker(a, callerPos) :: Vector3
-						expect.near(disc.X, p.target.X, MARK_EPS, "fall-back X")
-						expect.near(disc.Z, p.target.Z, MARK_EPS, "fall-back Z")
-						expect.equal(a.note, `Called Quick → {info.tempo}`, "the note")
-						expect.equal(
-							SetCallRules.label(a.name, a.tempo, a.note),
-							`Hitter: Called Quick → {info.tempo}`,
-							"label"
-						)
-						-- the fall-back's own point, not the called tempo's
-						local called = BotBrain.humanSet(
-							cell.w.traj,
-							info.at,
-							info.contact,
-							p.target.Z,
-							"Quick",
-							info.power,
-							side,
-							SetCall.depth("Quick")
-						)
-						expect.equal(called, nil, "the called tempo had no plan")
+		-- a called Quick from out of system: the Quick can't reach (SetCall.order falls back to Medium / High).
+		-- T-236 part B: a full-power Quick reaches every one of these cells (the next row), so the fall-back path runs on
+		-- the fixed-flight Quick (BotBrain._fixedQuickForTests, the Quick before T-236), where it still falls back.
+		BotBrain._fixedQuickForTests = true
+		local ok, err = pcall(function()
+			local found = 0
+			for _, side in { -1, 1 } do
+				for _, c in contacts(side) do
+					for _, z in { -30, -14, 0, 6, 14 } do
+						local callerPos = Vector3.new(side * 4, BotBrain.STANDING_Y, z)
+						local cell = plan(side, c.p, callerPos, "Quick")
+						local info, p = cell.info, cell.plan
+						if info and p and info.tempo ~= "Quick" then
+							found += 1
+							local a = sent(side, "Quick", info) :: SetCallRules.Active
+							local disc = SetCall.marker(a, callerPos) :: Vector3
+							expect.near(disc.X, p.target.X, MARK_EPS, "fall-back X")
+							expect.near(disc.Z, p.target.Z, MARK_EPS, "fall-back Z")
+							expect.equal(a.note, `Called Quick → {info.tempo}`, "the note")
+							expect.equal(
+								SetCallRules.label(a.name, a.tempo, a.note),
+								`Hitter: Called Quick → {info.tempo}`,
+								"label"
+							)
+							-- the fall-back's own point, not the called tempo's
+							local called = BotBrain.humanSet(
+								cell.w.traj,
+								info.at,
+								info.contact,
+								p.target.Z,
+								"Quick",
+								info.power,
+								side,
+								SetCall.depth("Quick")
+							)
+							expect.equal(called, nil, "the called tempo had no plan")
+						end
 					end
 				end
 			end
+			print(`    {found} fall-back cells (fixed-flight Quick)`)
+			expect.truthy(found >= 1, `fall-back cells ({found})`)
+		end)
+		BotBrain._fixedQuickForTests = false
+		if not ok then
+			error(err, 0)
 		end
-		print(`    {found} fall-back cells`)
-		expect.truthy(found >= 1, `fall-back cells ({found})`)
 	end)
+
+	test(
+		"T-236: a full-power Quick reaches every cell of the fall-back row (no Called Quick -> Medium)",
+		function()
+			local cells, fell = 0, 0
+			for _, side in { -1, 1 } do
+				for _, c in contacts(side) do
+					for _, z in { -30, -14, 0, 6, 14 } do
+						local cell = plan(side, c.p, Vector3.new(side * 4, BotBrain.STANDING_Y, z), "Quick")
+						if cell.info and cell.plan then
+							cells += 1
+							if (cell.info :: SetCall.Info).tempo ~= "Quick" then
+								fell += 1
+							else
+								expect.near((cell.plan :: BotBrain.TempoPlan).charge, 1, 1e-9, "charge 1")
+							end
+						end
+					end
+				end
+			end
+			print(`    {cells} planned cells, {fell} fall back`)
+			expect.truthy(cells >= 10, `cells ({cells})`)
+			expect.equal(fell, 0, "every called Quick set as a Quick")
+		end
+	)
 
 	test(
 		"T-230 / T-237: no set or a waiting call -> the label only, on our court; no call -> no info, no marker",

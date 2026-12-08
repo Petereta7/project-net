@@ -283,7 +283,7 @@ export type Task = {
 	setCharge: number?, -- T-096 part 3 set by tempo: the player's set charge (0..1) sent with the Set (nil = legacy set)
 	tempo: string?, -- T-096 part 3 set by tempo: "Quick" | "Medium" | "High", "Max" = A-109's capped fall-back (recording)
 	setTarget: Vector3?, -- T-096 part 3 set by tempo: the hitter's contact point the set passes at the tempo (recording)
-	setFlight: number?, -- T-096 part 3 step 3: the planned flight time to setTarget (the tempo's, or a "Max" set's)
+	setFlight: number?, -- T-096 part 3 step 3: the planned flight time to setTarget (the tempo's, a "Max" set's, or a Quick's own, T-236 part B)
 	stanceFrom: number?,
 	jumpAt: number?,
 	jumpCharge: number?,
@@ -1466,16 +1466,88 @@ export type TempoPlan = {
 	power: number?,
 }
 
+-- T-236 part B (human 2:12 AM PST Dec 7: "a quick should always be a full power set if the bot setting is not able to
+-- reach full power it should be as much charge as it can possibly achieve in that instance"): every Quick, called or
+-- chosen, human or bot hitter, is the set at charge 1 (at the touch `power`) whose look is the flattest that passes the
+-- hitter's point `target` (TouchMath.setLookAtCharge, part C); its flight is an output (plan.flight = the real seconds
+-- to `target`), not Set.TempoQuick. `accept` (optional) = a rule the plan must also pass (humanSet: not over the net
+-- before the point, T-238): when charge 1 fails it, the highest charge that passes both (CHARGE_STEPS down from 1, then
+-- bisected between the last fail and the first pass). nil when charge 1 can't reach `target`: no lower charge reaches
+-- farther (a slower set at any look; the QuickLaunch spec's subset row), so the lower charges aren't tried. Bots apply
+-- the charge at contact (no SetCharge hold): there is no hold cap here (PERFECT BOTS).
+-- Mutation hook (tests only): the old fixed-flight Quick (Set.TempoQuick through setLaunchFor).
+BotBrain._fixedQuickForTests = false
+BotBrain.QUICK_CHARGE_STEPS = 20
+BotBrain.QUICK_CHARGE_BISECT = 8
+function BotBrain.quickLaunch(
+	contact: Vector3,
+	target: Vector3,
+	power: number?,
+	accept: ((TempoPlan) -> boolean)?
+): TempoPlan?
+	local function at(charge: number): TempoPlan?
+		local look, flight = TouchMath.setLookAtCharge(contact, target, charge, power)
+		if look == nil or flight == nil then
+			return nil
+		end
+		local plan: TempoPlan =
+			{ tempo = "Quick", look = look, charge = charge, flight = flight, target = target }
+		return plan
+	end
+	local full = at(1)
+	if full == nil then
+		return nil
+	end
+	if accept == nil or accept(full) then
+		return full
+	end
+	local okFn = accept :: (TempoPlan) -> boolean
+	local function ok(charge: number): TempoPlan?
+		local plan = at(charge)
+		if plan and okFn(plan) then
+			return plan
+		end
+		return nil
+	end
+	local n = BotBrain.QUICK_CHARGE_STEPS
+	for i = n - 1, 1, -1 do
+		local lo = i / n
+		local found = ok(lo)
+		if found then
+			-- the highest passing charge lies in [lo, lo + 1 / n): bisect it
+			local hi = (i + 1) / n
+			for _ = 1, BotBrain.QUICK_CHARGE_BISECT do
+				local mid = (lo + hi) / 2
+				local m = ok(mid)
+				if m then
+					lo, found = mid, m
+				else
+					hi = mid
+				end
+			end
+			return found
+		end
+	end
+	return nil
+end
+
 -- T-096 part 3 (tempo = timing, human 8:20 PM): the look + charge a set from `contact` needs to pass the hitter's
 -- contact point `target` exactly Set.Tempo<tempo> s later, through the player's own set (TouchMath.setLaunchFor at
 -- `power`, default 1); nil when that tempo can't reach it (never "set it short").
+-- T-236 part B: a "Quick" is not a fixed flight: BotBrain.quickLaunch (charge 1, the flattest look). Medium / High keep
+-- their Set.Tempo<tempo> flight.
 function BotBrain.tempoLaunch(contact: Vector3, target: Vector3, tempo: string, power: number?): TempoPlan?
+	if tempo == "Quick" and not BotBrain._fixedQuickForTests then
+		return BotBrain.quickLaunch(contact, target, power)
+	end
 	local flight = TouchMath.setTempoTime(tempo) -- T-140: the tempo's flight in ball time (Set.Tempo<tempo> / TimeScale)
 	local look, charge = TouchMath.setLaunchFor(contact, target, flight, power)
 	if not look or not charge then
 		return nil
 	end
-	return { tempo = tempo, look = look, charge = charge, flight = flight, target = target }
+	local plan: TempoPlan =
+		{ tempo = tempo :: string, look = look, charge = charge, flight = flight, target = target }
+	return plan
 end
 
 -- A-116 step 2 (Bot.SetByTempo 1): the tempo set to the hitter's point `point` (its XZ) aimed at the full spike's hand
@@ -1851,6 +1923,7 @@ function BotBrain.trackCall(task: Task, callerPos: Vector3, side: number): boole
 	task.aim = plan.look
 	task.setCharge = plan.charge
 	task.setTarget = plan.target
+	task.setFlight = plan.flight -- T-236 part B: a Quick's flight changes with its point
 	info.point = plan.target -- T-230: the marker follows the re-aim (BotService re-sends the call)
 	return true
 end
@@ -1945,7 +2018,22 @@ function BotBrain.humanSet(
 	end
 	table.insert(depths, math.max(oldDepth, d0))
 	local topY = BotBrain.humanHitY()
+	-- T-238's guard on a plan (plan.at / .power filled)
+	local function clear(plan: TempoPlan): boolean
+		plan.at, plan.power = at, power
+		local path = BotBrain.calledSet(traj, plan)
+		return path ~= nil and not BotBrain.setOverBeforePoint(path, side, at + plan.flight)
+	end
+	local quick = tempo == "Quick" and not BotBrain._fixedQuickForTests
 	for _, depth in depths do
+		if quick then
+			-- T-236 part B: charge 1 at the flattest look through his point, else the highest charge the guard passes
+			local plan = BotBrain.quickLaunch(contact, Vector3.new(side * depth, topY, z), power, clear)
+			if plan then
+				return plan, depth
+			end
+			continue
+		end
 		local plan = BotBrain.tempoTarget(
 			contact,
 			Vector3.new(side * depth, BotBrain.STANDING_Y, z),
@@ -1978,6 +2066,10 @@ end
 -- `lead` (the aim commit's lead, BotBrain.aimCommitLead), so the aim is never committed on the pass. Without the tempo
 -- bound the earliest contact met the set 0.2-0.5 s after the touch near the setter, a quick at every option (block
 -- active at contact 97 -> 10 %, STATUS-B). nil = no attack meets the planned set.
+-- T-236 part B: a Quick (a full-power set, 0.07-0.5 s to its point) is met at its point: its contacts start at the
+-- point's time (`plan.at + plan.flight`), with neither the replan floor nor the aim lead (both are later than most
+-- Quicks' points; the called attack is the only one that can meet them: the hitter is in the air at the set). Its aim
+-- commit waits for the real set instead (BotDriver.commitAim: a called task's aim isn't committed on the pass).
 function BotBrain.calledPlan(
 	b: BotView,
 	setTraj: Trajectory.Trajectory,
@@ -1989,7 +2081,9 @@ function BotBrain.calledPlan(
 ): AttackPlan?
 	local at = plan.at :: number
 	local replan = BotLimits.reaction() + 0.2 -- the real-set replan's earliest contact after a plan
-	local first = at + math.max(replan, (lead or 0) + 1 / 60, plan.flight - Tune.get("Bot.CallEarly"))
+	local first = if plan.tempo == "Quick" and not BotBrain._fixedQuickForTests
+		then at + plan.flight
+		else at + math.max(replan, (lead or 0) + 1 / 60, plan.flight - Tune.get("Bot.CallEarly"))
 	local floor = math.max(0, first - (now + replan))
 	local untilT = at + plan.flight + 0.5
 	return (chooseAttack(BotBrain.planAttack, b, setTraj, now, untilT, facing, floor + (offset or 0)))

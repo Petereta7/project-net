@@ -66,9 +66,9 @@ type Captured = { team: string, w: BotBrain.World, tasks: { [number]: BotBrain.T
 -- T-234: and by the charge times (a ChargePre234 row captures on 0.4 / 0.35 s, the others on 0.57 s)
 local cache: { [string]: { Captured } } = {}
 local function cacheKey(flag: number, seed: number): string
-	return `{flag}|{seed}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get(
-		"Set.MaxSpeedMid"
-	)}|{Tune.get("Set.LiftMid")}|{Tune.get("Set.Lift")}|{Tune.get("Set.BoxUp")}|{Tune.get(
+	return `{flag}|{seed}|{BotBrain._fixedQuickForTests}|{Tune.get("Set.MaxSpeed")}|{Tune.get(
+		"Set.MaxSpeedLevel"
+	)}|{Tune.get("Set.MaxSpeedMid")}|{Tune.get("Set.LiftMid")}|{Tune.get("Set.Lift")}|{Tune.get("Set.BoxUp")}|{Tune.get(
 		"Set.BoxSize.Height"
 	)}|{Tune.get("Set.BoxSize.Depth")}|{Tune.get("Spike.MaxSpeed")}|{Tune.get("BallFeel.Spike.Spin")}|{Tune.get(
 		"BallFeel.Spike.Drag"
@@ -146,7 +146,7 @@ end
 local function missOf(w: BotBrain.World, task: BotBrain.Task): number
 	local info = task.call :: SetCall.Info
 	local set = pressedSet(w, task)
-	local at = Trajectory.positionAt(set, info.at + TouchMath.setTempoTime(info.tempo)) -- T-140: ball time
+	local at = Trajectory.positionAt(set, info.at + (task.setFlight :: number)) -- T-140 / T-236 part B: the plan's own flight
 	return (at - (task.setTarget :: Vector3)).Magnitude
 end
 
@@ -175,12 +175,25 @@ end
 
 -- T-136 part 2: the assign row on the set worlds captured from one 6v6 match at `seed` (4 rallies). T-229: the pinned row
 -- runs seed 8402 on the spike before T-226; its live-ball twin runs a seed found on today's Config (see the twin).
-local function assignRow(flag: number, seed: number)
+-- T-236 part B: every called Quick is a full-power set that reaches the spot, so no call falls back ("Called Quick ->
+-- Medium" 0; each Quick at charge 1). `fixedQuick` = the world before T-236 (BotBrain._fixedQuickForTests: the Quick a
+-- fixed Set.TempoQuick flight), where Quicks still fall back: the rows that exercise SetCall.order's fall-backs run there.
+local function assignRow(flag: number, seed: number, fixedQuick: boolean?)
+	if fixedQuick then
+		BotBrain._fixedQuickForTests = true
+		local ok, err = pcall(assignRow, flag, seed)
+		BotBrain._fixedQuickForTests = false
+		if not ok then
+			error(err, 0)
+		end
+		return
+	end
 	asBotHitter(function()
 		Tune.withOverrides({ ["Bot.SetByTempo"] = flag }, function()
 			local worlds = capture(flag, seed)
 			expect.truthy(#worlds >= 3, `set worlds captured ({#worlds})`)
 			local rows, asCalled, fellBack, none, worst, owns = 0, 0, 0, 0, 0, 0
+			local quicks, quickFell, quickLow = 0, 0, 0 -- T-236 part B
 			for _, c in worlds do
 				local caller = callerFor(c)
 				if caller == nil then
@@ -249,11 +262,20 @@ local function assignRow(flag: number, seed: number)
 									`{tempo} fell back to {i.tempo} past a reachable {t}`
 								)
 							end
+							if i.tempo == "Quick" then
+								quicks += 1
+								if (task.setCharge :: number) < 1 - 1e-9 then
+									quickLow += 1
+								end
+							end
 							if i.tempo == tempo then
 								asCalled += 1
 								expect.equal(i.note, nil, "no note as called")
 							else
 								fellBack += 1
+								if tempo == "Quick" then
+									quickFell += 1
+								end
 								expect.equal(i.note, `Called {tempo} → {i.tempo}`, "fall-back note")
 							end
 							local miss = missOf(w, task)
@@ -274,19 +296,33 @@ local function assignRow(flag: number, seed: number)
 			end
 			print(
 				string.format(
-					"    flag %d: %d calls, %d as called, %d fall-backs, %d no set, worst miss %.4f studs; caller owns the set %d",
+					"    flag %d%s: %d calls, %d as called, %d fall-backs (%d called Quick), %d no set, worst miss %.4f studs; caller owns the set %d; %d Quicks, %d under charge 1",
 					flag,
+					if BotBrain._fixedQuickForTests then " (fixed-flight Quick)" else "",
 					rows,
 					asCalled,
 					fellBack,
+					quickFell,
 					none,
 					worst,
-					owns
+					owns,
+					quicks,
+					quickLow
 				)
 			)
 			expect.truthy(owns < rows, `the caller owns only a few ({owns} vs {rows} rows)`)
 			expect.truthy(asCalled >= rows / 2, `most calls are set as called ({asCalled} / {rows})`)
-			expect.truthy(fellBack >= 1, `some calls fall back ({fellBack})`)
+			if BotBrain._fixedQuickForTests then
+				expect.truthy(fellBack >= 1, `some calls fall back ({fellBack})`)
+			else
+				expect.equal(
+					quickFell,
+					0,
+					"T-236: no called Quick falls back (a full-power Quick reaches the spot)"
+				)
+				expect.truthy(quicks >= 1, `called Quicks set ({quicks})`)
+				expect.equal(quickLow, 0, "T-236: every Quick at charge 1 (none capped on these scenes)")
+			end
 		end)
 	end)
 end
@@ -304,6 +340,7 @@ return function(test)
 	test = require("./SetT155")(test, {
 		"assign (Bot.SetByTempo 0): the bot setter sets the called tempo (or the first feasible fall-back) to the called spot within 0.5 studs",
 		"T-229 mutation: SetCall.order without fall-backs fails the flag-0 assign row (pinned)",
+		"T-236: the fall-back path on the fixed-flight Quick world (Bot.SetByTempo 0, seed 8402, pinned)",
 	})
 	test(
 		"SetCall.target: the net-line point at the caller's lateral, clamped, the tempo's depth, never deep",
@@ -416,36 +453,81 @@ return function(test)
 		end,
 		{ slow = true }
 	)
-	-- T-229 part 2 mutant: the same no-fall-back SetCall.order on the flag-0 row, pinned scene and live twin.
-	for _, which in { "pinned", "live ball" } do
+	-- T-236 part B: on today's Quick no call falls back, so SetCall.order's fall-backs are exercised on the world before
+	-- T-236 (BotBrain._fixedQuickForTests: the Quick a fixed Set.TempoQuick flight; the whole match is recorded that way),
+	-- where called Quicks still fall back to Medium (seed 8402 flag 0 on SetT155's set: 10 of 168; 8411 flag 1: 4 of 252;
+	-- 8400 flag 0: 2 of 336). The row passes there; it fails there with no fall-back tempo (T-229's mutant) and fails on today's Quick
+	-- with the fixed-world expectation (T-236's mutant, below).
+	for _, case in { { 0, 8402, "pinned" }, { 0, 8400, "live ball" }, { 1, 8411, "live ball" } } do
+		local flag, seed, which = case[1] :: number, case[2] :: number, case[3] :: string
 		test(
-			`T-229 mutation: SetCall.order without fall-backs fails the flag-0 assign row ({which})`,
+			`T-236: the fall-back path on the fixed-flight Quick world (Bot.SetByTempo {flag}, seed {seed}, {which})`,
+			function()
+				assignRow(flag, seed, true)
+			end,
+			{ slow = true }
+		)
+		test(
+			-- (the pinned case keeps T-229's row name: SetT155 pins it by name)
+			if which == "pinned"
+				then "T-229 mutation: SetCall.order without fall-backs fails the flag-0 assign row (pinned)"
+				else `T-229 mutation: SetCall.order without fall-backs fails the flag-{flag} assign row (fixed-flight Quick, seed {seed}, {which})`,
 			function()
 				local order = SetCall.order
 				SetCall.order = function(tempo: string): { string }
 					return { tempo }
 				end
-				local ok = pcall(assignRow, 0, if which == "live ball" then 8400 else 8402)
+				local ok = pcall(assignRow, flag, seed, true)
 				SetCall.order = order
-				expect.equal(ok, false, "the flag-0 assign row fails with no fall-back tempo")
+				expect.equal(ok, false, `the flag-{flag} assign row fails with no fall-back tempo`)
 			end,
 			{ slow = true }
 		)
 	end
-	-- T-229 mutant: SetCall.order without fall-backs (only the called tempo) -> no call falls back, the twin fails.
-	test(
-		"T-229 mutation: SetCall.order without fall-backs fails the flag-1 assign row (live ball)",
-		function()
-			local order = SetCall.order
-			SetCall.order = function(tempo: string): { string }
-				return { tempo }
-			end
-			local ok = pcall(assignRow, 1, 8411)
-			SetCall.order = order
-			expect.equal(ok, false, "the flag-1 assign row fails with no fall-back tempo")
-		end,
-		{ slow = true }
-	)
+	-- T-236 part B mutant: the fixed-flight Quick (charge = what Set.TempoQuick's flight needs) run against today's rows:
+	-- called Quicks fall back again, so the T-236 row fails.
+	test("T-236 mutation: the fixed-flight Quick fails the assign row (live ball, seed 8411)", function()
+		BotBrain._fixedQuickForTests = true
+		local ok, err = pcall(function()
+			-- today's expectation (no Quick falls back, every Quick at charge 1) on the fixed-flight world
+			asBotHitter(function()
+				Tune.withOverrides({ ["Bot.SetByTempo"] = 1 }, function()
+					local fell, low = 0, 0
+					for _, c in capture(1, 8411) do
+						local caller = callerFor(c)
+						if caller == nil then
+							continue
+						end
+						local side = BotBrain.sideSign(c.team)
+						for _, z in LATERALS do
+							for _, depth in { 6, 22 } do
+								local w = called(
+									c,
+									caller.id,
+									Vector3.new(side * depth, BotBrain.STANDING_Y, z),
+									"Quick"
+								)
+								local task = BotBrain.assign(w, c.team, never)[c.setter]
+								if task and task.kind == "set" and task.call then
+									if (task.call :: SetCall.Info).tempo ~= "Quick" then
+										fell += 1
+									elseif (task.setCharge :: number) < 1 - 1e-9 then
+										low += 1
+									end
+								end
+							end
+						end
+					end
+					print(
+						`    fixed-flight Quick: {fell} called Quicks fall back, {low} Quicks under charge 1`
+					)
+					expect.equal(fell + low, 0, "the T-236 rule")
+				end)
+			end)
+		end)
+		BotBrain._fixedQuickForTests = false
+		expect.equal(ok, false, `the mutant fails the T-236 rule ({err})`)
+	end, { slow = true })
 
 	test("team-private / human setter / no call: the plan is the one without the call", function()
 		local worlds = capture(0)

@@ -256,10 +256,23 @@ return function(test)
 								`{option} {tempo}: jump charge {p.charge} at the full-spike target`
 							)
 						end
-						expect.truthy(
-							p.tc >= at + math.max(BotLimits.reaction() + 0.2, lead) - 1e-9,
-							`{option} {tempo}: contact {p.tc - at} s after the set`
-						)
+						if tempo == "Quick" then
+							-- T-236 part B: the full-power Quick is met at its point (its own flight), within one grid step
+							expect.truthy(
+								p.tc >= at + plan.flight - 1e-9
+									and p.tc <= at + plan.flight + BotBrain.ATTACK_STEP + 1e-9,
+								`{option} Quick: contact {p.tc - at} s vs its point at {plan.flight} s`
+							)
+							expect.truthy(
+								plan.flight < Tune.get("Set.TempoQuick"),
+								"a faster Quick than the old one"
+							)
+						else
+							expect.truthy(
+								p.tc >= at + math.max(BotLimits.reaction() + 0.2, lead) - 1e-9,
+								`{option} {tempo}: contact {p.tc - at} s after the set`
+							)
+						end
 						expect.truthy(p.tc <= at + plan.flight + 0.5, "inside the set's window")
 						-- timed to the tempo: not before the called point's time less Bot.CallEarly (a contact near the
 						-- setter is a quick at every option)
