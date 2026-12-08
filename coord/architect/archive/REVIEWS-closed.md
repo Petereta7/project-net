@@ -4396,3 +4396,24 @@
 - **Problem:** a foot part through the floor is the same class A-239 just fixed for the toes at touchdown; 0.41 is visible from the gameplay camera on every approach.
 - **Fix:** the heel plant's ankle / foot pitch so the heel corner rests on the floor (≥ floor − 0.02) at every phase of S4, keeping the plant's timing and ≤ 720°/s; the sole contact from part C's refit unchanged.
 - **Rows:** ApproachStep: heel corner and sole ≥ floor − 0.02 over the S4 phase sweep at 30 / 60 / 144; mutant: today's pitch fails. Client pose only; hash unchanged.
+
+> **R-230 — CLOSED 7:54 PM PST Dec 7 (B 20180b1; CI green). Original text below, verbatim except the Status line.**
+
+### R-230 — minor (review of T-236 part B @ 6e57051, 6:10 PM PST Dec 7 scheduled run; class D + the input-timing / state-gap audit: the aim-commit gate around the set touch; Coder B, BotDriver.commitAim) — the new called-attack gate has no row and no mutant, and re-writes `BotBrain.callHolds` inline
+- **Status:** **CLOSED 7:54 PM PST Dec 7** (B 20180b1; CI green): `commitAim`'s gate uses `BotBrain.callHolds`; BotDriver row: a called Quick (flight 0.144 s) stepped through the set touch at −3..+3 frames, 30 / 60 / 144 × 2 phases: never committed on the pass, committed on the first set frame; off-call set → replan commits that frame; 2 mutants caught. Hash unchanged. Was: OPEN, Coder B.
+- **Found by:** the T-236 part B diff. `BotDriver.luau:780–789` (new) returns early while a called attack's live ball at `contactAt` is more than
+  `Bot.CallKeep` from `task.callBall`. It replaces the aim-lead floor that `calledPlan` used to guarantee "the aim is never committed on the pass",
+  so it now carries that guarantee for every called attack (all tempos, not only the Quick). Nothing in the diff tests it: `QuickLaunch`,
+  `SetterCall` and `SetCall` check the contact time and the charge; the MatchSim row (13 Quicks at the point) would pass with the gate removed as
+  long as the aim committed on the pass happened to be close. Class D: the gate is a state the bot sits in (aim not committed) and needs its exits shown.
+- **The state transitions it depends on:** the set touch (live ball: pass → set), the real-set replan (`BotBrain.luau` ≈ 5923: `callHolds` false →
+  a new task without `callBall`), and `contactAt` passing `g`.
+- **Fix:**
+  1. Use the existing predicate instead of a copy: `if task.callBall and (task.contactAt :: number) > g and not BotBrain.callHolds(task, traj, g) then return false end`
+     (same result today; one definition of "the call still holds", so a later change to `callHolds` can't leave the gate behind).
+  2. A pure table row in `tests/BotDriver.spec` (or `SetterCall.spec`) on one called Quick scene, stepping the set touch at frame offsets −3 … +3
+     (60 fps; plus 30 / 144 for class F): before the touch (live ball = the pass) the aim is **not** committed; on the first frame whose live ball is
+     the set and within `CallKeep` it **is** committed (same frame, no extra frame of delay); a set that misses by > `CallKeep` → the replan replaces
+     the task (no `callBall`) and the aim commits on the new plan; if no replan comes, the aim commits at `contactAt` (the gate's exit) rather than never.
+  3. Mutant: the gate removed → the "not committed on the pass" row fails. Report it in STATUS like the T-236 mutants.
+- **Hash:** unchanged (bots-only default never makes a called attack; it is the human's call path).
