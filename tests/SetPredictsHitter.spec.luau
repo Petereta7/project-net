@@ -82,7 +82,9 @@ end
 
 return function(test)
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
-	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	-- values before it (tests/HitPre244). Slice 7: its live twin is the seed-8501 (live ball) row below, unpinned, so it runs
+	-- on today's box (Dec 8: flag 1 predicted = spiker 32 / planned 19 of 43 = 74.4 %, flag 0 named 0, mutation 19 / 19); the
+	-- seed-8500 scene unpinned gives 32 of 49 (65 %, under the 70 % bar), so the pin stays. Its mutant is in the row.
 	test = require("./HitPre244")(test, {
 		"A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)",
 	})

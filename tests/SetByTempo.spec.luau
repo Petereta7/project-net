@@ -98,6 +98,8 @@ return function(test)
 	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
 	test = require("./HitPre244")(test, {
 		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
+		-- slice 7: its mutant too (unpinned, 8492 has no Zone set, so the row fails with or without the bug: vacuous)
+		"T-229 mutation: sets planned at power 1 fail the R-148 MatchSim row (live ball)",
 	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
@@ -1139,6 +1141,12 @@ return function(test)
 	-- Zone tempo sets. Re-scan 8480-8519 (row passes and the power-1 mutant fails): 8484, 8492, 8495, 8498, 8509, 8510 (the
 	-- other 34: 0 Zone tempo sets); 8492: 15 tempo sets, 1 in the Zone, 10 tired.
 	local R148_LIVE_SEED = 8492
+	-- T-244 batch report, slice 7 (the human's receive box, the 0.33 s jump charge, the 0.85 s buffers; hash bfbf7249): 8492
+	-- logs 0 Zone tempo sets on today's box, so the (live ball) row and its mutant keep the HitPre244 pin. Re-scan 8400-8489
+	-- + 8490-8493 (12 rallies, today's Config, Dec 8): a Zone tempo set on 17 of 94 (2 on 8442, 8468, 8484; 1 on the other
+	-- 14), tired team-A tempo sets on all, 0 legacy sets, 0 misses, 0 Max over speed. The twin takes 8442: 14 tempo sets, 2 in
+	-- the Zone, 9 tired; the power-1 mutant there: 24 tempo sets, 17 miss their target.
+	local R148_LIVE_BOX_SEED = 8442
 	local function r148Row(seed: number, live: boolean)
 		do
 			-- Team A's setters are always exhausted (power 0.7) unless they start a set with SetCost left; team B's Zone fills in
@@ -1277,15 +1285,19 @@ return function(test)
 	test(`{R148_ROW} (live ball)`, function()
 		r148Row(R148_LIVE_SEED, true)
 	end, { slow = true })
+	test(`{R148_ROW} (live box)`, function()
+		r148Row(R148_LIVE_BOX_SEED, true)
+	end, { slow = true })
 	-- T-229 mutant: R-148's bug, every set planned at power 1 (BotBrain.setPower ignores stamina and Zone)
-	for _, which in { "pinned", "live ball" } do
+	local r148Seeds = { pinned = 8403, ["live ball"] = R148_LIVE_SEED, ["live box"] = R148_LIVE_BOX_SEED }
+	for _, which in { "pinned", "live ball", "live box" } do
 		test(`T-229 mutation: sets planned at power 1 fail the R-148 MatchSim row ({which})`, function()
 			local was = BotBrain.setPower
 			BotBrain.setPower = function(_setter: BotBrain.BotView, _tc: number): number
 				return 1
 			end
-			local live = which == "live ball"
-			local ok = pcall(r148Row, if live then R148_LIVE_SEED else 8403, live)
+			local live = which ~= "pinned"
+			local ok = pcall(r148Row, r148Seeds[which], live)
 			BotBrain.setPower = was
 			expect.truthy(not ok, "the power-1 mutant is caught")
 		end, { slow = true })

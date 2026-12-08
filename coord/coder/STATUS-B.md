@@ -4065,3 +4065,28 @@ single rows were run unpinned first: Crn + SetterCall pass as they stand, the ot
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (261 s; 29 of 335 specs affected + cache; `319 passed + 3569 cached +
   5 pending = 3893`). WARN: TASKS header 31.7 KB (Architect).
 - **Next (B):** slice 7 (the 7 above), then T-253 part B.
+
+### T-244 + T-246 + T-249 + T-247 part B — report commit, slice 7: BlockersFromSet + SetByTempo twins; JumpSet / SetPredictsHitter twins already live; a vacuous R-148 mutant re-pinned (Coder B)
+Tests only; **hash bfbf7249 unchanged** (no src change; check_all's default-hash line bfbf7249 -> bfbf7249). Each row re-run on
+today's Config (Dec 8).
+- **BlockersFromSet (T-233):** 8500 unpinned plans one pipe at flag 0 (11 middles of 12; every option still charged 3). Scan
+  8500-8503: flag 0 middle 11 / 12 / 12 / 11 (a pipe on 8500, a pin on 8503), whole front row charged on all; flag 1 a pin 12 of 12
+  and 12 of 12 pin spikes on all four. Twin `(live box)` on **8501-8502**: flag 0 middle 24 / 24, pin spikes 0 of 24; flag 1
+  opposite 18 + outside 6, outside / opposite 1.00 vs middle 2.29 blockers, pin spikes 24 / 24; the row's mutation (window from
+  now) = middle 24 / 24, 0 pin spikes. `firstBalls` / the row body take the seeds.
+- **SetByTempo R-148 (live ball, 8492):** 0 Zone tempo sets on today's box. Scan 8400-8493 (12 rallies): a Zone tempo set on 17 of
+  94 (2 on 8442 / 8468 / 8484), tired team-A tempo sets on all, 0 legacy, 0 misses, 0 Max over speed. Twin `(live box)` on **8442**
+  (14 tempo sets, 2 Zone, 9 tired) + its power-1 mutant row (by hand: 24 tempo sets, 17 miss their target; the row catches it).
+  **Found: the `(live ball)` mutant row was vacuous** since d6c2b35 (unpinned on 8492 the row fails on "0 Zone sets" with or
+  without the bug); it now carries the HitPre244 pin like its row.
+- **JumpSet (flag 1 assign) and SetPredictsHitter (A-178):** their unpinned `(live ball)` rows already run on today's box and pass
+  (JumpSet 8402: 22 worlds, tight pass 11 jump / 21 sets, setter at its spot 11 / 11, 11 tempo sets, worst miss 0; SetPredictsHitter
+  8501: predicted 32 / planned 19 of 43 = 74.4 %, mutation 19 / 19), so they are the twins (comments say so; mutants: T-229
+  jumpSetPick row, the in-row planned-hitter mutation). JumpSet's capture key now also carries the HitPre244 values (box, jump
+  charge, buffers, bot stance speed); today the pinned row already differed in the set keys, so no reuse happened.
+- **Still pinned (3): ReceiveRigidRows 70a / 70 / 73.** They replay T-206's recorded contacts (`tests/data/ReceiveContacts.json`);
+  per A-253, B re-records those after A moves the receive body's design point to the new box entry, so these wait on A-253.
+- **Studio owed (lane A):** unchanged (d6c2b35 list + Q-197's EARLY look + Q-198).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (264 s; 26 of 335 specs affected + cache; `328 passed + 3562 cached
+  + 1 unaffected + 5 pending = 3896`). WARN: TASKS header 32.2 KB (Architect).
+- **Next (B):** T-253 part B (the report commit is done but for the 3 ReceiveRigidRows twins, which follow A-253).

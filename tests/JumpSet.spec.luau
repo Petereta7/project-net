@@ -129,6 +129,8 @@ type Captured = { team: string, w: BotBrain.World, tasks: { [number]: Task }, se
 -- T-225: keyed by the flag and the live set (a SetT155 row captures on the set before T-225, the others on today's);
 -- T-229: and by the seed and the live spike (a SpikePre226 row captures on the spike before T-226, its twin on today's)
 -- T-234: and by the jump float and the charge times (a ChargePre234 row captures on 0.4 / 0.35 s)
+-- T-244 batch report, slice 7: and by the HitPre244 values (box, jump charge, buffers). The pinned flag-1 row differs from
+-- its twin in the set keys too today, so no row reused the other's capture; the key just no longer depends on that.
 local cache: { [string]: { Captured } } = {}
 local function cacheKey(flag: number, seed: number): string
 	return `{flag}|{seed}|{Tune.get("Set.MaxSpeed")}|{Tune.get("Set.MaxSpeedLevel")}|{Tune.get(
@@ -139,7 +141,11 @@ local function cacheKey(flag: number, seed: number): string
 		"BallFeel.Spike.Spin"
 	)}|{Tune.get("BallFeel.Spike.Drag")}|{Tune.get("Jump.FloatTime")}|{Tune.get("Jump.FloatGravityCut")}|{Tune.get(
 		"Jump.RunFloatGravityCut"
-	)}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}`
+	)}|{Tune.get("Spike.ChargeTime")}|{Tune.get("Set.ChargeTime")}|{Tune.get("Receive.ChargeTime")}|{Tune.get(
+		"Jump.ChargeTime"
+	)}|{Tune.get("Receive.BoxForward")}|{Tune.get("Receive.BoxUp")}|{Tune.get("Receive.BoxSize.Thickness")}|{Tune.get(
+		"Receive.BufferTime"
+	)}|{Tune.get("Set.BufferTime")}|{Tune.get("Spike.BufferTime")}|{BotBrain.motion.stanceSpeed(100)}`
 end
 local function capture(flag: number, seed: number?): { Captured }
 	local sd = seed or 8402
@@ -393,7 +399,9 @@ end
 
 return function(test)
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
-	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	-- values before it (tests/HitPre244). Slice 7: its live twin is the flag-1 (live ball) row below, unpinned, so it runs on
+	-- today's box (Dec 8, 8402: 22 worlds, tight pass 11 jump / 21 sets, setter at its spot 11 / 11, 11 tempo sets, worst
+	-- miss 0.0000; low passes 8 stand / 3 with a candidate); its mutant is the T-229 jumpSetPick row.
 	test = require("./HitPre244")(test, {
 		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
 	})

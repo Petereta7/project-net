@@ -30,10 +30,10 @@ type FirstBall = {
 
 -- the receiving team's first set plan after each serve, and its first spike (Spike / Feint touch) before the serving
 -- team plays the ball again
-local function firstBalls(flag: number): FirstBall
+local function firstBalls(flag: number, seeds: { number }?): FirstBall
 	local out: FirstBall = { plans = 0, chosen = {}, blockers = {}, spikes = 0, pinSpikes = 0 }
 	local pinZ = Config.Bot.SealPinZ
-	for _, seed in SEEDS do
+	for _, seed in seeds or SEEDS do
 		local rec = MatchRecord.record(
 			{ fps = 60, teamSize = 6, seed = seed, difficulty = 1, tune = { ["Bot.BlockersFromSet"] = flag } },
 			RALLIES
@@ -99,7 +99,7 @@ end
 
 return function(test)
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
-	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
+	-- values before it (tests/HitPre244); the live twin is the (live box) row below (slice 7).
 	test = require("./HitPre244")(test, {
 		"T-233: first-ball pins come back at flag 1 (seeds 8500-8501; flag 0 pinned; mutation)",
 	})
@@ -126,11 +126,11 @@ return function(test)
 		end
 	)
 
-	test("T-233: first-ball pins come back at flag 1 (seeds 8500-8501; flag 0 pinned; mutation)", function()
-		local off = firstBalls(0)
-		local on = Tune.withOverrides({ ["Bot.BlockersFromSet"] = 1 } :: any, firstBalls, 1)
+	local function pinsRow(seeds: { number }?)
+		local off = firstBalls(0, seeds)
+		local on = Tune.withOverrides({ ["Bot.BlockersFromSet"] = 1 } :: any, firstBalls, 1, seeds)
 		BotBrain._setBlockWindowNowForTests = true
-		local ok, mut = pcall(firstBalls, 1)
+		local ok, mut = pcall(firstBalls, 1, seeds)
 		BotBrain._setBlockWindowNowForTests = false
 		assert(ok, mut)
 		print(line("flag 0", off))
@@ -155,5 +155,21 @@ return function(test)
 		local m = mut :: FirstBall
 		expect.equal(m.chosen.middle, m.plans, "mutation: the middle every time")
 		expect.equal(m.pinSpikes, 0, "mutation: no pin spike")
+	end
+	test("T-233: first-ball pins come back at flag 1 (seeds 8500-8501; flag 0 pinned; mutation)", function()
+		pinsRow()
 	end, { slow = true })
+	-- T-244 batch report, slice 7 (the human's receive box, the 0.33 s jump charge, the 0.85 s buffers; hash bfbf7249): on
+	-- today's box 8500's flag 0 plans one pipe (11 middles of 12, every option still charged 3), so the row above keeps
+	-- its HitPre244 pin. Scan 8500-8503 (12 rallies, Dec 8): flag 0 = the middle on 11 / 12 / 12 / 11 (the others a pipe
+	-- on 8500, a pin on 8503), every option charged the whole front row on all four; flag 1 = a pin on 12 of 12 and 12 of 12
+	-- pin spikes on all four. The twin takes 8501-8502 (24 middles of 24 at flag 0); its mutant is the row's own
+	-- (setBlockWindow from now = flag 0's picks).
+	test(
+		"T-233: first-ball pins come back at flag 1 (seeds 8501-8502; flag 0 pinned; mutation) (live box)",
+		function()
+			pinsRow({ 8501, 8502 })
+		end,
+		{ slow = true }
+	)
 end
