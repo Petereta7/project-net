@@ -2142,3 +2142,14 @@ delete tasks (or the decision) retag them.
 - **Proposed:** keep |pitch| (one rule for distance and arc; a look up is a short high pass, like a look down). If he says a look up
   should not arc higher, `receiveArc` uses `max(-pitch, 0)` instead (one line + a row). His coming side-view recording (T-242 "Coming") can
   also replace either apex; the rows read Config.
+### Q-188 — R-228 follow-up: the spike's wind-up (@from -> contact) and its tuck fling (contact -> SpikeScrunch) turn the knees 2300-4800 deg/s, well over the 720 guard. In scope, or are they the human's authored impact? (Coder A, 2026-12-07 PST)
+- **Measured** (R-228's sweep extended to the whole spike, drawn frames, h 7 / 9 / 13 / 14.8 at 30 / 60 / 144): the way out of the tuck is now
+  <= 630 deg/s everywhere (R-228). Before it, the fastest leg joint is:
+  - **the tuck fling** contact 0.10 -> SpikeScrunch (T-078, the human's SPIKED clip: "tucked 2 frames after contact"; QuadOut over 0.07 s x the
+    fit scale, knees -10 -> -135): LeftKnee 2413 (h 13, 30 fps) .. **4799** (h 7, 144 fps).
+  - **the wind-up** @from (the cocked charge pose) -> SpikeAction (knees / hips reach contact at Ends 0.06): RightKnee 2327-2776 (h 14.8).
+- **Why ask:** 125 deg of knee in 2 frames at 60 fps (T-078's own timing) can't be <= 12 deg a frame; the two rules collide. R-228 named only
+  the landing unfold.
+- **Proposed:** keep both as authored (the human's own clip timing, and the A-239 / R-228 work covers what reads as a snap at landing). If the
+  guard should win, the fix is the same tool as R-228: Linear segments + the tuck peak at contact + 125 / 690 = 0.28 s (the tuck would then
+  arrive ~10 frames after contact, not 2), so it needs the human's pick.

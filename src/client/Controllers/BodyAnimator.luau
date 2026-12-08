@@ -151,7 +151,8 @@ type OneShotDef = {
 	UpperBodyYieldsTo: { [string]: boolean }?, -- R-019: holds that own Waist / Neck / arms while this shot runs
 	-- T-071: keys whose pose is scaled from another pose by a Tune weight (PoseMath.exaggerate)
 	Exaggerate: { [string]: { from: string, tune: string } }?,
-	FitToAir: { Contact: string, Unfold: string }?, -- R-034: post-contact keys fitted to the air left (PoseMath.fitKeysToAir)
+	-- R-034: post-contact keys fitted to the air left (PoseMath.fitKeysToAir); R-228 Tuck / Hold: the unfold paced
+	FitToAir: { Contact: string, Unfold: string, Tuck: string?, Hold: string? }?,
 	FastJoints: { [string]: string }?, -- T-077: joint -> Tune key of its travel speed (PoseMath.jointTimeFast)
 	FastJointsScaleDelays: boolean?, -- T-078: the FastJoints' delays divide by the speed too (PoseMath.fastFinishes)
 }
@@ -676,7 +677,11 @@ end
 
 -- R-034: squeeze the shot's post-contact keys so its unfold key lands Anim.SpikeLandMargin before the predicted touchdown
 -- (back at the take-off height, the float included). Key times are in the def's seconds, so tLand is converted.
-local function fitToAir(st: CharState, shot: OneShot, fit: { Contact: string, Unfold: string })
+local function fitToAir(
+	st: CharState,
+	shot: OneShot,
+	fit: { Contact: string, Unfold: string, Tuck: string?, Hold: string? }
+)
 	local def = shot.def
 	local contactT, unfoldT
 	for _, k in def.Keys do
@@ -699,6 +704,22 @@ local function fitToAir(st: CharState, shot: OneShot, fit: { Contact: string, Un
 		Tune.get("Anim.SpikeLandMargin") * toDef,
 		Tune.get("Anim.SpikeFitMinScale")
 	)
+	-- R-228: the way out of the tuck at <= Anim.SpikeUnfoldRate (the hold ends early, then the dial comes down)
+	local exag = def.Exaggerate
+	local tuck = if fit.Tuck and fit.Hold and exag then exag[fit.Tuck] else nil
+	if tuck and fit.Tuck and fit.Hold then
+		local pace
+		keys, pace = PoseMath.paceUnfold(
+			keys,
+			{ Tuck = fit.Tuck, Hold = fit.Hold, Unfold = fit.Unfold },
+			PoseMath.tuckTurns(POSES[tuck.from], POSES[fit.Tuck], POSES[fit.Hold], POSES[fit.Unfold]),
+			Tune.get(tuck.tune) * dial,
+			Tune.get("Anim.SpikeUnfoldRate"),
+			toDef,
+			def.Easing
+		)
+		dial *= pace
+	end
 	shot.keys = keys
 	shot.dialScale = dial
 	if isStudio then

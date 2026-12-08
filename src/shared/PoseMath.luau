@@ -522,6 +522,113 @@ function PoseMath.fitKeysToAir(
 	return out, dial
 end
 
+-- R-228: the leg joints (the human's 720 deg/s guard on the spike's way out of the tuck).
+local LEG_JOINTS = { "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
+
+-- R-228: the most any leg joint axis (pitch / roll / yaw) turns from `a` to `b`, in degrees (expanded poses; a missing
+-- axis counts as 0).
+function PoseMath.legTurn(a: Pose, b: Pose): number
+	local most = 0
+	for _, name in LEG_JOINTS do
+		local ja, jb = a[name] or {} :: JointPose, b[name] or {} :: JointPose
+		most = math.max(
+			most,
+			math.abs((jb.pitch or 0) - (ja.pitch or 0)),
+			math.abs((jb.roll or 0) - (ja.roll or 0)),
+			math.abs((jb.yaw or 0) - (ja.yaw or 0))
+		)
+	end
+	return most
+end
+
+-- R-228: an easing's steepest slope (f' over 0..1, sampled; Linear 1, the quads 2).
+function PoseMath.easePeak(name: string?): number
+	local n, most, prev = 256, 0, PoseMath.ease(name, 0)
+	for i = 1, n do
+		local v = PoseMath.ease(name, i / n)
+		most = math.max(most, (v - prev) * n)
+		prev = v
+	end
+	return most
+end
+
+-- R-228: the spike tuck's two leg turns at dial k (PoseMath.exaggerate of `scrunch` / `tuckHold` from `action`): tuck
+-- peak -> hold end, and hold end -> the unfold pose `follow`. Feeds PoseMath.paceUnfold.
+function PoseMath.tuckTurns(
+	action: Pose,
+	scrunch: Pose,
+	tuckHold: Pose,
+	follow: Pose
+): (number) -> (number, number)
+	return function(k: number): (number, number)
+		local peak, hold = PoseMath.exaggerate(action, scrunch, k), PoseMath.exaggerate(action, tuckHold, k)
+		return PoseMath.legTurn(peak, hold), PoseMath.legTurn(hold, follow)
+	end
+end
+
+export type PaceKeys = { Tuck: string, Hold: string, Unfold: string }
+-- R-228: pace the way out of a fitted tuck so no leg joint turns faster than `rate` deg/s. `keys` are in the def's
+-- seconds (`toDef` def seconds per real second) and run tuck peak (`names.Tuck`) -> hold end (`names.Hold`) -> unfold
+-- (`names.Unfold`); `turns(k)` gives the leg turns of those two segments at dial k (PoseMath.tuckTurns). A segment of
+-- turn A eased with peak slope P needs A·P / rate real seconds. The hold-end key moves earlier (never before the tuck
+-- peak + its own segment's need) so the unfold gets its time; when the whole tuck -> unfold span is shorter than both
+-- needs, the dial comes down (bisection) until they fit. `easing` = the shot's default (a key's own Easing wins).
+-- Returns the keys (`keys` itself when nothing moves) and the dial factor 0..1 (x `dial`; 1 = unchanged).
+function PoseMath.paceUnfold(
+	keys: { NamedKey },
+	names: PaceKeys,
+	turns: (number) -> (number, number),
+	dial: number,
+	rate: number,
+	toDef: number,
+	easing: string?
+): ({ NamedKey }, number)
+	local iT, iH, iU
+	for i, k in keys do
+		if k.pose == names.Tuck then
+			iT = i
+		elseif k.pose == names.Hold then
+			iH = i
+		elseif k.pose == names.Unfold then
+			iU = i
+		end
+	end
+	if not iT or not iH or not iU or not (iT < iH and iH < iU) or dial <= 0 or rate <= 0 then
+		return keys, 1
+	end
+	local peakH = PoseMath.easePeak(keys[iH].Easing or easing)
+	local peakU = PoseMath.easePeak(keys[iU].Easing or easing)
+	local function needs(k: number): (number, number)
+		local h, u = turns(k)
+		return h * peakH / rate * toDef, u * peakU / rate * toDef
+	end
+	local tT, tH, tU = keys[iT].t, keys[iH].t, keys[iU].t
+	local span = tU - tT
+	local k = dial
+	local nh, nu = needs(k)
+	if nh + nu > span then
+		local lo, hi = 0, dial
+		for _ = 1, 24 do
+			local mid = (lo + hi) / 2
+			local a, b = needs(mid)
+			if a + b <= span then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		k = lo
+		nh, nu = needs(k)
+	end
+	local holdT = math.max(tT + math.max(nh, 1e-4), math.min(tH, tU - nu))
+	if holdT >= tH and k >= dial then
+		return keys, 1
+	end
+	local out: { NamedKey } = table.clone(keys)
+	out[iH] = { t = holdT, pose = keys[iH].pose, Easing = keys[iH].Easing }
+	return out, k / dial
+end
+
 -- Every angle and offset x k.
 function PoseMath.scale(pose: Pose, k: number): Pose
 	return PoseMath.lerpPose({}, pose, k)

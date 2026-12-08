@@ -9310,3 +9310,40 @@ attack_serve.md S1 (a) (b) (c). Client pose only: the charge time, jump, root sp
 - **Checks:** `[check_all] PASS: all 7 checks (629 s; cache + affected full)`, 698 run + 3048 cached of 3748. WARN: the
   TASKS header is 23.0 KB (the Architect's file).
 - **Next (A):** T-211 part A slice 2 (the Studio captures), unless the human answers A-238 or the TiltSide pick first.
+
+### R-228 — FIXED (Coder A)
+The spike's way out of the tuck: every leg joint <= 720 deg/s at every jump height and fps. Was ~1900 on a tap. Client pose only.
+- **Pick:** R-228 is next on A's order line (2:57 PM), at T-211 part A slice 1's commit boundary (8cee00a). Claim 449d135.
+- **Measured first** (drawn frames: spike + flight drift + the A-239 flatten): the unfold broke the bar on **every** apex, not only the
+  taps: worst leg after the tuck hold h 7 2025 / h 9 1797 / h 13 1488 / h 14.8 1337 deg/s. Even the authored keys (0.37 -> 0.50, QuadOut)
+  peak at ~1700: QuadOut starts at 2x the mean rate.
+- **Fix:** the R's "spread the unfold over the time the rate needs":
+  - `Config` Spike keys: SpikeTuckHold and SpikeFollow are **Linear** (same as A-221 / R-226 did for the block). QuadOut's start is 2x the
+    mean rate.
+  - New `Anim.SpikeUnfoldRate` **690** deg/s (TuneList 200..2000). It is 720 minus margin for the drift / flatten on top.
+  - New pure `PoseMath.paceUnfold(keys, {Tuck, Hold, Unfold}, turns, dial, rate, toDef, easing)`. Each segment needs turn x easing peak /
+    rate. The hold-end key moves earlier, never before the tuck peak + its own segment's need, so the unfold gets its time. Only if
+    tuck -> unfold is shorter than both needs does the dial come down (bisection). Helpers: `PoseMath.legTurn`, `PoseMath.easePeak`,
+    `PoseMath.tuckTurns`.
+  - `BodyAnimator.fitToAir` paces right after `fitKeysToAir`. It uses the def-seconds scale (`toDef`) and multiplies `dialScale` by the
+    pace factor. `FitToAir` now names `Tuck = SpikeScrunch`, `Hold = SpikeTuckHold`.
+- **Effect:** the unfold key still lands at touchdown - 0.04, so the knees are open before landing (A-157 rows unchanged). The tuck
+  **hold is shorter**:
+  - full jump (h 14.8): hold end 0.37 -> 0.341 (def s);
+  - tap h 7: scrunch peak 0.140, hold end 0.168 (the hold is ~0.03 s).
+  - The dial stays 1.0 at every apex press. Only a late, short-air press (the (5, -30) row) lowers it.
+- **Rows (`tests/SpikeFit`, the sampler now paces and carries per-key Easing, as BodyAnimator does):**
+  - **New, R-228:** h 7 / 9 / 13 / 14.8 x 30 / 60 / 144 x phase 0 / 0.5, from the tuck peak to touchdown, every leg joint pitch / roll /
+    yaw. Worst **630 deg/s** (h 14.8 144 fps, LeftKnee; bar 720). Dial factor >= 1.000.
+  - **Mutant row:** the old way out (no pacing, QuadOut) gives **2431 deg/s**, so the row fails it.
+  - **Unit rows:** easePeak (Linear 1, quads 2); legTurn(TuckHold, Follow) = 110; authored keys at 690 put the hold at 0.5 - 110/690;
+    nothing moves at a huge rate (same table); toDef 1.5 scales the need; the (5, -30) minScale fit lowers the dial and both segments fit.
+    Needles: fitToAir calls paceUnfold and scales the dial.
+  - A-239 phase sweep re-run on the paced keys: worst sole **+0.077** (bar -0.02), ankles 610 (unchanged). A-157 rows pass.
+- **Question:** Q-188. The wind-up and the tuck fling (contact -> SpikeScrunch, T-078's "2 frames after contact") still turn the knees
+  2300-4800 deg/s. That is outside R-228. I proposed keeping them as authored.
+- **Studio:** none (client pose only).
+- **Hash:** `tools/default_hash --record` (Config changed): **1cb2ec23 unchanged** (inputs d2060871a46d).
+- **Checks:** `[check_all] PASS: all 7 checks (1224 s; step 4 local; cache + affected full)`. WARN: the TASKS header is 23.7 KB (the
+  Architect's file).
+- **Next (A):** A-238 / the flip when the human answers, else the Bots6 reach re-measure (A-231 (a)) per the order line.

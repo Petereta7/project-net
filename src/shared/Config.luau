@@ -1818,6 +1818,10 @@ local Config = {
 		SpikeLandMargin = 0.04,
 		-- ... but never faster than this fraction of the authored timing (shorter air: the scrunch dial fades to 0 instead).
 		SpikeFitMinScale = 0.45,
+		-- R-228 TUNE, deg/s: the most a leg joint turns on the spike's way out of the tuck (the human's 12 deg a 60 fps frame
+		-- = 720, less the flight drift / toe flatten on top). PoseMath.paceUnfold ends the tuck hold early (then lowers the
+		-- dial) so the unfold fits before touchdown at this rate. Was ~1900 on a tap (the squeezed QuadOut unfold).
+		SpikeUnfoldRate = 690,
 		-- A-239 (Q-186) TUNE: over the last ToeClearTime s before the predicted touchdown every flight frame's ankles turn
 		-- linearly to the level-foot pitch (PoseMath.toeClear), so the pointed toes never reach through the floor (FlightFall's
 		-- toes hang ~0.25 below the standing sole; level feet land 0.08-0.09 above it). 0.08, not A-239's ~0.05: a tap spike's
@@ -3521,8 +3525,9 @@ local Config = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.1, pose = "SpikeAction" },
 					{ t = 0.17, pose = "SpikeScrunch" },
-					{ t = 0.37, pose = "SpikeTuckHold" },
-					{ t = 0.5, pose = "SpikeFollow" },
+					-- R-228: Linear out of the tuck (QuadOut's start is 2x the mean rate): the legs <= Anim.SpikeUnfoldRate
+					{ t = 0.37, pose = "SpikeTuckHold", Easing = "Linear" },
+					{ t = 0.5, pose = "SpikeFollow", Easing = "Linear" },
 					{ t = 0.6, pose = "@hold" },
 				},
 				-- T-071 dial: the SpikeScrunch key is SpikeAction + (SpikeScrunch - SpikeAction) x Tune "Anim.SpikeScrunch".
@@ -3532,7 +3537,13 @@ local Config = {
 					SpikeTuckHold = { from = "SpikeAction", tune = "Anim.SpikeScrunch" },
 				},
 				-- R-034: in the air, the keys after the Contact key are fitted so the Unfold key lands before touchdown.
-				FitToAir = { Contact = "SpikeAction", Unfold = "SpikeFollow" },
+				-- R-228: Tuck / Hold name the tuck peak and the hold's end for PoseMath.paceUnfold.
+				FitToAir = {
+					Contact = "SpikeAction",
+					Unfold = "SpikeFollow",
+					Tuck = "SpikeScrunch",
+					Hold = "SpikeTuckHold",
+				},
 				-- §9: pelvis + non-hitting arm at 0, trunk +0.022 (T-058: the pelvis' yaw speed peaks 0.02+ s before the trunk's), shoulder +0.03,
 				-- elbow +0.06, wrist +0.09. T-071 whip: ankles +0.04 behind the hips. T-076: legs first - the knees and hips
 				-- open from release (no delay) and reach contact at 0.06 (Ends), before the pelvis (0.10).

@@ -48,6 +48,33 @@ local function fit(tLand: number)
 	return PoseMath.fitKeysToAir(SPIKE.Keys, CONTACT, UNFOLD, tLand, M, MIN)
 end
 
+-- R-228: fit, then pace the way out of the tuck (BodyAnimator.fitToAir; def seconds = real seconds here)
+local TUCK_TURNS =
+	PoseMath.tuckTurns(POSES.SpikeAction, POSES.SpikeScrunch, POSES.SpikeTuckHold, POSES.SpikeFollow)
+local PACE_KEYS = { Tuck = SPIKE.FitToAir.Tuck, Hold = SPIKE.FitToAir.Hold, Unfold = SPIKE.FitToAir.Unfold }
+-- R-228 mutant switch: the old way out (no pacing, the shot's QuadOut on every segment)
+local unpaced = false
+local function paced(tLand: number, dial: number): ({ PoseMath.NamedKey }, number)
+	local keys, scale = fit(tLand)
+	if unpaced then
+		local plain: { PoseMath.NamedKey } = {}
+		for i, k in keys do
+			plain[i] = { t = k.t, pose = k.pose }
+		end
+		return plain, scale
+	end
+	local out, pace = PoseMath.paceUnfold(
+		keys,
+		PACE_KEYS,
+		TUCK_TURNS,
+		dial * scale,
+		Tune.get("Anim.SpikeUnfoldRate"),
+		1,
+		SPIKE.Easing
+	)
+	return out, scale * pace
+end
+
 local function charged(c: number): PoseMath.Pose
 	return PoseMath.spikeChargePose(POSES.Airborne, POSES.SpikeCocked, c, SPIKE.Slerp)
 end
@@ -55,7 +82,7 @@ end
 -- BodyAnimator.sampleOneShot for a spike pressed with `tLand` s of air left, the scrunch dial at `dial`. `hold` = the
 -- "@hold" layer's pose at `t` (default the apex hang `Airborne`; A-157's row passes the live falling flight hold).
 local function sample(tLand: number, dial: number, t: number, hold: PoseMath.Pose?): PoseMath.Pose
-	local fitted, scale = fit(tLand)
+	local fitted, scale = paced(tLand, dial)
 	local k = dial * scale
 	local keys: { PoseMath.Key } = {}
 	for i, key in
@@ -71,7 +98,7 @@ local function sample(tLand: number, dial: number, t: number, hold: PoseMath.Pos
 		if scaled then
 			pose = PoseMath.exaggerate(POSES[scaled.from], pose, k)
 		end
-		keys[i] = { t = key.t, pose = pose }
+		keys[i] = { t = key.t, pose = pose, easing = key.Easing }
 	end
 	return PoseMath.sampleKeys(keys, t, SPIKE.Delays, SPIKE.Easing, SPIKE.Ends, SPIKE.Slerp)
 end
@@ -401,6 +428,138 @@ return function(test)
 			)} deg/s ({rateAt})`
 		)
 		expect.truthy(sole < -0.1, `no flatten: worst sole {sole}`)
+	end)
+
+	-- R-228: on the way out of the tuck (the tuck peak key to touchdown) no leg joint axis turns faster than 720 deg/s
+	-- (the human's 12 deg a 60 fps frame) on the drawn frame (spike + drift + the A-239 flatten), h 7 / 9 (taps) and
+	-- 13 / 14.8, at 30 / 60 / 144 fps, frames at phase 0 / 0.5. Returns the worst rate, where, and the worst dial factor.
+	local LEG_RATE = 720
+	local LEGS = { "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" }
+	local function unfoldSweep(): (number, string, number)
+		local worst, at, minDial = 0, "", math.huge
+		for _, h in { 7, 9, 13, 14.8 } do
+			local w, c = floatOf(h)
+			local tLand = JumpMath.timeToLand(h, 0, G, w, c)
+			local keys, scale = paced(tLand, Config.Anim.SpikeScrunch)
+			minDial = math.min(minDial, scale)
+			local tuckT = 0
+			for _, k in keys do
+				if k.pose == SPIKE.FitToAir.Tuck then
+					tuckT = k.t
+				end
+			end
+			for _, fps in { 30, 60, 144 } do
+				for _, phase in { 0, 0.5 } do
+					local prev: PoseMath.Pose? = nil
+					local f = 0
+					while true do
+						local t = tuckT + (f + phase) / fps
+						if t > tLand then
+							break
+						end
+						f += 1
+						local pose = (liveFrame(h, tLand, t, holdFor(h)))
+						if prev then
+							for _, j in LEGS do
+								local p0, p1 = (prev :: any)[j] or {}, (pose :: any)[j] or {}
+								for _, ax in { "pitch", "roll", "yaw" } do
+									local r = math.abs((p1[ax] or 0) - (p0[ax] or 0)) * fps
+									if r > worst then
+										worst, at =
+											r,
+											`h {h} {fps} fps phase {phase} t {string.format("%.4f", t)} {j} {ax}`
+									end
+								end
+							end
+						end
+						prev = pose
+					end
+				end
+			end
+		end
+		return worst, at, minDial
+	end
+
+	test(
+		"R-228: the way out of the tuck, every leg joint <= 720 deg/s (7 / 9 / 13 / 14.8 at 30 / 60 / 144)",
+		function()
+			expect.equal(Tune.get("Anim.SpikeUnfoldRate"), 690)
+			local worst, at, dial = unfoldSweep()
+			print(
+				`[SpikeFit R-228] unfold legs worst {string.format("%.0f", worst)} deg/s ({at}), dial factor >= {string.format(
+					"%.3f",
+					dial
+				)}`
+			)
+			expect.truthy(worst <= LEG_RATE, `legs {worst} deg/s at {at}`)
+			expect.truthy(dial >= 1 - 1e-9, "the tuck keeps its full dial at every apex press")
+		end
+	)
+
+	test("R-228 mutation: the old unfold (no pacing, QuadOut) turns the knees > 1500 deg/s", function()
+		unpaced = true
+		local ok, worst, at = pcall(unfoldSweep)
+		unpaced = false
+		assert(ok, worst)
+		print(`[SpikeFit R-228 mutant] unpaced: {string.format("%.0f", worst)} deg/s ({at})`)
+		expect.truthy(worst > 1500, `unpaced {worst}`)
+	end)
+
+	test("R-228: paceUnfold / easePeak / legTurn rows + the BodyAnimator wiring", function()
+		expect.near(PoseMath.easePeak("Linear"), 1, 1e-6)
+		expect.near(PoseMath.easePeak("QuadOut"), 2, 0.01)
+		expect.near(PoseMath.easePeak("QuadIn"), 2, 0.01)
+		expect.near(PoseMath.legTurn(POSES.SpikeTuckHold, POSES.SpikeFollow), 110, 1e-9) -- knees -120 -> -10
+		local _, u0 = TUCK_TURNS(0)
+		local _, u1 = TUCK_TURNS(1)
+		expect.truthy(u0 < u1, "a smaller dial unfolds less")
+		local function holdT(keys: { PoseMath.NamedKey }): number
+			for _, k in keys do
+				if k.pose == SPIKE.FitToAir.Hold then
+					return k.t
+				end
+			end
+			error("no hold")
+		end
+		-- the authored keys at 720 / 690: the hold ends early (Linear unfold 110 deg needs 0.153 / 0.159 s before 0.50)
+		local keys, pace = PoseMath.paceUnfold(SPIKE.Keys, PACE_KEYS, TUCK_TURNS, 1, 690, 1, SPIKE.Easing)
+		expect.near(holdT(keys), 0.5 - 110 / 690, 1e-6)
+		expect.equal(pace, 1)
+		for i, k in keys do
+			expect.equal(k.pose, SPIKE.Keys[i].pose)
+			if i > 1 then
+				expect.truthy(k.t > keys[i - 1].t, "strictly increasing")
+			end
+		end
+		-- a slow enough cap: nothing moves (the keys themselves)
+		local same, p1 = PoseMath.paceUnfold(SPIKE.Keys, PACE_KEYS, TUCK_TURNS, 1, 1e9, 1, SPIKE.Easing)
+		expect.truthy(same == SPIKE.Keys and p1 == 1, "nothing to pace")
+		-- toDef 1.5 (a shot tuned to 2/3 of its def length): 1.5x the def seconds
+		local slow = PoseMath.paceUnfold(SPIKE.Keys, PACE_KEYS, TUCK_TURNS, 1, 690, 1.5, SPIKE.Easing)
+		expect.near(holdT(slow), 0.5 - 1.5 * 110 / 690, 1e-6)
+		-- the shortest fit (minScale, (5, -30)): the span is too short, so the dial comes down until both segments fit
+		local short = fit(JumpMath.timeToLand(5, -30, G, W, CUT))
+		local sk, sp = PoseMath.paceUnfold(short, PACE_KEYS, TUCK_TURNS, 1, 690, 1, SPIKE.Easing)
+		expect.truthy(sp < 1 and sp > 0, `dial factor {sp}`)
+		local tT, tH, tU = 0, 0, 0
+		for _, k in sk do
+			if k.pose == PACE_KEYS.Tuck then
+				tT = k.t
+			elseif k.pose == PACE_KEYS.Hold then
+				tH = k.t
+			elseif k.pose == PACE_KEYS.Unfold then
+				tU = k.t
+			end
+		end
+		local h, u = TUCK_TURNS(sp)
+		expect.truthy(tT < tH and tH < tU, "order kept")
+		expect.truthy(h / 690 <= tH - tT + 1e-6 and u / 690 <= tU - tH + 1e-6, "both segments <= the rate")
+		-- wiring: fitToAir paces with the Config names and scales the dial
+		local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		expect.truthy(string.find(src, "keys, pace = PoseMath.paceUnfold(", 1, true) ~= nil, "fitToAir paces")
+		expect.truthy(string.find(src, "dial *= pace", 1, true) ~= nil, "the dial follows")
+		expect.equal(SPIKE.FitToAir.Tuck, "SpikeScrunch")
+		expect.equal(SPIKE.FitToAir.Hold, "SpikeTuckHold")
 	end)
 
 	test("A-239: toeClearWeight / toeClear rows + the BodyAnimator wiring", function()
