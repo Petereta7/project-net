@@ -696,6 +696,25 @@ local function airLeft(st: CharState): number
 	)
 end
 
+-- R-233: the touchdown flatten's clock: s until the grounded flag flips (Anim.ToeClearLift above the take-off height),
+-- one frame early (JumpMath.flagLandIn), so the ankles are level on the last airborne frame and the grounded frame's
+-- foot plant has nothing left to turn.
+local function flagLeft(st: CharState, dt: number): number
+	local g = Workspace.Gravity
+	local cut = if st.takeoffRun
+		then Tune.get("Jump.RunFloatGravityCut")
+		else Tune.get("Jump.FloatGravityCut")
+	return JumpMath.flagLandIn(
+		st.source:rootCFrame().Position.Y - st.takeoffY,
+		st.source:velocity().Y,
+		g,
+		JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut),
+		cut,
+		Tune.get("Anim.ToeClearLift"),
+		dt
+	)
+end
+
 -- R-034: squeeze the shot's post-contact keys so its unfold key lands Anim.SpikeLandMargin before the predicted touchdown
 -- (back at the take-off height, the float included). Key times are in the def's seconds, so tLand is converted.
 local function fitToAir(
@@ -2719,7 +2738,9 @@ local function stepCharacter(
 	if inFlight then
 		-- A-239 (Q-186): the ankles level out over the last Anim.ToeClearTime before the predicted touchdown, so pointed
 		-- toes (FlightFall, a spike's unfold) never reach through the floor; the Landing shot then starts from level feet.
-		pose = PoseMath.toeClear(pose, PoseMath.toeClearWeight(airLeft(st), Tune.get("Anim.ToeClearTime")))
+		-- R-233: counted down to the grounded flag's flip (flagLeft), not to the take-off height, so it is whole by then.
+		pose =
+			PoseMath.toeClear(pose, PoseMath.toeClearWeight(flagLeft(st, dt), Tune.get("Anim.ToeClearTime")))
 	end
 	-- A-068: the dive's kick leg gets the §8 hip-extension exception from KickRise to the recovery start.
 	local kickHip: string? = nil

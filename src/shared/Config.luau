@@ -1833,6 +1833,12 @@ local Config = {
 		-- legs are still unfolding then, so the level target itself moves (-29 -> +10 deg) and 0.05 turned the ankle 818 deg/s
 		-- (0.06: 720, 0.07: 653, 0.08: 610; tests/SpikeFit A-239 sweep, worst of 30 / 60 / 144 fps).
 		ToeClearTime = 0.08,
+		-- R-233 (Studio, 9 plain jumps): the Humanoid's grounded flag (FloorMaterial ~= Air) flips while the root is still
+		-- 1.07-1.10 studs above its take-off height (BodyAnimator's own read; 1.08-1.20 at Gravity 30), about a frame before
+		-- the root is back at that height. The flatten above counts its ToeClearTime down to that flip, one frame early
+		-- (JumpMath.flagLandIn), so it is whole on the last airborne frame. Was: down to the take-off height, so the
+		-- grounded frame's foot plant turned the last ~50 % of the flatten in one frame (679-1666 deg/s live).
+		ToeClearLift = 1.1,
 		-- T-077 human TUNE: hitting-arm travel x1/speed, start times unchanged; 1 = the T-076 timing (Spike.FastJoints).
 		-- T-078 human: SPIKED whip, 1.5 -> 2.5, and the arm's delays scale too (OneShots.Spike.FastJointsScaleDelays).
 		SpikeArmSpeed = 2.5,

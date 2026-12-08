@@ -14,6 +14,7 @@ local RigBalance = require("./RigBalance")
 local RigFK = require("./RigFK")
 local expect = require("./expect")
 local fs = require("@lune/fs")
+local serde = require("@lune/serde")
 
 local POSES: { [string]: PoseMath.Pose } = {}
 for name, def in Config.Anim.Poses do
@@ -1146,6 +1147,241 @@ return function(test)
 		expect.equal(SPIKE.FitToAir.Hold, "SpikeTuckHold")
 	end)
 
+	-- R-233: the touchdown frame as the game draws it. Live, the Humanoid's grounded flag flips while the root is still
+	-- ~1.1 studs above its take-off height (Anim.ToeClearLift), about a frame before the root is back there, and that
+	-- grounded frame plants the feet (the landing shot's FootPlant), so whatever the A-239 flatten had not turned yet turned
+	-- in that one frame (679-1666 deg/s live; offline it ran to the take-off height and never drew the grounded frame).
+	-- The rows replay touchdowns frame by frame as BodyAnimator.stepCharacter draws them: an airborne frame = its pose +
+	-- PoseMath.toeClear at toeClearWeight(JumpMath.flagLandIn(h, vy, g, w, c, ToeClearLift, dt)); from the first grounded
+	-- frame on, the landing shot (Landing, or SpikeLanding after a spike: landingShotFor) from the last drawn pose ("@from",
+	-- its LandScale key at the flip's vy), foot-planted. Bar: the ankles turn <= 720 deg/s (PoseGuard.jointStep / that
+	-- frame's dt) from 0.15 s before the flip to 0.1 s after it.
+	local TD_BAR, TD_BEFORE, TD_AFTER = PoseGuard.STEP_MAX * 60, 0.15, 0.1
+	-- mutant switch: the flatten's clock as before R-233 (down to the take-off height, no frame early)
+	local oldClock = false
+	type TdFrame = { number } -- { airborne 1 / 0, h above take-off, vy, dt, t (synthetic: s after the apex) }
+	local function toeW(h: number, vy: number, w: number, c: number, dt: number): number
+		local left = if oldClock
+			then JumpMath.timeToLand(h, vy, G, w, c)
+			else JumpMath.flagLandIn(h, vy, G, w, c, Tune.get("Anim.ToeClearLift"), dt)
+		return PoseMath.toeClearWeight(left, Tune.get("Anim.ToeClearTime"))
+	end
+	local LEG = RigFK.leg()
+	local function landingAt(def: any, from: PoseMath.Pose, s: number, t: number): PoseMath.Pose
+		local key = PoseMath.landingKey(POSES.Landing, s, LEG.thigh, LEG.shin)
+		local keys: { PoseMath.Key } = {}
+		for i, k in def.Keys do
+			keys[i] = {
+				t = k.t,
+				pose = if k.pose == "@from" then from elseif k.pose == "@hold" then POSES.Stance else key,
+				easing = k.Easing,
+			}
+		end
+		return PoseMath.footPlant(PoseMath.sampleKeys(keys, t, def.Delays, def.Easing, def.Ends, def.Slerp))
+	end
+	-- the worst ankle rate over the window (deg/s) and where, for one touchdown's frames
+	local function replay(
+		frames: { TdFrame },
+		w: number,
+		c: number,
+		airPose: (TdFrame) -> PoseMath.Pose,
+		spiked: boolean
+	): (number, string)
+		local flip = 0
+		for i, f in frames do
+			if f[1] == 0 then
+				flip = i
+				break
+			end
+		end
+		assert(flip > 1, "the frames hold a flip")
+		local at: { number } = { [flip] = 0 }
+		for i = flip - 1, 1, -1 do
+			at[i] = at[i + 1] - frames[i + 1][4]
+		end
+		for i = flip + 1, #frames do
+			at[i] = at[i - 1] + frames[i][4]
+		end
+		local def = Config.Anim.OneShots[PoseMath.landingShotFor("Landing", spiked) :: string]
+		local s = PoseMath.landScale(frames[flip][3], spiked, Config.Anim.LandScale)
+		local worst, where = 0, ""
+		local prev: PoseMath.Pose? = nil
+		local from: PoseMath.Pose = POSES.Stance
+		for i, f in frames do
+			local pose: PoseMath.Pose
+			if i < flip then
+				pose = PoseMath.toeClear(airPose(f), toeW(f[2], f[3], w, c, f[4]))
+				from = pose
+			else
+				pose = landingAt(def, from, s, at[i])
+			end
+			if prev and at[i] >= -TD_BEFORE - 1e-9 and at[i] <= TD_AFTER + 1e-9 then
+				for _, a in { "LeftAnkle", "RightAnkle" } do
+					local r = PoseGuard.jointStep(a, (prev :: any)[a], (pose :: any)[a]) / f[4]
+					if r > worst then
+						worst, where = r, string.format("%s %+.3f s", a, at[i])
+					end
+				end
+			end
+			prev = pose
+		end
+		return worst, where
+	end
+	local function flightAt(f: TdFrame): PoseMath.Pose
+		return PoseMath.flightPose(FLIGHT, f[3], FLIGHT_TUNE.FullVy)
+	end
+	-- the captured touchdowns (tests/data/R233Touchdowns.json: BodyAnimator's own per-frame read in Studio, 9 plain jumps)
+	local function capturedSweep(): (number, string, { string })
+		local doc = serde.decode("json", fs.readFile("tests/data/R233Touchdowns.json"))
+		local worst, where, lines = 0, "", {}
+		for _, j in doc.jumps do
+			local c = if j.run then Tune.get("Jump.RunFloatGravityCut") else Tune.get("Jump.FloatGravityCut")
+			local w = JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), G, c)
+			local r, at = replay(j.frames, w, c, flightAt, false)
+			local tag = string.format("hold %.2f %s", j.hold, if j.run then "run" else "stand")
+			table.insert(lines, string.format("%s %.0f (%s)", tag, r, at))
+			if r > worst then
+				worst, where = r, `{tag} {at}`
+			end
+		end
+		return worst, where, lines
+	end
+	-- synthetic touchdowns: apex `h`, frames at `fps` from the apex at `phase` of a frame, the flag flipping once the root
+	-- is <= `flagAt` above the take-off height (the measured 1.07 / 1.10), the plain flight hold and the spike (+ drift)
+	local function syntheticSweep(): (number, string)
+		local worst, where = 0, ""
+		for _, h in { 7, 9, 13, 14.8 } do
+			local w, c = floatOf(h)
+			local tLand = JumpMath.timeToLand(h, 0, G, w, c)
+			for _, fps in { 30, 60, 144 } do
+				for _, phase in { 0, 0.25, 0.5, 0.75 } do
+					for _, flagAt in { 1.07, 1.1 } do
+						local frames: { TdFrame } = {}
+						local k, landedAt = 0, nil :: number?
+						while true do
+							local t = (k + phase) / fps
+							k += 1
+							local up = h + JumpMath.riseAfter(0, t, G, w, c)
+							local air = up > flagAt and not landedAt
+							if not air and not landedAt then
+								landedAt = t
+							end
+							table.insert(
+								frames,
+								{ if air then 1 else 0, up, JumpMath.vyAfter(0, t, G, w, c), 1 / fps, t }
+							)
+							if landedAt and t > landedAt + TD_AFTER then
+								break
+							end
+						end
+						for _, spiked in { false, true } do
+							local airPose = function(f: TdFrame): PoseMath.Pose
+								local t = f[5]
+								local drift =
+									PoseMath.flightDrift(JumpMath.airTime(h, G, w, c) / 2 + t, 0, 1, 1, DRIFT)
+								local hold = holdFor(h)(t)
+								local pose = if spiked
+									then sample(tLand, Config.Anim.SpikeScrunch, t, hold)
+									else hold
+								return PoseMath.addRaw(pose, drift)
+							end
+							local r, at = replay(frames, w, c, airPose, spiked)
+							if r > worst then
+								worst, where =
+									r,
+									string.format(
+										"h %s %d fps phase %.2f flag %.2f %s %s",
+										tostring(h),
+										fps,
+										phase,
+										flagAt,
+										if spiked then "spike" else "plain",
+										at
+									)
+							end
+						end
+					end
+				end
+			end
+		end
+		return worst, where
+	end
+
+	test(
+		"R-233: touchdown through the grounded flag, captured live frames (9 Studio jumps) + 7 / 9 / 13 / 14.8 at 30 / 60 / 144 fps, plain + spike: ankles <= 720 deg/s from -0.15 to +0.1 s",
+		function()
+			expect.equal(Tune.get("Anim.ToeClearLift"), 1.1)
+			local cw, cwhere, lines = capturedSweep()
+			print(
+				`[SpikeFit R-233] captured: worst {string.format("%.0f", cw)} deg/s ({cwhere}); {table.concat(
+					lines,
+					"; "
+				)}`
+			)
+			local sw, swhere = syntheticSweep()
+			print(`[SpikeFit R-233] synthetic: worst {string.format("%.0f", sw)} deg/s ({swhere})`)
+			expect.truthy(cw <= TD_BAR, `captured {cw} deg/s ({cwhere})`)
+			expect.truthy(sw <= TD_BAR, `synthetic {sw} deg/s ({swhere})`)
+			-- the wiring: the flight frames' flatten reads flagLeft (the flag's clock), with this frame's dt
+			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			expect.truthy(
+				string.find(
+					src,
+					'PoseMath.toeClear(pose, PoseMath.toeClearWeight(flagLeft(st, dt), Tune.get("Anim.ToeClearTime")))',
+					1,
+					true
+				) ~= nil,
+				"the flatten counts down to the grounded flag"
+			)
+			expect.truthy(
+				string.find(src, 'Tune.get("Anim.ToeClearLift"),\n\t\tdt\n', 1, true) ~= nil,
+				"flagLeft passes the lift and dt"
+			)
+		end
+	)
+
+	test(
+		"R-233 mutant: the flatten's clock down to the take-off height (before R-233) snaps the ankles on the grounded frame",
+		function()
+			oldClock = true
+			local ok, cw, cwhere = pcall(capturedSweep)
+			local ok2, sw, swhere = pcall(syntheticSweep)
+			oldClock = false
+			assert(ok, cw)
+			assert(ok2, sw)
+			print(
+				`[SpikeFit R-233 mutant] old clock: captured {string.format("%.0f", cw :: number)} deg/s ({cwhere}), synthetic {string.format(
+					"%.0f",
+					sw :: number
+				)} ({swhere})`
+			)
+			expect.truthy((cw :: number) > TD_BAR, `captured {cw}`)
+			expect.truthy((sw :: number) > TD_BAR, `synthetic {sw}`)
+		end
+	)
+
+	test("R-233: JumpMath.flagLandIn rows", function()
+		local g, w, c = 196.2, 0, 0
+		-- 0 when at / below the lift and falling; minus dt; never negative
+		expect.equal(JumpMath.flagLandIn(1.1, -30, g, w, c, 1.1, 1 / 60), 0)
+		expect.equal(JumpMath.flagLandIn(0.5, -30, g, w, c, 1.1, 1 / 60), 0)
+		local full = JumpMath.timeToLand(2.1 - 1.1, -30, g, w, c)
+		expect.near(
+			JumpMath.flagLandIn(2.1, -30, g, w, c, 1.1, 0),
+			full,
+			1e-12,
+			"dt 0 = timeToLand above the lift"
+		)
+		expect.near(JumpMath.flagLandIn(2.1, -30, g, w, c, 1.1, 0.01), full - 0.01, 1e-12, "one frame early")
+		expect.equal(JumpMath.flagLandIn(2.1, -30, g, w, c, 1.1, 1), 0)
+		expect.near(JumpMath.flagLandIn(2.1, -30, g, w, c, 1.1, -1), full, 1e-12, "a negative dt counts as 0")
+		-- rising from the take-off height: the crossing of the lift on the way down
+		local h0 = JumpMath.flagLandIn(0, 40, g, w, c, 1.1, 0)
+		expect.near(JumpMath.timeToLand(-1.1, 40, g, w, c), h0, 1e-12)
+		expect.truthy(h0 < JumpMath.timeToLand(0, 40, g, w, c), "earlier than the take-off height")
+		expect.near(h0, (40 + math.sqrt(1600 - 2 * g * 1.1)) / g, 1e-9)
+	end)
+
 	test("A-239: toeClearWeight / toeClear rows + the BodyAnimator wiring", function()
 		for _, r in
 			{
@@ -1181,7 +1417,7 @@ return function(test)
 		local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
 		local flat = string.find(
 			src,
-			'pose = PoseMath.toeClear(pose, PoseMath.toeClearWeight(airLeft(st), Tune.get("Anim.ToeClearTime")))',
+			'PoseMath.toeClear(pose, PoseMath.toeClearWeight(flagLeft(st, dt), Tune.get("Anim.ToeClearTime")))',
 			1,
 			true
 		)

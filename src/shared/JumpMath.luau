@@ -229,6 +229,22 @@ function JumpMath.chargedLaunchHeight(
 	return JumpMath.launchHeight(JumpMath.targetHeight(charge, running, heights), g, w, c)
 end
 
+-- R-233: seconds left until the Humanoid's grounded flag flips, counted one frame early: the flag flips while the root is
+-- still `lift` studs above its take-off height (Config.Anim.ToeClearLift, measured), and the next frame it shows may be the
+-- grounded one, so the last airborne frame reads <= 0 (minus `dt`, this frame's length). `h`, `vy`, `g`, `w`, `c` as
+-- timeToLand. Never negative.
+function JumpMath.flagLandIn(
+	h: number,
+	vy: number,
+	g: number,
+	w: number,
+	c: number,
+	lift: number,
+	dt: number
+): number
+	return math.max(JumpMath.timeToLand(h - lift, vy, g, w, c) - math.max(dt, 0), 0)
+end
+
 -- R-034: seconds until the root is back at its take-off height, `h` studs below it now, rising at `vy`: gravity g outside
 -- the float window and g·(1 − c) inside it (−w < vy < w), solved phase by phase. 0 when it is already at / below that
 -- height and not rising, or when it never climbs back to it.

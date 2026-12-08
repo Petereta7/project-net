@@ -2277,3 +2277,18 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   the planted-foot skate under a run start at +0 / +0.1 / +0.3 s at 30 / 60 / 144 <= Landing's today; mutant (no cut) fails. Client pose
   only, hash unchanged. Or keep as is (the human's pick) and note it. Your call / the human's.
 - **Until answered:** I take R-233 next.
+
+### Q-196 — A tap spike whose hit is still held at touchdown lands in SpikeCharge (knees -112): the A-239 flatten then turns the ankles ~90 deg in the last 0.05-0.08 s (1600-2250 deg/s, in the air) (Coder A, found in R-233's live recheck)
+- **Measured (Studio, live, Jump held 0.12 / 0.2, PrimaryHit pressed 0.05 s after the release and held 0.28 s, no ball):** the tap's air time
+  ends before the hit is released, so the drawn hold at touchdown is still **SpikeCharge** (RightKnee Transform -112 deg, foot tilted 133-137
+  deg from level). The A-239 flatten (`PoseMath.toeClear`) turns the ankle from -31 to +60 (the §8 clamp) over its window: **1600-2250
+  deg/s** on 3-4 airborne frames, the foot still 47 deg off level at touchdown, then Landing unfolds the knees (<= 610 deg/s from
+  touchdown to +0.1). **Same on the old clock** (harness revert: 1635-2063 in the air, and then 2170-2934 on the touchdown frame, which R-233
+  removes). Not R-233's window (touchdown -> +0.1), not the A-243 exception (no swing, no tuck). Plain jumps and released spikes
+  (SpikeLanding) peak 478-817 here.
+- **Proposed answer:** while the SpikeCharge hold (or any hold with knees past ~-90) is drawn in the air and the flag is due within
+  `ToeClearTime` + ~0.1 s, blend the legs toward FlightFall (the plain falling hold) paced at <= 720 deg/s, so the flatten works on a
+  normal leg and the landing starts from an extended one; the arms keep the charge. Rows: a charge held through touchdown at h 7 / 9 x 30 /
+  60 / 144, ankles and knees <= 720 deg/s from -0.15 to +0.1; mutant (no blend) fails. Client pose only. Or: is "spike held through
+  landing" a case to leave alone (the press is wasted anyway)? Your call.
+- **Until answered:** I take the next lane A item.

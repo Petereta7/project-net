@@ -9913,3 +9913,49 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Checks:** `[check_all] PASS: all 7 checks` (971 s; cache + affected 6 of 332 specs). WARN: the TASKS header is 28.9 KB (the Architect's file).
 - **Next (A):** R-233 (the touchdown-frame foot snap); Q-195 when answered; T-202's strip when the human is at the PC; the T-244 / T-246 / T-249
   Studio checks once B lands them; T-253 / T-254 / T-255 part A checks.
+
+### R-233 — FIXED: the touchdown flatten counts down to the Humanoid's grounded flag, one frame early; touchdown frame 24-78 deg/s live (was 679-2934) (Coder A)
+- **Pick:** A's order (2:37 AM): R-233 after T-184 part A slice 2 (claimed 7f711dc).
+- **Cause (Studio, BodyAnimator's own per-frame read through a temporary Studio-only trace, reverted):** the Humanoid's grounded flag
+  (`FloorMaterial ~= Air`) flips while the root is still **1.07-1.10 studs** above its take-off height (9 plain jumps; 1.08-1.20 at
+  Gravity 30 / 196 in a drop test), about one frame before the root is back at that height. A-239's flatten counted `ToeClearTime` down to
+  the take-off height (`airLeft`), so on the last airborne frame it was only **~27-54 %** done (seen: `w 0.48` / `0.54`, h 1.57 / 1.64,
+  ~0.04 s "left"); the grounded frame's foot plant (Landing's `FootPlant`) turned the rest in one frame. Knees / hips / Root did not move
+  on that frame (Transforms -26 / 15 / 0 before and after): only the ankle, 16-20 deg plain, ~90 on a charged tap. The level target itself
+  matched (airborne `footPlant` 10.9-13.0 vs grounded 10.9-12.1 pitch). Offline never drew the grounded frame, and its touchdown was the
+  take-off height: so the rows passed and the game did not.
+- **Fix:** `JumpMath.flagLandIn(h, vy, g, w, c, lift, dt)` = `max(timeToLand(h - lift, ...) - dt, 0)` (pure); BodyAnimator's flight frames
+  flatten at `toeClearWeight(flagLeft(st, dt), ToeClearTime)` (`flagLeft` = flagLandIn with `Anim.ToeClearLift`). **Config
+  `Anim.ToeClearLift = 1.1`** (TuneList, measured). `airLeft` (the spike's R-034 air fit) unchanged. Same ramp rate (swing / 0.08 s), ~1-2
+  frames earlier, so it is whole on the last airborne frame. Remote / bot characters use the same clock (their flag never flips later than
+  the root's own height, so earlier is the safe side).
+- **Rows** (`tests/SpikeFit`, the frame-by-frame replay of BodyAnimator: airborne = pose + toeClear on the flag clock; from the first
+  grounded frame the landing shot (Landing / SpikeLanding via `landingShotFor`, LandScale at the flip's vy) from the last drawn pose,
+  foot-planted; bar: ankles <= 720 deg/s from -0.15 s to +0.1 s):
+  - **captured live touchdowns** (`tests/data/R233Touchdowns.json`, 9 jumps: standing / running x Jump 0.05-0.6 s, BodyAnimator's own
+    flag / h / vy / dt per frame): **worst 503 deg/s** (all in the airborne ramp; per jump 389-503).
+  - **synthetic** h 7 / 9 / 13 / 14.8 x 30 / 60 / 144 fps x phase 0 / .25 / .5 / .75 x flag at 1.07 / 1.10, plain flight hold and spike:
+    **worst 515**.
+  - **mutant** (the pre-R-233 clock, down to the take-off height): **captured 938, synthetic 2485, both on the grounded frame (+0.000 s)** -> fails.
+  - `JumpMath.flagLandIn` rows (at / below the lift, minus dt, never negative, a negative dt = 0, the crossing on the way down); wiring
+    needles (A-239's needle now reads `flagLeft(st, dt)`).
+- **Studio live recheck (Play Solo, code = this commit's tree, sync stamp 7f711dc5-20261208T111120Z + BodyAnimator byte length = disk;
+  input lock ON, driven by InputInject / MoveTo only; foot vs lower leg per PostSimulation, os.clock dt):**
+  | run | touchdown frame | worst ankle -0.15 .. +0.1 s |
+  |---|---|---|
+  | plain 0.05 standing / 0.12 running / 0.30 / 0.50 running / 0.60 | **42 / 49 / 61 / 73 / 73** | 478 / 577 / 508 / 530 / 519 (the airborne ramp) |
+  | spike (no ball) 0.12 / 0.12 running / 0.20 / 0.34 running / 0.50 | **29 / 29 / 24 / 62 / 70** | touchdown -> +0.1: 601 / 610 / 602 / 87 / 83 |
+  **Before (harness revert of the one line, same session set-up):** spikes 0.12 / 0.12 run / 0.20 / 0.34 run touchdown frame **2494 / 2934
+  / 2170 / 795**; plain (first look, at 7a8558c) 718 / 878-1179.
+- **Flagged, pre-existing, not R-233's window -> Q-196:** a tap spike whose hit is still held at touchdown lands in SpikeCharge (knees -112),
+  and the flatten turns its ankles ~90 deg in the last 3-4 airborne frames (1600-2250 deg/s; old clock the same, plus the touchdown snap).
+  Released spikes (SpikeLanding) peak 586-817 in the air (0.5 s hold: 817 at -0.10 s, one frame).
+- **Console:** the known `rbxassetid://203785492` / DataStore lines; one Play where my harness edit had a syntax error (BodyAnimator didn't
+  load, no input injected; fixed, re-synced). Play stopped; the lock was off at the end of every Play (read back false). Nothing edited or
+  saved in Studio; Studio re-synced to the committed BodyAnimator (162,262 bytes = disk, no harness marker).
+- **Hash:** unchanged by R-233: **1cb2ec23** on 7f711dc (inputs 2ad58f329671); after rebasing onto B's d6c2b35 (T-244 batch, which moved it) **bfbf7249 = B's** (`tools/default_hash --record`, inputs b35c2fd0a923). Config / TuneList touched with a client pose value only.
+- **Checks:** `[check_all] PASS: all 7 checks` (322 s; `test_all: PASS 256 passed + 3554 cached + 0 unaffected + 2 pending = the plain count
+  (3812)`; the first run failed on my two source needles after stylua re-wrapped the wired line; needles fixed). **After the rebase onto B's T-244 batch (code):** `[check_all] PASS: all 7 checks` (1494 s; `test_all: PASS 3660 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3836)`). The captured touchdowns are from before T-246's ChargeTime 0.33; they are flight frames (h / vy / dt / flag), which T-246 doesn't change. WARN: the TASKS header is
+  28.9 KB (the Architect's file).
+- **Next (A):** Q-195 / Q-196 when answered; the A-231 (a) re-measure after T-244 lands; T-202's strip when the human is at the PC; the
+  T-244 / T-246 / T-249 Studio checks once B lands them; T-253 / T-254 / T-255 part A checks.
