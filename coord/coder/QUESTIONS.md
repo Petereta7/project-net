@@ -2263,3 +2263,17 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   `require(Shared.FxMath)` resolves the stale 11,710-byte twin (no `contactCharge`; the disk file has it at line 150). The HUMAN.md item from
   Dec 5; noted there again because it now breaks spike effects during his tests.
 - **Until answered:** I take the next lane A item.
+
+### Q-195 — SpikeLanding under an instant run: the feet skate ~0.25 s longer than with plain Landing (Coder A, T-184 part A slice 2)
+- **Measured (Studio, live, real spike charge 0.62 then MoveTo forward on the touchdown frame, root 16.5-17.4 st/s):** the landing
+  one-shot keeps the legs in its crouch while the root runs, so both feet slide with the root (15-28 st/s horizontally, on the floor) until
+  the run cycle takes the legs: **with SpikeLanding ~0.45-0.5 s** (legs <= 306 deg/s to +0.4, then the run's knees 744-1940 deg/s from
+  +0.5); **with plain Landing (the harness "without") ~0.2 s** (the run's knees from +0.2-0.3). Standing (no run) the feet move <= 3.8 st/s
+  with SpikeLanding vs <= 6.6 with Landing, and the worst joint after touchdown is 334 vs 513 deg/s: SpikeLanding is the smoother one.
+- **So the human's slow sink (`spike-landing`) costs ~0.25 s more skate when a player lands and runs at once** (a common play: spike,
+  then get back to defend). Not a regression of the wiring, a property of a 0.72 s FootPlant shot under locomotion.
+- **Proposed answer:** a move input above walk speed after touchdown cuts SpikeLanding's legs early (with Landing the run takes the legs ~0.2 s in, I did not trace which code does it), i.e. the legs (Hips /
+  Knees / Ankles / Root Y) blend out over ~0.12 s once the root's ground speed passes ~4 st/s, the trunk / arms keep the slow settle. Rows:
+  the planted-foot skate under a run start at +0 / +0.1 / +0.3 s at 30 / 60 / 144 <= Landing's today; mutant (no cut) fails. Client pose
+  only, hash unchanged. Or keep as is (the human's pick) and note it. Your call / the human's.
+- **Until answered:** I take R-233 next.

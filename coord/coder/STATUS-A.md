@@ -9874,3 +9874,42 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   (3809)`, 1534 s; after the hash record: `190 passed + 3617 cached`, 100 s). WARN: the TASKS header is 28.1 KB (the Architect's file).
 - **Next (A):** T-184 part A slice 2 (the captures / strips above); T-202's strip when the human is at the PC; the T-244 / T-246 / T-249
   Studio checks once B lands them (+ the A-231 (a) re-measure on the moved box, Q-194 (b)); T-253 / T-254 / T-255 part A checks.
+
+### T-184 part A slice 2 — Studio captures: release -> touchdown at 30 fps, SpikeLanding with / without, the bow from behind at 0.13 s (blind read: passes), SpikeLanding under an instant run (-> Q-195) (no code) (Coder A)
+- **Pick:** A's order (2:37 AM): T-184 part A (claimed 658dc7d), slice 2 = its owed captures. R-233 (new) is next.
+- **Session:** Play Solo on test spike, code = 7a8558c (HEAD before this commit; stamp `7a8558cd...-20261208T103617Z` read back, Config /
+  PoseMath / TuneList / FxMath byte lengths = disk). **Input lock ON** in both Plays, **OFF** at the end of each (read back false); ShiftLock
+  off for MoveTo, back on after. The human's character was driven only by InputInject / MoveTo. Ball: server `BallDebugLaunch` "Set" p0
+  (-23.4, 4, 0) v0 (13.25, 43.5, 0) (the T-196 set-up), character at (-11, 3, 0) facing +X, Jump held 0.5 s, PrimaryHit from +0.25 s and
+  released 0.28 s after take-off: every run a real spike, **charge 0.62, speed 121.5-121.6, reconcile 0.000**. Recorded every part's CFrame
+  vs the root each PostSimulation (60 Hz). Pictures are anchored ghost clones placed from the recorded parts (the drawn pose itself, not FK).
+- **"Without" = a harness edit** (not committed): the landing edge's `PoseMath.landingShotFor(edgeShot, spiked)` -> `edgeShot` (= before
+  slice 1), synced, a second Play, then `git checkout` and Studio re-synced to HEAD (BodyAnimator 161,438 bytes = disk, no harness marker).
+- **Captures** (`coord/coder/captures/`):
+  - `t184-spike-release-touchdown-30fps-side.jpg`: release +0.000 .. +0.632 s (touchdown +0.648), 20 frames: the swing through, the tuck,
+    the unfold before touchdown (A-157), legs straight and arms in front at touchdown.
+  - `t184-spikelanding-with-without-side.jpg`: touchdown +0 .. +0.733 s at 15 fps, top **with** (SpikeLanding: crouch held, low point
+    **+0.450 s**, upright ~0.6 s), bottom **without** (Landing: low point **+0.198 s**, upright by ~0.33 s). Same spike, same camera.
+  - `t184-bow-behind-0.13.jpg`: the cock 0.132 s after take-off (the charge starts at take-off), from behind at the hitter's height. Hand
+    **0.70 above and 0.52 behind the head** (root space). **Blind read** (a fresh subagent given only the picture and the colour key):
+    "from behind ... a jump spike in its preparation phase, the cocked bow-and-arrow arm swing just before contact"; right hand above the
+    head. **The bow reads at 0.13 s: `SpikeWindupFirstArm` stays 0.9.**
+- **Numbers after touchdown (live, os.clock-divided PostSimulation deltas, part vs parent part):**
+  | run | low point (LowerTorso vs root) | worst joint, touchdown -> +1 s | feet (standing) |
+  |---|---|---|---|
+  | with (SpikeLanding) | -1.218 at +0.450 s | **334 deg/s** (LeftUpperLeg +0.5) | <= 3.8 st/s |
+  | without (Landing) | -1.217 at +0.198 s | **513 deg/s** (Head +0.1) | <= 6.6 st/s |
+  The touchdown frame itself is R-233's (not re-measured here).
+- **Instant run (MoveTo forward on the touchdown frame, root 16.5-17.4 st/s):** the landing crouch holds the legs while the root runs, so
+  the feet slide with it (15-28 st/s) until the run cycle takes the legs: **~0.45-0.5 s with SpikeLanding vs ~0.2 s with Landing**; then the
+  run's own knees (744-1940 deg/s, Roblox Animate, also without). A cost of the human's slow sink under locomotion -> **Q-195** (proposed:
+  a run cuts SpikeLanding's legs early; or keep and note).
+- **Not done:** handbook 08's six views (the far-opponent / remote-client views need the 2-client session; the side / behind views are
+  above). SpikeLanding vs an instant run is measured, not yet fixed (Q-195).
+- **Console:** the known `rbxassetid://203785492` / DataStore lines, one `RootReport ... fell back` per Play (my PivotTo), two `Spike whiff`
+  (the first no-ball runs, discarded), and on every spike `SpikeFx:430` / `:624` "attempt to call a nil value" (the stale Studio FxMath twin,
+  HUMAN.md; effects only). Nothing edited or saved in Studio; Play stopped.
+- **Hash:** none (no code change).
+- **Checks:** `[check_all] PASS: all 7 checks` (971 s; cache + affected 6 of 332 specs). WARN: the TASKS header is 28.9 KB (the Architect's file).
+- **Next (A):** R-233 (the touchdown-frame foot snap); Q-195 when answered; T-202's strip when the human is at the PC; the T-244 / T-246 / T-249
+  Studio checks once B lands them; T-253 / T-254 / T-255 part A checks.
