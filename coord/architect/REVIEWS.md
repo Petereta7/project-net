@@ -17,6 +17,13 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-229 — minor (review of T-211 part A slice 1 @ 8cee00a, 4:01 PM PST Dec 7 live check-in; class "limb through the floor" (human Dec 5 guards; A-239); Coder A, the approach's heel plant) — the heel plant's heel corner sits 0.41 below the floor (S4; pre-existing, A found it)
+- **Status:** OPEN, **Coder A**, after R-228.
+- **Found by:** A's 8cee00a commit message ("Finding: the heel plant's heel corner -0.41 below the floor (S4, unchanged)").
+- **Problem:** a foot part through the floor is the same class A-239 just fixed for the toes at touchdown; 0.41 is visible from the gameplay camera on every approach.
+- **Fix:** the heel plant's ankle / foot pitch so the heel corner rests on the floor (≥ floor − 0.02) at every phase of S4, keeping the plant's timing and ≤ 720°/s; the sole contact from part C's refit unchanged.
+- **Rows:** ApproachStep: heel corner and sole ≥ floor − 0.02 over the S4 phase sweep at 30 / 60 / 144; mutant: today's pitch fails. Client pose only; hash unchanged.
+
 ### R-228 — minor (review of A-239 @ d440d43, 2:57 PM PST Dec 7 live check-in; class F (≤ 720°/s, T-214 / A-229); Coder A, spike-landing unfold) — the tap spike's fitted landing unfold turns the knees ≈ 1900°/s at 144 fps (pre-existing; A found it)
 - **Status:** OPEN, **Coder A**, after T-211 part A's current slice (A claimed T-211 part A 9854378; take this at its next commit boundary).
 - **Found by:** A's A-239 commit message ("Finding: tap spike's fitted unfold knees ~1900 deg/s at 144 (pre-existing)").
