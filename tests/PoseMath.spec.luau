@@ -551,24 +551,27 @@ return function(test)
 				last = k.t
 				expect.truthy(k.pose == "@from" or Config.Anim.Poses[k.pose] ~= nil, `dive key {k.pose}`)
 			end
-			-- T-106 §10.7c: the reference's seven keys (read -> chest-land mapped onto 0 -> 0.32 s)
+			-- T-106 §10.7c: the reference's seven keys (read -> chest-land mapped onto 0 -> Land), T-186 part C slice 2's
+			-- retime (§3) and its moving hold on the contact
 			local want = {
 				{ "DiveLunge", 0.1 },
-				{ "DivePushOff", 0.17 },
-				{ "DiveKickRise", 0.21 },
+				{ "DivePushOff", 0.16 },
+				{ "DiveKickRise", 0.2 },
 				{ "DiveContact", 0.25 }, -- the hit window
-				{ "DiveLand", 0.32 },
-				{ "DiveSlide", 0.39 },
-				{ "DiveKickPeak", 0.45 },
+				{ "DiveContactHold", 0.3 },
+				{ "DiveLand", 0.34 },
+				{ "DiveSlide", 0.4 },
+				{ "DiveKickPeak", 0.47 },
 			}
 			for i, w in want do
 				expect.equal(keys[i + 1].pose, w[1])
 				expect.near(keys[i + 1].t, w[2], 1e-9)
 			end
-			expect.equal(keys[9].pose, "DiveSlideEnd")
-			expect.near(keys[9].t, total - 0.3, 1e-9)
-			expect.near(PoseMath.diveRecoverAt(total, phases), total - 0.3, 1e-9)
-			expect.near(keys[11].t - keys[9].t, 0.18, 1e-9) -- Push at 0.18 of the recovery
+			expect.equal(keys[10].pose, "DiveSlideEnd")
+			expect.near(keys[10].t, total - 0.4, 1e-9)
+			expect.near(PoseMath.diveRecoverAt(total, phases), total - 0.4, 1e-9)
+			expect.near(keys[11].t - keys[10].t, 0.1, 1e-9) -- T-186: hands under at 0.10 of the recovery (3 frames at 30)
+			expect.near(keys[12].t - keys[10].t, 0.24, 1e-9) -- T-186: Push at 0.24 (4 more frames), Ready 5 after
 			-- T-066: no frozen segment, every consecutive pair of keys is a different pose
 			for i = 2, #keys do
 				expect.truthy(keys[i].pose ~= keys[i - 1].pose, `dive keys {i - 1} / {i} differ`)
@@ -672,6 +675,7 @@ return function(test)
 				"DivePushOff",
 				"DiveKickRise",
 				"DiveContact",
+				"DiveContactHold",
 				"DiveLand",
 				"DiveSlide",
 				"DiveKickPeak",

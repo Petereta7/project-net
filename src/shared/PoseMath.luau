@@ -1258,6 +1258,7 @@ export type DivePhases = {
 	PushOff: number,
 	KickRise: number,
 	Contact: number,
+	ContactHold: number, -- T-186 part C slice 2: the moving hold's key (DiveContactHold), s from the start
 	Land: number,
 	Slide: number,
 	KickPeak: number,
@@ -1268,7 +1269,8 @@ export type DivePhases = {
 
 -- T-106 §10.7c: the pancake-dive timeline as one-shot keys (pose names) for a dive lasting `total` seconds
 -- (Dive.Duration + Dive.Recovery). The seven measured keys of the reference sit at fixed times from the start: lunge ->
--- push-off (arms overhead) -> kick rises -> pancake contact (the hit window) -> chest lands -> slide (hips down) -> kick
+-- push-off (arms overhead) -> kick rises -> pancake contact (the hit window) -> the contact held (T-186: a moving hold,
+-- the reach a little further) -> chest lands -> slide (hips down) -> kick
 -- peak; the body drifts slowly to DiveSlideEnd at the recovery start (diveRecoverAt), then hands under the shoulders
 -- (+HandsUnder) -> push-up with the knees under (+Push) -> Ready over the last phases.RecoverTime. Every consecutive
 -- pair of keys is a different pose (no frozen segment). When the dive is too short for the drift, the recovery starts
@@ -1295,6 +1297,7 @@ function PoseMath.diveKeys(total: number, phases: DivePhases): { PhaseKey }
 		{ t = phases.PushOff, pose = "DivePushOff" },
 		{ t = phases.KickRise, pose = "DiveKickRise" },
 		{ t = phases.Contact, pose = "DiveContact" },
+		{ t = phases.ContactHold, pose = "DiveContactHold" }, -- T-186: the contact held, still moving (§3)
 		{ t = phases.Land, pose = "DiveLand" },
 		{ t = phases.Slide, pose = "DiveSlide" },
 		{ t = phases.KickPeak, pose = "DiveKickPeak" },

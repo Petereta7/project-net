@@ -2170,3 +2170,16 @@ delete tasks (or the decision) retag them.
 - **The alternative I didn't pick:** mirror the step-close when the right foot leads (right foot closes instead). Real technique for a
   right-hander is always right-left (the left foot plants last), so I kept the left close and only fixed how it gets there. Note: the cap makes
   the plant reach the floor up to ~0.05 s later than PlantTime when pressed out of phase; the charge time and the jump are unchanged.
+
+### Q-190 — T-186 part C slice 2 (dive §3): DiveContact's reach 161 -> 175 lifts the reach hand 0.34-0.47 off the floor, against the R-021 / T-106 row (reach hand <= 0.15 from Contact on). Keep 161 at the contact with the +3 deg moving hold (built), or take 175 and move the row? (Coder B, 2026-12-07 PST)
+- **Measured** (`tools/dive_pancake_fit check`, `tools/dive_fit`, T062 rig): at 175 the world reach is 178 (target table 172) and the reach hand's lowest
+  point at the Contact key is 0.47 (161: 0.13). The fitter (floor rule RightHand <= 0.08) answers 165 at best: it steepens the trunk 2 deg and drops
+  Root Y to 0.01, and then the support hand arcs under the floor between KickRise and Contact (-0.077 at 0.233 s, bar -0.05) and between the hold
+  and Land (-0.06 … -0.20 depending on the support arm). I tried 15 combinations of the hold's sink, the support shoulder / elbow, Land's Root Y and
+  the reach wrist; none gives 165+ at the contact with both floor rows.
+- **Built (in this commit):** the contact keeps 161; the moving hold (`DiveContactHold`, +0.05 s) carries the reach on +3 (161 -> 164, world 167)
+  while the body sinks 0.07 onto it; the contact reads on >= 2 frames at 30 fps at every frame phase (was 1). §3's knees (-10 / -6), the retime,
+  the 12-frame get-up and the dive hit-stop contact are as written.
+- **Proposed:** keep it as built. The stretch §3 wants ("a straight line fingertip to toe") is there from the knee; the reach past the head is
+  the hold's 167 world. If the human wants 175 anyway (the hand in the air at the touch, landing at Land), the R-021 / T-106 row's window
+  moves from Contact to Land; that is a design call, not mine to make, so I didn't widen the bar.

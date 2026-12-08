@@ -3673,3 +3673,46 @@ Human (2:12 AM PST Dec 7): "a quick should always be a full power set ... as muc
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (310 s; cache + affected 138 of 329 specs; 3770 tests); after the rebase onto f8f88398 (A: T-211 slice 2 + Config anim keys; default_hash.txt conflict, re-recorded: still 1cb2ec23, inputs 12aedf2008ad) **PASS** again (702 s, affected 140). Default hash
   1cb2ec23 unchanged.
 - **Next (B):** the SHARED POOL.
+
+### T-186 part C slice 2 — DONE: the dive §3 retime, the moving hold on the contact, the straighter kick knee, the 12-frame get-up, the dive's hit-stop contact (pure; part A wires it) (Coder B)
+- **Scope (claim 8de091c):** ANIM_DEFENSE_ATHLETIC §3, pure keys + helper + rows. No BodyAnimator wiring, no Studio. Client pose only: Dive.Duration
+  0.35 / Recovery 0.8, the box, the lunge and the hit window are untouched. Default hash **1cb2ec23, unchanged** (measured: `default_hash --record`,
+  inputs d8961c6103c3).
+- **Config (`Anim.DivePhases`):** PushOff 0.17 -> 0.16, KickRise 0.21 -> 0.20, Contact 0.25, **new ContactHold 0.30** (an absolute key time, as the
+  others, so `tools/angle_spikes` windows it unchanged), Land 0.32 -> 0.34, Slide 0.39 -> 0.40, KickPeak 0.45 -> 0.47, RecoverTime 0.3 -> 0.4,
+  HandsUnder 0.08 -> 0.10, Push 0.18 -> 0.24. At 30 fps: drift after the kick peak 8.4 frames (was 12), get-up 3 + 4 + 5 = 12 frames (was 9).
+- **`PoseMath.diveKeys`:** a `DiveContactHold` key between DiveContact and DiveLand; `DivePhases` type gains `ContactHold`.
+- **Poses:**
+  - `DiveContact`: RightKnee -22 -> **-10** (§3). RightShoulder **kept at 161, not 175: Q-190** (175 lifts the reach hand 0.47 off the floor; the
+    R-021 / T-106 floor row fails; no refit kept both floor rows).
+  - `DiveKickRise`: RightKnee -14 -> **-6**.
+  - **New `DiveContactHold`** (the moving hold): reach 161 -> 164; the body sinks 0.04 -> -0.03 onto it so the reach hand stays down; the support arm
+    on its even pace to Land (70 -> 45 -> 12.5) and bending to absorb (elbow 95) so the support hand stays over the floor; every other joint ~15 %
+    toward DiveLand; the ankles point on to -42 (no still ankle from Contact to Land).
+  - `DiveLand` Root Y -0.16 -> -0.18 and `DivePush` Root Y 0 -> 0.02: the retimed timeline's reach hand after the hold (0.164 -> 0.146) and the
+    right toe mid get-up (-0.056 at 0.917 s -> above -0.05). `tools/dive_fit`: reach hand max 0.146 (was 0.142), lowest hand -0.047 (was -0.044),
+    no stagnant joint (Waist / Neck one turnaround frame each at the hold, inside T-066's "never two frames").
+- **Hit-stop (§3 "Dive in HitStop.Shots with a dive contactAt"):** `Anim.HitStop.Shots.Dive = true`; `HitStop.contactAt` reads a def's
+  `ContactAt` when it has one; new `HitStop.diveContactAt(phases)` = DivePhases.Contact. Inert until part A: nothing arms a stop on the dive
+  today (it plays as `st.diveShot`, not through `startOneShot`).
+- **Not done:** `DiveLags` unchanged (§3: "overlap must be keyed": the hold and the knee fold are that); the optional `Anim.DiveRecoverLags` (code
+  in the spline sampler) left for part A / the Architect.
+- **Rows:** new `tests/DiveRetime.spec` (5): the phase table + 30 fps frame counts + gameplay unchanged; **the contact reads on >= 2 drawn frames
+  at 30 fps** (every LINE joint (trunk, reach arm, kick leg) within 6 deg of DiveContact; 20 frame phases, both sides; was 1) and >= 4 at 60, with
+  the collapsed-hold mutant in the row; the moving hold (reach +3, every joint moves, the support arm on its way, knee straight to the hold and
+  folded at Land); the chest +0.1 inside the first 3 frames of the get-up and >= 0.1 s before Ready; the hit-stop holds the DiveContact key (0.25),
+  not keys[2] (the lunge). Updated: PoseMath.spec's diveKeys row (new times, the hold key) and §8 pose list; `tests/DiveAngles` TARGETS (KickRise
+  kickKnee 6, Contact kickKnee 10, new DiveContactHold row from the measured pose); `tools/dive_pancake_fit` floor rule for the hold.
+- **Mutants (hand-run, `.cache/t186b/mut.py`, reverted): 8 / 8 killed:** (m1) the hold = the contact -> moving-hold row; (m2) HandsUnder 0.08 ->
+  retime row; (m3) contactAt ignores ContactAt -> hit-stop row; (m4) no Shots.Dive -> hit-stop row; (m5) diveKeys without the hold -> contact-reads
+  row; (m6) kick knee -22 -> moving-hold row; (m7) the hold doesn't sink (Root Y 0.04) -> DiveAnim's floor row; (m8) no DivePush nudge ->
+  DiveAnim's floor row.
+- **Part A wiring notes (BodyAnimator, not done here):** `newDiveShot`'s def gets `ContactAt = HitStop.diveContactAt(ANIM.DivePhases)`; on a real
+  dig touch while diving, `st.diveShot.stop = newStop(st.diveShot, math.max(ContactAt, clock))` (the T-188 tier frames if wanted). The dive is
+  on the floor at its touch: pass `ground` so a "touchdown" doesn't cut the hold. Then the sampler must honour `shot.stop` on the dive hold as it
+  does on `st.oneShot`.
+- **Studio owed (lane A, with T-186 part A):** the t106 harness at the new times, f+0 … f+3 after Contact (the hold drawn on >= 2 frames at 30 fps),
+  the hand past the head in the own view, the chest lifting >= 0.1 s before Ready; a real dig with the hit-stop.
+- **Checks:** `[check_all] PASS: all 7 checks (1574 s; step 4 local; cache + affected full)`; `test_all: PASS  3603 passed + 174 cached + 0 unaffected
+  + 2 pending = the plain count (3779)`. After the rebase onto 81dc49b (A c9bbc21: ApproachStep catch-up, BodyAnimator / JointWriter): `default_hash --record` 1cb2ec23 (inputs 038a07d5fed2), `test_all: PASS  3605 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3781)`, `[check_all] PASS: all 7 checks (1603 s)`.
+- **Next (B):** the SHARED POOL (T-181 part 4 pure), unless Q-190 comes back with 175.

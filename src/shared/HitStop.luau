@@ -38,7 +38,12 @@ end
 -- hitting arm) uses the latest of those joints' contact arrivals: PoseMath.fastFinishes when the delays scale (as
 -- sampleKeys does), else the joint's own Ends window (speed 1 = jointTime). Any other shot: its contact key (keys[2]).
 -- `speeds` = joint -> live speed (BodyAnimator's fastSpeeds), nil = every joint at speed 1.
+-- T-186 part C slice 2: a def that names its contact (def.ContactAt, shot clock s: the dive, whose keys[2] is the
+-- lunge) holds there.
 function HitStop.contactAt(def: any, speeds: { [string]: number }?): number
+	if type(def.ContactAt) == "number" then
+		return def.ContactAt
+	end
 	local keys = def.Keys :: { { t: number } }
 	local contact = if #keys >= 2 then keys[2].t else keys[1].t
 	local fast = def.FastJoints :: { [string]: string }?
@@ -54,6 +59,12 @@ function HitStop.contactAt(def: any, speeds: { [string]: number }?): number
 		latest = math.max(latest, finishes[name] or (ends and ends[name]) or contact)
 	end
 	return latest
+end
+
+-- T-186 part C slice 2 (§3): the dive's contact on its shot clock (PoseMath.diveKeys' DiveContact key, the hit
+-- window), the ContactAt a dive shot's def carries so its hit-stop holds the pancake, not the lunge.
+function HitStop.diveContactAt(phases: PoseMath.DivePhases): number
+	return phases.Contact
 end
 
 -- T-210 part A: the shot clock one-shot `name` holds at: 0 for an Anim.HitStop.AtTouch shot (the touch frame), else

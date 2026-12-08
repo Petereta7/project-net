@@ -84,6 +84,7 @@ end
 -- Slide on the hips are too. Values = the highest the part's lowest point may sit (studs above the floor).
 local FLOOR = {
 	DiveContact = { RightHand = 0.08 },
+	DiveContactHold = { RightHand = 0.08 }, -- T-186 part C slice 2: the moving hold keeps the hand down
 	-- Q-030: R15 arms are as deep as the torso, so while the support arm absorbs (bent under the chest) the chest can't
 	-- reach the floor; it lands as the arm comes back along the body (Slide).
 	-- (tools scan: >= 0.46 below the chest at Land within +-12 of 42 / 70, >= 0.16 at Slide); the chest lands as the arm

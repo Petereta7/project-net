@@ -2188,7 +2188,9 @@ local Config = {
 		HitStop = {
 			FrameRate = 60, -- T-162, the frame rate HitStopFrames counts at (the hold is in seconds, any fps)
 			-- T-162, the one-shots that hold (Feint: a soft tip, no); T-210 part A: BlockRecoil, the touch over the held press
-			Shots = { Spike = true, BlockPress = true, BlockRecoil = true },
+			-- T-186 part C slice 2 (§3): Dive, on a real dig touch only (part A arms it on the dive hold; the dive's own
+			-- contact is HitStop.diveContactAt = DivePhases.Contact, carried in the shot's def as ContactAt)
+			Shots = { Spike = true, BlockPress = true, BlockRecoil = true, Dive = true },
 			-- T-210 part A: these hold on the touch frame itself (shot clock 0: the pressed block as it meets the ball), not
 			-- on their keys[2] (the give / the slab tipping back come after the hold)
 			AtTouch = { BlockRecoil = true, BlockSoft = true },
@@ -2414,17 +2416,24 @@ local Config = {
 		-- drift to DiveSlideEnd at the recovery start; the recovery takes the last RecoverTime of Dive.Duration +
 		-- Dive.Recovery with the hands under the shoulders at +HandsUnder and the push-up (knees under) at +Push.
 		DiveHipHeightScale = 0.6, -- T-024 (moved from CharacterController by T-045): Humanoid.HipHeight x this while diving
+		-- T-186 part C slice 2 (ANIM_DEFENSE_ATHLETIC §3 retime, visual only: Dive.Duration 0.35 / Recovery 0.8 unchanged):
+		-- the contact is held as a moving hold (ContactHold: DiveContactHold 0.05 s after Contact, the reach +3 deg) so it
+		-- spans >= 2 drawn frames at 30 fps; Land / Slide / KickPeak move 0.01-0.02 later to make room; the get-up is 12
+		-- frames at 30 fps (was 9): 3 to lift the chest (HandsUnder 0.10), 4 to push (Push 0.24), 5 to Ready (RecoverTime
+		-- 0.4); the drift from KickPeak to the recovery start is 9 frames (was 12). Was 0.17 / 0.21 / - / 0.32 / 0.39 / 0.45,
+		-- 0.3 / 0.08 / 0.18.
 		DivePhases = {
 			Lunge = 0.1,
-			PushOff = 0.17,
-			KickRise = 0.21,
+			PushOff = 0.16,
+			KickRise = 0.2,
 			Contact = 0.25,
-			Land = 0.32,
-			Slide = 0.39,
-			KickPeak = 0.45,
-			RecoverTime = 0.3,
-			HandsUnder = 0.08,
-			Push = 0.18,
+			ContactHold = 0.3, -- T-186: the moving hold's key (s from the dive start, as the others)
+			Land = 0.34,
+			Slide = 0.4,
+			KickPeak = 0.47,
+			RecoverTime = 0.4,
+			HandsUnder = 0.1,
+			Push = 0.24,
 		},
 		-- T-066 §9: the dive is sampled as one smooth spline through its keys (PoseMath.sampleSpline); each joint runs this
 		-- many s behind the shot's clock (ramped in / out, capped at a third of the first / last segment), so the chest
@@ -2821,7 +2830,7 @@ local Config = {
 				-- T-184's roll 25 out): the off arm pulls in and the hand lowers to the front of the chest ([VC-X], [MAT2]):
 				-- was 15 / elbow 45 (hand beside the hip, hidden from the side).
 				LeftShoulder = { pitch = 25, roll = 5, yaw = -40 },
-				LeftElbow = { pitch = 95 },
+				LeftElbow = { pitch = 95 }, -- bends as it absorbs, so the support hand stays over the floor while the body sinks
 				-- T-076: legs swung down straight under the body, toes pointed (T-058 was L 20 / -25, R 45 / -40). T-056:
 				-- roll 12 / yaw -9 keep the feet apart.
 				LeftHip = { pitch = 5, roll = 12, yaw = -9 },
@@ -3051,7 +3060,7 @@ local Config = {
 				LeftHip = { pitch = 61 },
 				RightHip = { pitch = -8 },
 				LeftKnee = { pitch = -8 },
-				RightKnee = { pitch = -14 },
+				RightKnee = { pitch = -6 }, -- T-186 part C slice 2 (§3): -14 -> -6, "still straight" (it folds at Land)
 				LeftAnkle = { pitch = -35 },
 				RightAnkle = { pitch = -40 },
 			},
@@ -3060,6 +3069,9 @@ local Config = {
 				Waist = { pitch = 10, yaw = -1 },
 				Neck = { pitch = 50, yaw = 2 },
 				LeftShoulder = { pitch = 70, roll = 45 },
+				-- T-186 part C slice 2: §3's 161 -> 175 is held back (Q-190): at 175 the reach hand sits 0.47 above the floor
+				-- (R-021 / T-106 row: <= 0.15 from Contact on), and every refit that lowers the body to put it back takes the
+				-- support hand under the floor (tools/dive_pancake_fit + dive_fit). The moving hold carries the reach on +3.
 				RightShoulder = { pitch = 161, roll = 2 },
 				LeftElbow = { pitch = 80 },
 				RightElbow = { pitch = 2 },
@@ -3070,12 +3082,33 @@ local Config = {
 				-- A-068's exception isn't needed; right foot 1.53 -> 1.70 above the pelvis; tests/StagingKeys).
 				RightHip = { pitch = -25 },
 				LeftKnee = { pitch = -8 },
-				RightKnee = { pitch = -22 },
+				RightKnee = { pitch = -10 }, -- T-186 part C slice 2 (§3): -22 -> -10, the kick leg straight at the contact
 				LeftAnkle = { pitch = -40 },
 				RightAnkle = { pitch = -40 },
 			},
+			-- T-186 part C slice 2 (§3, DivePhases.ContactHold 0.05 s after Contact): the contact held as a moving hold. The
+			-- reach goes on 3 deg (161 -> 164) as the body sinks onto it (Root Y 0.04 -> -0.03, the reach hand stays on
+			-- the floor); the support arm keeps its even pace down to DiveLand; every other joint drifts ~15 % of the way
+			-- toward DiveLand, so no joint stands still while the pancake reads for >= 2 frames at 30 fps.
+			DiveContactHold = {
+				Root = { pitch = -115.8, roll = -0.15, offset = Vector3.new(0, -0.03, 0) },
+				Waist = { pitch = 10.9, roll = -0.15, yaw = -1.3 },
+				Neck = { pitch = 51, yaw = 2.6 },
+				LeftShoulder = { pitch = 45, roll = 45 }, -- the support arm's even pace to DiveLand (70 -> 12.5 over 0.09 s)
+				RightShoulder = { pitch = 164, roll = 1.85 },
+				LeftElbow = { pitch = 95 }, -- bends as it absorbs, so the support hand stays over the floor while the body sinks
+				RightElbow = { pitch = 2.3 },
+				LeftWrist = { pitch = 21.5 },
+				RightWrist = { pitch = -3 },
+				LeftHip = { pitch = 45.45 },
+				RightHip = { pitch = -24.75 },
+				LeftKnee = { pitch = -9.05 },
+				RightKnee = { pitch = -13 },
+				LeftAnkle = { pitch = -42 }, -- the toes point on through the hold (DiveContact / DiveLand -40: no still ankle)
+				RightAnkle = { pitch = -42 },
+			},
 			DiveLand = { -- the chest touches; the support hand absorbs by the chest
-				Root = { pitch = -117.5, roll = -1, offset = Vector3.new(0, -0.16, 0) },
+				Root = { pitch = -117.5, roll = -1, offset = Vector3.new(0, -0.18, 0) }, -- T-186 part C slice 2: -0.16 (the reach hand stays down after the hold)
 				Waist = { pitch = 16, roll = -1, yaw = -2 },
 				Neck = { pitch = 52, yaw = 4 },
 				LeftShoulder = { pitch = 12.5, roll = 45 },
@@ -3157,7 +3190,7 @@ local Config = {
 				Ankles = { pitch = -30 }, -- T-054: as DiveSlide (was -40)
 			},
 			DivePush = { -- recovery: push-up, knees under the hips. R-021: Root Y 0 (sheet 'Y -> 0'; at -0.6 the feet sank 0.40 on the way in)
-				Root = { pitch = -40, offset = Vector3.new(0, 0, 0) },
+				Root = { pitch = -40, offset = Vector3.new(0, 0.02, 0) }, -- T-186 part C slice 2: 0 -> 0.02 (the right toe at -0.056 mid get-up on the retimed recovery)
 				Waist = { pitch = 0 },
 				Neck = { pitch = 20 },
 				Shoulders = { pitch = 60 },

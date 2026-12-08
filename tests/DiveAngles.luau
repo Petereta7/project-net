@@ -70,18 +70,31 @@ DiveAngles.TARGETS = {
 		stepHip = 55,
 		stepKnee = 8,
 		kickHip = -14,
-		kickKnee = 14,
+		kickKnee = 6, -- T-186 part C slice 2 (§3): 14 -> 6, "still straight"
 	},
 	DiveContact = {
 		trunk = -10,
-		reachShoulder = 172,
+		reachShoulder = 172, -- T-186 part C slice 2: §3's 175 on the sheet held back (Q-190: the reach hand leaves the floor)
 		reachElbow = 4,
 		supportShoulder = 72,
 		supportElbow = 72,
 		stepHip = 42,
 		stepKnee = 8,
 		kickHip = -22,
-		kickKnee = 22,
+		kickKnee = 10, -- T-186 part C slice 2 (§3): 22 -> 10, a straight line fingertip to toe
+	},
+	-- T-186 part C slice 2 (§3): the moving hold 0.05 s after Contact: the reach on 3 deg (world 164 -> 167), the support
+	-- arm on its way down (bent to absorb), the rest ~15 % toward DiveLand
+	DiveContactHold = {
+		trunk = -10,
+		reachShoulder = 167,
+		reachElbow = 4,
+		supportShoulder = 55,
+		supportElbow = 86,
+		stepHip = 38,
+		stepKnee = 9,
+		kickHip = -23,
+		kickKnee = 13,
 	},
 	DiveLand = {
 		trunk = -5,
@@ -119,8 +132,16 @@ DiveAngles.TARGETS = {
 } :: { [string]: Angles }
 
 -- The §10.7c keys in timeline order.
-DiveAngles.KEYS =
-	{ "DiveLunge", "DivePushOff", "DiveKickRise", "DiveContact", "DiveLand", "DiveSlide", "DiveKickPeak" }
+DiveAngles.KEYS = {
+	"DiveLunge",
+	"DivePushOff",
+	"DiveKickRise",
+	"DiveContact",
+	"DiveContactHold",
+	"DiveLand",
+	"DiveSlide",
+	"DiveKickPeak",
+}
 
 DiveAngles.TOLERANCE = 12
 
