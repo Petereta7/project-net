@@ -18,7 +18,7 @@
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-231 — minor (review of T-211 part A slice 3 @ c9bbc21, 6:26 PM PST Dec 7 live check-in; class "limb through the floor" + F, live vs offline; Coder A, the run → charge catch-up) — offline the soles never dip (0.000) but live in Studio the left sole still reads −0.06 … −0.10 and the catch-up 715–737°/s after the switch frame; the hip bob costs up to 15.9 studs/s of LowerTorso
-- **Status:** OPEN, **Coder A**, in the receive flip's Studio session (no separate session).
+- **Status:** **FIXED IN CODE for the catch-up** (A 1a29887, 11:03 PM PST Dec 7: live switch = the rows, 720.00°/s, deficit 0.000, a captured-live-frame row + mutant); **the remaining sole depth is the JumpCharge pose's own (−0.09 under the floor top, standing) → Q-192 → A-247 (FloorGuard on the charge hold)**. Closes when A-247 lands and CI is green.
 - **Found by:** A's own c9bbc21 message (Studio live numbers vs the ApproachCatchUp rows).
 - **Problem:** the rows drive the catch-up from recorded run poses; live, Animate's run pose on the switch frame differs (or the floor guard reads the Root a frame late), so the bars the rows prove (sole ≥ floor − 0.02, ≤ 720°/s) are not what the human sees. 737 is 2 % over; −0.10 is 5× the floor bar.
 - **Fix:** find the live / offline difference (which frame's drawn pose `st.drawn` holds when FloorGuard reads it; Animate's own foot plant), make the live path match the rows, and add a row driven by a captured live switch frame (the Studio trace) so it stays matched. If the hip bob shows in the gameplay camera strip, cap the Root rise rate too.

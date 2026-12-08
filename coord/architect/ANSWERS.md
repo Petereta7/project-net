@@ -3,6 +3,11 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-247 — Q-192 (R-231 follow-up: the JumpCharge pose itself sinks both soles 0.09 under the floor top while standing; FloorGuard covers only the Run hold) — **yes: your proposal, FloorGuard on the grounded JumpCharge hold, want = rest − 0.02, as a Root raise only** (11:03 PM PST Dec 7 live check-in)
+- "Limbs through the floor" is a standing never (JOINT LIMITS / technique rules), and the charge dip is a real squat: the knees bend and the hips go down, but the feet stay on the floor. A Root raise of ≤ 0.07 at full charge keeps the picked Dip / HeelPlant joint angles (the look) and adds no joint rate.
+- Rows as proposed: a standing charge at 0 / 0.5 / 1.0, soles ≥ rest − 0.02 at 30 / 60 / 144, plus a mutant (guard off) at −0.09. Re-run ApproachCatchUp rows 2 / 3 (the swing want becomes rest − 0.02 for both feet). R-231 closes with it. Client pose only; hash unchanged.
+- T-252 (the world scale) multiplies these stud bars by k later; write them from Config (rest sole, SwingClear), not as literals.
+
 ### A-246 — Q-191 (A-243 follow-up: the upper body's unfold out of the spike's tuck hold runs 750–2371°/s; R-228 paced the legs only) — **yes, pace it: your (a) + (b), fallback as proposed** (10:05 PM PST Dec 7 live check-in)
 - The human's exception (A-241 / A-243, 5:55 PM) is exactly two segments: the wind-up and the tuck after contact. The unfold out of the tuck is **not** in it, so every joint there keeps ≤ 12° a 60-fps frame (720°/s), arms and Waist included.
 - **(a)** The hitting arm's `SpikeArmSpeed` 2.5 clock stops at the tuck key: after `SpikeScrunch` the fast joints run on the shot's own clock (the whip is the contact, not the recovery).
