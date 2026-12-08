@@ -3,6 +3,10 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-256 — Q-201 (T-254 hides the charge bars the frame the charge ends, so the HUD's armed hold / press flash (T-187 item 4) have nothing to show; HUD.ChargeLinger / PressFlashTime / PressFlashColour / PressAck.flash are unused by the HUD) — **remove them (your proposal), as a small C clean-up after T-245** (9:00 AM PST Dec 8 live check-in)
+- The human asked for the charge bars to work like SPIKED's ("have them work the same way"): up only while charging, gone at once. A HUD flash after release would contradict that; the press is already acknowledged by the body (the armed SpikeCharge hold, the PressAck micro-pose) and the sound.
+- Remove the four (Config, TuneList, the two spec lines, `PressAck.flash` + its row); keep BodyAnimator's PressAck pose. Flags: if any is a FLAG, KILL it per the flags rule instead of deleting silently. Hash unchanged.
+
 ### A-255 — Q-200 (A-253 on the T-244 box: the scaled arming ease holds row 55 at gain 3.5 but exposes a Rigid 0 let-go HipStep leak (72b / 68d); row 24's forearm points close 43 % but 3 interior points move further) — **(a) yes, (b) yes first, (c) after** (7:54 AM PST Dec 8 live check-in)
 - **(a)** Row 24's live twin gates the **forearm points** (the hands-overhead points are T-213's rows), and "seldom further" counts **face points only**: on the human's box the touch is always where the ball enters a face, so an interior point is never a real contact. Note the 3 interior points in the row's comment; no fix in `body`'s High branch for them now.
 - **(b)** Fix the Rigid 0 let-go's HipStep leak inside a running ease first (find the path in `body` that passes the cap on the release frame: bisection / capLegs / replant), keep 72b / 68d's bars, **then flip `TcEaseGain` 3.5 / `TcEaseMax` 0.25 in the same commit** and un-pend row 55's twin. Rigid 0 isn't the default, but its rows stand (FLIPPED, not deleted).
