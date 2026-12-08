@@ -9959,3 +9959,51 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   28.9 KB (the Architect's file).
 - **Next (A):** Q-195 / Q-196 when answered; the A-231 (a) re-measure after T-244 lands; T-202's strip when the human is at the PC; the
   T-244 / T-246 / T-249 Studio checks once B lands them; T-253 / T-254 / T-255 part A checks.
+
+### A-250 — DONE: a landing shot's Root + legs hand over to a run start (paced <= 720 deg/s), trunk / arms keep the settle; SpikeLanding's live drag under an instant run ~2.9 studs (was ~6.4) (Coder A)
+- **Pick:** A's order (2:04 AM line): A-250 after R-233 (claimed 901e5f3). Q-195 answered by A-250.
+- **What:** `Landing` / `SpikeLanding` / `BlockLanding` get `LegsToRun = true`. On a grounded frame of such a shot, BodyAnimator steps
+  `shot.landRun = PoseMath.landRunStep(h, speed, PoseMath.legGap(...), dt, Anim.LandRun)`: it starts once the root's ground speed reaches
+  **`Anim.LandRun.Speed` 4** st/s and then completes; it rises over **`Time` 0.12 s** but never faster than **`Rate` 690 deg/s** on the
+  widest Root / leg gap (690 = 720 less a margin for the poses' own motion). After the shot's foot plant, `PoseMath.handLegs` blends Root +
+  legs (every joint `legW` weighs) from the legs drawn on the frame before the handover started (`frozen`, at their weight `w0`) to the
+  hold, weighted by what each side writes ((1 - h) w0 vs h x the hold's leg weight). Under Animate's run (`Anim.RunCycle` 0, the default:
+  hold "None", weight 0) that only fades our leg weight, so Animate's legs come up underneath; under our RunCycle / Ready it blends the
+  poses. The upper body (Waist / Neck / arms) keeps the shot's settle. A shot whose time runs out mid-handover keeps playing on the hold
+  until the legs are handed over (`PoseMath.landRunOpen`). Config + TuneList (`Anim.LandRun.Speed / Time / Rate`). Client pose only.
+- **Plain Landing (A-250: "check and say"): yes, the same edge pops today, and it is fixed by the same code.** A run start inside
+  Landing's tail jumps up to **6108 deg/s** offline (h 14.8, start +0.1, knee at +0.22 s): the hold switch to "None" fades the @hold key's
+  weight, and on the frame it reaches exactly 0, `sampleOneShot` borrows the previous key's pose, a jump of up to ~(1-u)u x the gap. A start
+  at +0.3 turns 911 deg/s. Hence `frozen`: from the handover's first frame the legs no longer follow the shot's keys. Mutant "no freeze": 1145.
+  The live "run's knees 744-1940 deg/s" from Q-195 are **Animate's own run** (below).
+- **Rows (`tests/LandRun.spec`, new; the replay of stepCharacter's grounded frames: Idle hold until the run start, then the switch blend
+  (QuadOut over BlendIn) to "None" or our RunCycle; the shot sampled as sampleOneShot does, foot-planted, then handed over; run at 17 st/s):**
+  - rate, Root + legs as drawn over the Animator's rest, touchdown -> +0.8 s, h 7 / 9 / 13 / 14.8 x 1/1200 s and 30 / 60 / 144 fps x
+    starts +0 / +0.1 / +0.3: **worst 688 deg/s** (Landing 533, SpikeLanding 467, BlockLanding 533 under Animate; under our RunCycle (off
+    by default) the row reads what the handover adds on top of the hold's own turn, worst 688: the Idle -> RunCycle switch blend alone turns
+    a hip ~660 deg/s, and the run's designed one-frame snaps (~25000 deg/s) are skipped as RunCycle.spec does; between them the run turns <= 133).
+  - skate (studs = root travel x our leg weight, Animate's run) vs plain Landing today: SpikeLanding at h 13 / 60 fps **0.88 / 1.16 / 1.16**
+    for starts +0 / +0.1 / +0.3 (was 9.38 / 7.96 / 4.56; Landing today 4.36 / 2.96 / 0.89). **Deviation from A-250's bar, flagged:** at a
+    +0.3 start Landing today is already nearly out, and it only gets its 0.89 by popping (911 deg/s); no <= 720 deg/s fade can match it. The
+    row's bar there is the least a <= 720 deg/s fade allows (speed x w0 x gap / 720 / 2 + one frame, x 720 / Rate); everywhere else it is
+    Landing today. Worst excess over the bar -0.048 (SpikeLanding and Landing both pass).
+  - mutants: no handover -> SpikeLanding skates +5.02 studs over the bar (fails); hard cut (Time 0.001, Rate 1e6) -> 55988 deg/s; no
+    freeze -> 1145 deg/s. Unit rows: `landRunStep` (below Speed, Time, Rate-paced, completes, clamp, negative dt), `handLegs` (h 0, our hold,
+    Animate's hold, frozen + w0, weighted toward a fading hold), `landRunOpen`, `legGap` (a fading hold gaps against its pose and rest);
+    wiring needles.
+- **Studio live check (Play Solo, the synced tree (`script_grep` found the new code), input lock ON, InputInject Jump / PrimaryHit +
+  `Humanoid:MoveTo` on the touchdown frame (ShiftLock off); PostSimulation, os.clock dt; feet "on the floor" = lowest corner <= floor + 0.15;
+  drag = their horizontal travel while > 3 st/s, touchdown -> +0.8 s, L + R):**
+  | | with A-250 | without (`Anim.LandRun.Speed` 30 via the server TuneDebug, client read back 30) |
+  |---|---|---|
+  | spike (no ball), hold 0.2-0.5, root 17.6-21.5 st/s | **2.07 / 2.95 / 3.87 / 3.08 / 2.72** studs | 6.19 / 6.66 / 6.36 / 6.44 |
+  | plain jump 0.2 / 0.34 | 8.39 / 10.41 | 12.48 / 11.93 |
+  | a run start from standing (no landing, the reference) | 1.49 / 7.52 | |
+  Plain jumps and the standing run start are dominated by **Animate's own run**: its feet slide on the floor by themselves (1.5-7.5 studs
+  in 0.85 s from standing, very variable), so after the handover the remaining drag is Animate's. The worst joint rate in every run, with
+  and without, is **1186-1643 deg/s on a knee at +0.4-0.65 s** = Animate's run (after our leg weight is gone; h reaches 1 within ~0.15-0.2 s).
+  Not ours to pace (Roblox's run keyframes); noted for the Architect: if the human wants it, our RunCycle (flag 1) or an Animate run speed /
+  stride fit would be the place. Two calls where MoveTo did nothing (ShiftLock still on) are discarded. Console: the known
+  `rbxassetid://203785492` / DataStore lines and "Spike whiff" lines (no ball). Tune override reset (read back 4), ShiftLock back on, the lock
+  off (read back false), Play stopped; nothing edited or saved in Studio.
+- **Hash:** client pose only, default hash bfbf7249 unchanged (check_all's default-hash check).

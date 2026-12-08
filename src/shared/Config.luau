@@ -1839,6 +1839,13 @@ local Config = {
 		-- (JumpMath.flagLandIn), so it is whole on the last airborne frame. Was: down to the take-off height, so the
 		-- grounded frame's foot plant turned the last ~50 % of the flatten in one frame (679-1666 deg/s live).
 		ToeClearLift = 1.1,
+		-- A-250 (Q-195) TUNE: a landing shot (Landing / SpikeLanding / BlockLanding, LegsToRun) under a run start hands Root
+		-- and the legs to the locomotion (PoseMath.handLegs) once the root's ground speed reaches Speed (studs/s), over Time
+		-- (s) but never faster than Rate (deg/s) on the widest leg gap (PoseMath.landRunStep; 690 = 720 less a margin for
+		-- the poses' own motion, tests/LandRun worst 688): the trunk / arms keep the settle. Was: the crouched legs stayed
+		-- under the running root until the shot's @hold key, so both planted feet skated ~0.45-0.5 s under SpikeLanding,
+		-- ~0.2 s under Landing (Studio, T-184 part A slice 2); offline SpikeLanding at h 13: 9.4 -> 0.9 studs.
+		LandRun = { Speed = 4, Time = 0.12, Rate = 690 },
 		-- T-077 human TUNE: hitting-arm travel x1/speed, start times unchanged; 1 = the T-076 timing (Spike.FastJoints).
 		-- T-078 human: SPIKED whip, 1.5 -> 2.5, and the arm's delays scale too (OneShots.Spike.FastJointsScaleDelays).
 		SpikeArmSpeed = 2.5,
@@ -3479,6 +3486,7 @@ local Config = {
 				Duration = 0.41,
 				Easing = "QuadOut",
 				FootPlant = true,
+				LegsToRun = true, -- A-250: Root and the legs hand over to a run start (Anim.LandRun)
 				Keys = {
 					{ t = 0, pose = "@from" },
 					-- R-232: Linear (as R-226's BlockLanding): QuadOut's first segment starts at twice the mean rate, so the
@@ -3499,6 +3507,7 @@ local Config = {
 				Duration = 0.72,
 				Easing = "QuadOut",
 				FootPlant = true,
+				LegsToRun = true, -- A-250: Root and the legs hand over to a run start (Anim.LandRun)
 				Keys = {
 					{ t = 0, pose = "@from" },
 					{ t = 0.4, pose = "Landing", Easing = "Linear" },
@@ -3535,6 +3544,7 @@ local Config = {
 				Duration = 0.41,
 				Easing = "QuadOut",
 				FootPlant = true,
+				LegsToRun = true, -- A-250: Root and the legs hand over to a run start (Anim.LandRun)
 				Keys = {
 					{ t = 0, pose = "@from" },
 					-- R-226: Linear, legs <= 720 deg/s from the Block hold (legs straight, toes pointed) at every LandScale:

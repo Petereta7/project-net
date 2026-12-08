@@ -306,6 +306,9 @@ add("Animation", "Anim.SpikeFitMinScale", 0.05, 0.1, 1, "Spike fit: min time sca
 add("Animation", "Anim.SpikeUnfoldRate", 10, 200, 2000, "Spike unfold: leg rate cap (deg/s)") -- R-228
 add("Animation", "Anim.ToeClearTime", 0.01, 0, 0.2, "Touchdown: ankles level over (s, 0 = off)") -- A-239
 add("Animation", "Anim.ToeClearLift", 0.05, 0, 2, "Touchdown: grounded flag height (studs)") -- R-233
+add("Animation", "Anim.LandRun.Speed", 0.5, 0, 30, "Landing: run start hands legs over at (studs/s)") -- A-250
+add("Animation", "Anim.LandRun.Time", 0.01, 0.02, 0.5, "Landing: legs handover time (s)") -- A-250
+add("Animation", "Anim.LandRun.Rate", 10, 60, 720, "Landing: legs handover max rate (deg/s)") -- A-250
 add("Animation", "Anim.SpikeArmSpeed", 0.1, 1, 3.5, "Spike arm speed") -- T-077, T-078 max 3.5
 add("Animation", "Anim.SpikeWindupFirst", 0.05, 0, 1, "Spike wind-up at cock blend") -- T-078
 add("Animation", "Anim.SpikeWindupFirstArm", 0.05, 0, 1, "Spike arm wind-up at cock blend") -- T-184

@@ -141,6 +141,7 @@ type OneShotDef = {
 	Duration: number,
 	Easing: string?,
 	FootPlant: boolean?,
+	LegsToRun: boolean?, -- A-250: a landing shot whose Root + legs hand over to a run start (Anim.LandRun)
 	PinFeet: boolean?, -- T-181 part 3: the soles stay where the shot started (from a planted hold)
 	Additive: boolean?,
 	Cocking: boolean?,
@@ -180,6 +181,11 @@ type OneShot = {
 	dialScale: number?, -- R-034: x the Exaggerate dials for this play (1 when nil)
 	stop: HitStop.Stop?, -- T-162: this play's hit-stop (the contact pose held a few frames; shared/HitStop)
 	scaledKeys: { [string]: Pose }?, -- T-181 part 2: key name -> this play's pose (the landing scaled by its impact)
+	landRun: number?, -- A-250: the legs' handover weight to the hold under a run start (LegsToRun shots)
+	landLegs: Pose?, -- A-250: the planted legs on the handover's first frame (PoseMath.handLegs `frozen`)
+	landW: number?, -- A-250: their leg weight then (`w0`)
+	prevLegs: Pose?, -- A-250: last frame's planted shot pose and leg weight (the handover's start)
+	prevLegW: number?,
 	pin: PoseMath.FeetReach?, -- T-181 part 3: the ankles at the shot's start (PinFeet from a planted hold), nil = no pin
 	recoilW: number?, -- T-198: the Receive recoil's weight (ReceiveRecoil.weight of the incoming ball speed), nil = none
 	recoilOn: number?, -- T-202 part 2c item 8: the recoil's onset on the shot clock (ReceiveRecoil.onset), set on the touch's frame
@@ -893,6 +899,15 @@ local function startOneShot(
 end
 
 -- T-181 part 2: Config.Anim.LandScale through Tune (live-tunable).
+-- A-250: Anim.LandRun, read per call (live tuning)
+local function landRunParams(): PoseMath.LandRunParams
+	return {
+		Speed = Tune.get("Anim.LandRun.Speed"),
+		Time = Tune.get("Anim.LandRun.Time"),
+		Rate = Tune.get("Anim.LandRun.Rate"),
+	}
+end
+
 local function landScaleParams(): PoseMath.LandScaleParams
 	return {
 		RefVy = Tune.get("Anim.LandScale.RefVy"),
@@ -2644,13 +2659,17 @@ local function stepCharacter(
 	if shot and airborne and shot.pin then
 		shot.pin = nil -- T-181 part 3: a shot that leaves the floor lets go of the feet
 	end
+	-- T-046 pass 2: a one-shot blends back into the hold as it will be written (feet planted), so the ankles don't
+	-- pop when a non-planting shot (Receive / Set) ends on a grounded hold.
+	local holdOut = if footPlant
+		then { pose = PoseMath.footPlant(hold.pose), w = hold.w, legW = hold.legW }
+		else hold
+	local landRun = 0 -- A-250: this frame's legs handover weight (a LegsToRun landing shot under a run start)
 	if shot then
-		-- T-046 pass 2: a one-shot blends back into the hold as it will be written (feet planted), so the ankles don't
-		-- pop when a non-planting shot (Receive / Set) ends on a grounded hold.
-		local holdOut = if footPlant
-			then { pose = PoseMath.footPlant(hold.pose), w = hold.w, legW = hold.legW }
-			else hold
 		local sampled = sampleOneShot(shot, holdOut, now)
+		if not sampled and not airborne and PoseMath.landRunOpen(shot.landRun) then
+			sampled = holdOut -- A-250: the shot is over (it ends on the hold); its legs' handover finishes on the hold
+		end
 		if sampled then
 			-- R-019: Takeoff with a spike charge / block running: legs and Root from the shot, upper body from the hold.
 			if PoseMath.yieldsUpperBody(shot.def.UpperBodyYieldsTo, holdBase) then
@@ -2665,6 +2684,25 @@ local function stepCharacter(
 			footPlant = not airborne and shot.def.FootPlant == true
 			footLevel = not airborne and shot.def.FootPlant == false
 			cocking = cocking or shot.def.Cocking == true
+			if shot.def.LegsToRun and not airborne then
+				-- A-250 (Q-195): once the root runs off the landing, Root and the legs go to the locomotion, paced
+				local planted = if footPlant then PoseMath.footPlant(sampled.pose) else sampled.pose
+				shot.landRun = PoseMath.landRunStep(
+					shot.landRun or 0,
+					speed,
+					PoseMath.legGap(shot.landLegs or shot.prevLegs or planted, holdOut),
+					dt,
+					landRunParams()
+				)
+				landRun = shot.landRun :: number
+				if landRun > 0 and not shot.landLegs then
+					-- the legs (and their weight) the handover starts from (PoseMath.handLegs `frozen` / `w0`): last
+					-- frame's, so this frame adds no turn of the shot's own on top of the handover's first step
+					shot.landLegs = shot.prevLegs or planted
+					shot.landW = shot.prevLegW or sampled.legW or sampled.w
+				end
+				shot.prevLegs, shot.prevLegW = planted, sampled.legW or sampled.w
+			end
 		else
 			st.oneShot = nil
 		end
@@ -2734,6 +2772,18 @@ local function stepCharacter(
 		pose = PoseMath.footPlant(pose)
 	elseif footLevel then
 		pose = PoseMath.footPlant(pose, true)
+	end
+	if landRun > 0 then
+		-- A-250: after the shot's foot plant, so the hold's legs come in as the hold writes them (holdOut)
+		local handed = PoseMath.handLegs(
+			{ pose = pose, w = out.w, legW = out.legW },
+			holdOut,
+			landRun,
+			(shot :: OneShot).landLegs,
+			(shot :: OneShot).landW
+		)
+		pose = handed.pose
+		out = { pose = out.pose, w = out.w, legW = handed.legW, recoilArms = out.recoilArms }
 	end
 	if inFlight then
 		-- A-239 (Q-186): the ankles level out over the last Anim.ToeClearTime before the predicted touchdown, so pointed

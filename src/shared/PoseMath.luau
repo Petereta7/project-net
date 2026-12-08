@@ -2742,6 +2742,88 @@ function PoseMath.jointWeight(name: string, w: number, legW: number?): number
 	return legW
 end
 
+-- A-250 (Q-195): a landing shot's legs hand over to the locomotion under a run start. Root and the legs (every joint not
+-- in PoseMath.UpperBody: the joints `legW` weighs) go from the shot to the hold by `h`; the upper body (trunk above the
+-- pelvis, arms, head) keeps the shot's settle. From the handover's first frame the legs stop following the shot's own
+-- keys: `frozen` = the legs drawn on that frame at leg weight `w0` (nil: the shot's legs as they are now). The blend is
+-- weighted by what each side writes (the frozen legs at (1 - h) w0, the hold's at h x its leg weight), so a hold whose
+-- legs are not ours (Roblox's Animate run under "None", weight 0) only fades our weight and the Animator's legs come up
+-- underneath, and a hold that fades to 0 mid-way (the switch to "None") changes nothing at that frame. The shot's own
+-- legs would jump there: its @hold key borrows the previous key's pose the frame the fading hold's weight reaches 0
+-- (sampleOneShot), a pop of up to ~6000 deg/s on plain Landing today (tests/LandRun).
+export type LegLayer = { pose: Pose, w: number, legW: number? }
+function PoseMath.handLegs(shot: LegLayer, hold: LegLayer, h: number, frozen: Pose?, w0: number?): LegLayer
+	local k = math.clamp(h, 0, 1)
+	if k <= 0 then
+		return shot
+	end
+	local base = frozen or shot.pose
+	local wa = (1 - k) * (w0 or shot.legW or shot.w)
+	local wb = k * math.max(hold.legW or hold.w, 0)
+	local total = wa + wb
+	local share = if total > 1e-9 then wb / total else 1
+	local pose: Pose = table.clone(shot.pose)
+	for _, name in PoseMath.Joints do
+		if not PoseMath.UpperBody[name] and (base[name] or hold.pose[name]) then
+			pose[name] = if share > 0
+				then PoseMath.lerpJoint(base[name], hold.pose[name], share)
+				else base[name]
+		end
+	end
+	return { pose = pose, w = shot.w, legW = total }
+end
+
+-- A-250: the largest per-axis angle (degrees) the handover turns a Root / leg joint through, as handLegs blends: toward
+-- the hold's pose where its legs are ours, and toward the rest pose where they are not or are fading out (a hold
+-- switching to "None": the weight fade turns our legs toward the Animator's, whose run swings about rest). The
+-- handover's pace reads it.
+function PoseMath.legGap(shot: Pose, hold: LegLayer): number
+	local holdW = hold.legW or hold.w
+	local worst = 0
+	for _, name in PoseMath.Joints do
+		if not PoseMath.UpperBody[name] then
+			local a: JointPose = shot[name] or EMPTY_JOINT
+			for pass = 1, 2 do
+				local b: JointPose? = if pass == 1 and holdW > 0
+					then hold.pose[name] or EMPTY_JOINT
+					elseif pass == 2 and holdW < 1 then EMPTY_JOINT
+					else nil
+				if b then
+					worst = math.max(
+						worst,
+						math.abs((a.pitch or 0) - (b.pitch or 0)),
+						math.abs((a.yaw or 0) - (b.yaw or 0)),
+						math.abs((a.roll or 0) - (b.roll or 0))
+					)
+				end
+			end
+		end
+	end
+	return worst
+end
+
+-- A-250: the handover weight after `dt`. It starts once the root's ground speed reaches `p.Speed` (a run start after
+-- touchdown) and, once started, completes (a stop mid-way hands the legs to the standing hold, which plants them). It
+-- rises over `p.Time`, but never faster than `p.Rate` deg/s on the widest leg gap (`gap`, legGap), so the handover adds
+-- at most Rate to any leg joint's turn (the human's <= 12 deg a 60 fps frame, with room for the poses' own motion).
+export type LandRunParams = { Speed: number, Time: number, Rate: number }
+function PoseMath.landRunStep(h: number, speed: number, gap: number, dt: number, p: LandRunParams): number
+	if h <= 0 and speed < p.Speed then
+		return 0
+	end
+	if h >= 1 then
+		return 1
+	end
+	local rate = math.min(1 / math.max(p.Time, 1e-3), p.Rate / math.max(gap, 1e-3))
+	return math.min(h + math.max(dt, 0) * rate, 1)
+end
+
+-- A-250: a handover started and not finished. A landing shot whose time runs out then keeps playing on the hold
+-- (its last key) until the legs are handed over: ending it there would drop the partly faded legs in one frame.
+function PoseMath.landRunOpen(h: number?): boolean
+	return h ~= nil and h > 0 and h < 1
+end
+
 -- R-019: does a one-shot whose def has `yieldsTo` (hold name -> true) give its upper body to hold `holdName`?
 function PoseMath.yieldsUpperBody(yieldsTo: { [string]: boolean }?, holdName: string): boolean
 	return yieldsTo ~= nil and yieldsTo[holdName] == true
