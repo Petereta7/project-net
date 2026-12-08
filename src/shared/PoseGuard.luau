@@ -19,6 +19,7 @@
 --   * step: the largest joint turn between two consecutive frames (maxStep), against STEP_MAX degrees (pops are a weird
 --     look too). The report fails a step over STEP_MAX that the clinical clamp did not have (a pop the style range adds);
 --     the authored fast frames already over it (the SPIKED whips, the serve snap, the dive) are listed as info (Q-154).
+--     The one named exception to STEP_MAX (A-243): FAST_SEGMENTS, the spike's wind-up and its tuck after contact.
 -- Pure: no Instance access, loads in Lune (needs the CFrame / Vector3 datatypes).
 
 local PoseMath = require("./PoseMath")
@@ -197,6 +198,60 @@ function PoseGuard.maxStep(a: PoseMath.Pose, b: PoseMath.Pose): (number, string)
 		end
 	end
 	return worst, joint
+end
+
+-- A-241 / A-243 (human 5:55 PM PST Dec 7, "Follow the spiked clip"): the ONE named exception to STEP_MAX. The spike's
+-- wind-up (@from -> SpikeAction, the contact key) and its tuck after contact (SpikeAction -> SpikeScrunch, T-078's "tucked
+-- 2 frames after contact") keep their authored speed (knees 2300-4800 deg/s, Q-188). Nothing else is excused: the spike's
+-- way out of the tuck (R-228), its landing, and every other shot keep <= STEP_MAX a 60-fps frame. Shot name -> the
+-- excused key segments, each { from key pose, to key pose } as named in that one-shot's Keys (Config).
+PoseGuard.FAST_SEGMENTS = table.freeze({
+	Spike = table.freeze({
+		table.freeze({ "@from", "SpikeAction" }), -- the wind-up
+		table.freeze({ "SpikeAction", "SpikeScrunch" }), -- the tuck after contact
+	}),
+})
+
+-- Whether joint clock times `ja` -> `jb` (PoseMath.jointClock, the key time the joint is drawn at on two consecutive
+-- frames) lie inside the excused segments of `shot` (keys: the shot's key list, `pose` names and `t` as played, so a
+-- fitted / rescaled timeline works too). Both clocks must sit in one excused segment or in two that share a key.
+function PoseGuard.fastAllowed(
+	shot: string,
+	keys: { { t: number, pose: string } },
+	ja: number,
+	jb: number
+): boolean
+	local segs = PoseGuard.FAST_SEGMENTS[shot]
+	if segs == nil then
+		return false
+	end
+	local spans: { { number } } = {}
+	for _, seg in segs do
+		local from, to
+		for i = 1, #keys - 1 do
+			if keys[i].pose == seg[1] and keys[i + 1].pose == seg[2] then
+				from, to = keys[i].t, keys[i + 1].t
+				break
+			end
+		end
+		if from ~= nil then
+			table.insert(spans, { from, to })
+		end
+	end
+	local function inside(x: number): number?
+		for i, s in spans do
+			if x >= s[1] - 1e-9 and x <= s[2] + 1e-9 then
+				return i
+			end
+		end
+		return nil
+	end
+	local ia, ib = inside(ja), inside(jb)
+	if ia == nil or ib == nil then
+		return false
+	end
+	local a, b = spans[ia], spans[ib]
+	return ia == ib or math.abs(a[2] - b[1]) < 1e-9 or math.abs(b[2] - a[1]) < 1e-9
 end
 
 -- A step over STEP_MAX that the clinical clamp's same frame did not have (`styleStep` past `clinicalStep` x POP_GROWTH +

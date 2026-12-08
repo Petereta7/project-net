@@ -781,6 +781,52 @@ end
 -- T-078: one 60 fps frame, the step of fastFinishes' tie-break.
 PoseMath.FastTieFrame = 1 / 60
 
+-- Joint `name`'s own clock at shot time `t` (its delay `d` already looked up), as sampleKeys samples it.
+local function jointClock(
+	keys: { Key },
+	t: number,
+	name: string,
+	d: number,
+	ends: { [string]: number }?,
+	fast: { [string]: number }?,
+	fastScaleDelays: boolean?,
+	finishes: { [string]: number }?
+): number
+	local e = if ends then ends[name] or ends[groupOf[name] or name] else nil
+	local speed = if fast then fast[name] else nil
+	if speed and #keys >= 2 then
+		return PoseMath.jointTimeFast(
+			keys,
+			t,
+			d,
+			e,
+			keys[2].t,
+			speed,
+			fastScaleDelays,
+			if finishes then finishes[name] else nil
+		)
+	end
+	return PoseMath.jointTime(keys, t, d, e)
+end
+
+-- A-241 / A-243: joint `name`'s own clock at shot time `t` with sampleKeys' arguments (delays, ends, fast joints): the
+-- key time that joint is drawn at, so a check can tell which key segment a joint is in on a frame (PoseGuard.fastAllowed).
+function PoseMath.jointClock(
+	keys: { Key },
+	t: number,
+	name: string,
+	delays: { [string]: number }?,
+	ends: { [string]: number }?,
+	fast: { [string]: number }?,
+	fastScaleDelays: boolean?
+): number
+	local d = if delays then delays[name] or delays[groupOf[name] or name] or 0 else 0
+	local finishes = if fast and fastScaleDelays
+		then PoseMath.fastFinishes(delays, ends, fast, PoseMath.FastTieFrame)
+		else nil
+	return jointClock(keys, t, name, d, ends, fast, fastScaleDelays, finishes)
+end
+
 -- T-077 `fast` (joint name -> speed): those joints use jointTimeFast with the contact at keys[2] (the first window's key).
 -- T-078 `fastScaleDelays`: their delays divide by the speed too, with fastFinishes' chain order.
 function PoseMath.sampleKeys(
@@ -809,20 +855,7 @@ function PoseMath.sampleKeys(
 		if delays then
 			d = delays[name] or delays[groupOf[name] or name] or 0
 		end
-		local e = if ends then ends[name] or ends[groupOf[name] or name] else nil
-		local speed = if fast then fast[name] else nil
-		local jt = if speed and #keys >= 2
-			then PoseMath.jointTimeFast(
-				keys,
-				t,
-				d,
-				e,
-				keys[2].t,
-				speed,
-				fastScaleDelays,
-				if finishes then finishes[name] else nil
-			)
-			else PoseMath.jointTime(keys, t, d, e)
+		local jt = jointClock(keys, t, name, d, ends, fast, fastScaleDelays, finishes)
 		local jp = sampleJoint(keys, name, jt, easing, slerp ~= nil and slerp[name] == true)
 		local offsetDelay = if delays and name == "Root" then delays.RootOffset else nil
 		if offsetDelay ~= nil then

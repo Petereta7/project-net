@@ -9526,3 +9526,34 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   `test_all: PASS 3608 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3784)`.
 - **Next (A):** (the human is at the PC, 7:45 PM: T-202's 2-client strip while he is there) → the A-243 spike-tuck exception in PoseGuard (one whitelist entry) → T-211 part A's remaining captures → the Bots6 reach
   re-measure → R-223 item 4 (Rigid 1's re-pin skate, now live) after its readout.
+
+### A-243 — the spike-tuck exception: `PoseGuard.FAST_SEGMENTS` (the one named exception to 12 deg a frame) (Coder A)
+- **Pick:** A's order (6:26 PM): next after the receive flip. (T-202's 2-client strip needs the human at the PC and a second client,
+  which this loop can't arrange: left for a session with him.) Claim 0594244.
+- **Code (pure, client pose / tests only):**
+  - `src/shared/PoseGuard.luau`: `PoseGuard.FAST_SEGMENTS = { Spike = { {"@from","SpikeAction"}, {"SpikeAction","SpikeScrunch"} } }`
+    (frozen; the comment quotes A-241 / A-243 and says nothing else is excused) + `PoseGuard.fastAllowed(shot, keys, ja, jb)`: both
+    joint clocks inside one excused segment (or two that share a key), segments found by key pose names, so a fitted timeline works.
+  - `src/shared/PoseMath.luau`: `PoseMath.jointClock(keys, t, name, delays, ends, fast, fastScaleDelays)`, the joint's own key-time
+    clock as `sampleKeys` draws it; `sampleKeys` now calls the same local helper (pure refactor, same numbers: every pose spec green).
+- **Rows:**
+  - `tests/PoseGuard.spec` "A-243: fastAllowed names only the spike's two segments": wind-up, across the contact key, the tuck's end key
+    pass; into the tuck hold, the unfold (R-228), to the hold, another shot, renamed keys fail; one shot, two segments.
+  - `tests/SpikeFit.spec` "A-243: the drawn spike, Root / Neck / legs <= 720 deg/s outside the exception": the spike as BodyAnimator
+    draws it (fit + R-228 pacing + the fast hitting arm, which SpikeFit's `sample` had left out + flight hold + drift + A-239 flatten),
+    h 7 / 9 / 13 / 14.8, the **continuous** rate sampled every 1/1200 s (bounds every fps / phase; a step straddling an excused key is
+    split at it, which 30 fps frames could not do). Result: **0 deg/s over 720** outside the exception; 1738 excused samples, worst
+    5475 (the tuck fling) - the exception is in use, asserted, so a stale entry fails.
+  - Mutant row: no exception -> 5475 deg/s, the row fails (asserted > 1500).
+  - **Found: the upper body is over 720 outside the exception** (info lines in the row; pending row "A-243: the drawn spike's upper
+    body <= 720" `{ pending = "R-228 upper body (Q-191)" }`): out of the tuck hold, h 7 RightShoulder 2371 / RightWrist 2208 / LeftElbow
+    1508 / LeftShoulder 1362 / RightElbow 889 / Waist 870; h 14.8 RightShoulder 1734. R-228 paced the legs only and the hitting arm's
+    post-contact clock runs x 2.5. **Q-191** proposes the fix (needs a call: it trades against unfolding before touchdown on the tap).
+- **Hash:** not run: PoseMath / PoseGuard / tests only, client pose code (no sim, ball or server path reads `jointClock`).
+- **Checks:** `[check_all] PASS: all 7 checks (1471 s; cache + affected 86 of 331 specs)`; `test_all: PASS 527 passed + 3257 cached
+  + 1 unaffected + 3 pending = the plain count (3788)`. (First run caught `StanceMoveKeys` row 6: my PoseGuard comment named the
+  one-shot table; reworded.) After the rebase onto B c119e37: `[check_all] PASS: all 7 checks (1436 s; cache + affected 88 of 332
+  specs)`; its WARN "default hash unmeasured: Config.luau, TuneList.luau" is B's c119e37 inputs (B measured 1cb2ec23; not re-recorded
+  here: this commit changes no sim input).
+- **Next (A):** Q-191's fix when answered; T-211 part A's remaining captures -> the Bots6 reach re-measure (A-231 (a)) -> R-223
+  item 4. R-231's live switch check is still owed (not run in the flip session).

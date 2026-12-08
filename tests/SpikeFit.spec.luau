@@ -5,6 +5,7 @@
 
 local Config = require("../src/shared/Config") :: any
 local JumpMath = require("../src/shared/JumpMath")
+local PoseGuard = require("../src/shared/PoseGuard")
 local PoseMath = require("../src/shared/PoseMath")
 local PoseMetrics = require("../src/shared/PoseMetrics")
 local Tune = require("../src/shared/Tune")
@@ -101,6 +102,51 @@ local function sample(tLand: number, dial: number, t: number, hold: PoseMath.Pos
 		keys[i] = { t = key.t, pose = pose, easing = key.Easing }
 	end
 	return PoseMath.sampleKeys(keys, t, SPIKE.Delays, SPIKE.Easing, SPIKE.Ends, SPIKE.Slerp)
+end
+
+-- A-243: `sample` as BodyAnimator.sampleOneShot draws it in full, the hitting arm's FastJoints (T-077 / T-078) included,
+-- plus the active fitted keys (pose names, times) the joints' clocks run on (PoseMath.jointClock).
+local function fastOf(): { [string]: number }
+	local out: { [string]: number } = {}
+	for name, key in SPIKE.FastJoints do
+		out[name] = Tune.get(key)
+	end
+	return out
+end
+local function sampleFull(
+	tLand: number,
+	dial: number,
+	t: number,
+	hold: PoseMath.Pose?
+): (PoseMath.Pose, { PoseMath.NamedKey })
+	local fitted, scale = paced(tLand, dial)
+	local k = dial * scale
+	local named = PoseMath.activeKeys(fitted, SPIKE.Exaggerate, function()
+		return k
+	end)
+	local keys: { PoseMath.Key } = {}
+	for i, key in named do
+		local pose = if key.pose == "@from"
+			then charged(1)
+			elseif key.pose == "@hold" then hold or POSES.Airborne
+			else POSES[key.pose]
+		local scaled = SPIKE.Exaggerate[key.pose]
+		if scaled then
+			pose = PoseMath.exaggerate(POSES[scaled.from], pose, k)
+		end
+		keys[i] = { t = key.t, pose = pose, easing = key.Easing }
+	end
+	return PoseMath.sampleKeys(
+		keys,
+		t,
+		SPIKE.Delays,
+		SPIKE.Easing,
+		SPIKE.Ends,
+		SPIKE.Slerp,
+		fastOf(),
+		SPIKE.FastJointsScaleDelays
+	),
+		named
 end
 
 local function pitch(pose: PoseMath.Pose, name: string): number
@@ -495,6 +541,152 @@ return function(test)
 			expect.truthy(dial >= 1 - 1e-9, "the tuck keeps its full dial at every apex press")
 		end
 	)
+
+	-- A-243 (A-241, human 5:55 PM PST Dec 7, "Follow the spiked clip"): on the drawn spike (fitted, R-228-paced, the fast
+	-- hitting arm, the live flight hold + drift + the A-239 flatten), every joint's whole turn frame to frame is <= 720 deg/s
+	-- (12 deg a 60-fps frame) from the press to touchdown, EXCEPT inside PoseGuard.FAST_SEGMENTS (the wind-up and the tuck
+	-- after contact) on that joint's own clock. h 7 / 9 / 13 / 14.8, sampled every 1/1200 s: the continuous rate, so the bar
+	-- holds at every frame rate and phase (a frame's turn / dt is a mean of it), and a step that straddles an excused key
+	-- is split exactly at the key.
+	-- Returns the worst rate outside the exception, where, the excused count and the worst excused rate.
+	local ALL_RATE = PoseGuard.STEP_MAX * 60
+	local FINE = 1200
+	local excuseOff = false -- mutant switch: no exception
+	local function wholeSweep(skip: { [string]: boolean }?, hs: { number }?): (number, string, number, number)
+		local worst, at, excused, worstEx = 0, "", 0, 0
+		local fast = fastOf()
+		for _, h in hs or { 7, 9, 13, 14.8 } do
+			local w, c = floatOf(h)
+			local tLand = JumpMath.timeToLand(h, 0, G, w, c)
+			local holdAt = holdFor(h)
+			local function frame(t: number): (PoseMath.Pose, { PoseMath.NamedKey })
+				local drift = PoseMath.flightDrift(JumpMath.airTime(h, G, w, c) / 2 + t, 0, 1, 1, DRIFT)
+				local toe = PoseMath.toeClearWeight(tLand - t, Tune.get("Anim.ToeClearTime"))
+				local pose, named = sampleFull(tLand, Config.Anim.SpikeScrunch, t, holdAt(t))
+				return PoseMath.toeClear(PoseMath.addRaw(pose, drift), toe), named
+			end
+			do
+				do
+					local fps = FINE
+					local prev: PoseMath.Pose? = nil
+					local prevT = 0
+					local f = 0
+					while true do
+						local t = f / fps
+						if t > tLand then
+							break
+						end
+						f += 1
+						local pose, named = frame(t)
+						if prev then
+							for _, j in PoseMath.Joints do
+								if not (skip and skip[j]) then
+									local r = PoseGuard.jointStep(j, (prev :: any)[j], (pose :: any)[j]) * fps
+									if r > ALL_RATE + 1e-6 then
+										local ja = PoseMath.jointClock(
+											named :: any,
+											prevT,
+											j,
+											SPIKE.Delays,
+											SPIKE.Ends,
+											fast,
+											SPIKE.FastJointsScaleDelays
+										)
+										local jb = PoseMath.jointClock(
+											named :: any,
+											t,
+											j,
+											SPIKE.Delays,
+											SPIKE.Ends,
+											fast,
+											SPIKE.FastJointsScaleDelays
+										)
+										if
+											not excuseOff
+											and PoseGuard.fastAllowed("Spike", named :: any, ja, jb)
+										then
+											excused += 1
+											worstEx = math.max(worstEx, r)
+										elseif r > worst then
+											worst, at =
+												r,
+												string.format(
+													"h %s t %.4f %s (clock %.3f -> %.3f)",
+													tostring(h),
+													t,
+													j,
+													ja,
+													jb
+												)
+										end
+									end
+								end
+							end
+						end
+						prev, prevT = pose, t
+					end
+				end
+			end
+		end
+		return worst, at, excused, worstEx
+	end
+
+	-- The upper body: its unfold out of the tuck hold is not paced yet (R-228 paced the legs only); Q-191 asks how.
+	local UPPER = {
+		Waist = true,
+		LeftShoulder = true,
+		RightShoulder = true,
+		LeftElbow = true,
+		RightElbow = true,
+		LeftWrist = true,
+		RightWrist = true,
+	}
+
+	test(
+		"A-243: the drawn spike, Root / Neck / legs <= 720 deg/s outside the wind-up + tuck exception (7 / 9 / 13 / 14.8, continuous)",
+		function()
+			local worst, at, ex, wex = wholeSweep(UPPER)
+			print(
+				string.format(
+					"[SpikeFit A-243] Root / Neck / legs: worst %.0f deg/s outside the exception (%s); %d excused samples, worst %.0f",
+					worst,
+					at,
+					ex,
+					wex
+				)
+			)
+			expect.truthy(worst <= ALL_RATE, `{worst} deg/s at {at}`)
+			-- the exception is in use (a stale FAST_SEGMENTS entry would excuse nothing and should go)
+			expect.truthy(ex > 0 and wex > ALL_RATE, "the wind-up / tuck still turns faster than 720 deg/s")
+			-- info until Q-191: the upper body outside the exception, per joint
+			for _, j in PoseMath.Joints do
+				if UPPER[j] then
+					local only: { [string]: boolean } = {}
+					for _, k in PoseMath.Joints do
+						only[k] = k ~= j
+					end
+					local w, where = wholeSweep(only)
+					if w > ALL_RATE then
+						print(string.format("[SpikeFit A-243] info (Q-191): %s %.0f deg/s (%s)", j, w, where))
+					end
+				end
+			end
+		end
+	)
+
+	test("A-243 mutation: no exception -> the wind-up / tuck legs fail the 720 deg/s bar", function()
+		excuseOff = true
+		local ok, worst = pcall(wholeSweep, UPPER)
+		excuseOff = false
+		assert(ok, worst)
+		print(string.format("[SpikeFit A-243 mutant] no exception: %.0f deg/s", worst :: number))
+		expect.truthy((worst :: number) > 1500, "the tuck fling is > 1500 deg/s")
+	end)
+
+	test("A-243: the drawn spike's upper body <= 720 deg/s outside the exception", function()
+		local worst, at = wholeSweep()
+		expect.truthy(worst <= ALL_RATE, `{worst} deg/s at {at}`)
+	end, { pending = "R-228 upper body (Q-191)" })
 
 	test("R-228 mutation: the old unfold (no pacing, QuadOut) turns the knees > 1500 deg/s", function()
 		unpaced = true

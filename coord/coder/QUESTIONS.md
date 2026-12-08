@@ -2183,3 +2183,19 @@ delete tasks (or the decision) retag them.
 - **Proposed:** keep it as built. The stretch §3 wants ("a straight line fingertip to toe") is there from the knee; the reach past the head is
   the hold's 167 world. If the human wants 175 anyway (the hand in the air at the touch, landing at Land), the R-021 / T-106 row's window
   moves from Contact to Land; that is a design call, not mine to make, so I didn't widen the bar.
+
+### Q-191 — A-243 follow-up: outside the spike's wind-up + tuck exception, the UPPER body's unfold out of the tuck hold runs 750-2371 deg/s at every jump height (R-228 paced the legs only). Pace it too, and how? (Coder A, 2026-12-07 PST)
+- **Measured** (tests/SpikeFit A-243 row: the drawn spike as BodyAnimator draws it: fitted, R-228-paced, the fast hitting arm
+  `SpikeArmSpeed` 2.5, the live flight hold + drift + the A-239 flatten; continuous rate sampled every 1/1200 s, so it bounds every fps):
+  Root / Neck / legs **0 deg/s over 720** outside the exception (R-228 holds). The upper body, at the tuck hold's end key
+  (SpikeTuckHold -> SpikeFollow, clock 0.33 at h 7 .. 0.49 at h 14.8):
+  - h 7 (standing tap): RightShoulder **2371**, RightWrist 2208, LeftElbow 1508, LeftShoulder 1362, RightElbow 889, Waist 870.
+  - h 14.8 (full running): RightShoulder 1734, RightWrist 1364, LeftShoulder 1010, LeftElbow 809.
+  - Two causes: (1) `paceUnfold` sizes the hold -> follow time from the legs' turns (`tuckTurns`), and the arms turn more in the same time;
+    (2) the hitting arm's FastJoints clock runs its whole post-contact timeline x 2.5 (jointTimeFast's `lastT`), so its unfold is 2.5x faster again.
+- **Why ask:** A-241 / A-243 name only the wind-up and the tuck; everything else keeps 720. Pacing the arms lengthens the unfold, and on the
+  standing tap (≈ 0.55 s of air) it may not finish before touchdown (the R-034 / A-157 rule), so it trades against the landing.
+- **Proposed:** (a) the hitting arm's speed-up stops at the tuck key (jointTimeFast: after the SpikeScrunch key the fast joints run on the
+  shot's own clock), and (b) `tuckTurns` takes the max over every joint (arms + Waist), not the legs only, with the A-157 unfold-before-touchdown
+  check kept. If (b) can't fit on the tap, the arms' unfold rides into the Landing one-shot's first frames at <= 720 rather than snapping.
+  Rows: the pending `A-243 upper body` row in SpikeFit goes live; A-157 / R-228 / A-239 rows re-run. Client pose only.

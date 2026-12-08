@@ -354,6 +354,39 @@ return function(test: (string, () -> (), any?) -> ())
 		{ slow = true }
 	)
 
+	-- A-241 / A-243: the spike's wind-up + tuck exception (PoseGuard.FAST_SEGMENTS). The drawn-spike rate row that uses it
+	-- is in tests/SpikeFit.spec (the fitted, paced, fast-arm timeline BodyAnimator draws).
+	test("A-243: fastAllowed names only the spike's two segments", function()
+		local keys = {
+			{ t = 0, pose = "@from" },
+			{ t = 0.1, pose = "SpikeAction" },
+			{ t = 0.17, pose = "SpikeScrunch" },
+			{ t = 0.37, pose = "SpikeTuckHold" },
+			{ t = 0.5, pose = "SpikeFollow" },
+			{ t = 0.6, pose = "@hold" },
+		}
+		expect.truthy(PoseGuard.fastAllowed("Spike", keys, 0.02, 0.05), "the wind-up")
+		expect.truthy(
+			PoseGuard.fastAllowed("Spike", keys, 0.09, 0.12),
+			"wind-up -> tuck across the contact key"
+		)
+		expect.truthy(PoseGuard.fastAllowed("Spike", keys, 0.15, 0.17), "the tuck's end key")
+		expect.truthy(not PoseGuard.fastAllowed("Spike", keys, 0.16, 0.19), "into the tuck hold")
+		expect.truthy(not PoseGuard.fastAllowed("Spike", keys, 0.4, 0.45), "the unfold (R-228)")
+		expect.truthy(not PoseGuard.fastAllowed("Spike", keys, 0.55, 0.58), "to the hold")
+		expect.truthy(not PoseGuard.fastAllowed("Feint", keys, 0.02, 0.05), "no other shot")
+		expect.truthy(
+			not PoseGuard.fastAllowed("Spike", { keys[1], keys[3] }, 0.02, 0.05),
+			"keys renamed: no match"
+		)
+		local n = 0
+		for _ in PoseGuard.FAST_SEGMENTS do
+			n += 1
+		end
+		expect.equal(n, 1, "one shot excused")
+		expect.equal(#PoseGuard.FAST_SEGMENTS.Spike, 2, "two segments")
+	end)
+
 	test("T-214 the style range adds no pop: style vs clinical timelines at 30 / 60 / 144 fps", function()
 		for _, fps in { 30, 60, 144 } do
 			local style = PoseGuardFrames.all(fps)
