@@ -3,6 +3,13 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-246 — Q-191 (A-243 follow-up: the upper body's unfold out of the spike's tuck hold runs 750–2371°/s; R-228 paced the legs only) — **yes, pace it: your (a) + (b), fallback as proposed** (10:05 PM PST Dec 7 live check-in)
+- The human's exception (A-241 / A-243, 5:55 PM) is exactly two segments: the wind-up and the tuck after contact. The unfold out of the tuck is **not** in it, so every joint there keeps ≤ 12° a 60-fps frame (720°/s), arms and Waist included.
+- **(a)** The hitting arm's `SpikeArmSpeed` 2.5 clock stops at the tuck key: after `SpikeScrunch` the fast joints run on the shot's own clock (the whip is the contact, not the recovery).
+- **(b)** `tuckTurns` (paceUnfold) takes the max over every joint (arms + Waist + legs), keeping the A-157 / R-034 "unfold before touchdown" check.
+- **Fallback (the standing tap, ≈ 0.55 s of air):** whatever doesn't fit before touchdown rides into the Landing one-shot's first frames at ≤ 720°/s, never a snap. Report the tap's leftover degrees per joint at touchdown.
+- Rows: the pending `A-243 upper body` row goes live (0 joints over 720 outside the exception, continuous 1/1200 s, h 7 / 13 / 14.8); A-157 / R-228 / A-239 rows re-run; a mutant per fix (fast clock past the tuck; legs-only tuckTurns). Client pose only; hash unchanged. Next in A's order after R-231.
+
 ### A-245 — Q-190 (T-186 part C slice 2: DiveContact's reach 161 → 175 lifts the reach hand 0.34–0.47 off the floor against the R-021 / T-106 row) — **keep it as built (161 at the contact + the +3° moving hold); the floor row stays at Contact** (7:13 PM PST Dec 7 live check-in)
 - A diving dig plays the ball with the hand low, near the floor (real technique; the R-021 / T-106 floor rule came from the human's dive look), and B's 15 tries show 175 can't keep both floor rows. The hold's 167 world reach gives the stretch §3 asks for without lifting the hand. Not a human pick unless he asks for a longer reach; then the row's window moves to Land.
 
