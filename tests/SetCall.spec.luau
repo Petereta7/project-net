@@ -335,6 +335,9 @@ return function(test)
 	test = require("./HitPre244")(test, {
 		"T-236: the fall-back path on the fixed-flight Quick world (Bot.SetByTempo 0, seed 8400, live ball)",
 		"T-236: the fall-back path on the fixed-flight Quick world (Bot.SetByTempo 1, seed 8411, live ball)",
+		-- slice 5: their T-229 mutants too (unpinned, the rows fail on 0 fall-backs, so the mutant's failure is vacuous)
+		"T-229 mutation: SetCall.order without fall-backs fails the flag-0 assign row (fixed-flight Quick, seed 8400, live ball)",
+		"T-229 mutation: SetCall.order without fall-backs fails the flag-1 assign row (fixed-flight Quick, seed 8411, live ball)",
 	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
@@ -466,7 +469,21 @@ return function(test)
 	-- where called Quicks still fall back to Medium (seed 8402 flag 0 on SetT155's set: 10 of 168; 8411 flag 1: 4 of 252;
 	-- 8400 flag 0: 2 of 336). The row passes there; it fails there with no fall-back tempo (T-229's mutant) and fails on today's Quick
 	-- with the fixed-world expectation (T-236's mutant, below).
-	for _, case in { { 0, 8402, "pinned" }, { 0, 8400, "live ball" }, { 1, 8411, "live ball" } } do
+	-- T-244 batch report, slice 5: the two live-ball cases (and their T-229 mutants) keep a HitPre244 pin. Unpinned on
+	-- bfbf7249 (Dec 8) 8400 (flag 0) and 8411 (flag 1) bring 0 fall-backs, so the row fails and the mutant passes for
+	-- nothing. Scan 8400-8429 on the fixed-flight world: flag 0 22 of 30 pass (8400, 8404, 8411, 8421, 8422, 8425,
+	-- 8428, 8429 0 fall-backs), flag 1 26 of 30 (8405, 8411, 8414, 8419 0). Twins `live box`: flag 0 seed 8408 (378
+	-- calls, 366 as called, 12 fall-backs, all called Quick, worst miss 0.0001) and flag 1 seed 8417 (336 calls, 326 as
+	-- called, 10 fall-backs, worst miss 0.0001); each with its T-229 mutant (no fall-back tempo -> the row fails).
+	for _, case in
+		{
+			{ 0, 8402, "pinned" },
+			{ 0, 8400, "live ball" },
+			{ 1, 8411, "live ball" },
+			{ 0, 8408, "live box" },
+			{ 1, 8417, "live box" },
+		}
+	do
 		local flag, seed, which = case[1] :: number, case[2] :: number, case[3] :: string
 		test(
 			`T-236: the fall-back path on the fixed-flight Quick world (Bot.SetByTempo {flag}, seed {seed}, {which})`,

@@ -207,6 +207,35 @@ return function(rawTest)
 		expect.truthy(not ok, "the flat-pass mutant is caught")
 		expect.truthy(string.find(tostring(err), "read crossing", 1, true) ~= nil, tostring(err))
 	end)
+	-- T-244 batch report, slice 5: the row and mutation above keep their HitPre244 pin; `(live ball)` above already runs
+	-- unpinned and passes on bfbf7249 (Dec 8: 103 up, apexIn 0.136, box top 17.01 over the ball 13.07, read gap 0.54,
+	-- the spike crosses at z 2.72 vs the read's -2.02: 4.75 > 4.34). Under the flat pass on today's box the ball goes
+	-- over the block (crosses at y 18.06, box top 16.64) and at z -2.92 vs the read's -1.10 (1.83 < 4.34): the row's
+	-- first check catches it before the read-crossing one, so this twin asserts the box-top message and then the
+	-- read-crossing miss on its own numbers.
+	test("T-234 mutation: the flat pass fails the flag-1 quick box row (live box)", function()
+		BotBrain._flatContactForTests = true
+		local ok, err = pcall(quickBoxRow)
+		local r: any = nil
+		local okRun, errRun = pcall(function()
+			Tune.withOverrides({ ["Bot.ThreatRead"] = 1 }, function()
+				for _, sc in ThreatScenes.list do
+					if sc.name == "quick" then
+						r = ThreatScenes.run(sc.build, 60, 14800)
+					end
+				end
+			end)
+		end)
+		BotBrain._flatContactForTests = false
+		assert(okRun, errRun)
+		expect.truthy(not ok, "the flat-pass mutant is caught")
+		expect.truthy(string.find(tostring(err), "over the ball", 1, true) ~= nil, tostring(err))
+		assert(r, "the quick scene ran")
+		expect.truthy(
+			math.abs(r.crossZ - r.readCrossZ) <= BotBrain.blockHalfSpan() + 0.5,
+			`the flat pass also puts the spike on the read crossing: {r.crossZ} vs {r.readCrossZ}`
+		)
+	end)
 
 	test(
 		"A-153(b): a set over the column while the hitter rises is read where the hand comes up to it",

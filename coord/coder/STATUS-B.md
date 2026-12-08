@@ -4014,3 +4014,27 @@ Tests only; **hash bfbf7249 unchanged** (no src change). Every finder re-run unp
   5 pending = 3868`). WARN: TASKS header 30.8 KB (Architect).
 - **Next (B):** slice 5 (the 18 above, ReceiveRigidRows' re-record first), then T-253 part B (and part C per the 5:4x uptime line if C is
   still silent).
+
+### T-244 + T-246 + T-249 + T-247 part B — report commit, slice 5: VisibleStateGuard, TakeoffContact, SetCall twins; two vacuous SetCall mutants re-pinned (Coder B)
+Tests only; **hash bfbf7249 unchanged** (no src change). Every finder re-run unpinned on today's Config (Dec 8).
+- **VisibleStateGuard Q-054 (BallTime1 kept, as for the live-ball twin):** unpinned, the row's bar Bot.MinBlockValue 0.25 breaks
+  neither scene (both still block). Scan 0.02..1 step 0.02, the row's other params kept: 0.02-0.30 neither breaks, **0.32-0.42 only
+  outside breaks** (the row's case), 0.44 up both. The row body takes the bar; twin `(live box)` at **0.37**. Mutant (by hand):
+  checkInvariance's `vacuous` never cleared fails all three Q-054 rows and A-089 ("expected false, got true").
+- **TakeoffContact A-153(b) quick box:** the `(live ball)` row already runs unpinned and passes (103 up, apexIn 0.136, box top 17.01 over
+  the ball 13.07, read gap 0.54, spike crosses z 2.72 vs read -2.02: 4.75 > 4.34). Only the flat-pass mutation was pinned. Unpinned, the
+  flat pass sends the ball over the block (y 18.06 vs box top 16.64) and onto the read crossing (z -2.92 vs -1.10: 1.83 < 4.34), so the
+  row's first check catches it, not the read-crossing check the old mutant row names. Twin `T-234 mutation ... (live box)` asserts the
+  mutant is caught by the box-top message and that the read-crossing miss holds on its own numbers.
+- **SetCall T-236 fall-back path (fixed-flight Quick world):** unpinned, seeds 8400 (flag 0) and 8411 (flag 1) bring **0 fall-backs**,
+  so the rows fail, and their T-229 mutants (unpinned until now) passed for nothing. **Those two mutants now carry the HitPre244 pin
+  too**, so they're real again (pinned: 8 / 4 fall-backs, mutant turns them into "no set" and fails). Scan 8400-8429: flag 0 22 of 30
+  pass, flag 1 26 of 30. Twins `live box`: **flag 0 seed 8408** (378 calls, 366 as called, 12 fall-backs, all called Quick, worst miss
+  0.0001) and **flag 1 seed 8417** (336 / 326 / 10, worst miss 0.0001), each with its T-229 mutant row (fails as it should). The T-236
+  mutant (seed 8411, unpinned) stays meaningful: on the fixed-flight world every Quick is under charge 1.
+- **Still pinned, next slices (12):** ReceiveRigidRows × 3 (70a / 70 re-record; 73 waits on Q-198), AimCommit, BlockAudit,
+  BlockersFromSet, Crn, JumpSet, MatchFormat, SetByTempo, SetPredictsHitter, SetterCall.
+- **Studio owed (lane A):** unchanged (d6c2b35 list + Q-197's EARLY look + Q-198).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (175 s; 25 of 333 specs affected + cache; `307 passed + 3562 cached +
+  5 pending = 3874`). WARN: TASKS header 31.4 KB (Architect).
+- **Next (B):** slice 6 (the 12 above, ReceiveRigidRows' re-record first), then T-253 part B.
