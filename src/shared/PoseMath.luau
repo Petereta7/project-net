@@ -2824,6 +2824,86 @@ function PoseMath.landRunOpen(h: number?): boolean
 	return h ~= nil and h > 0 and h < 1
 end
 
+-- A-251 (Q-196): a hold whose knees fold past Anim.HeldLand.Knee (a SpikeCharge still held when a tap's air runs out)
+-- hands its legs (Hips / Knees / Ankles; Root and the upper body keep the charge) to the plain flight pose before the
+-- touchdown, so the A-239 flatten works on a normal leg and Landing starts from an extended one. Without it the flatten
+-- turned the folded legs' ankles ~90 deg in its last 3-4 airborne frames (1600-2250 deg/s live).
+local HELD_LAND_LEGS = table.freeze({
+	"LeftHip",
+	"RightHip",
+	"LeftKnee",
+	"RightKnee",
+	"LeftAnkle",
+	"RightAnkle",
+})
+PoseMath.HeldLandLegs = HELD_LAND_LEGS
+
+-- A-251: the most-folded knee's pitch (degrees, the more negative the deeper; 0 if neither is named).
+function PoseMath.kneeMin(pose: Pose): number
+	local worst = 0
+	for _, side in SIDES do
+		local knee = pose[SIDE_KNEE[side]]
+		if knee and (knee.pitch or 0) < worst then
+			worst = knee.pitch or 0
+		end
+	end
+	return worst
+end
+
+-- A-251: the largest per-axis angle (degrees) between `pose`'s legs and `target`'s (HeldLandLegs); the blend's pace reads it.
+function PoseMath.heldLandGap(pose: Pose, target: Pose): number
+	local worst = 0
+	for _, name in HELD_LAND_LEGS do
+		local a: JointPose = pose[name] or EMPTY_JOINT
+		local b: JointPose = target[name] or EMPTY_JOINT
+		worst = math.max(
+			worst,
+			math.abs((a.pitch or 0) - (b.pitch or 0)),
+			math.abs((a.yaw or 0) - (b.yaw or 0)),
+			math.abs((a.roll or 0) - (b.roll or 0))
+		)
+	end
+	return worst
+end
+
+-- A-251: the legs' blend weight after `dt`. It starts on an airborne frame whose drawn knees fold past `p.Knee` once the
+-- grounded flag is due (`tLeft`, flagLeft) within the flatten (`clearTime`, Anim.ToeClearTime) + the blend's own time
+-- at `p.Rate` (gap / Rate) + `p.Lead`, so the legs are handed over before the flatten turns the ankles; once started it
+-- completes, at most `p.Rate` deg/s on the widest leg gap (`gap`, heldLandGap of this frame's unblended legs).
+export type HeldLandParams = { Knee: number, Rate: number, Lead: number }
+function PoseMath.heldLandStep(
+	h: number,
+	knee: number,
+	tLeft: number,
+	clearTime: number,
+	gap: number,
+	dt: number,
+	p: HeldLandParams
+): number
+	if h >= 1 then
+		return 1
+	end
+	if h <= 0 and (knee > p.Knee or tLeft > clearTime + gap / math.max(p.Rate, 1e-3) + p.Lead) then
+		return 0
+	end
+	return math.min(math.max(h, 0) + math.max(dt, 0) * math.max(p.Rate, 1e-3) / math.max(gap, 1e-3), 1)
+end
+
+-- A-251: `pose` with its legs (HeldLandLegs) `h` of the way to `target`'s; every other joint unchanged. h <= 0 = `pose`.
+function PoseMath.heldLandLegs(pose: Pose, target: Pose, h: number): Pose
+	if h <= 0 then
+		return pose
+	end
+	local out: Pose = table.clone(pose)
+	local k = math.min(h, 1)
+	for _, name in HELD_LAND_LEGS do
+		if pose[name] or target[name] then
+			out[name] = PoseMath.lerpJoint(pose[name], target[name], k)
+		end
+	end
+	return out
+end
+
 -- R-019: does a one-shot whose def has `yieldsTo` (hold name -> true) give its upper body to hold `holdName`?
 function PoseMath.yieldsUpperBody(yieldsTo: { [string]: boolean }?, holdName: string): boolean
 	return yieldsTo ~= nil and yieldsTo[holdName] == true

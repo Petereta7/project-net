@@ -1846,6 +1846,12 @@ local Config = {
 		-- under the running root until the shot's @hold key, so both planted feet skated ~0.45-0.5 s under SpikeLanding,
 		-- ~0.2 s under Landing (Studio, T-184 part A slice 2); offline SpikeLanding at h 13: 9.4 -> 0.9 studs.
 		LandRun = { Speed = 4, Time = 0.12, Rate = 690 },
+		-- A-251 (Q-196) TUNE: an airborne hold whose knees fold past Knee (deg; a SpikeCharge still held when a tap's air runs
+		-- out: knees -107) hands its legs (Hips / Knees / Ankles) to the plain flight pose before the touchdown: it starts once
+		-- the grounded flag is due within ToeClearTime + its own time at Rate (deg/s, the widest leg gap) + Lead (s), so the
+		-- flatten then works on a normal leg (PoseMath.heldLandStep / heldLandLegs). Root and the upper body keep the charge.
+		-- Was: the flatten turned the folded legs' ankles ~90 deg in the last 3-4 airborne frames (1600-2250 deg/s live).
+		HeldLand = { Knee = -90, Rate = 600, Lead = 0.02 },
 		-- T-077 human TUNE: hitting-arm travel x1/speed, start times unchanged; 1 = the T-076 timing (Spike.FastJoints).
 		-- T-078 human: SPIKED whip, 1.5 -> 2.5, and the arm's delays scale too (OneShots.Spike.FastJointsScaleDelays).
 		SpikeArmSpeed = 2.5,

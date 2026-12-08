@@ -306,6 +306,7 @@ type CharState = {
 	runParams: RunCycle.Params?, -- T-168.2: this frame's run cycle parameters while RunCycle.active, else nil
 	runAmp: number, -- T-168.2: settles to 1 in the Run hold, 0 elsewhere (the sprint lean gives way by it)
 	chargeFade: true?, -- A-247: the hold blend out of JumpCharge is still running (the charge floor guard stays on)
+	heldLand: number?, -- A-251: an airborne folded hold's legs' blend weight toward the flight pose (PoseMath.heldLandStep)
 	runLeg: RunCycle.Leg, -- T-168.2: this rig's leg for RunCycle.drop
 	floorChain: FloorGuard.Chain?, -- R-191: this rig's legs for the run's floor guard (nil if a leg part is missing)
 	runScale: number, -- T-168.2: Animate's height scale (LocomotionMath's Walk / Run speeds)
@@ -905,6 +906,14 @@ local function landRunParams(): PoseMath.LandRunParams
 		Speed = Tune.get("Anim.LandRun.Speed"),
 		Time = Tune.get("Anim.LandRun.Time"),
 		Rate = Tune.get("Anim.LandRun.Rate"),
+	}
+end
+
+local function heldLandParams(): PoseMath.HeldLandParams
+	return {
+		Knee = Tune.get("Anim.HeldLand.Knee"),
+		Rate = Tune.get("Anim.HeldLand.Rate"),
+		Lead = Tune.get("Anim.HeldLand.Lead"),
 	}
 end
 
@@ -2726,6 +2735,25 @@ local function stepCharacter(
 	end
 
 	local pose = out.pose
+	if airborne and name ~= "Dive" and st.oneShot == nil then
+		-- A-251 (Q-196): a folded hold (a spike charge still held as a tap's air runs out) hands its legs to the plain
+		-- flight pose before the touchdown flatten, paced; once started it runs to the end of the flight. A one-shot
+		-- (the release's Spike, the Landing) resets it: its "@from" is st.output, which already holds the blend.
+		local flight = PoseMath.flightPose(FLIGHT, velocity.Y, Tune.get("Anim.Flight.FullVy"))
+		st.heldLand = PoseMath.heldLandStep(
+			st.heldLand or 0,
+			-- the hold's target too: a charge pressed late starts the hand-over while its knees are still folding
+			math.min(PoseMath.kneeMin(pose), PoseMath.kneeMin(target.pose)),
+			flagLeft(st, dt),
+			Tune.get("Anim.ToeClearTime"),
+			PoseMath.heldLandGap(pose, flight),
+			dt,
+			heldLandParams()
+		)
+		pose = PoseMath.heldLandLegs(pose, flight, st.heldLand :: number)
+	else
+		st.heldLand = nil
+	end
 	-- T-076 §8: secondary motion on top of everything in the air (holds and one-shots), so no joint holds still; the
 	-- dive has its own timeline. Settles in from take-off and out after the touchdown (the Landing shot runs under it).
 	-- It is taken back out of st.output below, so a one-shot's "@from" / a hold's blend start never carry it twice.
@@ -3376,6 +3404,7 @@ local CHECKPOINT_FIELDS = {
 	"runParams",
 	"runAmp",
 	"chargeFade", -- A-247: true / nil
+	"heldLand", -- A-251: a number / nil
 	"runLeg",
 	"runScale",
 	"smearKind",

@@ -309,6 +309,16 @@ add("Animation", "Anim.ToeClearLift", 0.05, 0, 2, "Touchdown: grounded flag heig
 add("Animation", "Anim.LandRun.Speed", 0.5, 0, 30, "Landing: run start hands legs over at (studs/s)") -- A-250
 add("Animation", "Anim.LandRun.Time", 0.01, 0.02, 0.5, "Landing: legs handover time (s)") -- A-250
 add("Animation", "Anim.LandRun.Rate", 10, 60, 720, "Landing: legs handover max rate (deg/s)") -- A-250
+add("Animation", "Anim.HeldLand.Knee", 5, -150, 0, "Held charge at touchdown: knees past (deg)") -- A-251
+add("Animation", "Anim.HeldLand.Rate", 10, 60, 720, "Held charge at touchdown: legs blend rate (deg/s)") -- A-251
+add(
+	"Animation",
+	"Anim.HeldLand.Lead",
+	0.01,
+	0,
+	0.2,
+	"Held charge at touchdown: blend done before flatten (s)"
+) -- A-251
 add("Animation", "Anim.SpikeArmSpeed", 0.1, 1, 3.5, "Spike arm speed") -- T-077, T-078 max 3.5
 add("Animation", "Anim.SpikeWindupFirst", 0.05, 0, 1, "Spike wind-up at cock blend") -- T-078
 add("Animation", "Anim.SpikeWindupFirstArm", 0.05, 0, 1, "Spike arm wind-up at cock blend") -- T-184

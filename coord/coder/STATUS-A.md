@@ -10007,3 +10007,53 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   `rbxassetid://203785492` / DataStore lines and "Spike whiff" lines (no ball). Tune override reset (read back 4), ShiftLock back on, the lock
   off (read back false), Play stopped; nothing edited or saved in Studio.
 - **Hash:** client pose only, default hash bfbf7249 unchanged (check_all's default-hash check).
+
+### A-251 — DONE: a spike charge held through touchdown hands its legs to the flight pose before the flatten; live ankle / knee rate in the touchdown window 455-596 deg/s (was 1878-2059 with the blend off) (Coder A)
+- **Pick:** A's order (4:51 AM line): A-251 after A-250 (claimed 8f21bba). Q-196 answered by A-251.
+- **What:** on an airborne frame with no one-shot drawn (`st.oneShot == nil`, not the dive), BodyAnimator steps
+  `st.heldLand = PoseMath.heldLandStep(h, kneeMin, flagLeft(st, dt), ToeClearTime, heldLandGap, dt, Anim.HeldLand)` and draws
+  `PoseMath.heldLandLegs(pose, flightPose(vy), h)`: Hips / Knees / Ankles go to the plain flight pose (`PoseMath.flightPose` at this
+  frame's vy, what a plain jump draws, ~FlightFall near touchdown); **Root and the upper body keep the charge**. This runs before the flight
+  drift and the A-239 flatten, so the flatten works on a normal leg. It **starts** once the knees fold past `Anim.HeldLand.Knee` (-90) and
+  the grounded flag is due within `ToeClearTime` + the blend's own time (gap / Rate) + `Lead` (0.02 s), i.e. it is planned to finish as
+  the flatten starts; once started it runs to the end of the flight, at most **`Rate` 600 deg/s** on the widest leg gap. Any one-shot (the
+  release's Spike, the Landing) resets it; their `@from` is `st.output`, which already holds the blend, so nothing pops. A hold switch in
+  the air with no shot keeps the latch (the new hold blends from `st.hold`, then is blended the same way).
+- **Deviation, flagged:** A-251 said "the flag is due within ToeClearTime + ~0.1 s". The start reads the blend's own time instead
+  (gap / Rate + Lead: ~0.16-0.3 s before the flip for SpikeCocked's 85-deg gap), so the blend and the flatten don't overlap.
+  It also reads the **hold's target knees as well as the drawn ones** (`math.min(kneeMin(pose), kneeMin(target.pose))`): with the drawn knees
+  only, a charge pressed late (0.1 s after the apex) starts while its knees are still folding, the blend overlaps the flatten, and the
+  ankle turns 970 deg/s (mutant row below).
+- **Scope check:** of all `Anim.Poses`, knees <= -90 are SpikeCocked (-107), SpikeScrunch / SpikeTuckHold / DivePush (one-shot keys: shot
+  frames are skipped) and Dip (JumpCharge, grounded). So only an airborne SpikeCharge hold triggers it. Plain jumps, blocks, jump sets
+  and released spikes are unchanged.
+- **Config / TuneList:** `Anim.HeldLand = { Knee = -90, Rate = 600, Lead = 0.02 }` (3 TuneList rows); `tests/Config` "non-negative"
+  exempts the signed knee angle; `heldLand` added to BodyAnimator's checkpoint list (AnimCheckpoint lint).
+- **Rows (`tests/HeldLand.spec`, new; frame-by-frame replay of stepCharacter: the SpikeCharge hold via `spikeWindupPose` from the
+  flight pose at the press, the A-251 legs blend, drift, the flatten on the flag clock (`flagLandIn`); from the flip, Landing from the last
+  drawn pose with its LandScale key, `@hold` = the charge still held, foot-planted). Sweep: h 7 / 9 x pressed 0.3 s before the apex / at
+  it / 0.1 s after x 30 / 60 / 144 fps x 4 phases x flag 1.07 / 1.10:**
+  - knees + ankles from -0.15 to +0.1 s: **worst 680 deg/s** (h 7, late press, 144 fps, RightAnkle -0.083); from the blend's start to
+    the flip also 680; the blend starts 0.183-0.300 s before the flip.
+  - mutant "no blend" (`HeldLand.Knee` -150): **1907 deg/s** (fails, Q-196's snap); mutant "drawn knees only": **970** (fails).
+  - unit rows: `heldLandStep` (not folded, not due, starts at the due time, Rate / gap per s, completes once started, clamp, negative
+    dt), `kneeMin`, `heldLandGap` (legs only), `heldLandLegs` (legs lerped, Root / arm tables kept); wiring needles (step -> blend -> drift
+    -> flatten order, hold-only frames, the target-knee read).
+- **Studio live check (Play Solo, synced tree (`script_grep` found `heldLandStep`), input lock ON, InputInject Jump / PrimaryHit only, no
+  ball; foot vs lower leg and lower vs upper leg per PostSimulation, os.clock dt; window -0.15 .. +0.1 s around the first grounded frame).
+  Console shows "Spike charge cancelled: landed" for each run, so the charge was held through the touchdown (Q-196's case); the hold trace
+  reads SpikeCharge/air from 0.20 s to the flip:**
+  | run (Jump hold, hit pressed after the release) | with A-251 | without (`Anim.HeldLand.Knee` -150 via the server TuneDebug, client read back -150) |
+  |---|---|---|
+  | 0.12, +0.05 | 587-592 (RKnee, -0.13 .. -0.15: the blend) | **1878** (RAnkle -0.082) |
+  | 0.20, +0.05 | 593-596 (RKnee -0.15) | **2059** (RAnkle -0.067) |
+  | 0.05, +0.05 | 525 (LAnkle -0.066) | |
+  | 0.12, late +0.30 / +0.45 | 458 / 455 (RAnkle) | |
+  Override reset (read back -90); lock off (read back false); Play stopped; nothing edited or saved in Studio. Console: the known
+  `rbxassetid://203785492` / DataStore lines, one "Spike whiff: landed 0.034 s after release" (no ball).
+- **Hash:** client pose only. **bfbf7249 unchanged (measured**, `tools/default_hash --record`, inputs 41601dc69fc1).
+- **Checks:** `[check_all] PASS: all 7 checks (595 s; test_all: PASS 662 passed + 3196 cached + 0 unaffected + 2 pending = the plain
+  count (3860))`. The first run failed on the two lints above (checkpoint list, signed Config value), fixed. WARN: the TASKS header is
+  29.8 KB (the Architect's file).
+- **Next (A):** the A-231 (a) re-measure (A-249 surface-gap bar) now that T-244 has landed; the T-244 / T-246 / T-249 Studio checks; T-202's strip when
+  the human is at the PC; T-253 / T-254 / T-255 part A checks once B / C land them.

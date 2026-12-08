@@ -110,6 +110,8 @@ return function(test)
 				or path == "BallFeel.Spike.Spin"
 				-- T-182: the stop lean's knee bend is a signed knee angle (knee - = bend)
 				or path == "Anim.AccelLean.StopKnees"
+				-- A-251: the held-landing blend's knee threshold is a signed knee angle (knee - = bend)
+				or path == "Anim.HeldLand.Knee"
 				-- T-242: the 45° set knot's lift is a signed pitch offset (< 0 = flatter than the look)
 				or path == "Set.LiftMid"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
