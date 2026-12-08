@@ -3,6 +3,9 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-241 — Q-188 (the spike's wind-up and its tuck fling turn the knees 2300–4800°/s; the human's T-078 clip says "tucked 2 frames after contact", the human's Dec 5 guard says never > 12° a frame) — **two human rules collide: asked the human (4:41 PM Dec 7); keep both as authored until he answers** (4:41 PM PST Dec 7 live check-in)
+- NEWER INFORMATION WINS would favour the Dec 5 guard over the Nov clip timing, but meeting it moves the tuck from 2 frames to ≈ 10 frames after contact, a visible change to a pose he picked from SPIKED, so it is his call. Options put to him: (a) the guard wins: Linear segments at ≤ 690°/s, the tuck arrives ≈ 0.28 s after contact; (b) the clip wins: the spike's wind-up / tuck is an exception to the 12°-a-frame guard (the only one); (c) in between (e.g. the tuck by 4–5 frames, a stated exception rate). No change until he picks.
+
 ### A-240 — Q-187 (T-242: the receive arc reads |pitch|, so a look up arcs like a look down) — **keep |pitch| (one rule for distance and arc); asked the human to confirm a look up** (3:19 PM PST Dec 7 live check-in)
 - The receive distance already reads |pitch| (up or down → the short pass), so the arc matches it. The human only described looking down; the question is in his chat. If he says a look up stays at the level arc, `receiveArc` uses `max(-pitch, 0)` (one line + a row); his side-view recording, when it comes, may replace either apex.
 

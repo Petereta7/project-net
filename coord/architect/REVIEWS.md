@@ -25,7 +25,7 @@
 - **Rows:** ApproachStep: heel corner and sole ≥ floor − 0.02 over the S4 phase sweep at 30 / 60 / 144; mutant: today's pitch fails. Client pose only; hash unchanged.
 
 ### R-228 — minor (review of A-239 @ d440d43, 2:57 PM PST Dec 7 live check-in; class F (≤ 720°/s, T-214 / A-229); Coder A, spike-landing unfold) — the tap spike's fitted landing unfold turns the knees ≈ 1900°/s at 144 fps (pre-existing; A found it)
-- **Status:** OPEN, **Coder A**, after T-211 part A's current slice (A claimed T-211 part A 9854378; take this at its next commit boundary).
+- **Status:** **FIXED IN CODE 4:41 PM PST Dec 7** (A 008c30a; CI running): Spike keys SpikeTuckHold / SpikeFollow Linear, `Anim.SpikeUnfoldRate` 690, pure `PoseMath.paceUnfold`; SpikeFit sweep h 7 / 9 / 13 / 14.8 × 30 / 60 / 144: worst **630°/s** (was ≈ 1900 on a tap, 1337–2025 on every apex); old-unfold mutant 2431; A-239 sweep still +0.077. Closes on green CI. Q-188 (the wind-up and tuck fling, 2300–4800°/s) → A-241. Was: OPEN.
 - **Found by:** A's A-239 commit message ("Finding: tap spike's fitted unfold knees ~1900 deg/s at 144 (pre-existing)").
 - **Problem:** the human's guard (no joint faster than 12° a 60 fps frame = 720°/s) is broken on every tap spike's landing unfold; at 144 fps the per-frame step is small, so it doesn't look like a snap there, but the rate is 2.6× the bar and at 30 / 60 fps it is.
 - **Fix:** cap the unfold's leg joints at 720°/s (the shared `stepLimit` / `HitStop.limitJoint` path), or spread the unfold over the time the rate needs, keeping A-239's toe clearance (sole ≥ floor − 0.02 at every phase).
