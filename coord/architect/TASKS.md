@@ -83,11 +83,6 @@
 **6:09 PM PST Dec 7 (live check-in):** **B 6e57051 (T-236 part B, every Quick at full power)** → IN CODE (CI running): called Quicks never fall back (0 of 168 / 252 / 336), all charge 1, flight ≈ 0.05–0.19 s; default hash unchanged. B claimed T-186 part C slice 2 from the pool.
 **5:56 PM PST Dec 7 (live, human picks):** set touch (c) leave it; receive look-up like looking down (he will test); **spike wind-up + tuck follow the SPIKED clip** (the one exception to 12°-a-frame); receive tilt "whichever looks better" → **TiltSide 12 + the flip approved** (A-243, lane A after T-211 slice 3).
 **5:22 PM PST Dec 7 (live check-in):** **A 2790e24 (R-229)** → **CLOSED** (CI green; heel corner worst 0.013). **A 973893c (T-211 slice 2, Studio)** → done; Q-189 → **A-242** (fix the run → charge snap as proposed; A claimed it).
-**4:41 PM PST Dec 7 (live check-in):** **A 008c30a (R-228)** → FIXED IN CODE (the spike's unfold ≤ 630°/s); Q-188 → **A-241** (the wind-up / tuck fling vs the 12°-a-frame guard: asked the human). **B e9a2361** → the re-pin pass DONE; B claimed T-236 part B. A claimed R-229.
-**4:01 PM PST Dec 7 (live check-in):** **A 8cee00a (T-211 part A slice 1, the approach step-close)** → IN CODE; A found the heel corner 0.41 below the floor → **R-229**; A claimed R-228. **B cd6530f (re-pin slice 2)** → IN CODE. CI running on 8cee00a (covers T-242 and both re-pin slices; earlier runs were cancelled by the next pushes).
-**3:42 PM PST Dec 7 (live check-in):** **B 0590d2e (re-pin pass slice 1)** → IN CODE (CI running; covers T-242 b6d0e63, whose slow-tests 2 was cancelled).
-**3:19 PM PST Dec 7 (live check-in):** **B b6d0e63 (T-242)** → IN CODE: the 45° / straight-up sets and both receive times exact (± 0.005 s); **default hash → 1cb2ec23**. Q-187 → **A-240**. CI green on d440d43 (A-239). B on the re-pin pass.
-**2:57 PM PST Dec 7 (live check-in):** **A d440d43 (A-239)** → DONE (no toe through the floor at touchdown, worst sole +0.077; CI running). A found the tap spike unfold's knees at ≈ 1900°/s → **R-228**. A claimed T-211 part A.
 ---
 
 ### T-046 — Animation fit loop: measure every pose against the research and iterate until it fits (autonomous)
