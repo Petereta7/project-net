@@ -1,0 +1,210 @@
+{
+ "schema": "net-motion/1",
+ "meta": {
+  "what": "How each pass-5 texture moves in game, one entry per touch (all layers of the touch together). Render: python3 .claude/skills/vfx-flipbook/scripts/motion_preview.py docs/art/vfx/pass5/motion.json; check: check_motion.py docs/art/vfx/pass5",
+  "sources": "sizes / lifetimes: README.md (pass 5); colours: Config.Feedback Palette (T-188) and pass3/recipe.json; directions and counts: pass3/PER_ACTION.md, pass4/README.md 'Recommended emitter settings'",
+  "own_view": "every touch is the toucher's own view (no x0.6 remote scaling); the camera is a side view 16 studs away unless noted",
+  "drag": "ParticleEmitter.Drag here is a RATE (speed halves every 1/Drag s; Drag 0 = none), not a half-life: recipe.json's Drag 0.07 barely slows a spark. Values below are 6-12.",
+  "proposed": "Speed / RotSpeed / Squash / Drag on single-drawing layers are this spec's proposals (so they are not stickers); they are not in Config yet."
+ },
+ "defaults": {
+  "camera": {"distance": 16, "yaw": 0, "pitch": 12, "fov": 70},
+  "lead": 0.1,
+  "tail": 0.12
+ },
+ "touches": {
+  "spike_perfect": {
+   "title": "Spike, perfect (own view): star_13 + core + sparks + ink flecks + trail",
+   "contact": [0, 9.5, 0],
+   "v_out": [0.866, -0.5, 0], "ball_speed": 150,
+   "v_in": [0.6, -0.8, 0], "ball_speed_in": 30,
+   "layers": [
+    {"Name": "core", "Texture": "../pass2/core_flash.png", "FlipbookLayout": "None",
+     "Lifetime": 0.04, "EmitAt": 0, "Count": 1, "Size": [[0, 2.8], [1, 2.4]],
+     "Color": [[0, "#FFFFFF"], [1, "#FFE0F4"]], "Transparency": [[0, 0], [0.5, 0.15], [1, 1]],
+     "LightEmission": 1, "ZOffset": -1, "Offset": {"along": "-v_out", "studs": 0.3},
+     "notes": "Config ImpactCore (own only, behind the Flash toggle): a 2-frame flash by design"},
+    {"Name": "star", "Texture": "spike_star_aimed_13_net_4x4.png", "FlipbookLayout": "Grid4x4", "FlipbookMode": "OneShot",
+     "Lifetime": 0.22, "EmitAt": 0, "Count": 1,
+     "Size": [[0, 5.2], [0.12, 5.5], [1, 5.2]],
+     "Color": [[0, "#FFE0F4"], [0.12, "#FF5FC8"], [0.5, "#9B4DFF"], [1, "#9B4DFF"]],
+     "Transparency": [[0, 0], [0.7, 0], [1, 0.3]],
+     "LightEmission": 0, "ZOffset": -1, "Orientation": "FacingCamera",
+     "Rotation": [-12, 12], "RotationFrame": "v_out", "AxisSign": 1,
+     "Offset": {"along": "-v_out", "studs": 0.3}},
+    {"Name": "sparks", "Texture": "../pass2/spark_streak.png", "FlipbookLayout": "None",
+     "Lifetime": [0.12, 0.24], "EmitAt": 0, "Count": 5,
+     "Speed": [32, 72], "Direction": "v_out", "ConeDeg": [8, 35], "Drag": 10,
+     "Size": [[0, 0.9], [1, 0.3]], "Squash": [[0, 1], [1, 1]],
+     "Color": [[0, "#FFFFFF"], [0.3, "#FF5FC8"], [1, "#9B4DFF"]],
+     "Transparency": [[0, 0], [0.6, 0.2], [1, 1]],
+     "LightEmission": 0, "ZOffset": -1, "Orientation": "VelocityParallel",
+     "Offset": {"along": "-v_out", "studs": 0.3}},
+    {"Name": "ink", "Texture": "ink_flecks_net_2x2.png", "FlipbookLayout": "Grid2x2", "FlipbookMode": "Random",
+     "Lifetime": [0.18, 0.25], "EmitAt": 0, "Count": 3,
+     "Speed": [5, 10], "Direction": "v_out", "ConeDeg": [10, 40], "Drag": 8,
+     "Size": [[0, 1.4, 0.3], [1, 0.9, 0.2]], "Rotation": [-20, 20], "RotationFrame": "v_out", "RotSpeed": [-90, 90],
+     "Color": "#FF5FC8", "Transparency": [[0, 0], [0.6, 0], [1, 1]],
+     "LightEmission": 0, "ZOffset": -1.5, "Orientation": "FacingCamera",
+     "Offset": {"along": "-v_out", "studs": 0.3}},
+    {"Name": "trail", "Kind": "trail", "Texture": "ball_trail_net_strip.png",
+     "EmitAt": 0, "EmitUntil": 0.15, "Lifetime": 0.12, "Width": 0.9, "WidthScale": [[0, 1], [1, 0]],
+     "Color": [[0, "#FF5FC8"], [0.5, "#9B4DFF"], [1, "#9B4DFF"]],
+     "Transparency": [[0, 0.2], [0.5, 0.55], [1, 1]], "LightEmission": 0, "TextureMode": "Stretch"}
+   ]
+  },
+  "jump_serve": {
+   "title": "Jump serve (own view): star_12 at x0.8 + sparks + trail",
+   "contact": [0, 10, 0],
+   "v_out": [0.94, -0.34, 0], "ball_speed": 120,
+   "v_in": [0.2, -1, 0], "ball_speed_in": 25,
+   "layers": [
+    {"Name": "star", "Texture": "spike_star_aimed_12_net_4x4.png", "FlipbookLayout": "Grid4x4", "FlipbookMode": "OneShot",
+     "Lifetime": 0.22, "EmitAt": 0, "Count": 1,
+     "Size": [[0, 4.2], [0.12, 4.4], [1, 4.2]],
+     "Color": [[0, "#F2F6FF"], [0.12, "#B9C8FF"], [0.5, "#7487C8"], [1, "#7487C8"]],
+     "Transparency": [[0, 0], [0.7, 0], [1, 0.3]],
+     "LightEmission": 0, "ZOffset": -1, "Rotation": [-12, 12], "RotationFrame": "v_out",
+     "Offset": {"along": "-v_out", "studs": 0.3}},
+    {"Name": "sparks", "Texture": "../pass2/spark_streak.png", "FlipbookLayout": "None",
+     "Lifetime": [0.12, 0.22], "EmitAt": 0, "Count": 4,
+     "Speed": [30, 60], "Direction": "v_out", "ConeDeg": [8, 30], "Drag": 10,
+     "Size": [[0, 0.8], [1, 0.3]], "Squash": [[0, 1], [1, 1]],
+     "Color": [[0, "#FFFFFF"], [0.3, "#B9C8FF"], [1, "#7487C8"]],
+     "Transparency": [[0, 0], [0.6, 0.2], [1, 1]],
+     "LightEmission": 0, "ZOffset": -1, "Orientation": "VelocityParallel",
+     "Offset": {"along": "-v_out", "studs": 0.3}},
+    {"Name": "trail", "Kind": "trail", "Texture": "ball_trail_net_strip.png",
+     "EmitAt": 0, "EmitUntil": 0.15, "Lifetime": 0.12, "Width": 0.8, "WidthScale": [[0, 1], [1, 0]],
+     "Color": [[0, "#B9C8FF"], [1, "#7487C8"]],
+     "Transparency": [[0, 0.2], [0.5, 0.55], [1, 1]], "LightEmission": 0}
+   ]
+  },
+  "stuff_block": {
+   "title": "Stuff block (blocker's side, 35 deg): star_12 + block_band (cells 1-3) + ink",
+   "contact": [0, 9.5, 0],
+   "v_out": [-0.55, -0.83, 0], "ball_speed": 70,
+   "v_in": [0.87, -0.5, 0], "ball_speed_in": 150,
+   "camera": {"yaw": 35, "pitch": 10},
+   "layers": [
+    {"Name": "band", "Texture": "block_band_net_2x2.png", "FlipbookLayout": "Grid2x2", "FlipbookMode": "Random",
+     "Cells": [1, 2, 3],
+     "Lifetime": 0.2, "EmitAt": 0, "Count": 1,
+     "Orientation": "VelocityPerpendicular", "Direction": "-X", "Speed": [3, 5], "Drag": 6,
+     "Size": [[0, 3.4], [0.25, 3.8], [1, 4.0]], "Squash": [[0, 0], [1, -0.45]],
+     "Color": [[0, "#D8F8FF"], [0.25, "#3FD0FF"], [1, "#1E6BFF"]],
+     "Transparency": [[0, 0], [0.6, 0], [1, 0.7]],
+     "LightEmission": 0, "ZOffset": -0.5,
+     "notes": "in the net plane (normal -X = toward the attacker); slides back toward the attacker and widens"},
+    {"Name": "star", "Texture": "spike_star_aimed_12_net_4x4.png", "FlipbookLayout": "Grid4x4", "FlipbookMode": "OneShot",
+     "Lifetime": 0.22, "EmitAt": 0, "Count": 1,
+     "Size": [[0, 3.3], [0.12, 3.5], [1, 3.3]],
+     "Color": [[0, "#D8F8FF"], [0.12, "#3FD0FF"], [0.5, "#1E6BFF"], [1, "#1E6BFF"]],
+     "Transparency": [[0, 0], [0.7, 0], [1, 0.3]],
+     "LightEmission": 0, "ZOffset": -1, "Rotation": [-12, 12], "RotationFrame": "v_out",
+     "Offset": {"along": "-v_out", "studs": 0.3}},
+    {"Name": "ink", "Texture": "ink_flecks_net_2x2.png", "FlipbookLayout": "Grid2x2", "FlipbookMode": "Random",
+     "Lifetime": [0.18, 0.25], "EmitAt": 0, "Count": 2,
+     "Speed": [4, 8], "Direction": "v_out", "ConeDeg": [10, 40], "Drag": 8,
+     "Size": [[0, 1.3, 0.3], [1, 0.8]], "Rotation": [-20, 20], "RotationFrame": "v_out", "RotSpeed": [-90, 90],
+     "Color": "#1E6BFF", "Transparency": [[0, 0], [0.6, 0], [1, 1]],
+     "LightEmission": 0, "ZOffset": -1.5, "Offset": {"along": "-v_out", "studs": 0.3}}
+   ]
+  },
+  "soft_block": {
+   "title": "Soft block touch: block_band cell 4 only",
+   "contact": [0, 9.5, 0],
+   "v_out": [0.7, 0.71, 0], "ball_speed": 45,
+   "v_in": [0.87, -0.5, 0], "ball_speed_in": 120,
+   "camera": {"yaw": 35, "pitch": 10},
+   "layers": [
+    {"Name": "band", "Texture": "block_band_net_2x2.png", "FlipbookLayout": "Grid2x2", "FlipbookMode": "Random",
+     "Cells": [4],
+     "Lifetime": 0.12, "EmitAt": 0, "Count": 1,
+     "Orientation": "VelocityPerpendicular", "Direction": "+X", "Speed": [3, 3], "Drag": 6,
+     "Size": [[0, 1.5], [0.3, 1.7], [1, 1.8]], "Squash": [[0, 0], [1, -0.35]],
+     "Color": [[0, "#D8F8FF"], [0.4, "#3FD0FF"], [1, "#1E6BFF"]],
+     "Transparency": [[0, 0], [0.5, 0], [1, 0.7]],
+     "LightEmission": 0, "ZOffset": -0.5}
+   ]
+  },
+  "receive": {
+   "title": "Receive (forearm pass): thump_ring, flat in the platform plane",
+   "contact": [0, 3, 0],
+   "v_out": [0.25, 0.97, 0], "ball_speed": 45,
+   "v_in": [0.6, -0.8, 0], "ball_speed_in": 70,
+   "camera": {"pitch": 20},
+   "layers": [
+    {"Name": "ring", "Texture": "thump_ring_net_2x2.png", "FlipbookLayout": "Grid2x2", "FlipbookMode": "OneShot",
+     "Lifetime": 0.16, "EmitAt": 0, "Count": 1,
+     "Orientation": "VelocityPerpendicular", "Direction": "v_out", "Speed": [5, 5], "Drag": 8,
+     "Size": [[0, 1.8], [0.3, 2.9], [1, 3.2]], "RotationFrame": "v_out", "Rotation": [0, 0], "RotSpeed": [240, 320],
+     "Color": [[0, "#FFE6CC"], [0.3, "#FF9A3C"], [1, "#D2452A"]],
+     "Transparency": [[0, 0], [0.55, 0], [1, 0.7]],
+     "LightEmission": 0, "ZOffset": -0.5, "Offset": {"along": "-v_out", "studs": 0.2},
+     "notes": "one drawing (2x2 of the same cell): moves with the ball 0.5 stud, swirls ~45 deg (heavier side leads), cools in colour"}
+   ]
+  },
+  "dive": {
+   "title": "Dive dig: thump_ring + dive_dust on the floor",
+   "contact": [0, 1.5, 0],
+   "v_out": [0.15, 0.99, 0], "ball_speed": 40,
+   "v_in": [-0.5, -0.87, 0], "ball_speed_in": 95,
+   "camera": {"pitch": 20},
+   "layers": [
+    {"Name": "ring", "Texture": "thump_ring_net_2x2.png", "FlipbookLayout": "Grid2x2", "FlipbookMode": "OneShot",
+     "Lifetime": 0.16, "EmitAt": 0, "Count": 1,
+     "Orientation": "VelocityPerpendicular", "Direction": "v_out", "Speed": [5, 5], "Drag": 8,
+     "Size": [[0, 1.6], [0.3, 2.5], [1, 2.8]], "RotationFrame": "v_out", "RotSpeed": [240, 320],
+     "Color": [[0, "#FFE6CC"], [0.3, "#FF9A3C"], [1, "#D2452A"]],
+     "Transparency": [[0, 0], [0.55, 0], [1, 0.7]],
+     "LightEmission": 0, "ZOffset": -0.5, "Offset": {"along": "-v_out", "studs": 0.2}},
+    {"Name": "dust", "Texture": "dive_dust_net_4x4.png", "FlipbookLayout": "Grid4x4", "FlipbookMode": "OneShot",
+     "Lifetime": [0.32, 0.38], "Emit": [{"t": 0.05, "n": 2}, {"t": 0.08, "n": 1}],
+     "Anchor": [1.2, 0, 0], "Offset": [0, 0.6, 0], "SpawnBox": [0.7, 0, 0.3],
+     "Orientation": "FacingCameraWorldUp", "Direction": "+X", "SpreadAngle": [0, 25], "Speed": [2, 4], "Drag": 5,
+     "Acceleration": [0, 1.5, 0],
+     "Size": [[0, 1.2, 0.15], [1, 1.5, 0.15]],
+     "Color": [[0, "#F2E6D0"], [1, "#CDB892"]],
+     "Transparency": [[0, 0], [0.7, 0], [1, 0.5]],
+     "LightEmission": 0, "ZOffset": 0,
+     "notes": "ZOffset 0: a negative ZOffset pushes floor dust under the floor (depth-tested)"}
+   ]
+  },
+  "float_serve": {
+   "title": "Float serve: serve_pop at the hand, no trail",
+   "contact": [0, 8, 0],
+   "v_out": [0.97, 0.24, 0], "ball_speed": 55,
+   "v_in": [0, -1, 0], "ball_speed_in": 15,
+   "layers": [
+    {"Name": "pop", "Texture": "serve_pop_net_2x2.png", "FlipbookLayout": "Grid2x2", "FlipbookMode": "OneShot",
+     "Lifetime": 0.1, "EmitAt": 0, "Count": 1,
+     "Size": [[0, 0.8], [0.3, 1.0], [1, 0.9]],
+     "Color": [[0, "#F2F6FF"], [0.4, "#B9C8FF"], [1, "#7487C8"]],
+     "Transparency": [[0, 0], [0.7, 0], [1, 0.3]],
+     "LightEmission": 0, "ZOffset": -1, "Rotation": [-15, 15], "RotationFrame": "v_out",
+     "Offset": {"along": "-v_out", "studs": 0.2}}
+   ]
+  },
+  "set_perfect": {
+   "title": "Set, perfect (own view): 2 set_glints at the fingertips + mint ribbon",
+   "contact": [0, 8, 0],
+   "v_out": [0.35, 0.94, 0], "ball_speed": 50,
+   "v_in": [0.3, -0.95, 0], "ball_speed_in": 45,
+   "layers": [
+    {"Name": "glints", "Texture": "set_glints_net_2x2.png", "FlipbookLayout": "Grid2x2", "FlipbookMode": "Random",
+     "Lifetime": 0.12, "EmitAt": 0, "Count": 2,
+     "Anchor": [0, -0.9, 0], "SpawnBox": [0.45, 0.05, 0.2],
+     "Speed": [3, 6], "Direction": "+Y", "ConeDeg": [40, 75], "Drag": 6,
+     "Size": [[0, 0.15], [0.25, 0.35], [1, 0.1]], "Rotation": [0, 90], "RotSpeed": [-420, 420],
+     "Color": [[0, "#DDFFF0"], [0.4, "#3FE0A0"], [1, "#129C6A"]],
+     "Transparency": [[0, 0], [0.6, 0], [1, 0.6]],
+     "LightEmission": 0, "ZOffset": -0.5},
+    {"Name": "ribbon", "Kind": "trail", "Texture": "ball_trail_net_strip.png",
+     "EmitAt": 0, "EmitUntil": 0.25, "Lifetime": 0.25, "Width": 0.35, "WidthScale": [[0, 1], [1, 0]],
+     "Color": [[0, "#3FE0A0"], [1, "#129C6A"]],
+     "Transparency": [[0, 0.15], [0.6, 0.5], [1, 1]], "LightEmission": 0}
+   ]
+  }
+ }
+}

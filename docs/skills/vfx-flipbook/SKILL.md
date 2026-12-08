@@ -12,8 +12,8 @@ are in `references/`.
 ## When the request arrives
 
 - **Make a sheet**: follow the procedure below.
-- **Review a sheet or spec**: run `scripts/check_sheet.py`, look at its preview, then go through the rules section.
-  Report FAILs first, then WARNs, then taste.
+- **Review a sheet or spec**: run `scripts/check_sheet.py` and `scripts/check_motion.py`, watch the motion GIFs (never
+  only the still preview), then go through the rules section. Report FAILs first, then WARNs, then taste.
 - **Spec only** (emitter, trail, beam, Highlight): `references/roblox_api.md` §7, `references/impact_tiers.md`, and
   `scripts/emitter_spec.py`.
 
@@ -59,12 +59,38 @@ the human uploads images and publishes.
    - Does it erode into fragments rather than fade?
    - Does it read on both the sky half and the court half?
    Iterate until it does.
-7. **Spec the emitter:**
+7. **See it move. Never judge an effect from the contact sheet.** A still sheet can't show whether a single drawing
+   reads as a sticker, whether the ball covers it, or which cells a 30 fps phone drops.
+   - Write the motion spec: `<sheet>.motion.json` next to the sheet, or a touch in the pass's `motion.json` (all the
+     touch's layers together: burst + ring + sparks + flecks + trail). Start from
+     `python3 scripts/motion_preview.py --template out/burst_4x4.png --layout 4x4 --lifetime 0.22 --size 5`.
+     The schema is in the script's header.
+   - Render it:
+     ```
+     python3 scripts/motion_preview.py out/motion.json        # -> out/motion/<touch>.gif, _slow4x.gif, .mp4, _strip.jpg
+     ```
+     You get true 1080p size at the given camera distance, our yellow 1.875-stud ball flying along v_out, sky and floor
+     plates, and 60 fps beside a 30 fps client.
+   - Check it:
+     ```
+     python3 scripts/check_motion.py out/                     # FAIL: a sheet with no motion spec
+     ```
+     The WARNs:
+     - W1 reads as a sticker;
+     - W2 cells a 30 fps client skips;
+     - W3 anchor drift;
+     - W4 not possible in Roblox.
+   - **Watch the slow GIF and the strip yourself** before you hand off. Check:
+     - Does it read in the first 2 frames?
+     - Is it hidden behind the ball?
+     - Does it move, or only scale and fade?
+     - What does the 30 fps column lose?
+8. **Spec the emitter:**
    ```
    python3 scripts/emitter_spec.py --name Burst --layout 4x4 --lifetime 0.3 --size 3 --sheet out/burst_4x4.png --remote
    ```
    It prints a Config entry and a pooled `buildEmitter` in Luau. Paste the Config part into `Config.luau`.
-8. **Hand off** with: the sheet, the preview, the checker output, the Config entry, and the upload checklist
+9. **Hand off** with: the sheet, the preview, the motion GIFs + `check_motion` output, the checker output, the Config entry, and the upload checklist
    (`references/texture_pipeline.md` §6), which says to upload as an **Image**, not a Decal. List what still needs
    Studio: frame order, halo at distance, graphics quality 1, size at 10 / 30 / 60 studs.
 
@@ -126,8 +152,11 @@ the human uploads images and publishes.
 | `scripts/check_sheet.py` | F1 size, alpha and grid · F2 hidden RGB · F3 padding · F4 art pressed on the padding line · F5 empty frames · F6 simulated mip fringe. WARNs: late peak, no erosion, soft edges, faint frames, coverage (fill-rate), contrast on our 7 backgrounds, drawings < 33 ms, Lifetime > 0.45 s. Per-frame table. | 0 PASS, 1 FAIL, 2 bad input |
 | `scripts/emitter_spec.py` | Luau Config entry + pooled `buildEmitter` for a sheet, with drawing timing and warnings. | 0 |
 | `scripts/sheetlib.py` | Shared code: compositing, colour bleed, contrast, preview, drawing helpers. | n/a |
+| `scripts/motion_preview.py` | Simulates the touch's ParticleEmitters / Trail / Beam from a JSON motion spec (schema `net-motion/1` in its header) and renders 3D-lite at true 1080p size, with the ball. Covers: flipbook modes, Lifetime range, Size / Transparency / Squash / Color sequences, LightEmission blend, Rotation / RotSpeed, Speed / Spread / Drag / Acceleration, the 4 Orientations, ZOffset depth vs ball and floor, Emit / Rate. Writes a real-time GIF + MP4, a 4× slow GIF + MP4 (60 fps \| 30 fps client × sky \| floor) and a labelled strip of every 1/60 s frame. `--template SHEET` starts a spec. | 0, 2 bad spec |
+| `scripts/check_motion.py` | For a sheet or a pass folder: M1 FAIL a sheet with no motion spec, M2 missing texture / incompatible layout, M3 bad spec. WARN W1 reads as a sticker, W2 OneShot cells skipped at 30 fps (and 60), W3 anchor drift > 8 % of the cell, W4 not a Roblox feature, W5 framerate > 30. INFO: the angle the art is aimed at, and which touches use each sheet. | 0 PASS, 1 FAIL, 2 bad input |
+| `scripts/selftest_motion.py` | Self-test of both (synthetic sheets: sticker WARN, missing spec FAIL, drift WARN, 30 fps skips, simulator maths, render). | 0 pass |
 
-Needs Python 3 with Pillow and numpy only.
+Needs Python 3 with Pillow and numpy only (`motion_preview.py` also uses ffmpeg for the MP4s, if installed).
 
 ## References
 
@@ -140,6 +169,42 @@ Needs Python 3 with Pillow and numpy only.
 - `references/effect_recipes.md`: principles, drawing recipes, per-effect specs, preset knobs, custom draw API, trails
   and beams.
 - `references/sources.md`: every source, with what it supports.
+
+## Motion preview: what it does NOT model (say so when you show a GIF)
+
+The GIFs are good enough to judge timing, size, orientation, cover and stickers. They are not Studio. The preview
+does not model:
+- **Lighting and post:** LightInfluence, Brightness, world light, Bloom, tonemapping, sRGB-linear blending. It blends
+  in sRGB with `dst = src·a + dst·(1 − a·(1 − LightEmission))`.
+- **Guesses [U]:**
+  - the Squash curve (area-kept: Squash 1 = ½ wide × 2 tall);
+  - Drag as a rate (speed halves every 1/Drag s; Drag 0 = none). `roblox_api.md` calls Drag a half-life. Under
+    that reading, recipe Drag 0.07 would barely slow a spark.
+  - the SpreadAngle distribution;
+  - a NumberSequence envelope drawn once per particle;
+  - Rotation 0 = cell +x to the screen right, clockwise +;
+  - the VelocityPerpendicular in-plane zero;
+  - the Trail texture direction.
+- **Rendering:**
+  - back-to-front sort of everything by centre depth − ZOffset; Roblox sorts and batches per emitter;
+  - straight-alpha mips, nearest level (no trilinear, anisotropic or compression);
+  - no FlipbookBlendFrames or Random cross-fades;
+  - no low-memory flipbook disable, graphics-quality Rate / Emit cuts, or the 100/s mobile cap.
+- **Emitters:**
+  - static: no LockedToPart motion, VelocityInheritance, wind, TimeScale or hit-stop;
+  - Shape only as SpawnRadius / SpawnBox.
+- **The scene:**
+  - no characters, hands or net;
+  - the floor is the plane y = 0, used only for occlusion; the plates are flat backdrops;
+  - the ball is a shaded sphere with constant gravity (57.8 studs/s²), no spin or drag.
+- **Strips:** Trails are sampled at 60 Hz for both clients. MinLength / MaxLength are ignored. Beams are straight (no
+  CurveSize).
+- **Camera:** fixed: no shake, FOV kick or follow. Frame times are perfect. The 30 fps client is the same simulation
+  shown on even frames (its emit times are not re-quantised).
+- **Views:** remote ×0.6, distance compensation and the aligned-view variants aren't applied for you. Write them as
+  their own touches.
+- **GIF speed:** GIF can't play 60 fps. The real-time GIF plays at 50 fps (0.83×). The MP4 and the slow GIF (exact 4×)
+  are true.
 
 ## Still unverified (say so in hand-offs)
 
