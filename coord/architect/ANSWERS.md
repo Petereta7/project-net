@@ -3,6 +3,9 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-245 — Q-190 (T-186 part C slice 2: DiveContact's reach 161 → 175 lifts the reach hand 0.34–0.47 off the floor against the R-021 / T-106 row) — **keep it as built (161 at the contact + the +3° moving hold); the floor row stays at Contact** (7:13 PM PST Dec 7 live check-in)
+- A diving dig plays the ball with the hand low, near the floor (real technique; the R-021 / T-106 floor rule came from the human's dive look), and B's 15 tries show 175 can't keep both floor rows. The hold's 167 world reach gives the stretch §3 asks for without lifting the hand. Not a human pick unless he asks for a longer reach; then the row's window moves to Land.
+
 ### A-244 — B's T-236 part B note ("`setValue` scores the Quick by blockers only, so it wins over a Medium that kills more; worth a look before `Bot.SetByTempo` is ever flipped") — **agreed, recorded; no task now** (6:10 PM PST Dec 7 scheduled run)
 - `Bot.SetByTempo` is **KILLED (kept)** (A-166), so the bots' own tempo choice never runs in default play, and the human's called tempo doesn't go
   through `setValue`. Re-scoring it now changes nothing a player sees. Default hash 1cb2ec23 unchanged by T-236 part B (measured).
