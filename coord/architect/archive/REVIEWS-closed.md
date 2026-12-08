@@ -4378,3 +4378,12 @@
 - **Problem:** `HitStop.stopAt` holds AtTouch shots on the touch frame (new in 784bba1); when the hold releases, the pose catches up to where the clock now is in one frame. The guard (human, Dec 5: never "a joint snapping more than 12° a frame", read as 720°/s since A-229) is broken on every held block touch.
 - **Fix:** on release, rate-limit the catch-up (each joint ≤ 720°/s from the held pose toward the live one, the same `stepLimit` the receive uses) instead of jumping to the clock's pose; or advance the shot's clock during the hold so there's nothing to catch up. Keep the 3-frame hold on the touch.
 - **Rows:** BlockDrive: the release frame and the next 6 at 30 / 60 / 144, every joint ≤ 720°/s (rates in °/s so the three agree); mutant: the instant catch-up fails. Check every other AtTouch shot that uses `HitStop.stopAt` the same way (spike / receive / set if any) and add them to the row. Client pose only; hash unchanged.
+
+> **R-228 — CLOSED 5:00 PM PST Dec 7 (A 008c30a; CI green). Original text below, verbatim except the Status line.**
+
+### R-228 — minor (review of A-239 @ d440d43, 2:57 PM PST Dec 7 live check-in; class F (≤ 720°/s, T-214 / A-229); Coder A, spike-landing unfold) — the tap spike's fitted landing unfold turns the knees ≈ 1900°/s at 144 fps (pre-existing; A found it)
+- **Status:** **CLOSED 5:00 PM PST Dec 7** (A 008c30a; CI green): Spike keys SpikeTuckHold / SpikeFollow Linear, `Anim.SpikeUnfoldRate` 690, pure `PoseMath.paceUnfold`; SpikeFit sweep h 7 / 9 / 13 / 14.8 × 30 / 60 / 144: worst **630°/s** (was ≈ 1900 on a tap, 1337–2025 on every apex); old-unfold mutant 2431; A-239 sweep still +0.077. Q-188 (the wind-up and tuck fling, 2300–4800°/s) → A-241. Was: OPEN.
+- **Found by:** A's A-239 commit message ("Finding: tap spike's fitted unfold knees ~1900 deg/s at 144 (pre-existing)").
+- **Problem:** the human's guard (no joint faster than 12° a 60 fps frame = 720°/s) is broken on every tap spike's landing unfold; at 144 fps the per-frame step is small, so it doesn't look like a snap there, but the rate is 2.6× the bar and at 30 / 60 fps it is.
+- **Fix:** cap the unfold's leg joints at 720°/s (the shared `stepLimit` / `HitStop.limitJoint` path), or spread the unfold over the time the rate needs, keeping A-239's toe clearance (sole ≥ floor − 0.02 at every phase).
+- **Rows:** SpikeFit: the tap spike (h 7 / 9) unfold at 30 / 60 / 144, every leg joint ≤ 720°/s, the touchdown-phase sweep still ≥ floor − 0.02; mutant: the uncapped unfold fails. Client pose only; hash unchanged.
