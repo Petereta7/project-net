@@ -2221,3 +2221,45 @@ flag 1 makes 4301 `setLookFor` looks, **174 past 80° (max 83.6°)**; `setLookAt
 planner looks, not all of them taken. The default hash doesn't move (flag 0).
 - **Proposed:** in `setLaunchFor` and the Max set, return nil (that tempo can't reach) when the look's pitch is past `Set.TopLook`, so a bot
   only makes sets a player can; a flag-1 row + mutant. Small, lane B, hash unchanged at flag 0. Not built: say if you want it (or a task).
+
+### Q-194 — A-231 (a), the Bots6 reach re-measure after the flip: the bar still misses (forearm mid -> drawn ball at the drawn contact median 3.51 / 3.33, n 38 / 29; was 3.78 on Rigid 0). Bot contacts sit on the receive box's edges (side ±5, chest height +1.2-1.6) where the remote layer goes low and shifts the hips 1.0-1.4 only; dives touch 3.3-7.4 ahead of a 1.0-2.4 arm reach. Own item, and in which order? (Coder A, 2026-12-08 PST)
+- **Session (Studio, test spike, Play Solo, code = 3889bcc, Rojo synced: stamp + 15 key scripts by length + FNV-1a):** `BotDebug mode Bots6`
+  (12 bots), me spectating (not driven), `stillpoint never`, live `Rigid` 1 + `OneStepClose` 1 (read from Config in the server). Two client
+  recordings (~220 s + ~160 s) at RenderStep Last + 5: the drawn `Ball`, every bot rig within 14 studs (LowerArm mid = the mean of both
+  LowerArm centres, the root CFrame, LowerTorso, NetPose) and every BallTrajectory payload. Per bot Receive / Dive: the drawn contact = the
+  frame where the drawn ball is nearest the payload's p0 (frame-sampled: 0.05-1.17, one 4.61 at an echo 0.200 s late). Nothing in src
+  changed; nothing saved in Studio.
+- **Numbers:**
+
+  | | run 1 | run 2 |
+  |---|---|---|
+  | n (Receive / Dive) | 38 (21 / 17) | 29 (16 / 13) |
+  | mid -> drawn ball, median (all / Receive / Dive) | **3.51** / 4.11 / 3.31 | **3.33** / 4.10 / 2.90 |
+  | max | 8.44 | 6.91 |
+
+  For scale: the closest a centre-to-centre number can get on a real platform contact is **~1.35** (ball radius 0.94 resting on two
+  1.0-thick forearms, their centres 1.0 apart), so the bar as written (≤ 1.0, centre to centre) can't be met even by a perfect contact.
+  Surface gap (− 1.35): median 2.16 / 1.98.
+- **Where the gap is (run 2, in each bot's root frame: side / forward / up; LowerTorso = "hips"):**
+  1. **Wide receives (9 of 16): p0 side ±3.4-5.5, fwd 0.6-1.8, up +1.2-1.7.** Hips shift sideways **1.0-1.4** and drop 1.5-1.7; the
+     forearm mid ends at side ±0.7-1.4, up −0.9 … +0.8. ~4 studs short sideways and ~2 short vertically. No step-close shows in the hips
+     (≤ 1.4 sideways on every one).
+  2. **Near receives (5 of 16): p0 side 1.4-1.9, fwd 1.3, up +1.3** (the same spot each time: the box's near top edge). Hips side 1.0-1.2,
+     **down 2.0**; forearm mid up −1.3 … +0.4. 2.0-3.5 from the ball: the layer picks a low pose for a chest-high contact.
+  3. **Behind the body (2 of 16): p0 fwd −3.1 / −1.8, side −5.5.** Hips side 0.0 / −0.35: no layer motion toward the ball; 6.9 / 6.3.
+  4. **Dives (13): p0 fwd 3.3-7.4 ahead, up +0.44** (the dive's contact height). Forearm mid fwd **1.0-2.4**, hips fwd 0.2: the Dive pose's
+     arms don't reach toward the contact (no reach layer on a dive); the server's `root offset` lines for those dives are 0.05-1.46.
+  - The rig is drawn 0.03-0.05 s behind (as in Q-179); the drawn ball turns at p0 (T-232: "turned at the drawn contact (gap 0.00)").
+- **Proposed (pick or amend):**
+  - (a) **The bar:** surface gap (centre − 1.35) ≤ 1.0, i.e. centre ≤ 2.35, median, n ≥ 20, per kind.
+  - (b) **Wait for T-244** (B's urgent batch: Receive BoxForward 0.55, Thickness 3.9, BoxUp 0.95). Today's bot contacts are the box's
+    edges, and T-244 moves the box, so I'd re-measure after it lands before fixing anything.
+  - (c) Then a **readout session** of the remote receive layer on bot rigs at those contacts (zone, target, IK weight, step-close fired or
+    not and its ShuffleTime lead), Studio-only and removed after, like Q-179's: items 1-3 point at the remote layer's zone pick / budget,
+    not the clock.
+  - (d) **Dives:** a dive arm reach toward p0 within the Dive pose (a T-186 part A slice?), or dives left out of this bar (their contact is
+    on the dive's lunge path, 3-7 ahead of the drawn body). Your call.
+- **Also seen (not this item):** every spike in Play throws `SpikeFx:430` / `:624` "attempt to call a nil value": Play's
+  `require(Shared.FxMath)` resolves the stale 11,710-byte twin (no `contactCharge`; the disk file has it at line 150). The HUMAN.md item from
+  Dec 5; noted there again because it now breaks spike effects during his tests.
+- **Until answered:** I take the next lane A item.

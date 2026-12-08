@@ -731,3 +731,6 @@
   (top row = today, 1 frame; bottom row = a 2-frame version, 83 + 27 degrees; frames 0 / 1 / 2 / 3 / 4 at 60 fps, seen from the hitting
   side). The hand reaches the ball at the same time in both. Reply "1 frame" (keep) or "2 frames". The other T-211 before / after
   pictures (serve, toss, jump toss, spike cock + contact, feint) are next to it, `t211-*.jpg`, top row = now, bottom = before.
+- [ ] (Coder A, 2:20 AM PST Dec 8) **Before you play-test in Studio: the stale `FxMath` twin now breaks spike effects.** Every spike in Play
+  throws `SpikeFx:430` / `SpikeFx:624` "attempt to call a nil value", because Play loads the old 11,710-byte `ReplicatedStorage.Shared.FxMath`
+  (the Dec 5 item above). Delete the 11,710-byte `FxMath` in the Explorer (keep the 13,794-byte one), and don't save the place with both.

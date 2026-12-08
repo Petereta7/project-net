@@ -9812,3 +9812,27 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Hash:** none (no code change). **Checks:** `[check_all] PASS: all 7 checks` (45 s; cache + affected 7 of 332 specs; `test_all: PASS 269 passed + 3533 cached + 4 unaffected + 2 pending = 3808`). WARN: the TASKS header is 27.5 KB (the Architect's file).
 - **Next (A):** T-202's 2-client strip when the human is at the PC; the T-244 / T-246 / T-249 Studio checks once B lands them; T-253 /
   T-254 / T-255 part A checks; the Bots6 reach re-measure (A-231 (a)); T-184 part A.
+
+### A-231 (a) — BLOCKED on Q-194: the Bots6 reach re-measure after the flip misses the bar (forearm mid -> drawn ball median 3.51 / 3.33, n 38 / 29) (Coder A)
+- **Pick:** A's order (1:38 AM): T-211 part A slice 4 done (6fb19c5); T-202's strip needs the human (asleep); B's T-244 / T-246 / T-249
+  batch and T-253 / T-254 / T-255 aren't in yet; T-211 part A has no captures left; so the Bots6 reach re-measure (A-231 (a)). Claim 3889bcc.
+- **Session:** Play Solo on test spike, code = 3889bcc. Rojo serving (watchdog ok); stamp `3889bcc3…-20261208T094633Z`; SyncStamp,
+  Config, ReceiveContact, ArmReach, BallTimebase, BotInterp, PoseMath, TuneList, BotBrain, TouchMath, BotService, TouchService, BallRenderer,
+  BodyAnimator, BotLocomotion = the deep manifest (length + FNV-1a, 15 / 15). `BotDebug mode Bots6` with me spectating (my character not
+  driven or moved: no input lock needed, as T-232), `stillpoint never`; `Rigid` 1, `OneStepClose` 1 read live. Two client recordings
+  (~220 s, ~160 s; temporary RenderStep binds, unbound after). Play stopped; nothing edited or saved in Studio.
+- **Numbers:** forearm mid (mean of both LowerArm centres) -> drawn ball at the drawn contact: **median 3.51 (n 38: Receive 4.11 n 21,
+  Dive 3.31 n 17), max 8.44**; run 2 **3.33 (n 29: Receive 4.10, Dive 2.90), max 6.91**. Was 3.78 (n 22) on Rigid 0 (Q-179). Bar ≤ 1.0:
+  **FAIL**. The bar is centre to centre, whose floor on a real contact is ~1.35 (ball radius 0.94 + forearm half-thickness 0.5), so it
+  can't pass as written; surface gap median 2.16 / 1.98.
+- **Where:** bot receives touch at the box's edges (side ±3.4-5.5, up +1.2-1.7 above the root); the remote layer shifts the hips 1.0-1.4
+  sideways and drops them 1.5-2.0, so the platform ends ~4 short sideways and ~2 low; 2 contacts behind the body got no layer motion;
+  dives touch 3.3-7.4 ahead with the arms 1.0-2.4 ahead (no dive reach). Full table + proposals (restate the bar as surface gap ≤ 1.0;
+  re-measure after T-244 moves the box; a remote-layer readout session; a dive reach or dives out of the bar): **Q-194**.
+- **Console:** every spike throws `SpikeFx:430` / `:624` "attempt to call a nil value": Play's `require(Shared.FxMath)` resolves the stale
+  11,710-byte twin (no `contactCharge`; disk FxMath has it). Studio-only (HUMAN.md Dec 5 item); re-noted in HUMAN.md since it now breaks
+  spike effects in his tests. Otherwise the known `[NET]` lines.
+- **Hash:** none (no code change).
+- **Checks:** `[check_all] PASS: all 7 checks` (42 s; cache + affected 7 of 332 specs). WARN: the TASKS header is 27.7 KB (the Architect's file).
+- **Next (A):** T-202's 2-client strip when the human is at the PC; the T-244 / T-246 / T-249 Studio checks once B lands them (then this
+  re-measure again on the moved box, per Q-194 (b)); T-253 / T-254 / T-255 part A checks; T-184 part A.
