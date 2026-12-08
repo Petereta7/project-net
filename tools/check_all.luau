@@ -97,6 +97,50 @@ local STEPS: { Step } = {
 	},
 }
 
+-- R-234: CI's `selftest` job (tools/test_coord_lint.py) before rojo, when the change (vs origin/main, committed or not,
+-- plus untracked files) touches the hooks or the coord lint (CheckHost.selftestNeeded). It was not run before, so a hook
+-- command the R-196 row rejects passed check_all and turned CI red (c567a26).
+do
+	local changed: { string } = {}
+	for _, args in
+		{ { "diff", "--name-only", "origin/main" }, { "ls-files", "--others", "--exclude-standard" } }
+	do
+		local ok, res = pcall(process.exec, "git", args)
+		if ok and res.ok then
+			for _, l in string.split(res.stdout, "\n") do
+				table.insert(changed, l)
+			end
+		end
+	end
+	if opts.full or CheckHost.selftestNeeded(changed) then
+		local python: string? = nil
+		for _, p in { "python3", "python" } do
+			local ok, res = pcall(process.exec, p, { "--version" })
+			if ok and res.ok then
+				python = p
+				break
+			end
+		end
+		if python then
+			table.insert(
+				STEPS,
+				#STEPS,
+				{
+					name = "coord_selftest",
+					program = python,
+					args = { "tools/test_coord_lint.py" },
+					lines = 1,
+				}
+			)
+			print(
+				`[check_all] coord selftest: on ({if opts.full then "--full" else "hooks / coord lint changed"})`
+			)
+		else
+			print("[check_all] WARN coord selftest: no python3 / python on PATH, skipped (CI runs it)")
+		end
+	end
+end
+
 -- T-123 part 2: step 4's selection (nil lines = the whole suite)
 local SELECT_FILE = `{LOG_DIR}/select.txt`
 local PLAN_FILE = `{LOG_DIR}/plan.txt`

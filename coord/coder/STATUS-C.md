@@ -2614,3 +2614,25 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Note for Coder B:** `tests/MatchSim`'s adapter `diveAllowed` (line ~2782) doesn't ask `DiveMath.lockedOut`. Today nothing changes (the hash is identical). If T-253 part B / T-255 make bots dive more often, add `and not DiveMath.lockedOut(g, <bot's last dive>)` there to match the server.
 - **Owed (lane A, part A):** V recharge in 1.67 s, a Q press at under 2 s does nothing, the server's lockout refusal under `IncomingReplicationLag` 0.1, and 2 players.
 - **Next (C):** T-254 (charge bars at the crosshair).
+
+### R-234 — FIXED: the lane-event hook commands are anchored; check_all now runs the coord selftest when hooks change (Coder C)
+- Checks: `python tools/test_coord_lint.py -v` **OK, 29 / 29** (was 1 failure: `test_settings_hooks_anchored`). `lune run tools/check_all` **PASS: all 8 checks** (1780 s; the CheckHost change reached all 336 specs: 3442 passed + 453 cached + 5 pending = 3900, 0 failed; the new `coord_selftest` step ran: OK, 65.9 s). Tools / tests / `.claude/settings.json` only; nothing in `src/`, default hash bfbf7249 untouched. Observe only (A-236): nothing stops or blocks anything. Studio: none (lane C).
+- **Cause:** T-240 part 2 (c567a26) wrote the lane-event hook as `. "${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh"`, which the R-196 row rejects. **check_all did not run `tools/test_coord_lint.py`** (only CI's `selftest` job does), so the local check passed and main went red. My miss: I should have run it for a `settings.json` change.
+- **Fix:**
+  - `.claude/settings.json`: all **seven** lane-event commands (PreToolUse, PostToolUse, PostToolUseFailure, Notification, PreCompact, StopFailure, SessionEnd; the review counted six) now use the form the commit guard and the coord lint use: `[ -n "${NET_LANE:-}" ] || exit 0; d="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"; if [ -n "$d" ] && [ -f "$d/tools/githooks/lane-event.sh" ]; then cd "$d" && . tools/githooks/lane-event.sh; else echo "hook: WARN … skipped" >&2; fi`. The `NET_LANE` gate is still first, so without it there is no subprocess and no output. Async / sync per event is unchanged.
+  - Checked live: running the real PostToolUse command from `coord/coder` with `CLAUDE_PROJECT_DIR` unset and `NET_LANE=Zr234` writes the event line to the root's `.cache/lane-events-Zr234.jsonl` (rc 0). File deleted after.
+- **Rows (`tools/test_coord_lint.py`):**
+  - `hook_commands` now reads **every** event's hooks, not only PreToolUse. Before, the six non-PreToolUse lane-event commands were never checked.
+  - `row_hooks_anchored`, for each distinct lane-event command and each of the 3 variants (no project dir from a subfolder / project dir from a subfolder / project dir from outside the repo):
+    - with `NET_LANE` set, a POSIX stand-in `lane-event.sh` reports that it ran at the root. The real script is bash and CI's `sh` is dash, so the row uses a stand-in.
+    - with `NET_LANE` unset: rc 0 and no output.
+  - The missing-script and outside-a-repo rows run with `NET_LANE` set, so they must WARN and exit 0.
+  - The row's base env drops `NET_LANE`. My own loop sets `NET_LANE=C`, which made the "no NET_LANE" row fail locally. CI never sets it.
+  - New `test_pre_r234_lane_event_fails`: the c567a26 command fails the row.
+  - `HOOK_MUTANTS` + 3, all killed: lane-event ungated · lane-event without the `cd` · a missing lane-event script exits 1. The 5 old mutants are now applied to the lane-event commands too.
+- **check_all (the review's "add it, or note it": added):**
+  - New step `coord_selftest` (`python3`, falling back to `python`, running `tools/test_coord_lint.py`, ~1 min) before rojo. It runs only when the change touches `.claude/settings.json`, `tools/githooks/`, `tools/coord_lint.py` or `tools/test_coord_lint.py`, or on `--full`. "The change" means `git diff --name-only origin/main` plus untracked files.
+  - The path rule is pure (`CheckHost.selftestNeeded`). It has a row in `tests/CheckHost.spec`: hits, misses (`settings.local.json`, a nested `.claude`, `.pyc`), backslashes and a CR. 2 / 2 hand mutants are killed (a loose settings pattern; the githooks pattern dropped).
+  - With no python on PATH it prints a WARN and skips; CI still runs the job.
+- **Next (C):** T-254 (charge bars at the crosshair).
+- **Note (my T-253 part C):** check_all warns `default hash: bfbf7249 -> ? … unmeasured: Config / DiveMath / TuneList`. T-253 C measured bfbf7249 (unchanged) but did not `--record` `tools/default_hash.txt`, which still says sha 8f21bbaf. The record will be re-written at my next sim-input commit, or by whoever runs `default_hash --record` first. This commit doesn't touch sim inputs.

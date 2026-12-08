@@ -240,4 +240,26 @@ function CheckHost.mayWritePass(before: string, after: string?, remoteFp: string
 	return remoteFp == nil or remoteFp == before
 end
 
+-- R-234: the paths whose change makes check_all run CI's `selftest` job (tools/test_coord_lint.py, ~1 min): the Claude
+-- Code hooks in .claude/settings.json, the git / Claude hook scripts, and the coord lint with its own tests.
+CheckHost.SELFTEST_PATTERNS = {
+	"^%.claude/settings%.json$",
+	"^tools/githooks/",
+	"^tools/coord_lint%.py$",
+	"^tools/test_coord_lint%.py$",
+}
+
+-- Does a change (`git diff --name-only origin/main` + the untracked files, one path per entry) need the selftest?
+function CheckHost.selftestNeeded(paths: { string }): boolean
+	for _, raw in paths do
+		local p = (string.gsub(string.gsub(raw, "\\", "/"), "%s+$", ""))
+		for _, pat in CheckHost.SELFTEST_PATTERNS do
+			if string.find(p, pat) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 return CheckHost

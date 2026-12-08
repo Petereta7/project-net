@@ -506,14 +506,24 @@ FAKE_LUNE = (
     "#!/bin/sh\n"
     'if [ -f tools/hook_commit_guard.luau ]; then echo "fake-lune at root: $*" >&2; else echo "fake-lune not at root" >&2; fi\n'
 )
+# R-234: a POSIX stand-in for the sourced tools/githooks/lane-event.sh (the real one is bash; CI's sh is dash).
+FAKE_LANE_EVENT = (
+    'if [ -f tools/hook_commit_guard.luau ]; then echo "lane-event at root: $NET_LANE" >&2; '
+    'else echo "lane-event not at root" >&2; fi\n'
+)
+LANE_ENV = {"NET_LANE": "Z"}
+# The pre-R-234 lane-event command (c567a26): cwd-relative when CLAUDE_PROJECT_DIR is unset.
+PRE_R234_LANE = '[ -n "${NET_LANE:-}" ] || exit 0; . "${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh"'
 
 
 def hook_commands(path=SETTINGS):
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
+    # R-234: every event's hooks (the lane-event hook is on seven events), not only PreToolUse
     return [
         h["command"]
-        for entry in data["hooks"]["PreToolUse"]
+        for entries in data["hooks"].values()
+        for entry in entries
         for h in entry["hooks"]
         if h.get("type") == "command"
     ]
@@ -527,6 +537,7 @@ def run_hook(cmd, cwd, stdin, env):
 def row_hooks_anchored(cmds, static=True):
     guard = [c for c in cmds if "hook_commit_guard" in c]
     lint = [c for c in cmds if "claude-coord-lint.sh" in c]
+    lane = list(dict.fromkeys(c for c in cmds if "lane-event.sh" in c))
     check(len(guard) == 1 and len(lint) == 1, f"settings.json has the commit guard and the coord lint hooks: {cmds}")
     for cmd in cmds if static else ():
         check("${CLAUDE_PROJECT_DIR" in cmd, f"hook command is anchored to $CLAUDE_PROJECT_DIR: {cmd}")
@@ -539,9 +550,11 @@ def row_hooks_anchored(cmds, static=True):
             f.write(FAKE_LUNE)
         os.chmod(os.path.join(bin_dir, "lune"), 0o755)
         c.write("tools/hook_commit_guard.luau", "-- stand-in; fake lune only checks that it exists\n")
+        c.write("tools/githooks/lane-event.sh", FAKE_LANE_EVENT)
         sub = c.path("coord/coder")
         base = dict(os.environ)
         base.pop("CLAUDE_PROJECT_DIR", None)
+        base.pop("NET_LANE", None)  # R-234: a lane loop sets it; the rows set it themselves
         base["PATH"] = bin_dir + os.pathsep + base.get("PATH", "")
         base["COORD_LINT_PYTHONS"] = os.path.basename(sys.executable)
         variants = (
@@ -554,6 +567,12 @@ def row_hooks_anchored(cmds, static=True):
             check(rc == 0 and "fake-lune at root: run tools/hook_commit_guard" in err, f"{name}: guard runs at the root, got {rc}: {err}")
             rc, err = run_hook(lint[0], cwd, NOT_COMMIT, env)
             check(rc == 0, f"{name}: a non-commit command passes the coord lint hook, got {rc}: {err}")
+            for cmd in lane:
+                # R-234: with NET_LANE the lane-event script runs at the root; without it the hook does nothing
+                rc, err = run_hook(cmd, cwd, NOT_COMMIT, dict(env, **LANE_ENV))
+                check(rc == 0 and "lane-event at root: Z" in err, f"{name}: lane-event runs at the root, got {rc}: {err}")
+                rc, err = run_hook(cmd, cwd, NOT_COMMIT, env)
+                check(rc == 0 and err == "", f"{name}: no NET_LANE, the lane-event hook does nothing, got {rc}: {err}")
         c.append("coord/architect/REVIEWS.md", "\n### R-008 — dup\n")
         for name, cwd, env in variants:
             rc, err = run_hook(lint[0], cwd, BAD_COMMIT, env)
@@ -561,13 +580,14 @@ def row_hooks_anchored(cmds, static=True):
         # A missing script fails open: WARN + exit 0, never exit 2 (which would refuse every Bash call).
         os.remove(c.path("tools/githooks/claude-coord-lint.sh"))
         os.remove(c.path("tools/hook_commit_guard.luau"))
+        os.remove(c.path("tools/githooks/lane-event.sh"))
         for name, cwd, env in variants:
             for cmd in cmds:
-                rc, err = run_hook(cmd, cwd, BAD_COMMIT, env)
+                rc, err = run_hook(cmd, cwd, BAD_COMMIT, dict(env, **LANE_ENV))
                 check(rc == 0 and "WARN" in err, f"{name}: a missing hook script passes with a WARN, got {rc}: {err}")
         # Outside any repo with no CLAUDE_PROJECT_DIR there is nothing to anchor to: also WARN + exit 0.
         for cmd in cmds:
-            rc, err = run_hook(cmd, outside, NOT_COMMIT, base)
+            rc, err = run_hook(cmd, outside, NOT_COMMIT, dict(base, **LANE_ENV))
             check(rc == 0 and "WARN" in err, f"no project dir at all passes with a WARN, got {rc}: {err}")
     finally:
         c.close()
@@ -582,6 +602,10 @@ HOOK_MUTANTS = [
     ("env var ignored", "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}", "$(git rev-parse --show-toplevel 2>/dev/null)"),
     ("no cd to the root", 'cd "$d" && ', ""),
     ("missing script blocks", "; fi", "; exit 2; fi"),
+    # R-234: the lane-event hook's own mutants
+    ("lane-event ungated", '[ -n "${NET_LANE:-}" ] || exit 0; ', ""),
+    ("lane-event without the cd", 'cd "$d" && . tools/githooks/lane-event.sh', ". tools/githooks/lane-event.sh"),
+    ("lane-event missing script fails", 'so the lane event is skipped" >&2; fi', 'so the lane event is skipped" >&2; exit 1; fi'),
 ]
 
 
@@ -606,6 +630,12 @@ class HookCommands(unittest.TestCase):
         old = ["lune run tools/hook_commit_guard", "sh tools/githooks/claude-coord-lint.sh"]
         with self.assertRaises(AssertionError):
             row_hooks_anchored(old, static=False)
+
+    def test_pre_r234_lane_event_fails(self):
+        # R-234: the c567a26 lane-event command, cwd-relative without CLAUDE_PROJECT_DIR, fails the row
+        cmds = [c for c in hook_commands() if "lane-event.sh" not in c] + [PRE_R234_LANE]
+        with self.assertRaises(AssertionError):
+            row_hooks_anchored(cmds, static=False)
 
 
 if __name__ == "__main__":

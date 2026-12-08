@@ -70,7 +70,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; d=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}\"; if [ -n \"$d\" ] && [ -f \"$d/tools/githooks/lane-event.sh\" ]; then cd \"$d\" && . tools/githooks/lane-event.sh; else echo \"hook: WARN tools/githooks/lane-event.sh not found under '$d', so the lane event is skipped\" >&2; fi",
             "timeout": 10,
             "async": true
           }
@@ -82,7 +82,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; d=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}\"; if [ -n \"$d\" ] && [ -f \"$d/tools/githooks/lane-event.sh\" ]; then cd \"$d\" && . tools/githooks/lane-event.sh; else echo \"hook: WARN tools/githooks/lane-event.sh not found under '$d', so the lane event is skipped\" >&2; fi",
             "timeout": 10,
             "async": true
           }
@@ -94,7 +94,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; d=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}\"; if [ -n \"$d\" ] && [ -f \"$d/tools/githooks/lane-event.sh\" ]; then cd \"$d\" && . tools/githooks/lane-event.sh; else echo \"hook: WARN tools/githooks/lane-event.sh not found under '$d', so the lane event is skipped\" >&2; fi",
             "timeout": 10,
             "async": true
           }
@@ -106,7 +106,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; d=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}\"; if [ -n \"$d\" ] && [ -f \"$d/tools/githooks/lane-event.sh\" ]; then cd \"$d\" && . tools/githooks/lane-event.sh; else echo \"hook: WARN tools/githooks/lane-event.sh not found under '$d', so the lane event is skipped\" >&2; fi",
             "timeout": 10,
             "async": true
           }
@@ -118,7 +118,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; d=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}\"; if [ -n \"$d\" ] && [ -f \"$d/tools/githooks/lane-event.sh\" ]; then cd \"$d\" && . tools/githooks/lane-event.sh; else echo \"hook: WARN tools/githooks/lane-event.sh not found under '$d', so the lane event is skipped\" >&2; fi",
             "timeout": 10,
             "async": true
           }
@@ -130,7 +130,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; d=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}\"; if [ -n \"$d\" ] && [ -f \"$d/tools/githooks/lane-event.sh\" ]; then cd \"$d\" && . tools/githooks/lane-event.sh; else echo \"hook: WARN tools/githooks/lane-event.sh not found under '$d', so the lane event is skipped\" >&2; fi",
             "timeout": 10
           }
         ]
@@ -141,7 +141,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; d=\"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}\"; if [ -n \"$d\" ] && [ -f \"$d/tools/githooks/lane-event.sh\" ]; then cd \"$d\" && . tools/githooks/lane-event.sh; else echo \"hook: WARN tools/githooks/lane-event.sh not found under '$d', so the lane event is skipped\" >&2; fi",
             "timeout": 10
           }
         ]

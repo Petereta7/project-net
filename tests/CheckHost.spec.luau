@@ -40,6 +40,35 @@ local function remoteOut(fp: string?, fpAfter: string?, code: number?, body: str
 end
 
 return function(test)
+	test("R-234: check_all runs the coord selftest when the hooks or the coord lint change", function()
+		for _, p in
+			{
+				".claude/settings.json",
+				"tools/githooks/lane-event.sh",
+				"tools/githooks/claude-coord-lint.sh",
+				"tools/coord_lint.py",
+				"tools/test_coord_lint.py",
+				"tools\\githooks\\pre-commit",
+				".claude/settings.json\r",
+			}
+		do
+			expect.truthy(CheckHost.selftestNeeded({ "src/shared/Config.luau", p }))
+		end
+		for _, p in
+			{
+				"src/shared/Config.luau",
+				"tools/check_all.luau",
+				".claude/settings.local.json",
+				"x/.claude/settings.json",
+				"tools/coord_lint.pyc",
+				"coord/coder/STATUS-C.md",
+			}
+		do
+			expect.truthy(not CheckHost.selftestNeeded({ p }))
+		end
+		expect.truthy(not CheckHost.selftestNeeded({}))
+	end)
+
 	test("T-119 parseArgs: none / --host / --host=<vm>; anything else is refused", function()
 		local o = CheckHost.parseArgs({})
 		assert(o)
