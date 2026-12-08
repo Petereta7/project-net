@@ -9618,3 +9618,38 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   a back-row receiver) + our bump press with / without, gameplay camera.
 - **Next (A):** R-231's re-run + T-212 part A's strip as soon as Studio is free; T-211 part A's captures; the Bots6 reach re-measure;
   Q-191 when answered.
+
+### R-231 — FIXED (live = offline; captured live switch-frame row 3 + mutant; the leftover sole depth is the charge pose's own -> Q-192) (Coder A)
+- **Pick:** A's order (10:27 PM line): R-231's live check first. It was BLOCKED (the human's own Play); Studio was in Edit now, so I re-claimed
+  it (25432d66).
+- **Session:** test spike, Play Solo, `sync_stamp --deep` stamp `25432d66...-20261208T064502Z`; stamp + Config / FloorGuard / HitStop /
+  JointWriter / PoseMath / TuneList / PoseGuard / SplitStepCue / AnimSource / BodyAnimator / CharacterController match (length + FNV-1a).
+  Input lock ON before the first drive, checked before every run, **OFF at the end (read back false)**; ShiftLock off for the runs, back to
+  true. No second "Server ready", no human lines in the console. Play stopped. One server line: `RootReport: ... fell back to the server
+  root after 6 bad reports` (my HumanoidRootPart teleports to the run start; expected).
+- **Where the live / offline gap came from (three things, none in the catch-up):**
+  1. **Rate clock.** Studio rendered at ~15 fps (window not in front) while the sim ran 60 Hz, so per-render deltas over the sim `dt` read
+     2200-3800 deg/s. Per sim step (PostSimulation) over the sim `dt` read 711-1008: that `dt` jitters 0.0125 / 0.0167 / 0.0208 against
+     BodyAnimator's clock (`PoseMath.animTick`: GameClock.localNow deltas). Per step over the wall-clock delta: **721-729 deg/s** worst, and
+     **718-724 deg/s** over a 3-step window, at 9 run phases (press at 0.80 .. 1.12 s); each step is ~12.0 deg = 720 x dt. The cap holds; the
+     1 % is my timestamps (PostSimulation's os.clock vs PreSimulation's localNow), not the joints. Animate's own run before the press: 1059-1288.
+  2. **The floor reference.** The rest sole sits **exactly on the floor top (-0.050 both feet)**. My blocked entry's guess (rest below the
+     floor top) was wrong. The left sole on the catch-up frames is pinned at **-0.070 = rest - SwingClear**, FloorGuard's want, as the rows say.
+  3. **The charge pose's own sink.** Jump held > 1 s **standing** (no run, no catch-up): both soles **-0.142** (flat foot), 0.092 under
+     the floor top. The right sole's live -0.135 .. -0.170 and the left's -0.072 .. -0.085 late in the hold are this pose's band, not the
+     switch. -> **Q-192** (floor-guard the JumpCharge hold, proposed: the Root rises 0.07 at full charge, no joint change).
+- **Captured-frame row (tests/ApproachCatchUp row 3):** three live frames (the last frame Animate's run drew alone, press + 1; our hold
+  draws from press + 2) at three run phases (left planted / right planted / left swinging), held as the Animator's pose under the hold, x 30 /
+  60 / 144: worst **720.00 deg/s**, deficit **0.000**, caught up at 0.10 / 0.17 / 0.13 s (60 fps); soles vs the rest sole **L -0.020, R
+  -0.092 / -0.084 / -0.118**. Live in Studio on the same switches: L -0.070 / R -0.135 .. -0.170 world = **L -0.020 / R -0.085 .. -0.120 vs the
+  rest sole -0.050**, the same numbers. Mutant in the row: no catch-up on the live frames -> **2399.77 deg/s**. Hand mutation (m4): the swing
+  raise x 0 -> row 3 fails (a live-frame sole 0.09-0.35 under its floor); reverted.
+- **Hip bob (R-231's "cap the Root rise rate if it shows"):** Root joint Y per sim step, 13 steps from the switch, 3 runs: rise at most **4.5
+  studs/s**, one run of three wobbles 0.13 stud (3 reversals), the other two only descend. The 14-16 studs/s figures are the dip's descent
+  (0.18-0.23 stud a step), not a bob. Not capped: no gameplay-camera strip this session (the window rendered at ~15 fps), so I left it at
+  numbers. If you want the cap anyway, it's one line next to the swing raise.
+- **Code:** tests only (`tests/ApproachCatchUp.spec.luau`: `press(..., live)` + `LIVE_SWITCH` + row 3). No src change. **Hash:** n/a
+  (nothing the sim reads; default 1cb2ec23).
+- **Checks:** `[check_all] PASS: all 7 checks` (184 s; `test_all: PASS 336 passed + 3458 cached + 1 unaffected + 3 pending = the plain
+  count (3798)`). WARN: the TASKS header is 23.7 KB (the Architect's file).
+- **Next (A):** A-246 (pace the upper body's unfold out of the tuck), then T-212 part A's owed Studio with / without.

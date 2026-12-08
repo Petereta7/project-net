@@ -2199,3 +2199,17 @@ delete tasks (or the decision) retag them.
   shot's own clock), and (b) `tuckTurns` takes the max over every joint (arms + Waist), not the legs only, with the A-157 unfold-before-touchdown
   check kept. If (b) can't fit on the tap, the arms' unfold rides into the Landing one-shot's first frames at <= 720 rather than snapping.
   Rows: the pending `A-243 upper body` row in SpikeFit goes live; A-157 / R-228 / A-239 rows re-run. Client pose only.
+
+### Q-192 — R-231 follow-up: the JumpCharge pose itself sinks both soles 0.09 under the floor top (standing, no run, no catch-up); FloorGuard covers the Run hold only. Floor-guard the charge too? (Coder A, 2026-12-07 PST)
+- **Measured live** (Studio Play Solo, test spike, synced 25432d66): standing still the rest sole sits exactly on the floor top (-0.050 both
+  feet). Jump held > 1 s standing (no run, so no catch-up and no swing): **both soles -0.142** (toe = heel, flat), 0.092 under the floor top.
+  The R-231 live switch numbers (left -0.061 .. -0.085, right -0.135 .. -0.170) are this pose's own band: offline from the captured live
+  frames (ApproachCatchUp row 3) the soles come out the same (L -0.020, R -0.084 .. -0.118 vs the rest sole), deficit 0.000 against
+  FloorGuard's want min(rest, the charge pose's own) - SwingClear. So the catch-up matches the rows, and the leftover sink comes from the Dip's
+  Root drop being deeper than its knee bend.
+- **Why ask:** R-231's bar ("sole >= floor - 0.02") can't hold while the charge pose's own soles sit at -0.09. Lifting them changes the
+  dip's look (0.07 higher at full charge, or more knee bend), and the Dip / HeelPlant keys were picked poses.
+- **Proposed:** extend FloorGuard to the JumpCharge hold (`FloorGuard.weight` true for JumpCharge on the ground), want = rest - 0.02: the Root
+  rises 0.07 at full charge, no joint changes, no rate cost (the raise is a Root offset; the descent stays the pose's). Rows: a standing
+  charge at 0 / 0.5 / 1.0 charge, soles >= rest - 0.02, with a mutant (guard off) at -0.09; ApproachCatchUp rows 2 / 3 re-run (the swing
+  want becomes rest - 0.02 for both feet). Client pose only, hash unchanged. Until you answer, R-231 stays as built.

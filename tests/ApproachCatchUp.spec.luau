@@ -16,10 +16,13 @@
 --      min(rest, the charge pose's own sole) - SwingClear every frame, the catch-up over by 0.30 s, then the left foot
 --      0.8 .. 1.2 ahead of the right (S3's plant) and the Root on the pose's own (no raise left); the Root's vertical speed printed; mutant: today's switch (no
 --      legCap / swing) breaks 720 deg/s and sinks a trailing toe.
+--   3. R-231: the same switch from three run frames captured live in Studio (LIVE_SWITCH), x 30 / 60 / 144: <= 720 deg/s,
+--      no sole under its floor, the catch-up over in the window; mutant: no catch-up breaks 720 on the live frames.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-07):
 --   (m1) JointWriter's legCap read from st.written (not st.drawn): row 2's rate fails (the run's first frame uncapped).
 --   (m2) the swing want = the rest sole (not min(rest, own)): row 2's end-Root row fails (the dip held 0.07 high).
 --   (m3) no Root raise (swing off, legCap on): row 2's soles fail on the trailing phases.
+--   (m4, R-231) JointWriter's swing raise x 0: row 3 fails (a live-frame sole 0.09-0.35 under its floor).
 
 local Config = require("../src/shared/Config") :: any
 local FloorGuard = require("../src/shared/FloorGuard")
@@ -146,7 +149,15 @@ end
 
 -- One press at run phase `phase0` (the run steps on from there at SPEED) at `fps`; `fixed` = the Q-189 catch-up on.
 -- `swingOn` false = legCap alone (mutant m3).
-local function press(phase0: number, fps: number, fixed: boolean, swingOn: boolean?): Result
+-- `live` (R-231) = a captured Studio run frame: the Animator's pose held under the hold (a stand-in for Animate's run
+-- going on), instead of RunCycle's run from `phase0`.
+local function press(
+	phase0: number,
+	fps: number,
+	fixed: boolean,
+	swingOn: boolean?,
+	live: { [string]: CFrame }?
+): Result
 	local capOn = true
 	local dt = 1 / fps
 	-- the smooth run (not the stepped one's held frames): a stand-in for Animate's run, which has no pops of its own
@@ -158,6 +169,12 @@ local function press(phase0: number, fps: number, fixed: boolean, swingOn: boole
 	assert(ANIM.PlayerHolds.JumpCharge, "JumpCharge is a player hold (PlayerHoldBlendIn)")
 	local phase = phase0
 	local function animate()
+		if live then
+			for _, name in PoseMath.Joints do
+				joints[name].Transform = live[name] or CFrame.identity
+			end
+			return
+		end
 		-- the Animator's run this frame (written before PreSimulation, as live)
 		for name, cf in transformsOf((PoseMath.clampPose(RunCycle.pose(phase, params, G)))) do
 			joints[name].Transform = cf
@@ -233,6 +250,48 @@ local function press(phase0: number, fps: number, fixed: boolean, swingOn: boole
 end
 
 local PHASES = { 0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75 } -- RunCycle's phase: 2 steps a cycle
+
+-- R-231: three live switch frames (Studio Play Solo, test spike, 2026-12-07 22:5x PST, synced 25432d66; 16 studs/s sprint,
+-- Jump pressed through InputInject at 0.80 / 0.92 / 1.04 s): each joint's Transform on the last frame Animate's run drew
+-- alone (the press frame + 1; our hold draws from the next), read in PostSimulation. {x, y, z, rx, ry, rz} =
+-- position + CFrame.Angles. Run phases: the left foot planted (a), the right planted (b), the left swinging forward (c).
+local LIVE_SWITCH: { [string]: { [string]: { number } } } = {
+	a = {
+		Root = { -0.0443, 0.0722, 0.0036, -0.21504, 0.14952, 0.00309 },
+		LeftHip = { 0, 0, 0, -0.28161, 0.23296, -0.04116 },
+		LeftKnee = { 0, 0, 0, -0.27833, -0.06272, 0.06002 },
+		LeftAnkle = { 0, 0, 0, -0.26491, 0.00700, -0.11765 },
+		RightHip = { 0, 0, 0, 1.23293, 0.11420, 0.06146 },
+		RightKnee = { 0, 0, 0, -1.74735, -0.18601, -0.08241 },
+		RightAnkle = { 0, 0, 0, -0.09295, -0.04523, 0.01331 },
+	},
+	b = {
+		Root = { -0.0496, -0.1111, 0.0102, -0.16290, 0.00014, -0.02401 },
+		LeftHip = { 0, 0, 0, 0.17903, 0.11008, -0.01292 },
+		LeftKnee = { 0, 0, 0, -2.18493, -0.03248, 0.04711 },
+		LeftAnkle = { 0, 0, 0, -0.20322, 0.00199, -0.13168 },
+		RightHip = { 0, 0, 0, 0.70512, 0.07046, -0.02525 },
+		RightKnee = { 0, 0, 0, -0.53863, -0.05557, -0.02790 },
+		RightAnkle = { -0.0079, -0.0083, 0.0034, -0.00870, 0.01875, 0.04705 },
+	},
+	c = {
+		Root = { 0.0039, 0.0717, 0.0019, -0.14586, -0.09190, -0.00435 },
+		LeftHip = { 0, 0, 0, 1.08078, -0.02789, -0.07860 },
+		LeftKnee = { 0, 0, 0, -1.81229, 0.16291, 0.08588 },
+		LeftAnkle = { 0, 0, 0, -0.14746, 0.02084, -0.19302 },
+		RightHip = { 0, 0, 0, -0.23691, -0.06195, -0.05758 },
+		RightKnee = { 0, 0, 0, -0.34256, 0.12255, 0.09901 },
+		RightAnkle = { 0, 0, 0, -0.22148, 0.04869, -0.07377 },
+	},
+}
+
+local function liveFrame(key: string): { [string]: CFrame }
+	local t = {}
+	for name, v in LIVE_SWITCH[key] do
+		t[name] = CFrame.new(v[1], v[2], v[3]) * CFrame.Angles(v[4], v[5], v[6])
+	end
+	return t
+end
 
 return function(test)
 	test("T-211 Q-189 row 1: FloorGuard.raiseTo lifts the Root to each leg's own floor", function()
@@ -334,5 +393,50 @@ return function(test)
 		print(
 			`[T-211 Q-189 row 2] mutant @60 (cap, no Root raise): worst sole {fmt(capOnly)} under its floor`
 		)
+	end)
+
+	test("R-231 row 3: the switch from three captured live run frames x 30 / 60 / 144", function()
+		local fails = {}
+		for _, key in { "a", "b", "c" } do
+			for _, fps in { 30, 60, 144 } do
+				local r = press(0, fps, true, true, liveFrame(key))
+				local tag = `live {key} {fps} fps`
+				if r.worstRate > RATE_MAX + 1e-2 then
+					table.insert(
+						fails,
+						`{tag}: {r.worstJoint} {fmt(r.worstRate)} deg/s at t {fmt(r.worstAt)}`
+					)
+				end
+				if r.deficit > 1e-3 then
+					table.insert(fails, `{tag}: a sole {string.format("%.3f", r.deficit)} under its floor`)
+				end
+				if r.endAt == nil then
+					table.insert(fails, `{tag}: the catch-up never ended in {WINDOW} s`)
+				end
+				if fps == 60 then
+					print(
+						`[R-231 row 3] live {key} 60 fps: worst {r.worstJoint} {fmt(r.worstRate)} deg/s at t {fmt(
+							r.worstAt
+						)}; soles L {string.format("%.3f", r.leftLow)} R {string.format(
+							"%.3f",
+							r.rightLow
+						)} vs rest (deficit {string.format("%.3f", r.deficit)}); Root {fmt(r.rootSpeed)} studs/s; caught up at {if r.endAt
+							then fmt(r.endAt)
+							else "-"} s`
+					)
+				end
+			end
+		end
+		expect.equal(#fails, 0, table.concat(fails, "; "))
+		-- mutant: the same live frames with today's switch (no catch-up, no swing lift) break 720 deg/s
+		local worst = 0
+		for _, key in { "a", "b", "c" } do
+			worst = math.max(worst, press(0, 60, false, true, liveFrame(key)).worstRate)
+		end
+		expect.truthy(
+			worst > RATE_MAX,
+			`no-catch-up mutant on the live frames: {fmt(worst)} deg/s should break 720`
+		)
+		print(`[R-231 row 3] mutant @60 (no catch-up) on the live frames: worst {fmt(worst)} deg/s`)
 	end)
 end
