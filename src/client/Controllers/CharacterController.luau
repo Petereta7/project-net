@@ -174,6 +174,7 @@ local function send(
 )
 	predictStamina() -- R-040: step the prediction with the state sent until now, before it changes
 	sentSprinting = sprinting
+	CameraController:SetSprinting(sprinting) -- T-255 part C: the sprint FOV follows what we tell the server
 	sentRecharging = recharging
 	sentStance = stance
 	sentBlocking = ActionController:IsBlockHeld()

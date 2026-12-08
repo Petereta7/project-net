@@ -189,6 +189,81 @@ function CameraMath.fovPunch(baseFov: number, age: number, power: number, scale:
 	return baseFov + amount * env
 end
 
+-- T-255 part C: Back out easing (Roblox EasingStyle.Back, Out) at a in 0..1 with overshoot `s`: 0 at 0, 1 at 1, past
+-- 1 in between (the overshoot). Outside 0..1 clamped.
+function CameraMath.backOut(a: number, s: number): number
+	local u = math.clamp(a, 0, 1) - 1
+	return 1 + (s + 1) * u * u * u + s * u * u
+end
+
+-- T-255 part C: the walk / sprint FOV the player's `setting` gives: the setting walking, setting - SprintFovDrop
+-- sprinting (never below 1 degree). `tune` overrides Config.Camera (specs only).
+function CameraMath.targetFov(setting: number, sprinting: boolean, tune: any?): number
+	local c = tune or Config.Camera
+	return if sprinting then math.max(setting - c.SprintFovDrop, 1) else setting
+end
+
+-- T-255 part C: the drawn base FOV's tween state. `from` -> `to` over FovTween s from `start` (os.clock); `setting` is
+-- the FieldOfView setting the track last saw.
+export type FovTrack = { from: number, to: number, start: number, setting: number }
+
+function CameraMath.newFovTrack(setting: number, now: number): FovTrack
+	return { from = setting, to = setting, start = now, setting = setting }
+end
+
+-- T-255 part C: the base FOV at `now`, stepping `track`. A walk <-> sprint change starts a Back-out tween from the
+-- value drawn now (so a change mid-tween never jumps); a change of the setting itself snaps (the T-042 "applied live").
+-- The aim ray takes this value (the T-189 punch goes on top for drawing only). `tune` overrides Config.Camera.
+function CameraMath.fovTrack(
+	track: FovTrack,
+	setting: number,
+	sprinting: boolean,
+	now: number,
+	tune: any?
+): number
+	local c = tune or Config.Camera
+	local function at(t: number): number
+		local d = c.FovTween
+		local a = if d > 0 then (t - track.start) / d else 1
+		if a >= 1 then
+			return track.to
+		end
+		return track.from + (track.to - track.from) * CameraMath.backOut(a, c.BackOvershoot)
+	end
+	local target = CameraMath.targetFov(setting, sprinting, c)
+	if setting ~= track.setting then
+		track.from, track.to, track.start, track.setting = target, target, now, setting
+	elseif target ~= track.to then
+		track.from, track.to, track.start = at(now), target, now
+	end
+	return at(now)
+end
+
+-- T-255 part C: one frame of the walk bob: the offset (studs, camera yaw frame: x right, y up) `dt` s on from `offset`
+-- at time `t`. Moving: eased toward (Amp cos(Rate t), Amp |sin(Rate t)|, 0) x `scale` by 1 - (1 - Ease)^(60 dt);
+-- stopped: x StopKeep^(60 dt). `scale` <= 0 (Screen effects 0 %) or NaN: no bob at all. `tune` overrides
+-- Config.Camera.Bob.
+function CameraMath.bobStep(
+	offset: Vector3,
+	t: number,
+	dt: number,
+	moving: boolean,
+	scale: number,
+	tune: any?
+): Vector3
+	local b = tune or Config.Camera.Bob
+	if not (scale > 0) then
+		return Vector3.zero
+	end
+	local frames = math.max(dt, 0) * 60
+	if moving then
+		local target = Vector3.new(b.Amp * math.cos(b.Rate * t), b.Amp * math.abs(math.sin(b.Rate * t)), 0)
+			* math.min(scale, 1)
+		return offset + (target - offset) * (1 - (1 - b.Ease) ^ frames)
+	end
+	return offset * b.StopKeep ^ frames
+end
+
 -- T-189 part C: the Screen effects setting (0..100 %) as a 0..1 scale on every kick, shake and FOV punch. Not a
 -- number (an old save, a missing key) -> 1 (the default 100 %); NaN -> 0.
 function CameraMath.screenScale(setting: any): number

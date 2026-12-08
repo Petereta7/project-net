@@ -1174,7 +1174,7 @@ local Config = {
 		ZoomFactor = 1.15, -- T-039 TUNE, each wheel notch multiplies (out) / divides (in) the distance by this (was ZoomStep 2)
 		MinZoomStep = 1, -- T-039, studs: a wheel notch always moves the camera at least this far
 		FocusHeight = 2, -- T-028 TUNE, studs: focus = root position + (0, this, 0)
-		ShoulderRight = 1.5, -- T-028 TUNE, studs the camera sits right of the focus (over the shoulder)
+		ShoulderRight = 1.75, -- T-255 part C (was 1.5, T-028), studs the camera sits right of the focus (over the shoulder)
 		MaxPitch = 80, -- T-028 TUNE, degrees up / down
 		YawDegreesPerPixel = 0.36, -- T-028 TUNE, Roblox default camera rate (0.002 pi rad / px)
 		PitchDegreesPerPixel = 0.27, -- T-028 TUNE, Roblox default camera rate (0.0015 pi rad / px)
@@ -1194,6 +1194,23 @@ local Config = {
 			PitchDeg = 1.2, -- T-162 TUNE, degrees the view tips down at charge 1 (the spike hits down)
 			RollDeg = 0.5, -- T-162 TUNE, degrees of roll at charge 1 (toward the hitting arm)
 			Decay = 0.12, -- T-162 TUNE, s from full kick to none
+		},
+		-- T-255 part C: sprint FOV. The FieldOfView setting is the walking FOV (default 80); sprinting draws setting -
+		-- SprintFovDrop, and every change of walk <-> sprint tweens over FovTween s with Back out (Roblox's EasingStyle.Back,
+		-- overshoot BackOvershoot). A change of the setting itself applies at once. The aim ray uses this drawn base FOV
+		-- (never the T-189 punch on top).
+		SprintFovDrop = 10, -- T-255 part C, degrees
+		FovTween = 0.5, -- T-255 part C, s
+		BackOvershoot = 1.70158, -- T-255 part C, the Back easing's s (Roblox / Penner default)
+		-- T-255 part C: walk bob (cosmetic, local): while moving the camera's focus offset (in the camera's yaw frame: x
+		-- right, y up) eases toward (Amp cos(Rate t), Amp |sin(Rate t)|, 0) by Ease of the gap per 60 fps frame; stopped, it
+		-- shrinks x StopKeep per 60 fps frame (both frame-rate free: 1 - (1 - Ease)^(60 dt), StopKeep^(60 dt)). x the
+		-- Screen effects setting (0 % = off). Translation only: the aim direction never changes.
+		Bob = {
+			Amp = 0.25, -- T-255 part C, studs
+			Rate = 5, -- T-255 part C, rad/s
+			Ease = 0.25, -- T-255 part C, share of the gap closed per 60 fps frame while moving
+			StopKeep = 0.75, -- T-255 part C, share kept per 60 fps frame when stopped
 		},
 	},
 
@@ -1666,7 +1683,7 @@ local Config = {
 			-- T-042 Camera tab
 			MouseSensitivity = 1, -- T-042, multiplies Camera.YawDegreesPerPixel / PitchDegreesPerPixel
 			InvertY = false, -- T-042, mouse up looks down
-			FieldOfView = 70, -- T-042, degrees, Camera.FieldOfView
+			FieldOfView = 80, -- T-255 part C (was 70, T-042), degrees: the walking FOV (sprint = this - Camera.SprintFovDrop)
 			StartZoom = 12, -- T-042, studs, camera distance on start (= Camera.Distance; the wheel zooms from here)
 			-- T-042 Graphics tab (client-local)
 			Shadows = true, -- T-042, Lighting.GlobalShadows

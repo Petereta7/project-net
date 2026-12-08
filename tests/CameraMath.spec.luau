@@ -451,4 +451,178 @@ return function(test)
 		expect.equal(CameraMath.landTrauma("Set", 1, 1), 0, "not a spike")
 		expect.equal(CameraMath.landTrauma(nil, 1, 1), 0, "no touch")
 	end)
+
+	-- T-255 part C: the camera numbers from the SPIKED client data pass.
+	test("T-255 C: shoulder 1.75, FOV setting 80 walking, sprint = setting - 10, tween 0.5 s", function()
+		expect.equal(Config.Camera.ShoulderRight, 1.75)
+		expect.equal(Config.Settings.Defaults.FieldOfView, 80)
+		expect.equal(Config.Camera.SprintFovDrop, 10)
+		expect.equal(Config.Camera.FovTween, 0.5)
+		expect.equal(CameraMath.targetFov(80, false), 80)
+		expect.equal(CameraMath.targetFov(80, true), 70)
+		expect.equal(CameraMath.targetFov(5, true), 1, "never below 1 degree")
+	end)
+
+	test("T-255 C: backOut is 0 at 0, 1 at 1, overshoots past 1 in between (Roblox Back out)", function()
+		local s = Config.Camera.BackOvershoot
+		expect.near(CameraMath.backOut(0, s), 0, 1e-9)
+		expect.near(CameraMath.backOut(1, s), 1, 1e-9)
+		expect.near(CameraMath.backOut(-1, s), 0, 1e-9, "clamped below")
+		expect.near(CameraMath.backOut(2, s), 1, 1e-9, "clamped above")
+		local peak = 0
+		for i = 1, 99 do
+			peak = math.max(peak, CameraMath.backOut(i / 100, s))
+		end
+		-- Penner's Back out with s = 1.70158 peaks at ~1.1 (10 % overshoot)
+		expect.truthy(peak > 1.09 and peak < 1.11, `peak {peak}`)
+		expect.near(CameraMath.backOut(0.5, s), 1 + (s + 1) * -0.125 + s * 0.25, 1e-9)
+	end)
+
+	-- steps a track at `fps` from t0 for `secs` s; returns the per-frame values (frame k at t0 + k / fps)
+	local function runFov(track, fps, t0, secs, setting, sprintFrom)
+		local out = {}
+		for k = 0, math.floor(secs * fps + 0.5) do
+			local t = t0 + k / fps
+			out[k] = CameraMath.fovTrack(track, setting, t >= sprintFrom, t)
+		end
+		return out
+	end
+
+	test(
+		"T-255 C: sprint start tweens 80 -> 70 in 0.5 s with Back out, the same at 30 / 60 / 144 fps",
+		function()
+			local s = Config.Camera.BackOvershoot
+			for _, fps in { 30, 60, 144 } do
+				local track = CameraMath.newFovTrack(80, 0)
+				local v = runFov(track, fps, 0, 1.0, 80, 0.2)
+				local press = math.ceil(0.2 * fps - 1e-9) -- the first frame at or after the sprint start
+				expect.equal(v[press - 1], 80, `{fps} fps: walking until the press`)
+				expect.near(v[press], 80, 1e-9, `{fps} fps: the tween starts at the drawn value (no jump)`)
+				local undershoot = 80
+				for k = press, #v do
+					local t = k / fps
+					local tp = press / fps
+					local want = if t - tp >= 0.5 then 70 else 80 - 10 * CameraMath.backOut((t - tp) / 0.5, s)
+					expect.near(v[k], want, 1e-9, `{fps} fps frame {k}`)
+					undershoot = math.min(undershoot, v[k])
+				end
+				expect.truthy(undershoot < 69.2, `{fps} fps: Back out passes 70 (min {undershoot})`)
+				expect.equal(v[#v], 70, `{fps} fps: settled at setting - 10`)
+			end
+		end
+	)
+
+	test(
+		"T-255 C: a walk <-> sprint change mid-tween starts from the drawn value (no jump), -3..+3 frames",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				for off = -3, 3 do
+					local track = CameraMath.newFovTrack(80, 0)
+					local stopAt = 0.25 + off / fps -- sprint 0 .. stopAt, then walk again
+					local prev: number? = nil
+					local maxStep = 0
+					for k = 0, math.floor(1.5 * fps) do
+						local t = k / fps
+						local v = CameraMath.fovTrack(track, 80, t < stopAt, t)
+						if prev then
+							maxStep = math.max(maxStep, math.abs(v - prev))
+						end
+						prev = v
+					end
+					-- Back out's steepest slope is at its start: (3 (s + 1) - 2 s) = 4.70 x the gap (<= 11 deg with the overshoot)
+					-- / 0.5 s ~ 103 deg/s; a restart from the target instead of the drawn value would jump ~10 deg in one frame
+					expect.truthy(maxStep <= 110 / fps + 1e-6, `{fps} fps off {off}: max step {maxStep}`)
+					expect.equal(prev, 80, `{fps} fps off {off}: back at the walking FOV`)
+				end
+			end
+		end
+	)
+
+	test("T-255 C: changing the FOV setting snaps (no tween), walking or sprinting", function()
+		local track = CameraMath.newFovTrack(80, 0)
+		expect.equal(CameraMath.fovTrack(track, 80, false, 0.1), 80)
+		expect.equal(CameraMath.fovTrack(track, 90, false, 0.2), 90, "walking")
+		expect.equal(
+			CameraMath.fovTrack(track, 90, true, 1.0),
+			90,
+			"the sprint tween starts at the drawn value"
+		)
+		expect.equal(CameraMath.fovTrack(track, 90, true, 2.0), 80, "settled")
+		expect.equal(CameraMath.fovTrack(track, 60, true, 2.1), 50, "sprinting: snaps to setting - 10")
+	end)
+
+	-- steps the bob at `fps` for `secs` s from rest; `moveUntil` = when the character stops
+	local function runBob(fps, secs, moveUntil, scale)
+		local o = Vector3.zero
+		local samples = {}
+		for k = 1, math.floor(secs * fps + 0.5) do
+			local t = k / fps
+			o = CameraMath.bobStep(o, t, 1 / fps, t <= moveUntil, scale)
+			samples[k] = { t = t, o = o }
+		end
+		return samples
+	end
+
+	test(
+		"T-255 C: walk bob follows (0.25 cos 5t, 0.25 |sin 5t|, 0), frame-rate free at 30 / 60 / 144",
+		function()
+			local b = Config.Camera.Bob
+			expect.equal(b.Amp, 0.25)
+			expect.equal(b.Rate, 5)
+			expect.equal(b.Ease, 0.25)
+			expect.equal(b.StopKeep, 0.75)
+			local at2: { [number]: Vector3 } = {}
+			for _, fps in { 30, 60, 144 } do
+				local samples = runBob(fps, 2, math.huge, 1)
+				for _, sm in samples do
+					expect.truthy(math.abs(sm.o.X) <= 0.25 + 1e-9, `{fps} fps x {sm.o.X}`)
+					expect.truthy(sm.o.Y >= -1e-9 and sm.o.Y <= 0.25 + 1e-9, `{fps} fps y {sm.o.Y}`)
+					expect.near(sm.o.Z, 0, 1e-12)
+				end
+				at2[fps] = samples[#samples].o
+			end
+			-- the same 2 s of walking lands within 0.03 studs at every frame rate (the eased lag is per second, not per frame)
+			expect.truthy((at2[30] - at2[144]).Magnitude < 0.03, `30 vs 144 {(at2[30] - at2[144]).Magnitude}`)
+			expect.truthy(
+				(at2[60] - at2[144]).Magnitude < 0.015,
+				`60 vs 144 {(at2[60] - at2[144]).Magnitude}`
+			)
+			-- and it follows the target: within 0.1 stud of (0.25 cos 5t, 0.25 |sin 5t|) after settling (lag ~ 3 frames)
+			local t = 2
+			local target = Vector3.new(0.25 * math.cos(5 * t), 0.25 * math.abs(math.sin(5 * t)), 0)
+			expect.truthy((at2[60] - target).Magnitude < 0.1, `lag {(at2[60] - target).Magnitude}`)
+		end
+	)
+
+	test("T-255 C: stopping shrinks the bob x 0.75 a 60 fps frame at any frame rate", function()
+		for _, fps in { 30, 60, 144 } do
+			local o = Vector3.new(0.2, 0.1, 0)
+			for _ = 1, fps do -- 1 s stopped
+				o = CameraMath.bobStep(o, 0, 1 / fps, false, 1)
+			end
+			expect.vecNear(o, Vector3.new(0.2, 0.1, 0) * 0.75 ^ 60, 1e-9)
+			local half = CameraMath.bobStep(Vector3.new(0.2, 0, 0), 0, 0.5, false, 1)
+			expect.near(half.X, 0.2 * 0.75 ^ 30, 1e-9, `{fps}: 0.5 s in one step`)
+		end
+	end)
+
+	test("T-255 C: Screen effects scales the bob; 0 % (or NaN) turns it off at once", function()
+		local full = runBob(60, 2, math.huge, 1)
+		local halfS = runBob(60, 2, math.huge, 0.5)
+		expect.vecNear(halfS[#halfS].o, full[#full].o * 0.5, 1e-9)
+		expect.vecNear(CameraMath.bobStep(Vector3.new(0.2, 0.2, 0), 1, 1 / 60, true, 0), Vector3.zero, 0)
+		expect.vecNear(CameraMath.bobStep(Vector3.new(0.2, 0.2, 0), 1, 1 / 60, true, 0 / 0), Vector3.zero, 0)
+	end)
+
+	test("T-255 C: the bob is a translation: the cursor ray through any pixel keeps its direction", function()
+		local frame = CFrame.lookAt(Vector3.new(0, 7, 12), Vector3.new(0, 5, 0))
+		local bobbed = frame + CameraMath.rotation(0, 0):VectorToWorldSpace(Vector3.new(0.25, 0.2, 0))
+		for _, px in { { 400, 300 }, { 0, 0 }, { 799, 599 } } do
+			expect.vecNear(
+				CameraMath.viewportRay(bobbed, 70, Vector2.new(800, 600), px[1], px[2]),
+				CameraMath.viewportRay(frame, 70, Vector2.new(800, 600), px[1], px[2]),
+				1e-9
+			)
+		end
+	end)
 end

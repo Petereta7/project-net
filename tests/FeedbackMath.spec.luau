@@ -488,8 +488,10 @@ return function(test)
 			(FeedbackMath.impactTier("Spike", 128, "perfect", true, 500) :: FeedbackMath.ImpactTier).visible,
 			"own: never culled"
 		)
-		-- floor = 24 x 2 d tan(35 deg) / 1080 studs: at 80 studs 2.489 > 4 x 0.6 = 2.4
-		local floor80 = 24 * 2 * 80 * math.tan(math.rad(35)) / 1080
+		-- floor = 24 x 2 d tan(fov / 2) / 1080 studs at the default FOV setting (T-255 part C: 80, was 70): at 80 studs
+		-- 2.983 (2.489 at 70) > 4 x 0.6 = 2.4
+		local floor80 = 24 * 2 * 80 * math.tan(math.rad(Config.Settings.Defaults.FieldOfView / 2)) / 1080
+		expect.near(floor80, 2.983465, 1e-5, "the 80-degree reference camera")
 		local far = FeedbackMath.impactTier("Spike", 128, nil, false, 80) :: FeedbackMath.ImpactTier
 		expect.near(far.size, floor80, 1e-9, "a far remote burst keeps 24 px")
 		local setFar = FeedbackMath.impactTier("Set", 30, nil, false, 80) :: FeedbackMath.ImpactTier

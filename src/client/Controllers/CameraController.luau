@@ -20,7 +20,7 @@
 --     top-left of the 3D view, not shifted by the top-bar inset, which is what ViewportPointToRay takes
 --     (ScreenPointToRay is the inset-corrected variant for GUI coordinates).
 --   * T-042 settings: MouseSensitivity / InvertY scale the mouse rates (CameraMath.settingsRates); FieldOfView is set
---     on the camera; StartZoom is the distance on start, and changing it in the menu moves the camera there at once.
+--     on the camera (T-255 part C: as the walking FOV; sprinting tweens to it - Camera.SprintFovDrop, 0.5 s Back); StartZoom is the distance on start, and changing it in the menu moves the camera there at once.
 --   * Mouse wheel zooms multiplicatively (CameraMath.zoom: ZoomFactor per notch, >= MinZoomStep, MinZoom..MaxZoom).
 --   * Position = CameraMath.desiredPosition, pulled in front of obstacles by a ray from the focus (every character via
 --     the ray's collision group, T-219; player characters and the hitbox visuals also excluded; the ball / landing
@@ -40,6 +40,9 @@
 -- T-245: it also captures the mouse (CameraMath.mouseRule): LockCurrentPosition + icon hidden with shift lock off (no
 -- button held), LockCenter kept with shift lock on, so the wheel gets mouse deltas in the published client; released
 -- the frame after the wheel closes (call or forced close).
+--
+-- T-255 part C: the walk bob (CameraMath.bobStep) moves the aim camera's focus while the character moves, x Screen
+-- effects; translation only (the aim direction and GetAim never change).
 --
 -- T-162: CameraController:Kick(charge) on our spike contact: the aim camera adds CameraMath.kick (a small rotation that
 -- eases out over Config.Camera.Kick.Decay s), x ClientSettings "ScreenEffects" (T-189 part C; it replaced the CameraKick
@@ -104,6 +107,14 @@ local fovAt: number? = nil -- T-189 part C: os.clock() of our last spike (the FO
 local fovPower = 0 -- T-189 part C: that spike's power 0..1
 local pushAt: number? = nil -- T-189 part C: os.clock() of our last stuff / hard dig (CameraMath.pushKick)
 local pushDeg = 0 -- T-189 part C: that push's full angle (degrees)
+local sprinting = false -- T-255 part C: CharacterController's sent sprint state (CameraController:SetSprinting)
+local fovTrack: CameraMath.FovTrack? = nil -- T-255 part C: the walk / sprint FOV tween (CameraMath.fovTrack)
+local baseFov: number? = nil -- T-255 part C: the base FOV drawn this frame (no punch); GetAim casts at it
+local bob = Vector3.zero -- T-255 part C: the walk bob's focus offset (CameraMath.bobStep), camera yaw frame
+-- T-255 part C: Config.Camera / Camera.Bob with the TuneList timings read at use time (reused tables, filled per frame)
+local fovTune =
+	{ SprintFovDrop = CAM.SprintFovDrop, FovTween = CAM.FovTween, BackOvershoot = CAM.BackOvershoot }
+local bobTune = { Amp = CAM.Bob.Amp, Rate = CAM.Bob.Rate, Ease = CAM.Bob.Ease, StopKeep = CAM.Bob.StopKeep }
 local effects: { CFrame } = {} -- T-189 part C: this frame's cosmetic rotations (reused; CameraMath.compose)
 local kickFreeFrame: CFrame? = nil -- T-187 item 3: that frame before the kick (GetAim casts from it)
 -- T-068: Stillpoint map view: the camera tweens from `from` to `to` over `tween` s (os.clock), cursor free; nil = normal.
@@ -266,14 +277,25 @@ local function step(dt: number)
 	local mode =
 		CameraMath.cameraMode(external ~= nil, InputController:IsInputLocked(), mapView ~= nil, spectating())
 	trauma = CameraMath.decayTrauma(trauma, dt)
+	local now = os.clock() -- one read per frame: the FOV tween, the punch, the bob and the kicks
+	-- T-255 part C: the base FOV = the setting walking, setting - SprintFovDrop sprinting (aim camera only), tweened
+	-- with Back out (CameraMath.fovTrack). GetAim casts at this base.
+	local fov = ClientSettings.get("FieldOfView")
+	local base = camera.FieldOfView
+	if type(fov) == "number" then
+		local track = fovTrack or CameraMath.newFovTrack(fov, now)
+		fovTrack = track
+		fovTune.FovTween = Tune.get("Camera.FovTween")
+		base = CameraMath.fovTrack(track, fov, sprinting and mode == "aim", now, fovTune)
+	end
+	baseFov = base
 	-- T-189 part C: the FOV punch widens the aim camera only (never zooms in; GetAim keeps the base FOV); any other
-	-- camera mode ends it at once and restores the player's FOV.
+	-- camera mode ends it at once and restores the base FOV.
+	local drawnFov = base
 	local punchAt = fovAt
 	if punchAt then
-		local fov = ClientSettings.get("FieldOfView")
-		local base = if type(fov) == "number" then fov else camera.FieldOfView
-		local age = os.clock() - punchAt
-		local f = CameraMath.fovPunch(
+		local age = now - punchAt
+		drawnFov = CameraMath.fovPunch(
 			base,
 			age,
 			fovPower,
@@ -281,11 +303,11 @@ local function step(dt: number)
 		)
 		if mode ~= "aim" or age >= Config.CameraFeel.Fov.Rise + Config.CameraFeel.Fov.Fall then
 			fovAt = nil
-			f = base
+			drawnFov = base
 		end
-		if camera.FieldOfView ~= f then
-			camera.FieldOfView = f
-		end
+	end
+	if camera.FieldOfView ~= drawnFov then
+		camera.FieldOfView = drawnFov
 	end
 	local ext = external
 	if mode == "external" and ext then
@@ -336,7 +358,16 @@ local function step(dt: number)
 		camera.Focus = CFrame.new(root.Position)
 		return
 	end
-	local focus = root.Position + Vector3.new(0, CAM.FocusHeight, 0)
+	local scale = CameraMath.screenScale(ClientSettings.get("ScreenEffects"))
+	-- T-255 part C: the walk bob moves the focus (and so the camera) in the camera's yaw frame; translation only, the
+	-- aim direction never changes. x Screen effects (0 % = off).
+	local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid")
+	local moving = humanoid ~= nil and humanoid.MoveDirection.Magnitude > 0
+	bobTune.Rate = Tune.get("Camera.Bob.Rate")
+	bob = CameraMath.bobStep(bob, now, dt, moving, scale, bobTune)
+	local focus = root.Position
+		+ Vector3.new(0, CAM.FocusHeight, 0)
+		+ CameraMath.rotation(yaw, 0):VectorToWorldSpace(bob)
 	local desired = CameraMath.desiredPosition(focus, yaw, pitch, distance, CAM.ShoulderRight)
 	refreshRayFilter()
 	local hit = Workspace:Raycast(focus, desired - focus, rayParams)
@@ -355,8 +386,6 @@ local function step(dt: number)
 	end
 	-- T-187 item 3 / T-189 part C: every cosmetic rotation goes on top of the unshaken frame, and GetAim reads the
 	-- unshaken one (CameraMath.compose): the spike kick (T-162), the push kick, the shake; all x Screen effects.
-	local now = os.clock()
-	local scale = CameraMath.screenScale(ClientSettings.get("ScreenEffects"))
 	table.clear(effects)
 	local kicked = kickAt
 	if kicked then
@@ -494,6 +523,12 @@ function CameraController:Impact(
 	end
 end
 
+-- T-255 part C: CharacterController's sprint state (what it last sent the server): the aim camera's FOV tweens to the
+-- setting - Camera.SprintFovDrop while true, back to the setting while false (CameraMath.fovTrack).
+function CameraController:SetSprinting(on: boolean)
+	sprinting = on
+end
+
 -- T-189 part C: shake from something near us (a big spike landing within CameraFeel.Trauma.KillNearDistance).
 function CameraController:AddTrauma(amount: number)
 	trauma = CameraMath.addTrauma(trauma, amount)
@@ -531,10 +566,9 @@ function CameraController:GetAim(): Vector3
 	local cursorRay: Vector3? = nil
 	if camera and not locked and not shiftLock and CAM.LockMouse then
 		local mouse = UserInputService:GetMouseLocation()
-		local fov = ClientSettings.get("FieldOfView")
 		cursorRay = CameraMath.viewportRay(
 			CameraMath.aimFrame(camera.CFrame, writtenFrame, kickFreeFrame),
-			if type(fov) == "number" then fov else camera.FieldOfView,
+			baseFov or camera.FieldOfView, -- T-255 part C: the drawn walk / sprint FOV, never the punch
 			camera.ViewportSize,
 			mouse.X,
 			mouse.Y

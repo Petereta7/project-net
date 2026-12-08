@@ -2706,3 +2706,46 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Hash:** check_all flagged the Config / TuneList change as unmeasured, so I measured it. `lune run tools/default_hash` gave **bfbf7249** (unchanged; inputs daa0381f7835).
 - **Not mine:** `docs/research/library/gamefeel-cases/our_build.md` still says the serve press fires "the tick and the flash" (Architect's doc).
 - **Next (C):** T-255 part C.
+
+### T-255 part C slice 1 — DONE: camera (shoulder 1.75, walk / sprint FOV 80 / 70 with a 0.5 s Back tween, walk bob) (Coder C)
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks**. The first full run failed on 2 rows (both fixed, below); the rerun used the cache plus the affected set: 452 passed + 3489 cached = 3946, 5 pending. `lune run tools/default_hash` gave **bfbf7249** (unchanged; inputs ca394f706bc0). That is expected: this is client camera only.
+- **Config:**
+  - `Camera.ShoulderRight` 1.5 → **1.75**.
+  - `Settings.Defaults.FieldOfView` 70 → **80**. The setting is now the walking FOV.
+  - New: `Camera.SprintFovDrop` 10, `Camera.FovTween` 0.5, `Camera.BackOvershoot` 1.70158, and `Camera.Bob` { Amp 0.25, Rate 5, Ease 0.25, StopKeep 0.75 }.
+  - TuneList: `Camera.FovTween` and `Camera.Bob.Rate` (CameraController reads both with Tune.get at use time).
+  - Settings save only the keys a player edited. A player who never moved the FOV slider gets 80; a saved FieldOfView stays as it was.
+- **Pure helpers (CameraMath):**
+  - `backOut`: Roblox Back out easing.
+  - `targetFov`: the setting when walking, setting − 10 when sprinting, never below 1°.
+  - `newFovTrack` / `fovTrack`: a walk ↔ sprint change tweens from the FOV drawn now, so a change mid-tween never jumps. A change of the setting itself snaps at once (as T-042 did).
+  - `bobStep`: frame-rate free; it eases toward (0.25 cos 5t, 0.25 |sin 5t|, 0) at 1 − 0.75^(60 dt) while moving and shrinks × 0.75^(60 dt) when stopped. It is scaled by Screen effects, and 0 % or NaN turns it off.
+- **Wiring:**
+  - CameraController steps the FOV track every frame. Sprint counts only in the aim camera mode. The T-189 punch draws on top of this base.
+  - **GetAim casts the cursor ray at the drawn base FOV** (it used the raw setting), so the free-cursor aim stays true while the sprint FOV changes.
+  - The bob moves the focus in the camera's yaw frame (x right, y up), before the obstacle ray. It is a translation only, so the aim direction never changes.
+  - CharacterController's `send` calls the new `CameraController:SetSprinting(sprinting)`. Sprint FOV therefore follows exactly the sprint state we send the server, including every exit (stance, recharge, stamina lock, death).
+  - "Moving" means `Humanoid.MoveDirection.Magnitude > 0`.
+- **Rows (`tests/CameraMath.spec`, 9 new):**
+  - The Config values.
+  - backOut: its end points, clamping, and the ~10 % overshoot.
+  - Sprint start: 80 → 70 frame by frame against the closed form at 30 / 60 / 144 fps, with the overshoot past 70 and settling at 70.
+  - A walk ↔ sprint toggle mid-tween at −3 … +3 frames × 30 / 60 / 144: no step over 110°/s × dt, and back at 80.
+  - A setting change snaps, walking and sprinting.
+  - Bob bounds (|x| ≤ 0.25, 0 ≤ y ≤ 0.25, z = 0), the same 2 s of walking within 0.03 studs at 30 vs 144 fps, and the bob within 0.1 stud of the target.
+  - Stop decay is exactly 0.75^(60 t) at every fps.
+  - Screen effects scaling, and 0 % / NaN turning the bob off.
+  - The bob translation leaves the cursor ray unchanged at 3 pixels.
+- **Mutants (8 / 8 killed; backup `.cache/T255C1-CameraMath.bak`, restored):** no overshoot · restart from the target instead of the drawn value · setting change tweens · no sprint drop · ease per frame instead of per dt · stop decay per frame · y without abs · scale ignored.
+- **Fixed along the way:**
+  - `tests/FeedbackMath` R4 row: the remote 24 px floor uses the default FOV as its reference camera, so I re-derived the expected value from `Config.Settings.Defaults.FieldOfView` (2.983 at 80, was 2.489 at 70).
+  - ClockLint: CameraController now reads `os.clock()` once per frame in `step`, which keeps it within its allowance of 11.
+  - `tests/SettingsSchema` expects the new default of 80.
+- **Owed (lane A / human, REAL-CLIENT INPUT CHECK rule):** a real-client look (published place or Team Test), with shift lock on and off:
+  - sprint FOV widens → narrows with a small overshoot, and back on stopping;
+  - the bob is visible while walking and dies out within ~0.2 s of stopping;
+  - Screen effects 0 % removes the bob;
+  - the free-cursor aim hits where the cursor points during the sprint FOV tween.
+  - Also lag 0.1 is not applicable: client-local, nothing networked.
+- **Not covered:** the controller wiring itself has no Lune row (Studio-only Instances); the pure parts above carry the rules.
+- **Next (C):** T-255 part C slice 2: item 1, the input rules.
