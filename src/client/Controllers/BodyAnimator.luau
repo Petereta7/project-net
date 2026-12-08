@@ -2617,12 +2617,14 @@ local function stepCharacter(
 		and now - st.chargeStart < Tune.get("Anim.HeelPlantTime") + heelRelease
 	then
 		-- §10.4 last-step heel plant; T-211 part A: the right foot only while the step-close's left foot is in the air,
-		-- eased back to the level foot over HeelRelease
+		-- eased back to the level foot over HeelRelease; R-229: pivoting on the heel (the rig's leg + foot), so the heel
+		-- stays on the floor
 		pose = PoseMath.approachHeelPlant(
 			pose,
 			ANIM.HeelPlantAnkle,
 			stepClose,
-			PoseMath.heelPlantWeight(now - st.chargeStart, Tune.get("Anim.HeelPlantTime"), heelRelease)
+			PoseMath.heelPlantWeight(now - st.chargeStart, Tune.get("Anim.HeelPlantTime"), heelRelease),
+			st.runLeg
 		)
 	elseif footPlant then
 		pose = PoseMath.footPlant(pose)

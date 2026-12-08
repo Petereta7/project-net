@@ -12,6 +12,11 @@
 --      charge, the ankles included (the heel plant now eases out over HeelRelease, right foot only); PoseGuard clean
 --      every frame; mutants: no lift (foot never in the air), PlantTime 0.05 (knee > 720 deg/s), HeelRelease 0 (the
 --      pre-T-211 one-frame ankle snap, 4530 deg/s at 144);
+--   4. R-229, the heel plant pivots on the heel: over a 1 ms phase sweep of the heel plant + release and every frame at
+--      30 / 60 / 144, the right foot's lowest sole corner stays >= the level plant's own sole on that frame - 0.02 (the
+--      Dip stands its soles at -0.09 by design, T-181, so "the floor" here is the level foot's sole), the heel's bottom
+--      edge stays on its floor point (<= 0.05), the foot is toes-up by HeelPlantAnkle; mutants: the pre-R-229 pitch
+--      (absolute +25 about the ankle, roll dropped; -0.41) and the ankle pivot without the leg re-solve both fail;
 --   3. S1 a, the shuffle runs on a non-approach JumpCharge (PoseMath.shuffleHoldOn) and not on an approach one; a
 --      backpedal in the full dip keeps a planted foot on its floor point (<= 0.01) and passes PoseGuard; mutant:
 --      the pre-T-211 table (no JumpCharge) never shuffles the charge.
@@ -21,6 +26,7 @@ local PoseGuard = require("../src/shared/PoseGuard")
 local PoseMath = require("../src/shared/PoseMath")
 local RigBalance = require("./RigBalance")
 local RigFK = require("./RigFK")
+local RunCycle = require("../src/shared/RunCycle")
 local expect = require("./expect")
 
 type Pose = PoseMath.Pose
@@ -44,7 +50,37 @@ local APPROACH = PoseMath.expand(POSES.Approach)
 local LIFT = PoseMath.expand(STEP.Lift)
 
 -- The approach JumpCharge target `t` s into the charge, as BodyAnimator draws it (holdTarget + the heel plant / footPlant).
-local function chargePose(t: number, plantTime: number, lift: Pose, heelRelease: number): Pose
+local LEG = RigFK.leg(RigBalance.RIG)
+-- the rig's leg + foot BodyAnimator passes (st.runLeg: RunCycle.legOf on the T062 rig)
+local FOOT = RunCycle.legOf(LEG.thigh, LEG.shin, RunCycle.T062.sole - 0.15, 0.3, 2 * RunCycle.T062.halfFoot)
+
+-- the heel plant before R-229 (mutant): footPlant, then the right ankle lerped to an absolute `ankle` about the ankle,
+-- its roll dropped
+local function oldHeelPlant(pose: Pose, ankle: number, w: number): Pose
+	local out = PoseMath.footPlant(pose)
+	local level = out.RightAnkle or {}
+	local k = math.clamp(w, 0, 1)
+	out.RightAnkle = {
+		pitch = (level.pitch or 0) + (ankle - (level.pitch or 0)) * k,
+		roll = if level.roll then level.roll * (1 - k) else nil,
+	}
+	return out
+end
+-- the heel plant's three cuts for row 4: as built (heel pivot), the ankle pivot (no leg re-solve), pre-R-229
+local PLANTS: { [string]: (Pose, number) -> Pose } = {
+	heel = function(pose: Pose, w: number): Pose
+		return PoseMath.approachHeelPlant(pose, ANIM.HeelPlantAnkle, true, w, FOOT)
+	end,
+	ankle = function(pose: Pose, w: number): Pose
+		return PoseMath.approachHeelPlant(pose, ANIM.HeelPlantAnkle, true, w)
+	end,
+	old = function(pose: Pose, w: number): Pose
+		return oldHeelPlant(pose, ANIM.HeelPlantAnkle, w)
+	end,
+}
+
+-- the approach charge pose before the heel plant (dip + Approach + the step-close lift)
+local function basePose(t: number, plantTime: number, lift: Pose): Pose
 	local charge = math.clamp(t / CHARGE_TIME, 0, 1)
 	local depth = ANIM.DipMinScale + (1 - ANIM.DipMinScale) * charge
 	local pose = PoseMath.addRaw(PoseMath.dipPose(DIP, depth), APPROACH)
@@ -52,15 +88,25 @@ local function chargePose(t: number, plantTime: number, lift: Pose, heelRelease:
 	if w > 0 then
 		pose = PoseMath.addRaw(pose, PoseMath.scale(lift, w))
 	end
+	return pose
+end
+
+local function chargePose(
+	t: number,
+	plantTime: number,
+	lift: Pose,
+	heelRelease: number,
+	plant: ((Pose, number) -> Pose)?
+): Pose
+	local pose = basePose(t, plantTime, lift)
 	local stepClose = next(lift) ~= nil
 	local release = if stepClose then heelRelease else 0
 	if t < ANIM.HeelPlantTime + release then
-		return PoseMath.approachHeelPlant(
-			pose,
-			ANIM.HeelPlantAnkle,
-			stepClose,
-			PoseMath.heelPlantWeight(t, ANIM.HeelPlantTime, release)
-		)
+		local w = PoseMath.heelPlantWeight(t, ANIM.HeelPlantTime, release)
+		if stepClose then
+			return (plant or PLANTS.heel)(pose, w)
+		end
+		return PoseMath.approachHeelPlant(pose, ANIM.HeelPlantAnkle, false, w)
 	end
 	return PoseMath.footPlant(pose)
 end
@@ -102,8 +148,7 @@ local function timeline(fps: number, plantTime: number, lift: Pose, heelRelease:
 			out.leftStart = left
 		end
 		if t < ANIM.HeelPlantTime + heelRelease then
-			-- §10.4's heel plant (+25 for HeelPlantTime, pre-existing, then the release): the toes-up foot's heel corner is
-			-- below the floor (the root does not rise for it). Printed, not a bar here.
+			-- §10.4's heel plant (+25 for HeelPlantTime, then the release): its floor bar is row 4 (R-229)
 			out.heelSole = math.min(out.heelSole, right)
 		elseif right < -0.1 or right > 0.08 then
 			table.insert(out.fails, `{fps} fps t {fmt(t)}: right sole {fmt(right)} (-0.1 .. 0.08)`)
@@ -144,6 +189,43 @@ local function timeline(fps: number, plantTime: number, lift: Pose, heelRelease:
 			out.fails,
 			`{fps} fps: {out.worstJoint} {fmt(out.worstRate)} deg/s at t {fmt(out.worstAt)} (<= {RATE_MAX})`
 		)
+	end
+	return out
+end
+
+-- R-229: the right foot's lowest sole corner, its heel edge (the two back corners' midpoint) and its toes-up angle
+-- (degrees, the sole's forward axis above the floor plane)
+local function rightFoot(pose: Pose): (number, Vector3, number)
+	local rig = RigFK.fk(PoseMath.clampPose(pose), nil, RigBalance.RIG, nil, nil, true)
+	local part = rig.RightFoot
+	local low = math.huge
+	for _, c in RigBalance.soleCorners(part) do
+		low = math.min(low, c.Y)
+	end
+	local h = part.size / 2
+	local heel = part.cf * Vector3.new(0, -h.Y, h.Z)
+	local fwd = part.cf.LookVector
+	return low, heel, math.deg(math.asin(math.clamp(fwd.Y, -1, 1)))
+end
+
+type HeelSweep = { worstSink: number, sinkAt: number, worstDrift: number, peakUp: number, lowest: number }
+
+-- R-229: over `times`, the heel plant cut `plant` against the level plant (footPlant) on the same frame
+local function heelSweep(times: { number }, plant: (Pose, number) -> Pose): HeelSweep
+	local out: HeelSweep =
+		{ worstSink = -math.huge, sinkAt = 0, worstDrift = 0, peakUp = -math.huge, lowest = math.huge }
+	for _, t in times do
+		local base = basePose(t, STEP.PlantTime, LIFT)
+		local w = PoseMath.heelPlantWeight(t, ANIM.HeelPlantTime, STEP.HeelRelease)
+		local levelLow, levelHeel, levelUp = rightFoot(PoseMath.footPlant(base))
+		local low, heel, up = rightFoot(plant(base, w))
+		local sink = levelLow - low
+		if sink > out.worstSink then
+			out.worstSink, out.sinkAt = sink, t
+		end
+		out.lowest = math.min(out.lowest, low)
+		out.worstDrift = math.max(out.worstDrift, (heel - levelHeel).Magnitude)
+		out.peakUp = math.max(out.peakUp, up - levelUp)
 	end
 	return out
 end
@@ -211,7 +293,7 @@ return function(test)
 						r.worstRate
 					)} deg/s at t {fmt(r.worstAt)}; ankles {fmt(r.worstAnkleRate)} deg/s (heel release); right sole {fmt(
 						r.heelSole
-					)} during the heel plant (pre-existing)`
+					)} during the heel plant (row 4)`
 				)
 			end
 			-- mutants: no lift (the frozen plant from frame 1) / a too-short plant (the knee past the guard)
@@ -235,6 +317,69 @@ return function(test)
 				`[T-211 S1 b] mutants @60: no lift sole {fmt(none.leftStart)}, PlantTime 0.05 {fmt(
 					fast.worstRate
 				)} deg/s; HeelRelease 0 @144 ankles {fmt(snap.worstAnkleRate)} deg/s`
+			)
+		end
+	)
+
+	test(
+		"R-229: the heel plant pivots on the heel (the heel corner on the floor, every phase, 30 / 60 / 144)",
+		function()
+			local span = ANIM.HeelPlantTime + STEP.HeelRelease
+			local sweep = {}
+			for i = 0, math.floor(span * 1000) do
+				table.insert(sweep, i / 1000)
+			end
+			local cases: { { name: string, times: { number } } } = { { name = "1 ms sweep", times = sweep } }
+			for _, fps in { 30, 60, 144 } do
+				local frames = {}
+				local i = 0
+				while i / fps < span do
+					table.insert(frames, i / fps)
+					i += 1
+				end
+				table.insert(cases, { name = `{fps} fps`, times = frames })
+			end
+			for _, c in cases do
+				local r = heelSweep(c.times, PLANTS.heel)
+				expect.truthy(
+					r.worstSink <= 0.02,
+					`{c.name}: heel corner {string.format("%.3f", r.worstSink)} below the level sole at t {fmt(
+						r.sinkAt
+					)} (<= 0.02)`
+				)
+				expect.truthy(
+					r.worstDrift <= 0.05,
+					`{c.name}: heel edge drift {string.format("%.3f", r.worstDrift)} (<= 0.05)`
+				)
+				expect.near(
+					r.peakUp,
+					ANIM.HeelPlantAnkle,
+					2,
+					`{c.name}: toes up {fmt(r.peakUp)} deg from level`
+				)
+				print(
+					`[R-229] {c.name}: heel corner worst {string.format("%.3f", r.worstSink)} below the level sole (lowest {string.format(
+						"%.3f",
+						r.lowest
+					)}), heel edge drift {string.format("%.3f", r.worstDrift)}, toes up {fmt(r.peakUp)} deg`
+				)
+			end
+			-- mutants: the pre-R-229 pitch (absolute, about the ankle, roll dropped) and the ankle pivot without the re-solve
+			local old = heelSweep(sweep, PLANTS.old)
+			local ankle = heelSweep(sweep, PLANTS.ankle)
+			expect.truthy(
+				old.worstSink > 0.02,
+				`pre-R-229 mutant: sink {string.format("%.3f", old.worstSink)} should fail`
+			)
+			expect.truthy(
+				ankle.worstSink > 0.02,
+				`ankle-pivot mutant: sink {string.format("%.3f", ankle.worstSink)} should fail`
+			)
+			print(
+				`[R-229] mutants: pre-R-229 sink {string.format("%.3f", old.worstSink)} (lowest {string.format(
+					"%.3f",
+					old.lowest
+				)}), ankle pivot sink {string.format("%.3f", ankle.worstSink)}`
 			)
 		end
 	)

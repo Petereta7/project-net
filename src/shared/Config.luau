@@ -2114,8 +2114,10 @@ local Config = {
 			On = 1,
 			PlantTime = 0.12, -- s, [F19] / Colvin plant set-up 0.09-0.10 + the planting step's swing
 			-- s, the right ankle's heel plant (+HeelPlantAnkle for HeelPlantTime) eases to the level foot over this, so the
-			-- toes come down at <= 720 deg/s (the ~31 deg turn / 0.05 = ~620; it snapped in one frame before T-211)
-			HeelRelease = 0.05,
+			-- toes come down at <= 720 deg/s (it snapped in one frame before T-211). R-229: 0.05 -> 0.07: the plant now pivots
+			-- on the heel (the leg re-solved as the foot turns), so the ankle's level pitch moves with the turn: 0.05 sampled
+			-- at 30 fps was 866 deg/s, 0.06 719, 0.07 616 (tests/ApproachStep row 2)
+			HeelRelease = 0.07,
 			-- added at weight 1 at the charge start. The audit's +35 / -70 was fitted on the pre-part-C Approach (LeftHip 25,
 			-- no LeftKnee); on today's plant (LeftHip 0, LeftKnee +28) it lifts the sole 0.27. +60 / -95 gives the audit's
 			-- own in-air leg back (hip 85, knee -90 at dip 0.25): left sole +0.59, 0.89 ahead. Knee 95 / 0.12 s = 792 deg/s

@@ -1689,9 +1689,20 @@ end
 -- §10.4's last-step heel plant on an approach charge's first HeelPlantTime s: both ankles toes-up by `ankle` (before
 -- T-211), or with the step-close on (`stepClose`) only the right one, the foot that just landed: the left is still in the
 -- air and keeps footPlant's level foot (the run's swing leg, attack_serve.md S1 b / S4). With the step-close the right
--- ankle turns from `ankle` to footPlant's level foot by `w` (PoseMath.heelPlantWeight): before T-211 it snapped ~31 deg
--- in one frame at HeelPlantTime (4530 deg/s at 144 fps).
-function PoseMath.approachHeelPlant(pose: Pose, ankle: number, stepClose: boolean, w: number?): Pose
+-- foot turns `ankle` x `w` toes-up from footPlant's level foot (PoseMath.heelPlantWeight; before T-211 it snapped ~31 deg
+-- in one frame at HeelPlantTime, 4530 deg/s at 144 fps). R-229: with `foot` (the rig's leg + foot: RunCycle.Leg's
+-- thigh / shin / sole / halfFoot) the foot pivots on its heel instead of the ankle: the right leg is re-solved (legIK)
+-- so the ankle moves up and back by what the turn swings the heel's bottom edge down and forward, and the heel stays on
+-- the level foot's floor point. Without it the turn about the ankle sank the heel corner 0.19 below the level sole
+-- (and the absolute +25, i.e. +27 from level before R-229, 0.32 / -0.41 on the floor).
+export type HeelFoot = { thigh: number, shin: number, sole: number, halfFoot: number }
+function PoseMath.approachHeelPlant(
+	pose: Pose,
+	ankle: number,
+	stepClose: boolean,
+	w: number?,
+	foot: HeelFoot?
+): Pose
 	if not stepClose then
 		local out = table.clone(pose)
 		out.RightAnkle = { pitch = ankle }
@@ -1699,11 +1710,34 @@ function PoseMath.approachHeelPlant(pose: Pose, ankle: number, stepClose: boolea
 		return out
 	end
 	local out = PoseMath.footPlant(pose)
-	local level: JointPose = out.RightAnkle or {}
 	local k = math.clamp(w or 1, 0, 1)
+	local turn = ankle * k
+	if foot and math.abs(turn) > 1e-6 then
+		local level: JointPose = out.RightAnkle or EMPTY_JOINT
+		local hip: JointPose = out.RightHip or EMPTY_JOINT
+		local knee: JointPose = out.RightKnee or EMPTY_JOINT
+		local rootRot = PoseMath.toCFrame("Root", out.Root or EMPTY_JOINT).Rotation
+		local legRot = rootRot
+			* PoseMath.toCFrame("RightHip", hip).Rotation
+			* PoseMath.toCFrame("RightKnee", knee).Rotation
+		-- the heel's bottom edge from the ankle, in the foot's frame (+Z back, the rig's foot is level at footPlant's pitch)
+		local heel = Vector3.new(0, -foot.sole, foot.halfFoot)
+		local flat = legRot
+			* PoseMath.toCFrame("RightAnkle", { pitch = level.pitch, roll = level.roll }).Rotation
+		local tilt = { pitch = (level.pitch or 0) + turn, roll = level.roll }
+		local up = legRot * PoseMath.toCFrame("RightAnkle", tilt).Rotation
+		local move = flat * heel - up * heel
+		local target = PoseMath.legVector("Right", rootRot, hip, knee, foot.thigh, foot.shin) + move
+		local pitch, roll, kneePitch =
+			PoseMath.legIK("Right", rootRot, hip, knee, foot.thigh, foot.shin, target)
+		out.RightHip = { pitch = pitch, roll = roll, yaw = hip.yaw }
+		out.RightKnee = { pitch = kneePitch, yaw = knee.yaw, roll = knee.roll }
+		out = PoseMath.footPlant(out)
+	end
+	local level: JointPose = out.RightAnkle or {}
 	out.RightAnkle = {
-		pitch = (level.pitch or 0) + (ankle - (level.pitch or 0)) * k,
-		roll = if level.roll then level.roll * (1 - k) else nil,
+		pitch = (level.pitch or 0) + turn,
+		roll = level.roll, -- R-229: the level foot's roll kept (dropping it tipped one heel corner 0.1 down)
 	}
 	return out
 end

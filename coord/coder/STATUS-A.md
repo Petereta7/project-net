@@ -9347,3 +9347,43 @@ The spike's way out of the tuck: every leg joint <= 720 deg/s at every jump heig
 - **Checks:** `[check_all] PASS: all 7 checks (1224 s; step 4 local; cache + affected full)`. WARN: the TASKS header is 23.7 KB (the
   Architect's file).
 - **Next (A):** A-238 / the flip when the human answers, else the Bots6 reach re-measure (A-231 (a)) per the order line.
+
+### R-229 — FIXED (Coder A)
+The approach heel plant now pivots on the heel: the heel corner stays on the level foot's floor point (was 0.32 below it,
+-0.41 in the FK frame). Client pose only.
+- **Pick:** R-229 is next on A's order line (4:01 PM), after R-228 (008c30a). Claim f0b55d5.
+- **Cause (two parts):**
+  1. The plant set the right ankle to an **absolute** +25. footPlant's level pitch is about -2, so the foot turned ~27 deg, and
+     the level foot's roll was dropped. Dropping the roll alone tipped one heel corner ~0.1 down.
+  2. Any toes-up turn **about the ankle** swings the heel's bottom edge down: sole height 0.25 x cos + half-foot 0.5 x sin.
+     That is 0.19 at 25 deg. So no ankle pitch alone keeps the heel up: the level sole has no room.
+- **Fix:** `PoseMath.approachHeelPlant(pose, ankle, stepClose, w, foot?)`.
+  - New optional `foot` (`PoseMath.HeelFoot`: thigh / shin / sole / halfFoot; BodyAnimator passes `st.runLeg`, the rig's own
+    measured leg + foot).
+  - The turn is relative: level pitch + HeelPlantAnkle x w. The level foot's roll is kept.
+  - With `foot`, the right leg is re-solved (`legIK`) so the ankle moves by what the turn swings the heel's bottom edge
+    (`flat * heel - up * heel`, in the HRP frame). Then footPlant re-levels and the turn is added. So the foot pivots on its heel.
+  - Without `foot` it is the ankle pivot (the row's mutant). `On = 0` (the pre-T-211 both-ankles plant) is unchanged.
+  - `Anim.ApproachStep.HeelRelease` **0.05 -> 0.07**. The re-solved leg moves the ankle's level pitch along with the turn.
+    Sampled at 30 fps the release was 866 deg/s at 0.05, 719 at 0.06, 616 at 0.07. HeelPlantTime (0.06, the plant's hold) is unchanged.
+- **Rows (`tests/ApproachStep`):**
+  - **New row 4 (R-229):** a 1 ms phase sweep of the plant + release, plus every frame at 30 / 60 / 144.
+    - The right foot's lowest sole corner: worst **0.013** below the level plant's own sole on the same frame (bar 0.02). Lowest
+      -0.099.
+    - The heel edge stays on its floor point: drift **0.028** (bar 0.05).
+    - Toes up **24.1 deg** from level (25 +- 2).
+    - Mutants: the pre-R-229 plant sinks **0.322** (lowest **-0.409**: the R's -0.41), the ankle pivot without the re-solve
+      **0.194**. Both fail the bar.
+  - **Row 2 re-run** on the new plant: worst LeftKnee 656.67 deg/s at all three rates (unchanged). Ankles **616 / 626 / 637**
+    deg/s (30 / 60 / 144). Right sole -0.10 during the plant, in the band. The HeelRelease 0 mutant is now 6340 deg/s, so it
+    still fails.
+- **The bar's floor:** the Dip stands its soles at -0.075 .. -0.089 in the rig's FK frame by design (T-181 §3.7: "keeps the
+  soles at -0.09"; row 2's right-sole band -0.1 .. 0.08). So row 4 measures the heel against the level plant's own sole on the
+  same frame, not against FK Y 0. Measured against Y 0, the level foot itself would fail the R's floor - 0.02 bar. That is the
+  Dip's fit, not the heel plant.
+- **Studio:** none (client pose only). The approach plant from the side is already in T-211 part A slice 2's captures.
+- **Hash:** `tools/default_hash --record` (Config changed): **1cb2ec23 unchanged** (inputs e939ff5d3a93).
+- **Checks:** `[check_all] PASS: all 7 checks (1407 s; step 4 local; cache + affected full)`, 328 of 328 specs. WARN: the
+  TASKS header is 24.0 KB (the Architect's file).
+- **Next (A):** A-238 / the flip when the human answers, else T-211 part A slice 2 (captures) / the Bots6 reach re-measure
+  (A-231 (a)) per the order line.
