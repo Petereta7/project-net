@@ -23,6 +23,10 @@
 --   (m2) the swing want = the rest sole (not min(rest, own)): row 2's end-Root row fails (the dip held 0.07 high).
 --   (m3) no Root raise (swing off, legCap on): row 2's soles fail on the trailing phases.
 --   (m4, R-231) JointWriter's swing raise x 0: row 3 fails (a live-frame sole 0.09-0.35 under its floor).
+-- A-247 (Q-192): the grounded JumpCharge hold now has FloorGuard's charge guard too (chargeW 1, want rest - SwingClear,
+-- a Root raise only), as BodyAnimator writes it, so the swing want is rest - SwingClear for both feet (the pose's own
+-- sole no longer lowers it) and the Root ends on the guarded pose's (the dip's Root + the guard's raise). The
+-- pre-catch-up mutants ("today's switch", the cap without a raise) run without it, as they were (`chargeOn` false).
 
 local Config = require("../src/shared/Config") :: any
 local FloorGuard = require("../src/shared/FloorGuard")
@@ -156,7 +160,8 @@ local function press(
 	fps: number,
 	fixed: boolean,
 	swingOn: boolean?,
-	live: { [string]: CFrame }?
+	live: { [string]: CFrame }?,
+	chargeOn: boolean?
 ): Result
 	local capOn = true
 	local dt = 1 / fps
@@ -203,6 +208,7 @@ local function press(
 	}
 	local ease = fixed
 	swingOn = swingOn ~= false
+	local guardOn = chargeOn ~= false
 	local n = math.floor(WINDOW * fps + 0.5)
 	for i = 0, n do
 		local t = i * dt
@@ -214,6 +220,9 @@ local function press(
 			w = k,
 			floor = CHAIN,
 			floorW = 0,
+			-- A-247: the grounded charge's floor guard (BodyAnimator: FloorGuard.weight(true, false, 0) = 1)
+			chargeW = if guardOn then FloorGuard.weight(true, false, 0) else 0,
+			chargeClear = STEP.SwingClear,
 			legCap = if ease and capOn then math.rad(STEP.CatchUpRate) * dt else nil,
 			swing = if ease and swingOn then { tol = STEP.SwingClear } else nil,
 		}, 1e-3)
@@ -221,7 +230,12 @@ local function press(
 		if ease and not legHeld and k >= 1 then
 			ease = false
 			r.endAt = t
-			r.endRootGap = (now.Root.Position - transformsOf(target).Root.Position).Magnitude
+			-- the guarded pose's Root: the dip's + the charge guard's raise on the pose itself (A-247)
+			local own = transformsOf(target)
+			local rootWant = if guardOn
+				then FloorGuard.lift(CHAIN, own.Root, FloorGuard.raise(CHAIN, own, STEP.SwingClear))
+				else own.Root
+			r.endRootGap = (now.Root.Position - rootWant.Position).Magnitude
 		end
 		-- frame 0 is the Animator's run against itself (the hold blend is 0 on the switch frame): ours from frame 1
 		for _, name in if i == 0 then {} else LEGS do
@@ -234,8 +248,10 @@ local function press(
 		r.rightLow = math.min(r.rightLow, (FloorGuard.legLowest(CHAIN, "Right", now) :: number) - CHAIN.rest)
 		local authored = transformsOf(target)
 		for _, side in { "Left", "Right" } do
-			local want = math.min(CHAIN.rest, FloorGuard.legLowest(CHAIN, side, authored) :: number)
-				- STEP.SwingClear
+			local want = if guardOn
+				then CHAIN.rest - STEP.SwingClear -- A-247: both feet on the charge guard's line
+				else math.min(CHAIN.rest, FloorGuard.legLowest(CHAIN, side, authored) :: number)
+					- STEP.SwingClear
 			r.deficit = math.max(r.deficit, want - (FloorGuard.legLowest(CHAIN, side, now) :: number))
 		end
 		if i > 0 then
@@ -369,7 +385,7 @@ return function(test)
 		-- mutant: today's switch (no catch-up, no swing lift)
 		local worstRate, worstSink, mutRoot = 0, math.huge, 0
 		for _, ph in PHASES do
-			local m = press(ph, 60, false)
+			local m = press(ph, 60, false, nil, nil, false)
 			worstRate = math.max(worstRate, m.worstRate)
 			worstSink = math.min(worstSink, m.leftLow)
 			mutRoot = math.max(mutRoot, m.rootSpeed)
@@ -387,7 +403,7 @@ return function(test)
 		-- m3 as a row: the cap without the Root raise sinks a sole on some phase
 		local capOnly = -math.huge
 		for _, ph in PHASES do
-			capOnly = math.max(capOnly, press(ph, 60, true, false).deficit)
+			capOnly = math.max(capOnly, press(ph, 60, true, false, nil, false).deficit)
 		end
 		expect.truthy(capOnly > 0.05, `cap-without-raise mutant: a sole {fmt(capOnly)} under its floor`)
 		print(
@@ -431,12 +447,27 @@ return function(test)
 		-- mutant: the same live frames with today's switch (no catch-up, no swing lift) break 720 deg/s
 		local worst = 0
 		for _, key in { "a", "b", "c" } do
-			worst = math.max(worst, press(0, 60, false, true, liveFrame(key)).worstRate)
+			worst = math.max(worst, press(0, 60, false, true, liveFrame(key), false).worstRate)
 		end
 		expect.truthy(
 			worst > RATE_MAX,
 			`no-catch-up mutant on the live frames: {fmt(worst)} deg/s should break 720`
 		)
 		print(`[R-231 row 3] mutant @60 (no catch-up) on the live frames: worst {fmt(worst)} deg/s`)
+		-- A-247 mutant: the catch-up on, the charge guard off -> the right sole back at the Dip's own sink (live -0.09)
+		local sink = math.huge
+		for _, key in { "a", "b", "c" } do
+			sink = math.min(sink, press(0, 60, true, true, liveFrame(key), false).rightLow)
+		end
+		expect.truthy(
+			sink < -STEP.SwingClear - 0.05,
+			`charge-guard-off mutant on the live frames: right sole {fmt(sink)} should sink`
+		)
+		print(
+			`[R-231 row 3] A-247 mutant @60 (charge guard off) on the live frames: right sole {string.format(
+				"%.3f",
+				sink
+			)}`
+		)
 	end)
 end

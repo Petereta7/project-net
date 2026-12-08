@@ -2136,7 +2136,9 @@ local Config = {
 			-- the hips come down only as fast as the legs fold (straight legs under a dropped Root put a toe 0.3 under the
 			-- floor). Client pose only.
 			CatchUpRate = 720, -- deg/s, the human's Dec 5 guard (12 a frame at 60)
-			SwingClear = 0.02, -- studs
+			-- studs. A-247 (Q-192): also the grounded JumpCharge hold's floor: FloorGuard raises the Root (no joint
+			-- change) so each sole is >= the rest sole - SwingClear (the Dip's Root drop sank both 0.09 under live)
+			SwingClear = 0.02,
 		},
 		DipMinScale = 0.25, -- §10.4, the jump dip at charge 0 is this fraction of the full dip ("from a 25 % crouch")
 		LookWeight = 0.6, -- §11 rule 5, 0..1 how far the head turns from the pose's neck toward the ball

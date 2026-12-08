@@ -9705,3 +9705,47 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   fps, so the human can see the slower settle into the flight hold (the arms ~30 deg short of it at a tap's touchdown).
 - **Next (A):** T-212 part A's owed Studio with / without (+ the A-246 spike strip above), then T-202's 2-client strip when the human is
   at the PC; Q-192 when answered.
+
+### A-247 — DONE (FloorGuard on the grounded JumpCharge hold: soles >= rest - SwingClear, a Root raise only; its blend-out guarded too; closes R-231) (Coder A)
+- **Pick:** A's order (11:30 PM line): A-246 (done, db716d49) -> **A-247** (Q-192). Claimed 2787b198.
+- **Code (client pose only):**
+  - `FloorGuard.raise(chain, t, clear?)`: optional `clear` lowers the want to rest - clear (default 0 = R-191's run guard, unchanged).
+  - `JointWriter` layer fields `chargeW` / `chargeClear` / `chargeTo`: the guard step's raise = max(run raise x floorW, charge raise
+    at want rest - chargeClear x chargeW); the swing (approach catch-up) want is raised to the same line by chargeW, so **both feet's
+    swing want = rest - SwingClear** (was min(rest, the pose's own) - SwingClear). Root only; every other joint bit-identical (row 8).
+  - `BodyAnimator`: `chargeW = FloorGuard.weight(name == "JumpCharge" or st.chargeFade, airborne, 0)` (1 on the ground, 0 in the air),
+    `chargeClear = Anim.ApproachStep.SwingClear` (from Config, so T-252's k scales it with the rest).
+  - **Beyond the answer, flagged:** the guard also stays on while the hold **blends out of** JumpCharge (`st.chargeFade`, set on the
+    switch out, cleared at k >= 1). Without it a grounded release (T-253's drain-to-empty cancel makes that common) sinks the soles
+    **0.22** under the rest sole mid-blend to the stand (0.11 to Ready): the identity / hold CFrame lerp drops the Root faster than
+    the legs straighten, R-191's blend artifact. While it blends out, `chargeTo = st.holdTarget` sets the line to min(rest, the next
+    hold's own lowest sole) - SwingClear, so a next hold that sinks its own soles (**Stance: -0.121**, pre-existing) is reached with
+    **no Root drop on the frame the guard ends** (a rest - SwingClear line there dropped 0.098 in one frame: the row 9 mutant).
+  - Config: SwingClear's comment; TuneList: its description ("Charge: sole clearance under the floor"). No new key.
+- **Rows (tests/FloorGuard rows 8-10, tests/ApproachCatchUp rows 2-3):**
+  - **Row 8, standing charge** (holdTarget's dip x depth, footPlant, clampPose; PlayerHoldBlendIn QuadOut from the stand), every frame
+    to ChargeTime + 0.2 s at 30 / 60 / 144: soles vs rest at charge 0 / 0.5 / 1.0 = **-0.020 / -0.020 / -0.020** (bar >= -SwingClear);
+    full-charge raise **0.072** (Q-192's 0.07); every non-Root joint identical to the unguarded write, the Root moved straight up
+    only. **Mutant (chargeW 0): -0.160** vs rest (the T062 rig; live -0.092 on the test spike's rig).
+  - **Row 9, the blend-out** (BlendOut QuadOut into the stand / Ready / Stance x 30 / 60 / 144): lowest sole -0.020 / -0.020 /
+    -0.141 (Stance's own -0.121 - 0.02) vs guard off -0.220 / -0.108 / -0.149; drop at the guard's end **0.0000** for all three.
+    Mutants: guard off in the blend (stand -0.220), no chargeTo (Stance drops 0.098 in one frame). Writer checks: chargeTo = Stance ->
+    the line (or the dip's own sole if higher), chargeTo = stand -> rest - SwingClear.
+  - **Row 10:** BodyAnimator wiring needles (chargeW / chargeClear / chargeTo / chargeFade set before holdName moves on, cleared at k >= 1).
+  - **ApproachCatchUp rows 2 / 3 re-run** with the charge guard as BodyAnimator writes it: soles now **L -0.02 .. +0.02, R -0.02** (was
+    R -0.09 .. -0.12 on row 2; the live frames L -0.020 / R -0.092 / -0.084 / -0.118 -> **-0.020 both**), deficit 0.000 against the new
+    want, every leg joint <= 720.00 deg/s, caught up 0.10-0.17 s (unchanged); the end-Root row now compares with the guarded pose's Root.
+    New mutant in row 3: catch-up on, charge guard off -> right sole **-0.118** on the live frames. The pre-catch-up mutants run without
+    the charge guard, as before (3052.77 / 2399.77 deg/s, cap-only 0.43 under).
+  - Hand mutations (each seen failing, reverted): (m5) the writer's charge raise dropped -> rows 8 + 9 and ApproachCatchUp 2 + 3 fail
+    (soles 0.057-0.071 under); (m6) the swing want's chargeW line dropped -> ApproachCatchUp 2 + 3 fail (0.089-0.099 under); (m7)
+    chargeTo ignored -> row 9 fails.
+- **Not done / notes:** no live Studio readback this iteration (A-247 asks for offline rows; R-231 showed the offline rig = live).
+  At take-off the guard's weight goes to 0 on the first airborne frame, so the Root drops back the <= 0.072 raise there, inside the
+  launch's own upward motion (not measured live). Stance's own -0.121 sole sink is pre-existing and left as is (not A-247's scope).
+- **Hash:** `default_hash` **1cb2ec23** measured (inputs 050121c45697; Config / TuneList changed by a comment and a description only).
+- **Checks:** `[check_all] PASS: all 7 checks` (1817 s; `test_all: PASS 3654 passed + 149 cached + 0 unaffected + 2 pending = the plain
+  count (3805)`; JointWriter / FloorGuard reach most pose specs). WARN: the TASKS header is 26.6 KB (the Architect's file).
+- **R-231:** closes with this (A-247): live soles at the switch were the charge pose's own sink, now guarded to rest - SwingClear.
+- **Next (A):** T-202's 2-client strip when the human is at the PC; T-244 / T-246 / T-249 Studio checks once B lands them; the T-253 /
+  T-254 / T-255 part A checks; T-212 part A's owed Studio with / without.

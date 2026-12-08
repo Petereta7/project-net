@@ -27,6 +27,12 @@ local motorOnly = false -- test-only mutation (_motorOnlyForTests): the pre-AJU 
 -- each foot's lowest corner is >= min(the rest sole, the same foot in `pose` at full weight) - tol: the hips sit only
 -- as low as the catching-up legs allow, and never higher than the pose itself (the Dip stands its soles under the
 -- rest sole by design). nil = off.
+-- A-247 (Q-192): `chargeW` = the guard's weight for the grounded JumpCharge hold (FloorGuard.weight), `chargeClear` =
+-- how far under the rest sole its soles may sit (Anim.ApproachStep.SwingClear): the Root rises (no joint changes) so
+-- each sole is >= rest - chargeClear (the Dip's own Root drop sank both soles 0.09 under the floor top), and the swing
+-- want is raised to the same line by chargeW. `chargeTo` (the blend out of the charge) = the next hold's target: the
+-- line is then min(rest, that pose's own lowest sole) - chargeClear, so a next hold that sinks its own soles (Stance)
+-- is reached without a Root drop on the frame the guard ends.
 export type Swing = { tol: number }
 export type Layer = {
 	pose: PoseMath.Pose,
@@ -36,6 +42,9 @@ export type Layer = {
 	rootPre: CFrame?,
 	floor: FloorGuard.Chain?,
 	floorW: number?,
+	chargeW: number?,
+	chargeClear: number?,
+	chargeTo: PoseMath.Pose?,
 	cap: number?,
 	legCap: number?,
 	swing: Swing?,
@@ -158,7 +167,9 @@ function JointWriter.writeJoints(
 	end
 	-- R-191: with a floor guard the transforms are collected first (the guard needs the whole drawn leg), then written.
 	-- T-211 part A: likewise with a swing lift (it needs the capped legs and the Root).
-	local guard = if layer.floor and (layer.floorW or 0) > 0 then layer.floor else nil
+	local runW, chargeW = layer.floorW or 0, layer.chargeW or 0
+	local chargeClear = layer.chargeClear or 0
+	local guard = if layer.floor and (runW > 0 or chargeW > 0) then layer.floor else nil
 	local swing = if layer.floor and layer.swing then layer.swing else nil
 	local collect = guard ~= nil or swing ~= nil
 	local finals: { [string]: CFrame } = {} -- every leg joint as drawn this frame (the guard's FK input)
@@ -221,8 +232,20 @@ function JointWriter.writeJoints(
 		return held, legHeld
 	end
 	if guard and ours.Root then
-		finals.Root =
-			FloorGuard.lift(guard, finals.Root, FloorGuard.raise(guard, finals) * (layer.floorW :: number))
+		local e = FloorGuard.raise(guard, finals) * runW
+		if chargeW > 0 then
+			local drop = chargeClear
+			if layer.chargeTo then
+				local to: { [string]: CFrame } = {}
+				for name in LEG do
+					to[name] = PoseMath.toCFrame(name, layer.chargeTo[name] or EMPTY)
+				end
+				to.Root = PoseMath.toCFrame("Root", layer.chargeTo.Root or EMPTY)
+				drop += math.max(0, guard.rest - FloorGuard.lowest(guard, to))
+			end
+			e = math.max(e, FloorGuard.raise(guard, finals, drop) * chargeW)
+		end
+		finals.Root = FloorGuard.lift(guard, finals.Root, e)
 	end
 	for name in ours do
 		finals[name] = limited(name, finals[name])
@@ -240,7 +263,9 @@ function JointWriter.writeJoints(
 		local wants: { [string]: number } = {}
 		for _, side in FloorGuard.SIDES do
 			local own = FloorGuard.legLowest(chain, side, target) or chain.rest
-			wants[side] = math.min(chain.rest, own) - swing.tol
+			local want = math.min(chain.rest, own) - swing.tol
+			-- A-247: the charge guard's line (rest - chargeClear), by its weight
+			wants[side] = want + chargeW * math.max(0, chain.rest - chargeClear - want)
 		end
 		finals.Root = FloorGuard.lift(chain, finals.Root, FloorGuard.raiseTo(chain, finals, wants))
 	end

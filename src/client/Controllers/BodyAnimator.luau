@@ -299,6 +299,7 @@ type CharState = {
 	runPhase: number, -- T-168.2: run cycle phase 0..2 (step A, step B), 0 on entering the Run hold
 	runParams: RunCycle.Params?, -- T-168.2: this frame's run cycle parameters while RunCycle.active, else nil
 	runAmp: number, -- T-168.2: settles to 1 in the Run hold, 0 elsewhere (the sprint lean gives way by it)
+	chargeFade: true?, -- A-247: the hold blend out of JumpCharge is still running (the charge floor guard stays on)
 	runLeg: RunCycle.Leg, -- T-168.2: this rig's leg for RunCycle.drop
 	floorChain: FloorGuard.Chain?, -- R-191: this rig's legs for the run's floor guard (nil if a leg part is missing)
 	runScale: number, -- T-168.2: Animate's height scale (LocomotionMath's Walk / Run speeds)
@@ -2495,6 +2496,9 @@ local function stepCharacter(
 		if name ~= "JumpCharge" then
 			st.approachEase = nil -- T-211 part A: the catch-up belongs to the approach charge only
 		end
+		-- A-247: the charge floor guard stays on while the hold blends out of JumpCharge (a partly blended dip sinks the
+		-- soles 0.2 under the floor without it, tests/FloorGuard row 9)
+		st.chargeFade = if st.holdName == "JumpCharge" and name ~= "JumpCharge" then true else nil
 		-- R-019: a hold that takes the upper body from a running one-shot (a spike charge pressed during the take-off)
 		-- blends from what is on screen, not from the previous hold the shot was covering.
 		local running = st.oneShot
@@ -2577,6 +2581,9 @@ local function stepCharacter(
 	local k = PoseMath.ease("QuadOut", (now - st.holdSwitch) / math.max(st.holdBlend, 1e-3))
 	local hold = lerpLayer(st.holdFrom, target, k, st.holdMemo)
 	st.holdK, st.holdTarget = k, target.pose
+	if k >= 1 then
+		st.chargeFade = nil -- A-247: the blend out of the charge is done
+	end
 	if name == "SpikeCharge" then
 		-- T-078: pelvis + legs arrive by the switch blend (k) as before; the upper body winds up through the whole charge
 		local wind = PoseMath.spikeWindupWeight(
@@ -2851,6 +2858,12 @@ local function stepCharacter(
 		-- R-191: no drawn sole under the floor while the run is on screen (its blend in / out included)
 		floor = st.floorChain,
 		floorW = FloorGuard.weight(name == "Run", airborne, st.runAmp),
+		-- A-247 (Q-192): the grounded charge's soles (and its blend-out's) >= the rest sole - SwingClear (a Root raise
+		-- only; the Dip's Root drop sank both 0.09 under the floor top standing)
+		chargeW = FloorGuard.weight(name == "JumpCharge" or st.chargeFade == true, airborne, 0),
+		-- A-247: while it blends out, down to the next hold's own sole if that is lower (Stance), so no drop at the end
+		chargeTo = if name ~= "JumpCharge" then st.holdTarget else nil,
+		chargeClear = Tune.get("Anim.ApproachStep.SwingClear"),
 		-- R-227: after an AtTouch hit-stop every joint catches up at <= Anim.HitStop.ReleaseRate, until none is held back
 		cap = if st.stopEase then HitStop.releaseStep(dt) else nil,
 		-- T-211 part A (Q-189): the run -> approach charge: every leg joint <= CatchUpRate from what was drawn, and the
@@ -3288,6 +3301,7 @@ local CHECKPOINT_FIELDS = {
 	"runPhase",
 	"runParams",
 	"runAmp",
+	"chargeFade", -- A-247: true / nil
 	"runLeg",
 	"runScale",
 	"smearKind",

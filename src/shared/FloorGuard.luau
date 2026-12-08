@@ -69,9 +69,10 @@ function FloorGuard.chain(frames: Frames, footHalf: { [string]: Vector3 }): Chai
 	return chain
 end
 
--- Studs the Root must rise so no foot corner is below the rest sole (0 when none is).
-function FloorGuard.raise(chain: Chain, t: { [string]: CFrame? }): number
-	return math.max(0, chain.rest - FloorGuard.lowest(chain, t))
+-- Studs the Root must rise so no foot corner is below the rest sole (0 when none is). A-247: `clear` (studs, default
+-- 0) lets the soles sit that far under the rest sole (the grounded JumpCharge hold: want = rest - SwingClear).
+function FloorGuard.raise(chain: Chain, t: { [string]: CFrame? }, clear: number?): number
+	return math.max(0, chain.rest - (clear or 0) - FloorGuard.lowest(chain, t))
 end
 
 -- The Root transform moved up `e` studs in the root part's space (through the joint's parent frame).
@@ -108,7 +109,8 @@ function FloorGuard.raiseTo(chain: Chain, t: { [string]: CFrame? }, wants: { [st
 end
 
 -- How much of the guard applies this frame: full in the Run hold, the run's blend weight (`runAmp`, settling to 0)
--- while it blends out, never in the air (a jump's feet are meant to leave the floor).
+-- while it blends out, never in the air (a jump's feet are meant to leave the floor). A-247: the same rule gives the
+-- grounded JumpCharge hold's weight (inRun = in the charge hold or its blend-out, runAmp = 0).
 function FloorGuard.weight(inRun: boolean, airborne: boolean, runAmp: number): number
 	if airborne then
 		return 0
