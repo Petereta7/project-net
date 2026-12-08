@@ -24,7 +24,8 @@ Per frame: `V -= a / (1 + V / M) × 60 dt` (M = `MaxCharge`, a = an argument pas
 - **The jump's call (full script, 11:3x PM):** `ReversalCharge(0.65, "Jump", JumpChargeMeter, 1)`: fill argument 0.65, **drain a = 1**.
 - **At empty the jump cancels (human 11:3x PM: "when the jump drains and the bar reaches empty ur jump just cancels").** The code agrees:
   the release computes `Release(...) / 1.5` and a 0 does nothing (no jump, the approach state clears).
-- **M (the meter's `MaxCharge` attribute) is not in the dump.** From the jump-height formula (§4: height = stat + charge / 1.5 + speed / 15)
+- **Settled (human 11:5x PM, the meters' attributes): `JumpChargeMeter` MaxCharge = 10 → D = 10 / 40 = 0.25 s** (half gone after 0.146 s). Other meters: Spike max 100 rate 6, Pass 150 / 7, Set 150 / 10 (set + back set), Serve 150 / 10; the tip sends a fixed 15; `Release` returns the raw value as the shot power. The bars are drawn at the cursor, green (empty) → red (full), hidden at 0. His F9 13.000000000000039 = 19/3 (the 7 ft JUMPHEIGHT stat, 6.333…) + 10 / 1.5 (full charge): float error included, so the formula in §4 is confirmed. The fill line still did not decompile; a linear 0.65 a frame would fill in 0.256 s, the drain's own shape in 0.385 s; his measured 0.33 s stands.
+- *(Earlier estimate, replaced:)* M was not in the first dump. From the jump-height formula (§4: height = stat + charge / 1.5 + speed / 15)
   and the human's F9 numbers (standing tap 7, full 13.000000000000039): the charge adds ≈ 6 at full → **M ≈ 9** (≈ 9.75 if the 7 ft
   stat is the default 6.5 and a 1-frame tap carries ≈ 0.43). Then **full → empty ≈ M / 40 = 0.225 s (0.244)**, half gone after
   0.875 M / 60 = 0.131 s (0.142). **Owed:** the human reads `JumpChargeMeter`'s `MaxCharge` attribute (StarterCharacterScripts) or times
