@@ -111,7 +111,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   would get a **seeded** sideways wobble, never real randomness.
 
 ### 3.2 Movement & stamina
-- Walk `TUNE 16`, sprint `TUNE 24.4` studs/s (SPIKED: baseline to baseline in 5 s sprinting, human 2026-11-25, T-065). Bump stance speed multiplier `TUNE 0.6`.
+- Walk `TUNE 16`, sprint `TUNE 24.4` studs/s (SPIKED: baseline to baseline in 5 s sprinting, human 2026-11-25, T-065). **Bump stance doesn't slow you (human 10:05 PM PST Dec 7, T-247):** walk or sprint as usual while holding it (multiplier 1, was `TUNE 0.6`; was: the stance blocked sprint). **Auto sprint (T-248):** an On / Off toggle above the Hitboxes button (and in the M menu); on = moving sprints whenever sprint is allowed.
 - Stamina 0–100. Costs `TUNE`: sprint **12.3/s** (SPIKED video: 100 → 0 in 8.16 s, T-069), jump 8 (+charge), spike 10, block 6, dive 15, set 4, receive 3.
 - Regen **`TUNE 7.015/s` (in, B 7812585) after `TUNE 0.3 s`** without spending (human 8:34 AM PST Dec 6, T-222: 15 % faster than the SPIKED-video 6.1/s, so empty → full in ≈ 14.3 s, was 16.4, T-069); holding V `TUNE 34.5/s` (was 30, same +15 %), but player is rooted.
 - At 0 stamina: can't sprint/jump-charge/dive; actions still allowed at reduced power `TUNE 0.7x`.
@@ -134,7 +134,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Release when the ball is inside the receive hitbox: a **thick slab at the centre of the body, tilted forward so it's closer to flat
   than upright** (human, from SPIKED; **front edge low, back edge high**, thin, barely larger than the character: `TUNE` 9.2 wide × 1.6 thick × 6 long — doubled by the human 2026-11-24, T-037; ≈30° from flat). Hitboxes are drawn on screen (debug).
 - **Confirmed by the human (SPIKED):** the receive fires only when LMB is **released** (holding RMB alone never receives), and the
-  receive hitbox **stays active for a short time after release** (`Receive.BufferTime`, TUNE 0.5 s — human 2026-11-24, T-033) — the ball entering it in
+  receive hitbox **stays active for a short time after release** (`Receive.BufferTime` **0.85 s**, human 10:05 PM PST Dec 7, T-249; was 0.5, T-033; the set and spike windows are 0.85 s too) — the ball entering it in
   that window is received.
 - **Only a fully charged receive is a clean receive.** Partial charge → ball pops off at reduced
   accuracy (random angular error scaled by `1-charge`, `TUNE max 35°`).
