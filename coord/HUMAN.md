@@ -726,3 +726,8 @@
   into your session: it moved your character to (0, 3, -56) and pressed Sprint + Jump for about 2 s. Your character was anchored by the editor,
   so it didn't actually move. I stopped as soon as I saw your console lines, and your Tune edits weren't touched. **When you're done in Studio,
   leave it in Edit** and lane A will run the owed live checks (R-231's charge sole, T-212's split step).
+- [ ] (T-211 / A-205 / Coder A, 1:50 AM PST Dec 8) **Your pick, when you're back (no rush):** the floater serve's elbow straightens
+  110 degrees in one 60 fps frame (the snap you picked for impact). Picture: `coord/coder/captures/t211-a205-serve-elbow-1f-vs-2f.jpg`
+  (top row = today, 1 frame; bottom row = a 2-frame version, 83 + 27 degrees; frames 0 / 1 / 2 / 3 / 4 at 60 fps, seen from the hitting
+  side). The hand reaches the ball at the same time in both. Reply "1 frame" (keep) or "2 frames". The other T-211 before / after
+  pictures (serve, toss, jump toss, spike cock + contact, feint) are next to it, `t211-*.jpg`, top row = now, bottom = before.

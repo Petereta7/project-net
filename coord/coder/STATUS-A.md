@@ -9772,3 +9772,43 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Studio:** none needed (client pose only, offline rows); the landing look goes into the next batched session's strip.
 - **Next (A):** T-202's 2-client strip when the human is at the PC; the T-244 / T-246 / T-249 Studio checks once B lands them; T-253 /
   T-254 / T-255 part A checks; T-212 part A's owed Studio with / without.
+
+### T-211 part A slice 4 — Studio captures: every serve pose with / without, the spike cock + contact from the game camera, the feint, A-205's 1-frame vs 2-frame serve elbow (no code) (Coder A)
+- **Pick:** A's order (1:06 AM): R-232 done (95b42ad); T-202's strip needs the human (asleep); B's T-244 / T-246 / T-249 batch and
+  T-253 / T-254 / T-255 aren't in yet; so T-211 part A's remaining captures (Studio idle in Edit). Claim 58cd690.
+- **Session:** Play Solo on test spike (PlaceId 88471203703459), code = 58cd690 (= 95b42ad + the claim). Rojo serving; stamp
+  `58cd6907...-20261208T093820Z` read back from Studio = the file; Config / PoseMath / TuneList / BodyAnimator / FxMath byte lengths =
+  the deep manifest (the stale 11,710-byte FxMath twin is still there: HUMAN.md item). **Input lock ON** for the session, **OFF** at the
+  end (read back false). The human's character was never driven or moved. Nothing edited or saved in Studio; Play stopped.
+- **Method:** "with / without" are poses the code no longer has, so the pictures are client-side **ghost rigs**: clones of the local R15
+  character, every part anchored and placed by forward kinematics through its AnimationConstraints (part1 = part0 * att0 *
+  `PoseMath.toCFrame(joint, pose)` * att1^-1), poses from `PoseMath.expand` of `Config.Anim.Poses`, timelines from
+  `PoseMath.sampleKeys` with each one-shot's own Keys / Delays / Easing / Ends / Slerp (as `tests/ServeAnim`'s `sampleShot`), grounded serve
+  poses through `PoseMath.footPlant`. "Before" = the defs replaced by T-211 part C (d3dff1aa^: SpikeCocked / SpikeAction / Feint /
+  ServeFollow / JumpTossUp poses, the Serve / ServeToss / Feint shot keys). **Check of the method:** the live character forced into
+  SpikeAction / ServeStop / Feint (`NetAnimForce`) vs its ghost: right hand and head **0.000** apart in all three. Keys only (no live
+  clamps, FastJoints, hit-stop or legs layers): that is what the with / without compares. Hitting arm red, other arm blue, left leg darker.
+- **Captures** (`coord/coder/captures/`, top row = now, bottom row = before T-211 part C, time left -> right):
+  - `t211-serve-floater-side.jpg`: the floater Serve from the drawn toss, t 0 / 1f / 2f / 0.1 / 0.183 / 0.3 / 0.45 (60 fps frames): now
+    the arm stays long toward the target 0.1-0.3 (ServeStop), before it folded to the chest by 0.183 (ServeFollow).
+  - `t211-serve-toss-draw-side.jpg`: ServeToss t 0 / 0.1 / 0.2 / 0.317 / 0.469 / 0.8: now the hitting arm is back by 0.2 (elbow 96 at
+    0.2, 115 at 0.317), before still in front of the chest at 0.317 (elbow 70), back only at 0.469.
+  - `t211-jump-toss-front.jpg` (front view): JumpServeToss t 0 / 0.08 / 0.2 / 0.3 / 0.45: now the right arm follows the ball up and the
+    left drops, the right foot ahead; before both arms up (a two-hand push), left foot ahead.
+  - `t211-spike-cock-contact-gamecam.jpg` (from behind, game-camera height) and `t211-spike-cock-contact-side.jpg`: left -> right now
+    cock, before cock, now contact, before contact. Measured on the ghosts (rig attachments): **cock** elbow vs hitting shoulder **+0.22**
+    (before −0.20), shoulder line R−L −0.57 (−0.68); **contact** grip 0.50 above the head top (0.08), shoulder line **+0.65** (−0.09),
+    hand 0.41 ahead of the shoulder (0.34). Matches C's part C numbers.
+  - `t211-feint-side.jpg`: Feint from the cock, t 0 / 0.05 / 0.1 / 0.18 / 0.25 / 0.35: now the arm reaches up and forward to the 0.1
+    contact (grip 0.48 over the head top, 0.36 ahead of the shoulder, line +0.35), then the push; before the arm swung low in front at
+    0.05 and locked straight up over the shoulder at 0.2 (0.26 over, −0.02 ahead, line 0.00).
+  - `t211-a205-serve-elbow-1f-vs-2f.jpg` (**A-205, the human's pick**): Serve frames 0-4 at 60 fps. Top = today: RightElbow 115 -> 115 ->
+    **5.1 (−109.9 in one frame)** -> 9.4 -> 12.5. Bottom = the 2-frame version (Serve.Delays.RightElbow 0.017 -> 0, nothing else):
+    115 -> 31.9 (**−83.1**) -> 5.1 (−26.8) -> 9.4 -> 12.5; the elbow still lands on the 0.033 contact key. QuadOut front-loads it, so an
+    even 55 / 55 split would need the elbow's first segment Linear too (not built). Asked in HUMAN.md ("1 frame" / "2 frames").
+- **Not in this slice:** the moving approach plant was captured in slice 2 (and fixed live in slice 3 / R-231 / A-247); nothing of T-211
+  part A's captures is owed after this except the human's A-205 pick.
+- **Console:** clean (the known `rbxassetid://203785492` lines and the Studio DataStore line only).
+- **Hash:** none (no code change). **Checks:** `[check_all] PASS: all 7 checks` (45 s; cache + affected 7 of 332 specs; `test_all: PASS 269 passed + 3533 cached + 4 unaffected + 2 pending = 3808`). WARN: the TASKS header is 27.5 KB (the Architect's file).
+- **Next (A):** T-202's 2-client strip when the human is at the PC; the T-244 / T-246 / T-249 Studio checks once B lands them; T-253 /
+  T-254 / T-255 part A checks; the Bots6 reach re-measure (A-231 (a)); T-184 part A.
