@@ -112,6 +112,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 
 ### 3.2 Movement & stamina
 - Walk `TUNE 16`, sprint `TUNE 24.4` studs/s (SPIKED: baseline to baseline in 5 s sprinting, human 2026-11-25, T-065). **Bump stance doesn't slow you (human 10:05 PM PST Dec 7, T-247):** walk or sprint as usual while holding it (multiplier 1, was `TUNE 0.6`; was: the stance blocked sprint). **Auto sprint (T-248):** an On / Off toggle above the Hitboxes button (and in the M menu); on = moving sprints whenever sprint is allowed.
+- **SPIKED client dump (12:2x AM PST Dec 8, T-255 / T-253; replaces the costs below when built):** only sprint (12 / s), the jump (9 + its height bonus; short → stamina 0 and a small jump), V and the dive (10) cost stamina; spike / block / set / receive cost **0**; regen starts at once (no 0.3 s delay), not while charging a jump; nothing weakens a touch at 0 stamina. `docs/research/SPIKED_CLIENT_DUMP.md` §7.
 - Stamina 0–100. Costs `TUNE`: sprint **12.3/s** (SPIKED video: 100 → 0 in 8.16 s, T-069), jump 8 (+charge), spike 10, block 6, dive 15, set 4, receive 3.
 - Regen **`TUNE 7.015/s` (in, B 7812585) after `TUNE 0.3 s`** without spending (human 8:34 AM PST Dec 6, T-222: 15 % faster than the SPIKED-video 6.1/s, so empty → full in ≈ 14.3 s, was 16.4, T-069); holding V `TUNE 34.5/s` (was 30, same +15 %), but player is rooted.
 - At 0 stamina: can't sprint/jump-charge/dive; actions still allowed at reduced power `TUNE 0.7x`.
@@ -211,6 +212,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Block only possible within `TUNE 4 studs` of net.
 
 ### 3.8 Dive (Q)
+- **SPIKED client dump (12:2x AM PST Dec 8, T-255):** the dive is a **1.0 s decaying lunge** (speed × 0.85 a 60 fps frame; 90 % of the distance in 0.24 s; no separate floor recovery), 2 s between dives (T-253), cost 10, poses in 8 directions.
 - Design note (2026-11-22): dive receives should pop the ball **high toward mid-court** (≈22 studs apex, longer flight ≈1.5 s)
   to buy recovery time — exact numbers set in the dive task (TUNE).
 - Lunge `TUNE 14 studs` over `TUNE 0.35s` along move direction (or facing if idle). Dive hitbox

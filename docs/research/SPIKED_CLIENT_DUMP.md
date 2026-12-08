@@ -96,3 +96,31 @@ none of it can be used. The names show which moves exist: dives in 8 directions 
 (both feet), receive break, jump-set charge, left-handed spike (a `HITTINGHAND` setting), standing / sky / "king" serves, directional
 walk (forward / back / left / right). The last paste (11:4x PM) is Roblox's stock R6 `Animate` script: nothing SPIKED-specific, except
 that SPIKED uses the R6 rig (ours is R15).
+
+## 7. The full client dump (16,944 lines, 12:1x AM PST Dec 8): four parallel readers
+Read by four agents (hitbox / timings / power / cooldowns; mechanics, both copies of the controller; aim / animation / UI; map / effects / camera). The older copy of the controller (`Dummy.MechanicsServerSided`) decompiled more cleanly and filled several gaps. **Server scripts and the server-set values (PlayerStats, `Ball.ballSpeed`, per-height stats, launch speeds, the receive / set / spike hitboxes) are not in any client dump.** Turned into work: T-253's amendment, **T-255**, T-252's amendment.
+
+| Topic | SPIKED (source) | Ours before | Now |
+|---|---|---|---|
+| Jump height | 7 + bonus + v_press / 15; bonus = meter / 1.5 with **≥ 5.5 snapped to 6** (old copy clean; new copy's remnant) | lerp 7 → 13 | T-253: 12.5 at 82.5 %, 13 flat above |
+| Jump stamina | 9 + bonus; short → stamina 0, bonus ≤ 1, still jumps; a cancel costs 0 and has no lockout | 8 + 4 c; no jump-charge at 0 | T-253 |
+| Action stamina | only sprint (0.2 / frame = 12 / s), jump, regen, V, dive change stamina (client meter) | spike 10, block 6, set 4, receive 3 | T-255 B1: 0 |
+| Regen | from the first frame (in the air too); none while charging a jump; 6 / s PC, 30 / s gamepad | delay 0.3, 7.015 / s | T-255 B1: delay 0, 7.015 kept (the human's +15 %) |
+| Weak touch at 0 stamina | none (raw meter sent) | × 0.7 | T-255 B1: × 1 |
+| Dive | lunge × (1 − 0.15 · 60 dt) a frame for 1 s, then removed; 2 s between dives; v0 lost; stamina constant 10 [low] | 0.35 s lunge + 0.8 s floor; cost 15 | T-255 B2: 1.0 s decaying; cost 10 |
+| Ball gravity | attribute GRAVITY (0, −58.8, 0); predictor 29.4 · ballSpeed², no drag | 80 × 0.85² = 57.8, drag 0.2 | T-252: 58.8 effective, try drag 0 |
+| World units | jump prints, walk 16 and gravity are in the court's own studs; floor top y ≈ 0.38 | T-252 planned × k for them | T-252 amendment: not × k; net 12.26 above the floor |
+| Sprint | WalkSpeed = SPRINTSPEED stat or 32; the human's 5 s baseline-to-baseline → 26.40, and 26.40 / 15 = 1.76 matches his 14.8 − 13 | 24.4 | T-252 rule 5 (26.40) |
+| Camera | shoulder offset 1.75; FOV 80 walking / 70 sprinting (0.5 s Back); walk bob 0.25 · (cos 5t, \|sin 5t\|) | 1.5; flat 70; none | T-255 C2 |
+| Air lean | every airborne player: A / D rolls 10° a frame to 30°; the cap × 0.95 a frame while falling; landing → 0 | blockers 25°, instant | T-255 C3 |
+| Input rules | RMB order (ball → jump-serve toss; spike charging → tip; air → block, cancels the spike charge; else stance); no stance from the Space press to landing; 0-charge set / receive dropped; no jump with the ball / in a dive / during V / root ≥ 5 up; no sprint / V start in the air or while charging; a set charge carries through a jump | — | T-255 C1 (verify) |
+| Robustness | Ragdoll / FallingDown / Physics states off; reset button off; menu frees the mouse | — | T-255 C4 |
+| Keys | V charge, Q dive, F / R set, **B serve**, **G spawn ball**, 1 / 2 abilities, T zone | practice ball on B | T-255 C4: practice ball → G; B = SERVE asked |
+| Hand | LEFT / RIGHT setting swaps only the spike charge + spike poses | — | T-255 A2 |
+| Dive poses | 8 directions from the move direction vs facing | one | T-255 A1 |
+| Receive break | the server roots the receiver 1.0 s (trigger server-side) | — | asked |
+| Foot save | a touch at the ball, foot by the side of the ball (right-vector sign) | — | asked |
+| Serve toss | its own meter (150 / 10, like the set), aimed by the body's facing; a type picker (a > 120 and b < 5 → jump serve; a ≤ 120 and b > 5 → float; else normal) whose inputs are unknown | fixed tosses | asked |
+| Squeak / net sounds | squeak on a > 60° turn while moving (6 checks / s, pitch 0.8–1.1, others hear); tape and net have separate sounds | — | T-255 C5 |
+| Callouts | "<player> hit antenna / line faulted / hit out / has scored", a serve countdown | `Serve.Clock` 8 read by no code | T-255 B3 + C6 |
+| Not adopted | shift-lock-only input, position picker, end-of-match stats, camera shake (a translation), client-reported hits with no distance check, HitboxClass's 0.1 s velocity lead, gamepad regen, vault, abilities | | |
