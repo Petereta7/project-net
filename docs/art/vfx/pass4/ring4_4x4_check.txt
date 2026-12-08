@@ -1,0 +1,22 @@
+PASS  ring4_4x4.png  (4x4, cell 256x256, pad 12px)
+  W drawing(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] last < 33 ms (12.5 ms/cell): a phone running at 30 fps can skip frames, so they may never be seen; hold them for more cells
+  hidden RGB: 1001542 alpha-0 px, 1001542 white, 0 non-white (all white); mip fringe p5/p95 by level: L1 -0.008/+0.007, L2 -0.059/+0.036, L3 -0.062/+0.073
+  drawings: 16 unique runs, holds [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; 12.5 ms/cell
+  contrast (best tone vs bg): sky top 5.0, sky mid 8.0, sky horizon 11.8, wood near 6.0, wood far 10.2, court line 15.9, out floor 4.4
+  frame  cover%  energy%  soft  edge_px  bbox
+      1     8.6      7.3   2.0       74  (78, 77, 176, 181)
+      2     6.0      4.3   2.1       69  (73, 75, 184, 186)
+      3     5.8      4.0   2.1       61  (66, 67, 192, 194)
+      4     5.6      3.8   2.1       55  (59, 60, 199, 200)
+      5     5.3      3.5   2.1       50  (53, 54, 205, 202)
+      6     5.4      3.5   2.1       41  (41, 42, 211, 208)
+      7     5.1      3.2   2.1       37  (37, 37, 215, 211)
+      8     4.8      2.9   2.1       32  (34, 32, 219, 214)
+      9     4.4      2.6   2.1       28  (32, 28, 223, 216)
+     10     4.0      2.3   2.1       25  (30, 25, 225, 216)
+     11     3.7      2.1   2.1       22  (30, 22, 227, 219)
+     12     3.5      1.8   2.1       20  (30, 20, 229, 223)
+     13     2.8      1.4   2.1       25  (30, 37, 230, 226)
+     14     2.6      1.3   2.1       24  (30, 37, 231, 229)
+     15     2.2      1.1   2.1       24  (32, 38, 231, 231)
+     16     2.1      1.0   2.1       23  (31, 39, 231, 232)

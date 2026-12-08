@@ -1,0 +1,22 @@
+PASS  impact_star4_4x4.png  (4x4, cell 256x256, pad 12px)
+  W drawing(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] last < 33 ms (13.8 ms/cell): a phone running at 30 fps can skip frames, so they may never be seen; hold them for more cells
+  hidden RGB: 979485 alpha-0 px, 979485 white, 0 non-white (all white); mip fringe p5/p95 by level: L1 -0.004/+0.007, L2 -0.029/+0.036, L3 -0.044/+0.072
+  drawings: 16 unique runs, holds [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; 13.8 ms/cell
+  contrast (best tone vs bg): sky top 5.0, sky mid 8.0, sky horizon 11.8, wood near 6.0, wood far 10.2, court line 15.9, out floor 4.4
+  frame  cover%  energy%  soft  edge_px  bbox
+      1     8.0      6.9   2.0       55  (90, 89, 200, 171)
+      2    10.1      8.3   2.0       39  (85, 81, 216, 181)
+      3    11.2      8.9   2.0       31  (81, 77, 224, 186)
+      4    11.8      8.1   2.0       28  (79, 74, 227, 186)
+      5    11.6      7.6   2.1       22  (77, 72, 233, 189)
+      6    11.2      7.1   2.1       20  (74, 69, 235, 191)
+      7     9.7      6.0   2.1       20  (72, 67, 235, 193)
+      8     8.2      4.9   2.1       21  (70, 62, 234, 195)
+      9     7.0      4.0   2.2       21  (69, 58, 234, 196)
+     10     4.8      2.6   2.2       20  (70, 55, 235, 197)
+     11     3.8      2.0   2.3       20  (69, 53, 235, 197)
+     12     2.5      1.3   2.3       21  (68, 50, 234, 197)
+     13     2.2      1.1   2.3       21  (68, 50, 234, 197)
+     14     1.5      0.7   2.4       21  (68, 49, 234, 189)
+     15     1.0      0.5   2.3       21  (68, 48, 234, 134)
+     16     0.6      0.3   2.4       21  (73, 48, 234, 134)
