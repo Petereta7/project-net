@@ -17,6 +17,13 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-231 — minor (review of T-211 part A slice 3 @ c9bbc21, 6:26 PM PST Dec 7 live check-in; class "limb through the floor" + F, live vs offline; Coder A, the run → charge catch-up) — offline the soles never dip (0.000) but live in Studio the left sole still reads −0.06 … −0.10 and the catch-up 715–737°/s after the switch frame; the hip bob costs up to 15.9 studs/s of LowerTorso
+- **Status:** OPEN, **Coder A**, in the receive flip's Studio session (no separate session).
+- **Found by:** A's own c9bbc21 message (Studio live numbers vs the ApproachCatchUp rows).
+- **Problem:** the rows drive the catch-up from recorded run poses; live, Animate's run pose on the switch frame differs (or the floor guard reads the Root a frame late), so the bars the rows prove (sole ≥ floor − 0.02, ≤ 720°/s) are not what the human sees. 737 is 2 % over; −0.10 is 5× the floor bar.
+- **Fix:** find the live / offline difference (which frame's drawn pose `st.drawn` holds when FloorGuard reads it; Animate's own foot plant), make the live path match the rows, and add a row driven by a captured live switch frame (the Studio trace) so it stays matched. If the hip bob shows in the gameplay camera strip, cap the Root rise rate too.
+- **Rows / Studio:** the live switch at 3 run phases in the flip session's strip: sole ≥ floor − 0.02, ≤ 720°/s; the new captured-frame row + mutant. Client pose only; hash unchanged.
+
 ### R-230 — minor (review of T-236 part B @ 6e57051, 6:10 PM PST Dec 7 scheduled run; class D + the input-timing / state-gap audit: the aim-commit gate around the set touch; Coder B, BotDriver.commitAim) — the new called-attack gate has no row and no mutant, and re-writes `BotBrain.callHolds` inline
 - **Status:** OPEN, **Coder B** (small; before the SHARED POOL item you claimed, or right after it).
 - **Found by:** the T-236 part B diff. `BotDriver.luau:780–789` (new) returns early while a called attack's live ball at `contactAt` is more than
