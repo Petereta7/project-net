@@ -161,6 +161,11 @@ local function landOff(c: Captured): number
 end
 
 return function(test)
+	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
+	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	test = require("./ReadPre254")(test, {
+		"A-150 step 3: a flag-1 match logs only apes within the cap (cap 0 and cap 1)",
+	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
 	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
 	test = require("./JumpPre253")(test, {

@@ -330,6 +330,11 @@ local function assignRow(flag: number, seed: number, fixedQuick: boolean?)
 end
 
 return function(test)
+	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
+	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	test = require("./ReadPre254")(test, {
+		"T-236: the fall-back path on the fixed-flight Quick world (Bot.SetByTempo 1, seed 8417, live box)",
+	})
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
 	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
 	test = require("./HitPre244")(test, {

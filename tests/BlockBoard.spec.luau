@@ -257,6 +257,11 @@ local function checkGains(s: Scene, shares: TeamIntent.Shares, what: string): nu
 end
 
 return function(test)
+	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
+	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	test = require("./ReadPre254")(test, {
+		"join or stay back by the shadow's marginal share, not by role",
+	})
 	test = require("./BallTime1")(test, {
 		"join or stay back by the shadow's marginal share, not by role",
 	})

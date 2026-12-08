@@ -94,6 +94,11 @@ local function shortSetMutants(test: any, what: string, body: (boolean) -> ())
 end
 
 return function(test)
+	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
+	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	test = require("./ReadPre254")(test, {
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
+	})
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
 	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
 	test = require("./HitPre244")(test, {

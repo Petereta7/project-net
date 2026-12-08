@@ -149,6 +149,14 @@ local function r070Contrast(seed: number)
 end
 
 return function(test)
+	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
+	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	test = require("./ReadPre254")(test, {
+		"R-070 contrast: seed 8522 with the sticky intercept off drops the ball (else the row above is empty) (live ball)",
+		"R-070 regression (seed 8556 frame 720 on the one ball (R-184); seed 8534 frame 1488 at Dive 14 + TimeScale 1 (T-140 / T-141); seed 8524 frame 1879 before T-141, seed 8523 frame 2014 before T-127, seed 8507 frame 2497 before R-153, seed 8506 frame 2429 before R-066 step 3, frame 2929 before R-075, seed 8512 frame 2435 before R-074): bot 5's covering pre-dive survives the spike's replan",
+		"R-070 regression: bot 1's covering pre-dive survives the spike's replan (seed 8522 frame 2354) (live ball)",
+		"R-070 regression: bot 102's covering pre-dive survives the spike's replan (seed 8512 frame 1626) (live box)",
+	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
 	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
 	test = require("./JumpPre253")(test, {

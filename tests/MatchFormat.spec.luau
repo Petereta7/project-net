@@ -79,6 +79,11 @@ local function wrongServers(lines: { string }): (number, number)
 end
 
 return function(test)
+	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
+	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	test = require("./ReadPre254")(test, {
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live box)",
+	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
 	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
 	test = require("./JumpPre253")(test, {

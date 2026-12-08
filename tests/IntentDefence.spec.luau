@@ -169,6 +169,11 @@ local function count(t: { [any]: any }): number
 end
 
 return function(test)
+	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
+	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	test = require("./ReadPre254")(test, {
+		"assign on the opponents' set: Bot.IntentBoard 1 sends non-blockers to claimed cells, 0 keeps T-090 roles",
+	})
 	test(
 		"two blockers on line + cross: claims avoid the block, no double claim, the other pin mirrors them",
 		function()

@@ -122,16 +122,12 @@ do
 			end
 		end
 		if python then
-			table.insert(
-				STEPS,
-				#STEPS,
-				{
-					name = "coord_selftest",
-					program = python,
-					args = { "tools/test_coord_lint.py" },
-					lines = 1,
-				}
-			)
+			table.insert(STEPS, #STEPS, {
+				name = "coord_selftest",
+				program = python,
+				args = { "tools/test_coord_lint.py" },
+				lines = 1,
+			})
 			print(
 				`[check_all] coord selftest: on ({if opts.full then "--full" else "hooks / coord lint changed"})`
 			)

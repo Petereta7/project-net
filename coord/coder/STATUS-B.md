@@ -4212,3 +4212,40 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   sprinting full spike ≈ 14.63 apex, no `Jump refused (lockout …)` line from a bot in a Bots6 rally.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (391 s; cache + affected 158 of 338 specs; 652 passed + 3300 cached +
   5 pending = 3957); the WIP before the two new rows: PASS, 1825 run + 2125 cached (1762 s). Default hash 125696e2 measured, no WARN.
+
+### T-253 part B slice 4: A-254, the threat read's charge from the hitter's visible timing; hash 125696e2 -> 243eb678 (Coder B)
+- **BotBrain `readScan`** (`Bot.ReadTiming` 1, new flag in Config + TuneList, `FLAG B made:A-254 decide:A-254 state:FLIPPED`; 0 =
+  `Bot.ReadCharge` for every read, the old read exactly): at each read step the reader tries the planner's charges most first
+  (`READ_CHARGES` 1 / 0.5 / 0 = attackAt's CHARGES reversed) and reads the first whose press still fits between now + the reaction
+  and that take-off (standing: apex time + charge × ChargeTime; running: max(charge lead, RUNUP)) and whose walk / run-up the hitter
+  makes in time. Only visible inputs go in (the hitter's position, the set, the clock), never its plan (A-145). Heights are T-253's
+  (`launchVy`: the full zone, the sprint press bonus on the running read); the read's spike power is the read charge's own apex time.
+  The R-176 band skip uses the highest charge's hand. `ReadCharge` stays as the flag-0 value (comment says so); A-254's "falling
+  back to ReadCharge" = the flag.
+- **Rows (RunAttack):** Q-199's pending row `R-093 ...: read tc within a read step of the plan (live box)` is **live** (hitter x -7.5,
+  six sets): the hitter stands, the gated read stands, the read tc is within one READ_STEP of the plan on all six (worst 0.017 s at x
+  -8.5..-2; ReadTiming 0: 0.083-0.150). It skips "the old read runs": on the timed read the earliest of the two contacts is the
+  standing one too. Scan (x -24..-2 step 0.5) on the timed read: all six "old read runs / gated stands" nowhere (x -8.5: 4 of 6,
+  -23.5: 4, -9 / -24: 2), so the `(live box)` gate twin is pinned to ReadTiming 0 (no live scene for the gate half; the
+  HitPre244 / JumpPre253 / JumpPre235 pinned rows keep checking it). R-109's `(live box)` twin: the main half on the timed read (0
+  mismatches, 0 kind moves at 0.85 / 0.9 / 1); its RunKindVisible 0 control half keeps ReadTiming 0 (on the timed read the control
+  gives 374 mismatches vs its bar 400 written for R-093's read: still a control, bar kept on its own read).
+- **Mutant (by hand on src, restored, no diff): 1 / 1 killed:** readScan with ReadCharge alone (READ_CHARGES ignored) fails the
+  live tc row (z -8 netX 2: read 1.220 vs plan 1.120).
+- **60 × set (the default-hash sweep), 125696e2 → 243eb678 (vs 1cb2ec23):** side-out 69.6 → **69.8** (59.4); first-ball side-out
+  60.2 → **60.0** (41.2); dig of attacks 33.0 → **32.1** (45.2); kill of attacks 57.5 → **55.0** (44.9); pass quality 0.813 →
+  **0.813**; attacks 4826 → 5112 over 2797 → 2827 rallies. **Block timing (A-254's count, report only):** block touch 24.3 → **25.7 %**;
+  probe (attacks with a blocker) 3388 → 3615: block active at contact 98.0 → 98.3 %, a jumping blocker 98.6 → 98.4 %, real box
+  touched 39.2 → 39.0 %; nearest blocker's take-off − hitter's take-off (median) 0.031 → **0.029 s**, closest 0.246 → 0.294 studs;
+  block plans 0 / 1 / 2+ blockers 24 / 4501 / 333 → 60 / 4949 / 147, late kinds 35 → 20; kill with 0 / 1 / 2+ blockers up 19.6 /
+  45.4 / 37.5 → 23.7 / 43.2 / 32.9 %; stuff-blocked 0.0 both. **Block-out table** (`tools/block_out`, needs match logs) not run here:
+  owed with the T-253 B report slice. The read now times the block a little earlier on standing full-charge hitters; fewer
+  double blocks (the read's earlier contact leaves the second blocker less time) but more block touches and fewer kills overall.
+- **Hash:** `tools/default_hash --record` → **243eb678** (inputs after stylua; HEAD beae005).
+- **Rule 2 / rule 5:** bots only. Studio: nothing new owed (T-253 part A's batch covers the live bots' jump).
+- **Not in this slice (T-253 B slice 5 / report):** the charge slowdown on the bots' approach, the remote press-speed / bonus
+  replication (BodyAnimator's remote touchdown float), the JumpPre253 live twins, plans-changed / full-charge / timing-miss counts,
+  the block-out table.
+- **Checks:** rebased the WIP onto beae005f (C's T-255 slice 3 Config / TuneList merged clean; `tools/default_hash.txt` re-recorded
+  after the rebase: still **243eb678**). `lune run tools/check_all` **PASS: all 7 checks** (1835 s; full affected set: 3813 passed +
+  177 cached + 4 pending = 3994). WARNs are the Architect's coord sizes only.

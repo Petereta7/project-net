@@ -642,9 +642,16 @@ return function(test)
 	end
 
 	local R093_ROW = "R-093: a running plan that loses the hitter's spike-quality gate is read standing"
-	-- `noTc`: skip the read-tc-vs-plan bar (the live-box twin; that half is pending on Q-199)
-	local function r093Row(hx: number, noTc: boolean?): () -> ()
+	-- `noTc`: skip the read-tc-vs-plan bar; `noGate`: skip "the old read runs" (A-254: on the timed read the earliest
+	-- of the two stands too, see the rows); `timing`: Bot.ReadTiming for the row (nil = the default)
+	local function r093Row(hx: number, noTc: boolean?, noGate: boolean?, timing: number?): () -> ()
 		return humanLimits(function()
+			if timing ~= nil then
+				withTune("Bot.ReadTiming", timing, function()
+					r093Row(hx, noTc, noGate)()
+				end)
+				return
+			end
 			local n = 0
 			for _, z in { -8, 8 } do
 				for _, netX in { 2, 3, 4 } do
@@ -666,7 +673,9 @@ return function(test)
 						`{where}: running loses on spike quality`
 					)
 					local on, off = readBoth(traj, b)
-					expect.equal(off[4], "run", `{where}: the old read runs`)
+					if not noGate then
+						expect.equal(off[4], "run", `{where}: the old read runs`)
+					end
 					expect.equal(on[4], "stand", `{where}: the gated read stands`)
 					if not noTc then
 						expect.truthy(
@@ -696,12 +705,17 @@ return function(test)
 	-- earlier and higher than the half-charge apex the reader assumes (A-145's stale read, now on standing contacts).
 	-- So the twin asserts the gate half at x -7.5 and the tc half is pending on Q-199. Mutant (by hand, Dec 8):
 	-- Bot.ReadRunGate 0 for both reads fails "the gated read stands".
-	test(`{R093_ROW} (live box)`, r093Row(-7.5, true))
-	test(
-		`{R093_ROW}: read tc within a read step of the plan (live box)`,
-		r093Row(-7.5),
-		{ pending = "T-244 live box: Q-199" }
-	)
+	-- T-253 B slice 4 (A-254, Bot.ReadTiming 1): the reader now takes the charge from the hitter's visible timing, so
+	-- this twin keeps the read before A-254 (ReadTiming 0) for its gate half. Scan (Dec 8, 125696e2 + A-254, hitter x
+	-- -24..-2 step 0.5) on the timed read: all six "old read runs / gated read stands" nowhere (x -8.5: 4 of 6, -9 and
+	-- -24: 2, -23.5: 4): with the full charge in the read, the earliest of the two contacts is the standing one too
+	-- (the hitter's own pick), so there is no live scene for the gate half; the pinned rows keep checking it.
+	test(`{R093_ROW} (live box)`, r093Row(-7.5, true, false, 0))
+	-- A-254 (Q-199's tc half, was pending): the same scene on the timed read: the hitter stands, the gated read stands,
+	-- and its tc is within one READ_STEP of the plan on all six (worst 0.017 s at x -8.5..-2; ReadTiming 0: 0.083-0.150
+	-- at x -8.5..-6.5). "The old read runs" is skipped (the timed earliest-of-two stands, as above). Mutant (by hand,
+	-- Dec 8): readScan with ReadCharge alone (READ_CHARGES ignored) fails "read tc" (z -8 netX 2: 1.220 vs plan 1.120).
+	test(`{R093_ROW}: read tc within a read step of the plan (live box)`, r093Row(-7.5, false, true))
 
 	test("R-093: a running plan that wins the gate is read running, as before", function()
 		for _, z in { -8, 8 } do
@@ -855,7 +869,8 @@ return function(test)
 
 	local R109_ROW =
 		"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)"
-	local function r109Row(now: number?)
+	-- `controlTiming`: Bot.ReadTiming for the RunKindVisible 0 control half (nil = the default)
+	local function r109Row(now: number?, controlTiming: number?)
 		local n, mis, ran, varies, byCharge = gridRow(now)
 		expect.equal(n, 4000, "every (set, offset) has a plan")
 		expect.equal(mis, 0, `kind mismatches {mis} / {n}`)
@@ -868,7 +883,10 @@ return function(test)
 		-- both kinds present (R-184 item 1: the one ball runs more, 3232 of 4000 at 0.85; the old ball ran 1000-3000)
 		expect.truthy(ran >= 1000 and ran <= n - 500, `both kinds in the grid: {ran} running of {n}`)
 		-- the same grid with RunKindVisible 0 (the kind at the hidden offset, R-093's read): the row's control
-		withTune("Bot.RunKindVisible", 0, function()
+		Tune.withOverrides({
+			["Bot.RunKindVisible"] = 0,
+			["Bot.ReadTiming"] = controlTiming or Tune.get("Bot.ReadTiming"),
+		}, function()
 			local n0, mis0, _, varies0 = kindGrid(now)
 			expect.equal(n0, n)
 			-- R-184 item 1: the one ball at 0.85 moves fewer kinds with the offset (26 sets, 836 mismatches); the old
@@ -892,8 +910,11 @@ return function(test)
 	-- where every scale (0.85 / 0.9 / 1) has 0 mismatches and 0 kind moves. Report only (STATUS-B slice 4): at
 	-- TimeScale 1 the read misses the kind from now 0.15 on (192 / 4000 at 0.15 and 0.2, 384 at 0.25, 608 at 0.3); the
 	-- default and 0.9 stay at 0. Mutant: the control half (Bot.RunKindVisible 0) is in the body.
+	-- T-253 B slice 4 (A-254): the main half runs on the timed read (0 mismatches, 0 kind moves); the control half keeps
+	-- the read before A-254 (ReadTiming 0): on the timed read RunKindVisible 0 gives 374 mismatches at the default
+	-- scale (bar 400, written for R-093's read), still a control (0 vs 374), so the bar is kept on its own read.
 	test(`{R109_ROW} (live box)`, function()
-		r109Row(0.1)
+		r109Row(0.1, 0)
 	end, { slow = true })
 
 	-- R-184 item 1: the cause row. At TimeScale 1 on the one ball, the outside set 4 studs off the net at z -8 with the

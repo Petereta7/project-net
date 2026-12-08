@@ -275,6 +275,11 @@ local function same(label: string, takeoff: number, d: number)
 end
 
 return function(test)
+	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
+	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	test = require("./ReadPre254")(test, {
+		"MatchSim mutation: the defenders' Block read as another touch -> the check reports every boxed pick",
+	})
 	test(
 		"scene: the path reaches the blocker's face ~0.06 s after contact, the box's height window is inside the arc",
 		function()

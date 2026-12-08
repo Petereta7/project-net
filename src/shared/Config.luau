@@ -955,7 +955,9 @@ local Config = {
 		-- R-075 (A-059): the defence reads the hitter from visible state only (BotBrain.readContact): a standing jump of
 		-- ReadCharge met at its apex, the first time the set is at most ReadBand above that hand; its contact-time window
 		-- is +- (ReadSpreadFloor + ReadSpreadTc x (1 - Difficulty)).
-		ReadCharge = 0.5, -- R-075, 0..1: the jump charge the reader assumes
+		ReadCharge = 0.5, -- R-075, 0..1: the jump charge the reader assumes with ReadTiming 0
+		-- FLAG B made:A-254 decide:A-254 rule:none state:FLIPPED
+		ReadTiming = 1, -- A-254 (T-253 part B slice 4) TUNE: 1 = the reader takes the charge from the hitter's visible timing: at each read step the most charge of the planner's {1, 0.5, 0} whose press still fits between now + the reaction and that take-off (T-253 heights: the full zone, the sprint press bonus on a running read); 0 = ReadCharge for every read (before)
 		ReadBand = 0.6, -- R-075, studs: the set may be this far above the assumed hand at the read's contact
 		ReadSpreadTc = 0.1, -- R-075 TUNE, s: read window half-width added at difficulty 0 (x (1 - Difficulty))
 		ReadSpreadFloor = 1 / 30, -- R-075, s: read window half-width at max difficulty

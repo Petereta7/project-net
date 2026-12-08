@@ -3219,6 +3219,14 @@ local function kindVisible(): boolean
 		and Tune.get("Bot.RunAttack") >= 0.5
 end
 
+-- A-254: the charges the timed read tries, most first (attackAt's CHARGES, reversed).
+local READ_CHARGES: { number } = { 1, 0.5, 0 }
+
+-- A-254 (Bot.ReadTiming): the reader takes the hitter's charge from its visible timing (BotBrain.readContact).
+function BotBrain.readTimingOn(): boolean
+	return Tune.get("Bot.ReadTiming") >= 0.5
+end
+
 -- T-148 step 2: the block's threat read (Bot.ThreatRead).
 function BotBrain.threatOn(): boolean
 	return Tune.get("Bot.ThreatRead") >= 0.5
@@ -3253,26 +3261,60 @@ local function readScan(
 ): ReadScan
 	local s = Config.Spike
 	local steps: ReadSteps = shared or { balls = {}, roots = {} }
-	local charge = Config.Bot.ReadCharge
-	local chargeLead = charge * Tune.get("Jump.ChargeTime")
-	local vy0 = BotBrain.launchVy(charge, false)
-	local tau = BotBrain.apexTime(vy0)
-	local hand = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vy0, tau)
-	local lead = tau + chargeLead
 	local runRead = Tune.get("Bot.ReadRun") >= 0.5
 	local gate = runRead and Tune.get("Bot.ReadRunGate") >= 0.5
-	local vyR = BotBrain.launchVy(charge, true)
-	local tauR = BotBrain.apexTime(vyR, true)
-	local handR = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vyR, tauR, true)
-	local offR, totalR = BotBrain.runCarry(facing, tauR)
+	local chargeTime = Tune.get("Jump.ChargeTime")
 	local runup = facing * Tune.get("Movement.SprintSpeed") * BotBrain.RUNUP
 	local function power(airTau: number): number
 		return TouchMath.spikeSpeed(TouchMath.spikeCharge(airTau)) / Tune.get("Spike.MaxSpeed")
 	end
-	local r: ReadScan = { powRun = power(tauR), powStand = power(tau) }
+	-- A-254 (Bot.ReadTiming 1): the charges the reader tries, most first; at each step the first whose press fits
+	-- between now + the reaction and its take-off (and whose walk / run-up the hitter makes in time) is read. A press
+	-- the reader can't see yet is one that hasn't happened: so the charge is the visible time to the take-off, the
+	-- planner's own charges (attackAt's CHARGES). 0 = Bot.ReadCharge alone (R-075).
+	local readCharges: { number } = if BotBrain.readTimingOn()
+		then READ_CHARGES
+		else { Config.Bot.ReadCharge }
+	type ReadJump = {
+		lead: number, -- standing: apex time + the charge's fill
+		chargeLead: number,
+		hand: number,
+		tauR: number,
+		handR: number,
+		offR: Vector3,
+		totalR: number,
+		pow: number,
+		powR: number,
+	}
+	local jumps: { ReadJump } = {}
+	local topHand, topHandR = -math.huge, -math.huge
+	for i, charge in readCharges do
+		local chargeLead = charge * chargeTime
+		local vy0 = BotBrain.launchVy(charge, false)
+		local tau = BotBrain.apexTime(vy0)
+		local vyR = BotBrain.launchVy(charge, true)
+		local tauR = BotBrain.apexTime(vyR, true)
+		local offR, totalR = BotBrain.runCarry(facing, tauR)
+		local j: ReadJump = {
+			lead = tau + chargeLead,
+			chargeLead = chargeLead,
+			hand = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vy0, tau),
+			tauR = tauR,
+			handR = BotBrain.STANDING_Y + s.HandUp + BotBrain.rise(vyR, tauR, true),
+			offR = offR,
+			totalR = totalR,
+			pow = power(tau),
+			powR = power(tauR),
+		}
+		jumps[i] = j
+		topHand = math.max(topHand, j.hand)
+		topHandR = math.max(topHandR, j.handR)
+	end
+	local r: ReadScan = { powRun = jumps[1].powR, powStand = jumps[1].pow }
+	local ready = now + BotLimits.reaction()
 	local k = 1
 	while true do
-		local t = now + BotLimits.reaction() + k * BotBrain.READ_STEP
+		local t = ready + k * BotBrain.READ_STEP
 		if t >= untilT - BotBrain.SCAN_TAIL then
 			break
 		end
@@ -3282,9 +3324,9 @@ local function readScan(
 			steps.balls[k] = ball
 		end
 		-- R-176: both reads below need the ball under their hand band; a step where neither can use it builds no root
-		-- (the same reads, fewer Vector3 operations while the set is still high)
-		local runY = runRead and r.tRun == nil and ball.Y <= handR + Config.Bot.ReadBand
-		local standY = r.tStand == nil and ball.Y <= hand + Config.Bot.ReadBand
+		-- (the same reads, fewer Vector3 operations while the set is still high). A-254: the highest charge's band.
+		local runY = runRead and r.tRun == nil and ball.Y <= topHandR + Config.Bot.ReadBand
+		local standY = r.tStand == nil and ball.Y <= topHand + Config.Bot.ReadBand
 		if not runY and not standY then
 			if both and r.tRun ~= nil and r.tStand ~= nil then
 				break
@@ -3301,28 +3343,37 @@ local function readScan(
 			and math.abs(root.X) <= Court.halfLength()
 			and math.abs(root.Z) <= Court.halfWidth() + BotBrain.ATTACK_SIDE_SLACK
 		if inCourt and runY then
-			local takeoff = root - offR
-			local jumpAt = t - tauR
-			if
-				takeoff.X * o.side >= BotBrain.NET_CLEAR
-				and (takeoff + facing * totalR).X * o.side >= BotBrain.NET_CLEAR
-				and jumpAt - math.max(chargeLead, BotBrain.RUNUP) >= now + BotLimits.reaction()
-				and reach(o, takeoff - runup, now, jumpAt - BotBrain.RUNUP)
-			then
-				r.tRun, r.pRun = t, ball
-				if not gate and not both then
-					break -- T-104 part 1: the earliest of the two
+			for _, j in jumps do
+				if ball.Y > j.handR + Config.Bot.ReadBand then
+					break -- (charges run most first: a lower hand can't take this ball either)
+				end
+				local takeoff = root - j.offR
+				local jumpAt = t - j.tauR
+				if
+					takeoff.X * o.side >= BotBrain.NET_CLEAR
+					and (takeoff + facing * j.totalR).X * o.side >= BotBrain.NET_CLEAR
+					and jumpAt - math.max(j.chargeLead, BotBrain.RUNUP) >= ready
+					and reach(o, takeoff - runup, now, jumpAt - BotBrain.RUNUP)
+				then
+					r.tRun, r.pRun, r.powRun = t, ball, j.powR
+					break
 				end
 			end
+			if r.tRun ~= nil and not gate and not both then
+				break -- T-104 part 1: the earliest of the two
+			end
 		end
-		if
-			standY
-			and inCourt
-			and t - lead >= now + BotLimits.reaction()
-			and reach(o, root, now, t - lead)
-		then
-			r.tStand, r.pStand = t, ball
-			if not both then
+		if standY and inCourt then
+			for _, j in jumps do
+				if ball.Y > j.hand + Config.Bot.ReadBand then
+					break
+				end
+				if t - j.lead >= ready and reach(o, root, now, t - j.lead) then
+					r.tStand, r.pStand, r.powStand = t, ball, j.pow
+					break
+				end
+			end
+			if r.tStand ~= nil and not both then
 				break -- R-093: a standing contact first is read standing; after the running one, the gate decides
 			end
 		end
