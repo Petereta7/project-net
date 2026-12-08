@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-08T07:25Z",
+  "updated": "2026-12-08T07:45Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -346,8 +346,9 @@
         "I jump on my own"
       ],
       "recommended": "It stays empty until I let go",
-      "status": "open",
-      "asked": "2026-12-08"
+      "status": "answered",
+      "asked": "2026-12-08",
+      "answer": "The jump cancels (human 11:3x PM Dec 7, in chat); the code agrees. Still owed: the drain time (~0.23 s inferred) and pause-at-full."
     }
   ]
 }
