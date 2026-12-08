@@ -17,6 +17,13 @@
 > earlier R-164 capture, R-156, R-159, T-132 slice 2 Play Solo rows, T-117 part 2, R-153 / R-157, R-143, R-035, R-122, R-060.
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
+### R-232 — minor (review of A-246 @ db716d4, 12:04 AM PST Dec 8 live check-in; class "joint rate > 12° a 60-fps frame" (human rule, JOINT LIMITS), pre-existing; Coder A) — the spike Landing one-shot's first key turns the knees ≈ 840–870°/s from the touchdown pose
+- **Status:** OPEN, **Coder A**, with T-184 part A (the SpikeLanding work) or before it, whichever comes first.
+- **Found by:** A's own db716d4 STATUS ("Landing's first key from the touchdown pose … 864, 870 / 858 … ~840 with the knees' Ends 0.16; pre-existing, Landing's own keys; flagged, no fix").
+- **Problem:** the human's standing rule is ≤ 12° a 60-fps frame for every joint, with exactly one named exception (the spike's wind-up and tuck, A-243). The landing is not in it. A-246 also widened A-157's touchdown sub-check (knees vs the hold) from 5 to **12** because the paced settle leaves the knees 7.1 / 7.3 off on the taps; that is acceptable **only** because the leftover rides into Landing — so Landing itself must carry it at ≤ 720°/s.
+- **Fix:** pace Landing's first segment from the drawn touchdown pose (Ends / a Linear first segment / a longer first key, as R-226 did for BlockLanding), ≤ 720°/s on every joint at 30 / 60 / 144 for h 7 / 9 / 13 / 14.8 taps and full jumps, the tap's A-246 leftover included. Real technique stays: knees bend on landing, not a snap.
+- **Rows:** the continuous-rate row (1/1200 s) over touchdown → Landing's second key, every joint ≤ 720 (0 over), with A-246's leftover as the start pose; a mutant (today's first key) at ≈ 840. Client pose only; hash unchanged.
+
 ### R-231 — minor (review of T-211 part A slice 3 @ c9bbc21, 6:26 PM PST Dec 7 live check-in; class "limb through the floor" + F, live vs offline; Coder A, the run → charge catch-up) — offline the soles never dip (0.000) but live in Studio the left sole still reads −0.06 … −0.10 and the catch-up 715–737°/s after the switch frame; the hip bob costs up to 15.9 studs/s of LowerTorso
 - **Status:** **FIXED IN CODE for the catch-up** (A 1a29887, 11:03 PM PST Dec 7: live switch = the rows, 720.00°/s, deficit 0.000, a captured-live-frame row + mutant); **the remaining sole depth is the JumpCharge pose's own (−0.09 under the floor top, standing) → Q-192 → A-247 (FloorGuard on the charge hold)**. Closes when A-247 lands and CI is green.
 - **Found by:** A's own c9bbc21 message (Studio live numbers vs the ApproachCatchUp rows).
