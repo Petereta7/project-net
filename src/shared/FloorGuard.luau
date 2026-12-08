@@ -83,6 +83,30 @@ function FloorGuard.lift(chain: Chain, root: CFrame, e: number): CFrame
 	return c0:Inverse() * CFrame.new(0, e, 0) * c0 * root
 end
 
+-- T-211 part A (Q-189): the lowest foot-box corner of one leg (`side` "Left" / "Right"), nil if the chain lacks it.
+function FloorGuard.legLowest(chain: Chain, side: string, t: { [string]: CFrame? }): number?
+	for _, leg in chain.legs do
+		if leg.hip == side .. "Hip" then
+			return lowestCorner(footFrame(chain, leg, t), leg.half)
+		end
+	end
+	return nil
+end
+
+-- T-211 part A (Q-189): studs the Root must rise so each leg's lowest corner is >= its `wants[side]` (root part
+-- space, as FloorGuard.lowest); 0 when every leg already is. A leg missing from `wants` doesn't count.
+function FloorGuard.raiseTo(chain: Chain, t: { [string]: CFrame? }, wants: { [string]: number }): number
+	local e = 0
+	for _, leg in chain.legs do
+		local side = string.sub(leg.hip, 1, #leg.hip - 3)
+		local want = wants[side]
+		if want then
+			e = math.max(e, want - lowestCorner(footFrame(chain, leg, t), leg.half))
+		end
+	end
+	return e
+end
+
 -- How much of the guard applies this frame: full in the Run hold, the run's blend weight (`runAmp`, settling to 0)
 -- while it blends out, never in the air (a jump's feet are meant to leave the floor).
 function FloorGuard.weight(inRun: boolean, airborne: boolean, runAmp: number): number

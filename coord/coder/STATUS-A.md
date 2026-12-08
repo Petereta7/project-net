@@ -9432,3 +9432,46 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Hash:** none (no code change). **Checks:** `[check_all] PASS: all 7 checks (67 s; step 4 local; cache + affected 6 of 328 specs)`;
   `test_all: PASS 270 passed + 3483 cached + 5 unaffected + 2 pending = the plain count (3760)`. WARN: the TASKS header is 24.1 KB (the Architect's file).
 - **Next (A):** Q-189's fix (unless answered otherwise), then the rest of the slice 2 captures; A-238 / the flip when the human answers.
+
+### T-211 part A slice 3 — Q-189's fix: the run -> approach-charge switch catches the legs up at <= 720 deg/s from the drawn run, the hips only as low as those legs allow (Coder A)
+- **Pick:** A's order (5:00 PM): T-211 part A's next slice; Q-189 unanswered, so I built its fix as my slice 2 entry said. Claim af7f90d.
+- **Code (client pose only):**
+  - `JointWriter.writeJoints`: new `legCap` (radians a frame) limits every leg joint (hips / knees / ankles) from what was **drawn** last
+    frame: new `st.drawn` holds our write or, for a joint we left to the Animator, Animator's value, so the first frames out of Roblox's run
+    (T-215) are capped too. The second return value is "a leg was held back". New `swing` ({ tol }): after the caps the Root rises
+    (`FloorGuard.raiseTo` + `FloorGuard.lift`) so each sole is >= min(the rest sole, the same foot in the target pose) - tol: no sole goes
+    under the floor, and no foot goes under where the charge pose draws it (the Dip stands its soles ~0.09 under the rest sole by design).
+  - `BodyAnimator`: `st.approachEase` set on the switch into an approach JumpCharge (step-close on); legCap =
+    `Anim.ApproachStep.CatchUpRate` 720 deg/s x dt, swing tol `SwingClear` 0.02; it ends once no leg was held back after the hold
+    blend is done, on any other hold, or in the air. `drawn` / `approachEase` are in the replay checkpoint fields. Config + TuneList:
+    `CatchUpRate`, `SwingClear`.
+- **Deviation from Q-189 item 2 (please confirm):** I proposed lifting the trailing foot **through the knee**. Built and measured offline,
+  that collides with the 720 cap: a toe sweeping under the floor needs the lift faster than 720 deg/s (soles -0.29 / -0.31 with the lift
+  capped, > 3000 deg/s uncapped). Kept uncapped it also fed back into the cap and held the run's pointed toe pointed: no catch-up. The
+  real cause was the dip's Root dropping at once over legs still straight from the run. So the **Root rises** instead (R-191's FloorGuard
+  idea, per leg, never above the pose's own soles): no joint-rate cost. **Cost: a hip bob.** Offline the Root moves up to 9-20 studs/s
+  vertically during the catch-up (today's switch: 3.5). Live, run 2: LowerTorso 2.06 -> 2.25 -> 1.85 over ~5 frames (15.9 studs/s worst).
+  If that reads as a pop, the knob is the catch-up rate, or a Root-descent cap with a little sole sink: the human's call.
+- **Rows (new `tests/ApproachCatchUp.spec.luau`, T062 fake rig, RunCycle's smooth run as the Animator underneath, the target as
+  holdTarget + heel plant / footPlant + clampPose, PlayerHoldBlendIn QuadOut):**
+  - row 1: `FloorGuard.raiseTo` (the deeper leg's deficit; lift lands the lowest sole on the want; nothing when over / no wants);
+  - row 2: 8 run phases x 30 / 60 / 144: every leg joint **<= 720.00 deg/s** from the first frame we draw; every sole >= its floor
+    (deficit 0.000); caught up at **0.10-0.15 s** (60 fps); left foot **1.04** ahead at 0.30 s; the Root back on the pose's own at the end.
+    Mutants: today's switch **3053 deg/s, left sole -0.39**; the cap without the Root raise: a sole **0.43** under its floor.
+  - Hand-run mutations, all killed: (m1) legCap from `st.written` (not `drawn`), (m2) want = the rest sole (the end-Root row: dip held 0.07
+    high), (m3) no Root raise.
+- **Studio (live, Play Solo, test spike, synced: SyncStamp af7f90d7...-20261208T015449Z + Config / FloorGuard / HitStop / JointWriter /
+  TuneList / BodyAnimator length + FNV-1a match). Input lock ON for the runs, OFF at the end (read back false); ShiftLock off for the runs,
+  back to true.** 9 sprints at 16 studs/s from (0, 3, -56) +Z (InputInject Sprint / Jump + MoveTo), presses at varied run phases, Jump held
+  0.125 / 0.25 / 0.3 / 0.5 s, leg Transforms + foot-box corners recorded at RenderStep Last + 5:
+  - On the switch frame (hold blend 0) the drawn legs are still Animate's run: its own worst is **1237-1524 deg/s** with no hold of ours,
+    so that is not the switch. From the next frame: **715-737 deg/s** at worst (720 nominal: RenderStepped's dt vs the sim's), falling to
+    ~150 by +0.17 s. Was 1814-2502 (slice 2).
+  - Left sole lowest **-0.06 .. -0.10** (floor top -0.05; the Dip's own band), was **-0.22 / -0.25**. Right sole -0.14 .. -0.17 (heel
+    plant band, unchanged).
+  - No captures this slice (numbers only). The serve / cock / contact / feint / A-205 captures are still owed (T-211 part A), with the re-shoot.
+- **Hash:** **1cb2ec23 unchanged** (re-recorded; Config / TuneList touched with client pose keys only).
+- **Checks:** `[check_all] PASS: all 7 checks` (full run 1851 s: `test_all: PASS 3611 passed + 149 cached + 0 unaffected + 2 pending =
+  the plain count (3762)`; re-run after the hash record 88 s; after rebasing onto B 6e57051 + the hash re-record (1cb2ec23): `test_all: PASS 1417 passed + 2357 cached + 0 unaffected + 2 pending = the plain count (3776)`, 662 s). WARN: the TASKS header is 24.1 KB (the Architect's file).
+- **Next (A):** the Architect's read of the Root-raise deviation / the hip bob; then the rest of T-211 part A's captures; A-238 / the flip
+  when the human answers.

@@ -202,6 +202,7 @@ type CharState = {
 	source: AnimSource.AnimSource, -- T-087: every animation input (LiveSource or ReplaySource)
 	joints: { [string]: any }, -- Motor6D or AnimationConstraint (both have Transform)
 	written: { [string]: CFrame },
+	drawn: { [string]: CFrame }, -- T-211 part A (Q-189): each leg joint as drawn last frame (ours or the Animator's)
 	animBase: { [string]: CFrame? }, -- R-024: the Animator's value last seen per joint (PoseMath.transformBase)
 	holdName: string,
 	hold: Layer,
@@ -275,6 +276,7 @@ type CharState = {
 	blockTc: number?, -- T-210 part A: live time of ArmReach's predicted block contact (nil = none)
 	blockTouched: boolean, -- T-210 part A: the block touch came in this Block hold (the press stays)
 	stopEase: boolean?, -- R-227: an AtTouch hit-stop held; every joint catches up <= Anim.HitStop.ReleaseRate until done
+	approachEase: boolean?, -- T-211 part A (Q-189): the run -> approach charge catch-up (Anim.ApproachStep.CatchUpRate)
 	diveRc: ReceiveContact.DiveState, -- T-202 part 2c item 10: the dive's forearm contact, latched once per dive shot
 	diveSolve: { [string]: { number } }, -- T-202 part 2c item 10: the reaching arm's last solve (warm start, step limit)
 	animator: Animator?, -- T-202 part 2a: the rig's Animator (EvaluationThrottled), found lazily
@@ -547,6 +549,7 @@ local function newState(
 		source = source,
 		joints = joints,
 		written = {},
+		drawn = {},
 		animBase = {},
 		holdName = "None",
 		hold = NONE,
@@ -621,6 +624,7 @@ local function makeState(character: Model): CharState?
 		end
 		st.joints = findJoints(character)
 		st.written = {}
+		st.drawn = {}
 		st.animBase = {}
 		st.thigh = legLength(character, "UpperLeg", "HipRigAttachment", "KneeRigAttachment", DEFAULT_THIGH)
 		st.shin = legLength(character, "LowerLeg", "KneeRigAttachment", "AnkleRigAttachment", DEFAULT_SHIN)
@@ -1232,7 +1236,12 @@ end
 -- T-159 item 1: the writer itself lives in JointWriter (shared, runs in Lune on both joint classes).
 -- R-024 Studio trace: when `trace` is given, each joint's PoseMath.transformBase mode is stored in it.
 -- R-227: true when layer.cap held a joint back this frame.
-local function writeJoints(st: CharState, layer: JointWriter.Layer, trace: { [string]: string }?): boolean
+-- T-211 part A: the second value = layer.legCap held back a leg joint (the approach catch-up isn't done).
+local function writeJoints(
+	st: CharState,
+	layer: JointWriter.Layer,
+	trace: { [string]: string }?
+): (boolean, boolean)
 	return JointWriter.writeJoints(st, layer, WRITE_EPSILON, trace)
 end
 
@@ -2419,6 +2428,8 @@ local function stepCharacter(
 			st.approach =
 				PoseMath.approachFlag(velocity, st.source:rootCFrame().LookVector, ANIM.ApproachSpeed)
 			st.chargeStart = now
+			-- T-211 part A (Q-189): an approach charge catches the legs up from the drawn run (Anim.ApproachStep)
+			st.approachEase = if st.approach and Tune.get("Anim.ApproachStep.On") >= 0.5 then true else nil
 			-- the dip's first frame already uses the approach flag
 			name, target, cocking =
 				holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal, velocity.Y)
@@ -2427,6 +2438,9 @@ local function stepCharacter(
 		end
 		if name == "Dive" then
 			st.oneShot = nil -- the dive owns the body
+		end
+		if name ~= "JumpCharge" then
+			st.approachEase = nil -- T-211 part A: the catch-up belongs to the approach charge only
 		end
 		-- R-019: a hold that takes the upper body from a running one-shot (a spike charge pressed during the take-off)
 		-- blends from what is on screen, not from the previous hold the shot was covering.
@@ -2762,7 +2776,12 @@ local function stepCharacter(
 			st.source:getAttribute("NetPose"),
 			airborne
 		)
-	local easing = writeJoints(st, {
+	-- T-211 part A (Q-189): the approach catch-up runs on the ground only (a take-off ends it)
+	if airborne then
+		st.approachEase = nil
+	end
+	local approachEase = st.approachEase == true
+	local easing, legEasing = writeJoints(st, {
 		pose = pose,
 		w = out.w,
 		legW = out.legW,
@@ -2773,9 +2792,19 @@ local function stepCharacter(
 		floorW = FloorGuard.weight(name == "Run", airborne, st.runAmp),
 		-- R-227: after an AtTouch hit-stop every joint catches up at <= Anim.HitStop.ReleaseRate, until none is held back
 		cap = if st.stopEase then HitStop.releaseStep(dt) else nil,
+		-- T-211 part A (Q-189): the run -> approach charge: every leg joint <= CatchUpRate from what was drawn, and the
+		-- hips only as low as those legs allow (no sole under the floor / the charge pose's own sole)
+		legCap = if approachEase
+			then math.rad(Tune.get("Anim.ApproachStep.CatchUpRate")) * math.max(dt, 0)
+			else nil,
+		swing = if approachEase then { tol = Tune.get("Anim.ApproachStep.SwingClear") } else nil,
 	}, trace)
 	if not easing then
 		st.stopEase = nil
+	end
+	-- T-211 part A: the catch-up ends once no leg joint was held back after the hold blend finished (or in the air)
+	if approachEase and not legEasing and st.holdK >= 1 then
+		st.approachEase = nil
 	end
 	if trace then
 		local parts = {}
@@ -3099,6 +3128,7 @@ type ReplayRig = {
 -- shared (instance refs / the source, never copied): character humanoid root source joints readyConn holdMemo smearView floorChain animator
 local CHECKPOINT_FIELDS = {
 	"written",
+	"drawn", -- T-211 part A: CFrames by joint, set in place each frame (copied)
 	"animBase",
 	"holdName",
 	"hold",
@@ -3139,6 +3169,7 @@ local CHECKPOINT_FIELDS = {
 	"airVy", -- T-181 part 2: a number, copied by value
 	"lastBlockPressAt",
 	"stopEase", -- R-227: a boolean, copied by value
+	"approachEase", -- T-211 part A: a boolean
 	"lastSpikeAt",
 	"reachW",
 	"reachMode",

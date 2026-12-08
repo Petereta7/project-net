@@ -2123,6 +2123,15 @@ local Config = {
 			-- own in-air leg back (hip 85, knee -90 at dip 0.25): left sole +0.59, 0.89 ahead. Knee 95 / 0.12 s = 792 deg/s
 			-- against the dip's -135 deg/s on the same knee = 657 net (tests/ApproachStep row 3).
 			Lift = { LeftHip = { pitch = 60 }, LeftKnee = { pitch = -95 } },
+			-- T-211 part A (Q-189): the switch from Roblox's run (T-215) into the approach charge took ~2 frames whatever
+			-- the run's phase (live: LeftHip 2307-2502 deg/s with the left foot trailing, its toe 0.17-0.20 under the floor).
+			-- From the charge start every leg joint turns at most CatchUpRate deg/s from what was drawn last frame (the
+			-- Animator's run included) until it has caught up with the charge pose and the hold blend is done; meanwhile the
+			-- Root (the dip's drop) rises so every sole stays >= min(the rest sole, the charge pose's own sole) - SwingClear:
+			-- the hips come down only as fast as the legs fold (straight legs under a dropped Root put a toe 0.3 under the
+			-- floor). Client pose only.
+			CatchUpRate = 720, -- deg/s, the human's Dec 5 guard (12 a frame at 60)
+			SwingClear = 0.02, -- studs
 		},
 		DipMinScale = 0.25, -- §10.4, the jump dip at charge 0 is this fraction of the full dip ("from a 25 % crouch")
 		LookWeight = 0.6, -- §11 rule 5, 0..1 how far the head turns from the pose's neck toward the ball

@@ -21,6 +21,13 @@ local motorOnly = false -- test-only mutation (_motorOnlyForTests): the pre-AJU 
 -- R-191: `floor` / `floorW` = FloorGuard's chain and weight (the Root rises so no drawn sole is under the floor).
 -- R-227: `cap` = the most (radians) any joint we write may turn from its last written transform this frame
 -- (HitStop.limitJoint: the catch-up after an AtTouch hit-stop); nil = no cap.
+-- T-211 part A (Q-189): `legCap` = the most (radians) a leg joint (hips, knees, ankles) may turn this frame from what
+-- was DRAWN on it last frame (`st.drawn`: our write before the swing lift, or the Animator's, so a switch from
+-- Roblox's run is caught up too); `swing` = with `floor`'s chain, after the caps the Root rises (FloorGuard.lift) so
+-- each foot's lowest corner is >= min(the rest sole, the same foot in `pose` at full weight) - tol: the hips sit only
+-- as low as the catching-up legs allow, and never higher than the pose itself (the Dip stands its soles under the
+-- rest sole by design). nil = off.
+export type Swing = { tol: number }
 export type Layer = {
 	pose: PoseMath.Pose,
 	w: number,
@@ -30,13 +37,25 @@ export type Layer = {
 	floor: FloorGuard.Chain?,
 	floorW: number?,
 	cap: number?,
+	legCap: number?,
+	swing: Swing?,
 }
 -- The writer's per-character state (BodyAnimator's CharState carries these three fields).
 export type WriteState = {
 	joints: { [string]: any },
 	written: { [string]: CFrame },
 	animBase: { [string]: CFrame? },
+	drawn: { [string]: CFrame }?, -- T-211 part A: each leg joint as drawn last frame (nil = not tracked)
 }
+
+local LEG: { [string]: boolean } = table.freeze({
+	LeftHip = true,
+	LeftKnee = true,
+	LeftAnkle = true,
+	RightHip = true,
+	RightKnee = true,
+	RightAnkle = true,
+})
 
 -- Is `joint` one of the classes the pose writer drives?
 function JointWriter.isJoint(joint: any): boolean
@@ -111,25 +130,37 @@ end
 -- `writeEpsilon` = the CFrame.FuzzyEq tolerance for "the joint still holds what we wrote last frame".
 -- R-024 Studio trace: when `trace` is given, each joint's PoseMath.transformBase mode is stored in it.
 -- R-227: returns true when `layer.cap` held back at least one joint this frame (the catch-up isn't done).
+-- T-211 part A: the second value is the same for `layer.legCap`.
 function JointWriter.writeJoints(
 	st: WriteState,
 	layer: Layer,
 	writeEpsilon: number,
 	trace: { [string]: string }?
-): boolean
-	local cap = layer.cap
-	local held = false
+): (boolean, boolean)
+	local cap, legCap = layer.cap, layer.legCap
+	local held, legHeld = false, false
+	local drawn = st.drawn
 	local function limited(name: string, final: CFrame): CFrame
+		local out = final
 		local from: CFrame? = st.written[name]
-		if cap == nil or not from then
-			return final
+		if cap ~= nil and from then
+			local c
+			out, c = HitStop.limitJoint(from, out, cap)
+			held = held or c
 		end
-		local out, c = HitStop.limitJoint(from, final, cap)
-		held = held or c
+		local seen: CFrame? = if drawn then drawn[name] else nil
+		if legCap ~= nil and seen and LEG[name] then
+			local c
+			out, c = HitStop.limitJoint(seen, out, legCap)
+			legHeld = legHeld or c
+		end
 		return out
 	end
 	-- R-191: with a floor guard the transforms are collected first (the guard needs the whole drawn leg), then written.
+	-- T-211 part A: likewise with a swing lift (it needs the capped legs and the Root).
 	local guard = if layer.floor and (layer.floorW or 0) > 0 then layer.floor else nil
+	local swing = if layer.floor and layer.swing then layer.swing else nil
+	local collect = guard ~= nil or swing ~= nil
 	local finals: { [string]: CFrame } = {} -- every leg joint as drawn this frame (the guard's FK input)
 	local ours: { [string]: boolean } = {} -- the joints this layer writes
 	for _, name in PoseMath.Joints do
@@ -157,8 +188,11 @@ function JointWriter.writeJoints(
 				st.written[name] = nil
 			end
 			st.animBase[name] = nil
-			if guard then
+			if collect then
 				finals[name] = joint.Transform -- drawn as it stands (the Animator's), for the guard's legs
+			end
+			if drawn and LEG[name] then
+				drawn[name] = joint.Transform
 			end
 			continue
 		end
@@ -171,7 +205,7 @@ function JointWriter.writeJoints(
 		if preJ then
 			final = preJ * final
 		end
-		if guard then
+		if collect then
 			finals[name] = final
 			ours[name] = true
 			continue
@@ -179,20 +213,43 @@ function JointWriter.writeJoints(
 		final = limited(name, final)
 		joint.Transform = final
 		st.written[name] = final
+		if drawn and LEG[name] then
+			drawn[name] = final
+		end
 	end
-	if not guard then
-		return held
+	if not collect then
+		return held, legHeld
 	end
-	if ours.Root then
+	if guard and ours.Root then
 		finals.Root =
 			FloorGuard.lift(guard, finals.Root, FloorGuard.raise(guard, finals) * (layer.floorW :: number))
 	end
 	for name in ours do
-		local final = limited(name, finals[name])
+		finals[name] = limited(name, finals[name])
+		if drawn and LEG[name] then
+			drawn[name] = finals[name]
+		end
+	end
+	if swing and ours.Root then
+		local chain = layer.floor :: FloorGuard.Chain
+		local target: { [string]: CFrame } = {}
+		for name in LEG do
+			target[name] = PoseMath.toCFrame(name, layer.pose[name] or EMPTY)
+		end
+		target.Root = PoseMath.toCFrame("Root", layer.pose.Root or EMPTY)
+		local wants: { [string]: number } = {}
+		for _, side in FloorGuard.SIDES do
+			local own = FloorGuard.legLowest(chain, side, target) or chain.rest
+			wants[side] = math.min(chain.rest, own) - swing.tol
+		end
+		finals.Root = FloorGuard.lift(chain, finals.Root, FloorGuard.raiseTo(chain, finals, wants))
+	end
+	for name in ours do
+		local final = finals[name]
 		st.joints[name].Transform = final
 		st.written[name] = final
 	end
-	return held
+	return held, legHeld
 end
 
 -- Test-only mutation: accept only Motor6D (the check before the Avatar Joint Upgrade). Returns the old value.
