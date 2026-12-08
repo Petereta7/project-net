@@ -197,7 +197,8 @@ return function(test)
 		)
 	end)
 
-	test("R-069 fix 2: reflexEntry finds the box entry inside the window, nothing outside it", function()
+	-- `slack`: how far off the inflated box the entry point may sit (the pinned row: 1e-3 on the thin slab).
+	local function entryRow(slack: number)
 		local traj, root, p = ballAndRoot(AT)
 		local t, q = BotBrain.reflexEntry(traj, root, FACING, G, G + 0.6, DT, 1)
 		expect.truthy(t ~= nil and q ~= nil, "the ball enters the box")
@@ -205,7 +206,7 @@ return function(test)
 		expect.truthy(tt <= AT + 1e-6 and tt >= G, `entry {tt} by the box-centre time {AT}`)
 		local box, size = TouchMath.receiveBox(CFrame.lookAt(root, root + FACING), 1)
 		local l = box:PointToObjectSpace(qq)
-		local r = Config.Ball.Diameter / 2 + 1e-3
+		local r = Config.Ball.Diameter / 2 + slack
 		expect.truthy(
 			math.abs(l.X) <= size.X / 2 + r
 				and math.abs(l.Y) <= size.Y / 2 + r
@@ -225,7 +226,20 @@ return function(test)
 		-- a larger Zone box finds it no later
 		local tz = BotBrain.reflexEntry(traj, root, FACING, G, G + 0.6, DT, 1.3) :: number
 		expect.truthy(tz <= tt + 1e-9, "Zone box no later")
+	end
+	test("R-069 fix 2: reflexEntry finds the box entry inside the window, nothing outside it", function()
+		entryRow(1e-3)
 	end)
+	-- T-244 batch report, the live twin: on today's box (3.9 thick, centre 0.95 up) the ball meets the inflated top face
+	-- 0.0012 stud past the 1e-3 slack: the entry time is interpolated along the 1/60 s chord, and the arc sags off the
+	-- chord by up to g dt^2 / 8 (0.0028 at g 80). The twin's slack is that sag + 1e-3. Mutant (by hand, Dec 8): the
+	-- pinned 1e-3 on the live box fails (l.Y 2.8897 vs 2.8885).
+	test(
+		"R-069 fix 2: reflexEntry finds the box entry inside the window, nothing outside it (live ball)",
+		function()
+			entryRow(Config.Ball.Gravity * DT * DT / 8 + 1e-3)
+		end
+	)
 
 	test(
 		"R-069 fix 2: reflexTask stands still, stance now, press at the entry - 0.05 (not before now)",
@@ -317,8 +331,10 @@ return function(test)
 		end
 	end)
 
-	test("R-069 fix 2: flag 0, the reaction, a busy body, a human claim, a toss: no reflex", function()
-		local traj, root = ballAndRoot(AT)
+	-- `at`: when the ball reaches the box centre (the pinned row: AT, 0.3 s after G; its box entry is past the 0.2 s
+	-- horizon on the thin slab).
+	local function noReflexRow(at: number)
+		local traj, root = ballAndRoot(at)
 		local function try(flag: number, g: number, setup: ((BotDriver.Body) -> ())?, f0: Fake?): number
 			local f = f0 or fake(traj)
 			local b = body(root, 1)
@@ -392,7 +408,26 @@ return function(test)
 			return try(1, G)
 		end)
 		expect.equal(short, 0, "past the horizon")
+	end
+	test("R-069 fix 2: flag 0, the reaction, a busy body, a human claim, a toss: no reflex", function()
+		noReflexRow(AT)
 	end)
+	-- T-244 batch report, the live twin: today's box is 3.9 thick with its centre 0.95 up, so the same ball (0.3 s from
+	-- the box centre) enters it 0.177 s after G, inside the 0.2 s horizon (Bot.ReflexHorizon's floor). The twin sends
+	-- the ball later, so its box entry is >= 0.25 s after G (the lead read from reflexEntry), and checks that a 0.2 s
+	-- horizon sees nothing and the default horizon fires (the control). Mutant (by hand, Dec 8): the pinned scene (AT)
+	-- on the live box fails (1 reflex).
+	test(
+		"R-069 fix 2: flag 0, the reaction, a busy body, a human claim, a toss: no reflex (live ball)",
+		function()
+			local at = AT + 0.13
+			local traj, root = ballAndRoot(at)
+			local lead = (BotBrain.reflexEntry(traj, root, FACING, G, G + 0.8, DT, 1) :: number) - G
+			expect.truthy(lead >= 0.25 and lead <= 0.35, `the entry lead {lead}`)
+			expect.truthy(lead < Tune.get("Bot.ReflexHorizon"), "inside the default horizon")
+			noReflexRow(at)
+		end
+	)
 
 	test("R-069 fix 2: two boxes in the path -> the earlier entry, ties by the lower id", function()
 		local traj, early = ballAndRoot(AT)

@@ -557,15 +557,16 @@ return function(test)
 		expect.equal(byKind(tasks, "backup"), nil)
 	end)
 
-	test(
-		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover",
-		humanLimits(function()
+	-- `serveTo`: where the steep serve comes down (the pinned row: SERVE_TO, 0.2 above the thin slab's centre = the root).
+	-- `pressed`: the backup still meets the ball at the visible-touch time and presses (the live twin), else cover only.
+	local function humanOwnerRow(serveTo: Vector3, flight: number?, pressed: boolean?): () -> ()
+		return humanLimits(function()
 			local ownerId = byKind(
-				BotBrain.assign(backupWorld(SERVE_FROM, SERVE_TO, 1.6, serveRally), "A", none),
+				BotBrain.assign(backupWorld(SERVE_FROM, serveTo, flight or 1.6, serveRally), "A", none),
 				"receive"
 			)
 			expect.truthy(ownerId ~= nil, "an owner")
-			local w = backupWorld(SERVE_FROM, SERVE_TO, 1.6, serveRally, ownerId)
+			local w = backupWorld(SERVE_FROM, serveTo, flight or 1.6, serveRally, ownerId)
 			local tasks = BotBrain.assign(w, "A", none)
 			local _, own = byKind(tasks, "receive")
 			local hid, helper = byKind(tasks, "backup")
@@ -591,10 +592,52 @@ return function(test)
 				1e-6,
 				"beside the ball"
 			)
+			if pressed then
+				expect.equal(h.pressKind, "Receive", "the backup's box still holds the serve: it presses")
+				expect.truthy(
+					h.pressAt ~= nil and (h.pressAt :: number) >= decideAt - 1e-9,
+					"pressed from decideAt"
+				)
+				return
+			end
 			expect.equal(h.pressKind, nil, "no press")
 			expect.equal(h.pressAt, nil)
 			expect.equal(BotBrain.inStance(h, decideAt), false)
 		end)
+	end
+	test(
+		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover",
+		humanOwnerRow(SERVE_TO)
+	)
+	-- T-244 batch report, the live twin. "A steep serve is past its box by the visible-touch time" has no live scene:
+	-- today's box (3.9 thick, centre 0.95 up, tilted 30) reaches below the ball's floor contact (a standing root's
+	-- lowest corner 0.76 vs BallSim.floorContactY 0.94), so a ball is never below a backup's box before it lands. A
+	-- scan of the serve (flight 0.9-1.8 s x landing 0.8 below to 1.5 above the box centre, 72 scenes, Dec 8) finds
+	-- none: flight <= 1.0 gives no backup, every other scene presses. The "landed by decideAt" path is the off-target
+	-- row's (its live twin above). The twin keeps the human-owner half (a backup beside the ball, no setter / attacker)
+	-- on the serve 0.2 above today's box centre, checks the geometry, and that the backup presses (backupMeets).
+	-- Mutant (by hand, Dec 8): the pinned path (no press) on this scene fails ("no press": got Receive).
+	test(
+		"R-074: behind a human owner the backup is no setter / attacker; a steep serve is past its box by the visible-touch time: cover (live ball)",
+		function()
+			local root = CFrame.lookAt(Vector3.new(0, STAND, 0), Vector3.new(1, STAND, 0))
+			local box, size = TouchMath.receiveBox(root, 1)
+			local h = size / 2
+			local low = math.huge
+			for _, sx in { -1, 1 } do
+				for _, sy in { -1, 1 } do
+					for _, sz in { -1, 1 } do
+						local c = box.Position
+							+ box.RightVector * (sx * h.X)
+							+ box.UpVector * (sy * h.Y)
+							+ box.LookVector * (sz * h.Z)
+						low = math.min(low, c.Y)
+					end
+				end
+			end
+			expect.truthy(low < BallSim.floorContactY(), `the box reaches below the floor contact ({low})`)
+			humanOwnerRow(SERVE_TO + Vector3.new(0, Config.Receive.BoxUp, 0), nil, true)()
+		end
 	)
 
 	-- T-229: the row is a function of its pass (landing x / z, flight); the pinned row keeps the pre-T-225 scene under

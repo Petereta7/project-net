@@ -43,6 +43,7 @@ local BotLimits = require("../src/shared/BotLimits")
 local BotDriver = require("../src/shared/BotDriver")
 local BotTeam = require("../src/shared/BotTeam")
 local Config = require("../src/shared/Config")
+local Court = require("../src/shared/Court")
 local Trajectory = require("../src/shared/Trajectory")
 local TouchMath = require("../src/shared/TouchMath")
 local Tune = require("../src/shared/Tune")
@@ -647,70 +648,88 @@ return function(test)
 	)
 	-- R-101: the biased root (Bot.ReceiveFrontBias) ----------------------------------------------------------------
 
+	-- `centreUp` = the box centre's height above the root (Receive.BoxUp), `hiUp` = the high-band ball's height above the
+	-- root. The pinned row: the thin slab centred on the root (0, 2.05); its live twin below.
+	local function biasRow(centreUp: number, hiUp: number)
+		local margin = Tune.get("Bot.ReceiveBoxMargin")
+		local f = Vector3.new(-1, 0, 0) -- facing the net from side A's court
+		local from = Vector3.new(20, STAND, 0)
+		local function fwd(p: Vector3, root: Vector3): number
+			return (flat(p) - flat(root)):Dot(f)
+		end
+		-- a ball 3 studs behind the bot's spot along the facing (at the box centre's height): ends `bias` in front
+		for _, bias in { 0.5, 1, 1.5 } do
+			local p = from - f * 3 + Vector3.new(0, centreUp + 0.2, 0)
+			local root = BotBrain.receiveRoot(p, from, f, margin, bias) :: Vector3
+			expect.truthy(root ~= nil, "a root")
+			expect.near(fwd(p, root), bias, 1e-6, `bias {bias}: ball {fwd(p, root)} in front`)
+			expect.truthy(inside(p, root, f) >= margin - 1e-3, "still in the box with the margin")
+			-- the sideways move stays the nearest (none here)
+			expect.near((flat(root) - flat(from)):Dot(f:Cross(Vector3.yAxis)), 0, 1e-6, "no side move")
+		end
+		-- a ball where only the box's back (high) edge holds it: the forward interval is one point, so the biased root
+		-- is clamped onto the same root as today's
+		local hi = from + Vector3.new(0, hiUp, 0)
+		local today = BotBrain.receiveRoot(hi, from, f, margin)
+		local biased = BotBrain.receiveRoot(hi, from, f, margin, 1)
+		if today and biased then
+			expect.truthy(flatDist(today, biased) <= 0.6, `high ball: biased {biased} vs today {today}`)
+			expect.truthy(fwd(hi, biased) < 1 - 1e-3, "the high-band ball can't sit 1 stud in front: clamped")
+		end
+		-- the back edge clamps: a ball far in front at the box's low height can only be held near its front edge;
+		-- the clamped root equals clamp((p - r0) . f - bias, cLo, cHi) at cLo / cHi (checked: inside with the margin)
+		local low = from + f * 6 + Vector3.new(0, centreUp - 1.0, 0)
+		local rLow = BotBrain.receiveRoot(low, from, f, margin, 1)
+		if rLow then
+			expect.truthy(inside(low, rLow, f) >= margin - 1e-3, "clamped root still holds the low ball")
+		end
+		-- bias 0 / nil: bit-identical to today's nearest root on a 200-point grid
+		local n = 0
+		for i = 1, 200 do
+			local a = i * 0.6180339887
+			local p = from
+				+ Vector3.new(((a * 7) % 1 - 0.5) * 12, ((a * 13) % 1 - 0.5) * 4, ((a * 3) % 1 - 0.5) * 14)
+			local ff = facingFor(p, SETTER)
+			local r0 = BotBrain.receiveRoot(p, from, ff, margin)
+			local rZ = BotBrain.receiveRoot(p, from, ff, margin, 0)
+			expect.truthy(r0 == rZ, `point {i}: bias 0 {rZ} vs nearest {r0}`)
+			if r0 then
+				n += 1
+			end
+		end
+		expect.truthy(n >= 50, `enough held grid points ({n})`)
+	end
 	test(
 		"R-101 receiveRoot bias: the ball ends `bias` in front of the root; clamped like today; 0 = today",
 		function()
-			local margin = Tune.get("Bot.ReceiveBoxMargin")
-			local f = Vector3.new(-1, 0, 0) -- facing the net from side A's court
-			local from = Vector3.new(20, STAND, 0)
-			local function fwd(p: Vector3, root: Vector3): number
-				return (flat(p) - flat(root)):Dot(f)
-			end
-			-- a ball 3 studs behind the bot's spot along the facing (at the box centre's height): ends `bias` in front
-			for _, bias in { 0.5, 1, 1.5 } do
-				local p = from - f * 3 + Vector3.new(0, 0.2, 0)
-				local root = BotBrain.receiveRoot(p, from, f, margin, bias) :: Vector3
-				expect.truthy(root ~= nil, "a root")
-				expect.near(fwd(p, root), bias, 1e-6, `bias {bias}: ball {fwd(p, root)} in front`)
-				expect.truthy(inside(p, root, f) >= margin - 1e-3, "still in the box with the margin")
-				-- the sideways move stays the nearest (none here)
-				expect.near((flat(root) - flat(from)):Dot(f:Cross(Vector3.yAxis)), 0, 1e-6, "no side move")
-			end
-			-- a ball where only the box's back (high) edge holds it: the forward interval is one point, so the biased root
-			-- is clamped onto the same root as today's
-			local hi = from + Vector3.new(0, 2.05, 0)
-			local today = BotBrain.receiveRoot(hi, from, f, margin)
-			local biased = BotBrain.receiveRoot(hi, from, f, margin, 1)
-			if today and biased then
-				expect.truthy(flatDist(today, biased) <= 0.6, `high ball: biased {biased} vs today {today}`)
-				expect.truthy(
-					fwd(hi, biased) < 1 - 1e-3,
-					"the high-band ball can't sit 1 stud in front: clamped"
-				)
-			end
-			-- the back edge clamps: a ball far in front at the box's low height can only be held near its front edge;
-			-- the clamped root equals clamp((p - r0) . f - bias, cLo, cHi) at cLo / cHi (checked: inside with the margin)
-			local low = from + f * 6 + Vector3.new(0, -1.0, 0)
-			local rLow = BotBrain.receiveRoot(low, from, f, margin, 1)
-			if rLow then
-				expect.truthy(inside(low, rLow, f) >= margin - 1e-3, "clamped root still holds the low ball")
-			end
-			-- bias 0 / nil: bit-identical to today's nearest root on a 200-point grid
-			local n = 0
-			for i = 1, 200 do
-				local a = i * 0.6180339887
-				local p = from
-					+ Vector3.new(
-						((a * 7) % 1 - 0.5) * 12,
-						((a * 13) % 1 - 0.5) * 4,
-						((a * 3) % 1 - 0.5) * 14
-					)
-				local ff = facingFor(p, SETTER)
-				local r0 = BotBrain.receiveRoot(p, from, ff, margin)
-				local rZ = BotBrain.receiveRoot(p, from, ff, margin, 0)
-				expect.truthy(r0 == rZ, `point {i}: bias 0 {rZ} vs nearest {r0}`)
-				if r0 then
-					n += 1
-				end
-			end
-			expect.truthy(n >= 50, `enough held grid points ({n})`)
+			biasRow(0, 2.05)
+		end
+	)
+	-- T-244 batch report, the live twin: on today's box the old 2.05 sits where the forward interval still reaches 0 (the
+	-- box's centre is BoxUp higher and BoxForward ahead, its Thickness 3.9), so the biased root moves 1 stud
+	-- (21 vs 20). The high-band ball goes to the same place as 2.05 was on the slab: 0.366 of the way from the height
+	-- where the holding roots start ahead of the bot's spot (cLo >= 0: (B + BoxForward sin 30) / cos 30 above the centre,
+	-- B = Thickness / 2 + the ball radius - the margin) to the top corner (A sin 30 + B cos 30, A = Length / 2 + ...).
+	-- Old slab: 1.544 -> 2.927, 2.05 = 0.366. Mutant (by hand, Dec 8): hiUp 2.05 on the live box fails (21 vs 20).
+	test(
+		"R-101 receiveRoot bias: the ball ends `bias` in front of the root; clamped like today; 0 = today (live ball)",
+		function()
+			local Rc = Config.Receive
+			local e = R - Tune.get("Bot.ReceiveBoxMargin")
+			local tilt = math.rad(math.abs(TouchMath.receiveTiltDegrees()))
+			local s, c = math.sin(tilt), math.cos(tilt)
+			local A, B = Rc.BoxSize.Length / 2 + e, Rc.BoxSize.Thickness / 2 + e
+			local dLo = (B + Rc.BoxForward * s) / c
+			local dTop = A * s + B * c
+			local hiUp = Rc.BoxUp + dLo + 0.366 * (dTop - dLo)
+			biasRow(Rc.BoxUp, hiUp)
 		end
 	)
 
 	-- 60 seeded serves onto side A (x > 0): from behind the far baseline, landing anywhere in our half; the receiver is
 	-- the nearest serve-receive spot (Config.Bot.Formations.Receive), facing the setter target as receiveTask does.
 	-- Returns the planned contacts' forward offsets (ball - root along the facing; nil = unplayed) per serve.
-	local function serveOffsets(bias: number, wait: number?): { number | false }
+	local function serveOffsets(bias: number, wait: number?, collect: { any }?): { number | false }
 		local was, waitWas = Tune.get("Bot.ReceiveFrontBias"), Tune.get("Bot.ReceiveFrontWait")
 		Tune.set("Bot.ReceiveFrontBias", bias)
 		if wait then
@@ -745,6 +764,12 @@ return function(test)
 				costFrom(start, 100, 0.12)
 			)
 			out[i] = if ic then flat(ic.ball - ic.root):Dot(facingFor(ic.ball, setter)) else false
+			if collect then
+				table.insert(
+					collect,
+					{ traj = traj, start = start, setter = setter, ic = ic, untilT = flight + 1 }
+				)
+			end
 		end
 		Tune.set("Bot.ReceiveFrontBias", was)
 		Tune.set("Bot.ReceiveFrontWait", waitWas)
@@ -798,6 +823,69 @@ return function(test)
 			expect.truthy(played >= 45, `enough played serves ({played})`)
 			expect.equal(front, 0, "no wait: every serve is taken at the earliest (behind-the-body) sample")
 			expect.equal(Tune.get("Bot.ReceiveFrontWait"), 0.15, "restored")
+		end
+	)
+
+	-- T-244 batch report, the live twin. The row's claim is "wait 0 takes the earliest makeable sample"; on the thin slab
+	-- centred on the root that sample always had the ball behind the root (0 / 60 in front). Today's box centre is
+	-- Receive.BoxForward ahead and 3.9 thick, so 13 of 60 earliest samples already have the ball in front of the root.
+	-- The twin checks the claim itself: no sample before the planned one (from the reaction, the planner's step) has a
+	-- makeable root, biased or nearest (receiveRoot + netClampRoot, cost <= t - 0.1), on a descending ball. Mutant (by
+	-- hand, Dec 8): the default wait 0.15 instead of 0 fails (a later front sample is taken).
+	test(
+		"A-091 Bot.ReceiveFrontWait 0 at bias 1 takes the earliest makeable sample: 0 / 60 in front, none lost (live ball)",
+		function()
+			local margin = Tune.get("Bot.ReceiveBoxMargin")
+			local step = BotBrain.INTERCEPT_STEP
+			local hl, hw = Court.halfLength() + 8, Court.halfWidth() + 8 -- the planner's court bounds
+			local serves: { any } = {}
+			local base, noWait = serveOffsets(0), serveOffsets(1, 0, serves)
+			local played, frontOfRoot = 0, 0
+			for i = 1, 60 do
+				expect.equal(noWait[i] ~= false, base[i] ~= false, `serve {i}: played the same as bias 0`)
+				local sv = serves[i]
+				local ic = sv.ic
+				if ic then
+					played += 1
+					if (noWait[i] :: number) >= 0 then
+						frontOfRoot += 1
+					end
+					local cost = costFrom(sv.start, 100, 0.12)
+					local t = BotLimits.reaction()
+					local prevY = Trajectory.positionAt(sv.traj, t).Y
+					while t + step < ic.t - 1e-9 do
+						t += step
+						local p = Trajectory.positionAt(sv.traj, t)
+						local descending = p.Y < prevY
+						prevY = p.Y
+						if
+							descending
+							and p.Y >= BallSim.floorContactY()
+							and BotBrain.netPlayable(p, SIDE)
+							and math.abs(p.X) <= hl
+							and math.abs(p.Z) <= hw
+						then
+							local f = facingFor(p, sv.setter)
+							for _, r in
+								{
+									BotBrain.receiveRoot(p, sv.start, f, margin, 1),
+									BotBrain.receiveRoot(p, sv.start, f, margin),
+								}
+							do
+								local rc = if r then BotBrain.netClampRoot(r, p, f, margin, SIDE) else nil
+								local onCourt = rc ~= nil and math.abs(rc.X) <= hl and math.abs(rc.Z) <= hw
+								expect.truthy(
+									not onCourt or cost(rc :: Vector3) > t - 0.1,
+									`serve {i}: a makeable sample at {t} before the plan's {ic.t}`
+								)
+							end
+						end
+					end
+				end
+			end
+			print(`[A-091 live] wait 0 at bias 1: played {played} / 60, in front of the root {frontOfRoot}`)
+			expect.truthy(played >= 45, `enough played serves ({played})`)
+			expect.equal(Tune.get("Bot.ReceiveFrontWait"), Config.Bot.ReceiveFrontWait, "restored")
 		end
 	)
 

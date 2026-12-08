@@ -2292,3 +2292,18 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   60 / 144, ankles and knees <= 720 deg/s from -0.15 to +0.1; mutant (no blend) fails. Client pose only. Or: is "spike held through
   landing" a case to leave alone (the press is wasted anyway)? Your call.
 - **Until answered:** I take the next lane A item.
+
+### Q-197 — On the human's T-244 box, every buffered bump on a falling ball grades EARLY (feedback only) (Coder B, T-244 batch report)
+- **Measured (tests/PerfectPlatform, the T-203 row 3 scenes, live Config):** a receive pressed before the ball arrives fires where the ball
+  enters the box. The box's top is now 0.95 + 1.95 above the root (was 0.8), and the sweet spot (RootOffset.Receive, the forearms) is
+  0.2 above it. So the buffered press fires **3.3-3.6 studs above the forearms, 0.07-0.09 s before the ball gets there**, and
+  `TouchMath.timingGrade` gives **EARLY on 18 of 18 rows** (drop + steep lob × 30 / 60 / 144 fps × 3 phases). On the thin slab all 18 were PERFECT.
+- **What doesn't change:** the grade is feedback only (TouchService.gradeOf: callout, ring colour, sound, the impact tier). The touch, the
+  ball's path and the hash don't read it. The client's grade still equals the server's (new live row).
+- **Why it matters:** the human tests from main. A bump held early on a dropping ball (the T-249 0.85 s buffer makes that more common)
+  will now always say EARLY, even when it looks like it lands on his forearms.
+- **Proposed answer:** ask the human. (a) **Keep it.** It's an honest read of his box: the touch happens high. (b) **Grade a buffered Receive
+  where the ball meets the platform:** the grade's distance is measured along the ball's path to the sweet spot, not at the box entry. It's a
+  feedback-only change to `gradeTouch` / `predictGrade`, client = server, with rows and the hash unchanged. (c) **Scale `Feedback.Grade.*`
+  by the box.** My pick is (a) until he says otherwise. (b) is small if he wants it.
+- **Until answered:** the twin checks parity and prints the grades; the pinned row stays on the thin slab.

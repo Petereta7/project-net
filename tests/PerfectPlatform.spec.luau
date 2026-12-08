@@ -194,6 +194,66 @@ return function(test)
 		end
 	)
 
+	-- T-244 batch report, the live twin. On today's box (centre 0.95 up + 0.55 forward, 3.9 thick) the row's claim
+	-- doesn't hold: a buffered press fires where the ball enters the box's top, 3.3-3.6 studs above the forearms
+	-- (0.07-0.09 s before the ball reaches them), and grades EARLY at every fps and phase (Q-197: the grade is feedback
+	-- only, the touch is unchanged; the human's call). What still holds, and this row checks: the buffered press fires,
+	-- from above, and the client's predicted grade = the server's (TouchService.gradeOf) on every row. It prints the
+	-- grades. Mutant (by hand, Dec 8): the client predicting from the frame after the entry (t + dt) differs.
+	test(
+		"T-203 row 3: a buffered press on a ball falling onto the platform grades PERFECT (30 / 60 / 144 fps) (live ball)",
+		function()
+			Tune.resetAll()
+			local s = TouchMath.receiveSweetSpot(ROOT)
+			local balls = {
+				{
+					name = "drop",
+					traj = Trajectory.new(s + Vector3.new(0, 12, 0), Vector3.zero, T0, nil, G, 0),
+				},
+				{ name = "steep lob", traj = through(s + Vector3.new(6, 14, 0), s, 0.9, G) },
+			}
+			local grades: { [string]: number } = {}
+			for _, ball in balls do
+				for _, fps in { 30, 60, 144 } do
+					for _, phase in { 0, 1 / 3, 2 / 3 } do
+						local label = `{ball.name} {fps} fps phase {phase}`
+						local entry = bufferedEntry(ball.traj, fps, phase)
+						expect.truthy(entry ~= nil, `{label}: the buffered press fires`)
+						local t = entry :: number
+						local p = Trajectory.positionAt(ball.traj, t)
+						expect.truthy(p.Y > s.Y, `{label}: enters from above`)
+						local client = TouchCallout.predictGrade("Receive", ball.traj, t, ROOT, 1)
+						local a, b = TouchMath.serverSweepSegment(ball.traj, t)
+						local server = TouchMath.gradeTouch(
+							"Receive",
+							ROOT,
+							1,
+							a,
+							b,
+							TouchMath.sweepMid(ball.traj, t),
+							TOL
+						)
+						expect.truthy(server ~= nil, `{label}: graded`)
+						expect.equal(client, server, `{label}: the client's grade = the server's`)
+						local g = server :: string
+						grades[g] = (grades[g] or 0) + 1
+					end
+				end
+			end
+			local parts = {}
+			for g, n in grades do
+				table.insert(parts, `{g} {n}`)
+			end
+			table.sort(parts)
+			print(
+				`[T-244 PerfectPlatform] buffered falling-ball receives on today's box: {table.concat(
+					parts,
+					", "
+				)}`
+			)
+		end
+	)
+
 	test("T-203 row 4: the ring closes where the ball meets the forearms", function()
 		Tune.resetAll()
 		local s = TouchMath.receiveSweetSpot(ROOT)

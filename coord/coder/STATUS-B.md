@@ -3868,3 +3868,71 @@ mutants) are the next commit.
   **After the push's rebase** (A's 7a8558c: TuneList / Config): `default_hash --record` again **bfbf7249** (inputs 7610f2da7329), then
   `check_all` **PASS: all 7 checks** (1711 s; `3657 passed + 174 cached + 0 unaffected + 2 pending = the plain count (3833)`).
 - **Next (B):** the deferred report commit (phase standard vs 1cb2ec23, plan-change counts, HitPre244 live twins, mutants), then T-253 part B.
+
+### T-244 + T-246 + T-249 + T-247 part B — report commit, slice 1: phase standard + the split, plan-change counts, 14 live twins, Q-197 (Coder B)
+The deferred half of d6c2b35. Tests, a report tool and numbers only: **hash bfbf7249 unchanged** (the sweep's phase-0 report hash is
+bfbf7249). The other 35 HitPre244 rows get their twins in the next slices (below).
+- **Phase standard** (`sim_sweep --matches 60 --seed0 8500 --length set --phases 4 --metrics-only --against .cache/sweeps/t242new`, i.e.
+  vs 1cb2ec23; report only, no early stop, all 60 × 4): **side-out 59.5 → 72.2 (+12.7, CI [11.5, 13.9])**, first-ball side-out 41.2 →
+  63.5 (+22.3), **dig 45.6 → 30.3 (−15.3, CI [−16.2, −14.4])**, **kill 44.7 → 58.3 (+13.6, CI [12.7, 14.6])**, pass quality 0.812 → 0.817.
+  Phase hashes bfbf7249 / 1b4fdc9e / 9a4de547 / a2528945. **N4 WARN: attacks 24768 → 19582 (−20.9 %)**, rallies +3.4 %: rallies are
+  shorter (more first-ball kills), so the ratios move for that reason too.
+- **Which change did it (one-factor revert split, 20 sets phase 0, seeds 8500-8519, `--params` reverting each factor alone):**
+
+  | arm (20 sets) | side-out | kill | dig | block touch | attacks |
+  |---|---|---|---|---|---|
+  | today (all new) | 72.0 | 58.1 | 30.5 | 28.3 % | 1605 |
+  | jump charge back to 0.5 | **60.8** | 46.5 | 44.2 | 16.2 % | 2039 |
+  | box + arcs back (thin slab) | 66.8 | 55.2 | 35.5 | 20.9 % | 1669 |
+  | buffers back to 0.5 | 72.0 | 58.1 | 30.5 | 28.3 % | 1605 (identical) |
+  | box + jump + buffers back | 58.4 | 45.0 | 45.4 | 16.1 % | 1994 |
+
+  **The 0.33 s jump charge is most of it** (≈ 11 of the 13.6 side-out points): hitters reach a full jump 0.17 s sooner: with only the charge
+  back, running-attack kill is 28.4 % (47.8 % today) and the standing hitters' median contact drops 19.68 → 17.71. The box is the rest (≈ 5; overlapping). The buffers change nothing for bots (below). The stance (T-247 B) can't be
+  reverted by params (BotBrain reads `Config.Movement.BumpStanceSpeedMultiplier`, not TuneList); "all three back" at 58.4 is ≈ the old
+  baseline, so the stance's share is ≈ 0. These are the human's measured values, so I'm only reporting it. If the balance needs a counterweight, it's
+  the Architect's / human's call (bots are "perfect": nothing tuned down).
+- **Bot plans changed (new `tools/t244_plan_diff`, report only; seeds 8500-8519, 20 sets, 13540 `BotBrain.assign` calls).** Each call
+  re-plans a copy of the same world on HitPre244's values + the pre-T-247 stance. `check=1`: the instrumented set's 6499 event lines =
+  the plain set's, so the hook doesn't perturb play.
+  - **receive tasks 1551: 1525 changed (98.3 %)**: 944 reach (goal moved > 0.25 stud: the box centre 0.55 forward / 0.95 up moves
+    every planned root), 566 owner / kind, 15 timing only. Expected: the planner solves the root that puts the ball in the new box.
+  - **jump tasks: full-charge share 61.0 → 62.9 %** (2665 / 4372 → 2786 / 4426); 1058 jump tasks changed (jumpAt / charge / chargeAt);
+    **"charge late" (the charge start already past at plan time) 0 in both**: no plan misses its charge window on either value.
+  - **buffered touches: 0 of 4912** accepted bot receive / set / spike touches had a press older than 0.5 s (the oldest 0.050 s): bots
+    press at their planned contact, so T-249's 0.85 s only reaches players. Confirms the split's identical "buffers back" arm.
+- **T-249's whiff check:** already a row (PressWindow, d6c2b35): a release / press 0.86 s before the ball enters whiffs at 30 / 60 / 144
+  for receive, set and spike; 0.84 s touches.
+- **Live twins (14 of 49; mutant per twin, each run by hand on Dec 8 and named in the row's comment):**
+  - **TouchMath × 7** (the R-006 / T-037 / T-022 slab rows): `<name> (live box)`. Same checks, every number from Config (centre
+    BoxForward ahead + BoxUp up, faces at W / T / L ± 0.01 / 0.1, the tilted normal, radius-inflated top / back face / side, AABB
+    extents L sin 30 + T cos 30, the entry-time crossing on a vertical ball through the inflated box). Mutants: receiveBox without the
+    offset fails 6 of 7 (not the AABB extents); a literal thickness 1.6 fails all 7.
+  - **BotIntercept × 2:** R-101 bias: the body is shared (`biasRow(centreUp, hiUp)`). The high-band ball goes to the same place between
+    "roots start ahead of the spot" and the top corner as 2.05 was on the slab (0.366). Mutant: 2.05 on the live box (21 vs 20). A-091
+    wait 0: the twin checks the claim itself (no earlier descending, playable sample has a makeable root, biased or nearest, with
+    netClampRoot and the planner's bounds) instead of "0 in front of the root". On today's box 13 / 60 earliest samples are already in
+    front of the root (the box centre is 0.55 ahead). Mutant: the default wait 0.15 fails.
+  - **Reflex × 2:** the entry-point row's slack = the chord's sag g dt² / 8 + 1e-3 (the live entry sits 0.0012 past 1e-3; mutant 1e-3
+    fails). The no-reflex row: the same ball enters today's box 0.177 s after G, inside the 0.2 s horizon (the key's floor), so the twin
+    sends it 0.13 s later (entry lead 0.25-0.35 checked) and runs the same body (mutant: the pinned scene fires).
+  - **PerfectPlatform × 1:** the claim "a buffered press on a falling ball grades PERFECT" is **false on today's box: EARLY on 18 / 18**
+    (the press fires 3.3-3.6 studs above the forearms, 0.07-0.09 s early) → **Q-197** (feedback only; my pick: keep, ask the human). The
+    twin checks the press fires from above and client grade = server grade on all 18, and prints the grades (mutant: the client
+    predicting a frame late differs).
+  - **TeamDefence × 1** (R-074 human owner): **no live scene for "past its box by the visible-touch time"**. Today's box reaches below
+    the floor contact (lowest corner 0.76 < 0.94), so a ball is never under a backup's box before it lands. The scan (flight 0.9-1.8 ×
+    landing −0.8..+1.5 around the box centre, 72 scenes) finds none. The twin keeps the human-owner half (beside the ball, no setter /
+    attacker), asserts that geometry, and that the backup presses (mutant: the no-press path fails on this scene).
+  - **ReceiveContact × 1** (row 21): the search band moves up by the box top's rise over the sweet spot (4.198 → 6.793, bisected); found
+    35 studs/s, 20°, closest 5.03, entry 0.059 s after it (mutant: no shift finds none).
+- **Still pinned, next slices (35):** ReceiveContact rows 24 / 33 / 55, ReceiveRigidRows × 3, MatchLog × 5, ThreatRead × 6, RunAttack × 3,
+  TakeoffContact × 2, SetCall × 2, VisibleStateGuard × 2, AimCommit, BlockAudit, BlockersFromSet, Crn, JumpSet, MatchFormat, SetByTempo,
+  SetPredictsHitter, SetterCall (1 each).
+- **Studio owed (lane A):** unchanged from d6c2b35 (the receive gap on the 7 flip balls, the 0.33 s jump bar, a 0.85 s early press);
+  plus, for Q-197, a buffered bump on a dropping ball shows EARLY.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (508 s; `538 passed + 3306 cached + 1 unaffected + 2 pending = the plain
+  count (3847)`). WARN: TASKS header 29.4 KB (Architect).
+- **After the push's rebase** (A's ae2e139 R-233: client pose code; A took Q-196 first, so mine is **Q-197**): `check_all` again **PASS: all 7
+  checks** (514 s; 31 of 332 specs affected + cache).
+- **Next (B):** slice 2 of these twins (ReceiveContact 24 / 33 / 55, ReceiveRigidRows, MatchLog), then slice 3, then T-253 part B.

@@ -359,6 +359,7 @@ local ReplayTrack = require("../src/shared/ReplayTrack")
 local ReplayView = require("../src/shared/ReplayView")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
+local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 -- A-243 (5:55 PM Dec 7): Config's defaults are now the flipped side (Rigid 1, OneStepClose 1). This spec's shared P pins the
@@ -1215,91 +1216,125 @@ return function(test)
 		expect.equal(P.On, 1, "on by default (the human's ask)")
 	end)
 
-	test(
-		"row 21: a box entry after a closest approach outside the box is the contact (R-207, 30 / 60 / 144)",
-		function()
-			local sweet = ReceiveContact.sweetSpot(ROOT, P)
-			local function inBox(pos: Vector3): boolean
-				return TouchMath.receiveSweepFraction(pos, pos, ROOT, 1, 0) ~= nil
-			end
-			-- the server's sweep: the first instant the ball (radius included) touches the receive box, 0.1 ms steps
-			local function entry(traj: Trajectory.Trajectory): number?
-				local step = 1e-4
-				local prev = Trajectory.positionAt(traj, T0)
-				for i = 1, 12000 do
-					local t = T0 + i * step
-					local pos = Trajectory.positionAt(traj, t)
-					local fr = TouchMath.receiveSweepFraction(prev, pos, ROOT, 1, 0)
-					if fr then
-						return t - step + fr * step
-					end
-					prev = pos
+	-- `dyShift`: added to the search's heights over the sweet spot (the pinned row: 0, the band just over the thin slab's
+	-- top face).
+	local function row21(dyShift: number)
+		local sweet = ReceiveContact.sweetSpot(ROOT, P)
+		local function inBox(pos: Vector3): boolean
+			return TouchMath.receiveSweepFraction(pos, pos, ROOT, 1, 0) ~= nil
+		end
+		-- the server's sweep: the first instant the ball (radius included) touches the receive box, 0.1 ms steps
+		local function entry(traj: Trajectory.Trajectory): number?
+			local step = 1e-4
+			local prev = Trajectory.positionAt(traj, T0)
+			for i = 1, 12000 do
+				local t = T0 + i * step
+				local pos = Trajectory.positionAt(traj, t)
+				local fr = TouchMath.receiveSweepFraction(prev, pos, ROOT, 1, 0)
+				if fr then
+					return t - step + fr * step
 				end
-				return nil
+				prev = pos
 			end
-			-- a deterministic search over near-flat balls (35-70 studs/s, -13..20 deg off the facing, 1.2-2.4 studs over the
-			-- sweet spot: the box's top face drops toward the front, R-207) for the one whose closest approach is outside the
-			-- box and whose entry comes the most after it (>= 0.02 s)
-			local found: { traj: Trajectory.Trajectory, entryT: number, closeT: number, what: string }? = nil
-			for _, speed in { 35, 45, 57, 70 } do
-				for _, yaw in { 5, 13, 20, -13 } do
-					for _, dy in { 1.2, 1.6, 2.0, 2.4 } do
-						for _, dz in { -0.6, 0, 0.6 } do
-							local dir = Vector3.new(-math.cos(math.rad(yaw)), -0.05, math.sin(math.rad(yaw)))
-							local traj = pathThrough(sweet + Vector3.new(0, dy, dz), dir.Unit * speed)
-							local c = ReceiveContact.predict(traj, T0 + 0.3, sweet, P)
-							local e = entry(traj)
-							if
-								c
-								and e
-								and e > T0 + 0.3
-								and e >= c.tc + 0.02
-								and not inBox(Trajectory.positionAt(traj, c.tc))
-								and (not found or e - c.tc > found.entryT - found.closeT)
-							then
-								found = {
-									traj = traj,
-									entryT = e,
-									closeT = c.tc,
-									what = `{speed} studs/s, {yaw} deg, {dy} up, {dz} side, closest {string.format(
-										"%.2f",
-										c.miss
-									)}`,
-								}
-							end
+			return nil
+		end
+		-- a deterministic search over near-flat balls (35-70 studs/s, -13..20 deg off the facing, 1.2-2.4 studs over the
+		-- sweet spot: the box's top face drops toward the front, R-207) for the one whose closest approach is outside the
+		-- box and whose entry comes the most after it (>= 0.02 s)
+		local found: { traj: Trajectory.Trajectory, entryT: number, closeT: number, what: string }? = nil
+		for _, speed in { 35, 45, 57, 70 } do
+			for _, yaw in { 5, 13, 20, -13 } do
+				for _, dy0 in { 1.2, 1.6, 2.0, 2.4 } do
+					local dy = dy0 + dyShift
+					for _, dz in { -0.6, 0, 0.6 } do
+						local dir = Vector3.new(-math.cos(math.rad(yaw)), -0.05, math.sin(math.rad(yaw)))
+						local traj = pathThrough(sweet + Vector3.new(0, dy, dz), dir.Unit * speed)
+						local c = ReceiveContact.predict(traj, T0 + 0.3, sweet, P)
+						local e = entry(traj)
+						if
+							c
+							and e
+							and e > T0 + 0.3
+							and e >= c.tc + 0.02
+							and not inBox(Trajectory.positionAt(traj, c.tc))
+							and (not found or e - c.tc > found.entryT - found.closeT)
+						then
+							found = {
+								traj = traj,
+								entryT = e,
+								closeT = c.tc,
+								what = `{speed} studs/s, {yaw} deg, {dy} up, {dz} side, closest {string.format(
+									"%.2f",
+									c.miss
+								)}`,
+							}
 						end
 					end
 				end
 			end
+		end
+		expect.truthy(found ~= nil, "a flat ball whose closest approach is outside the box, entering later")
+		local f = found :: { traj: Trajectory.Trajectory, entryT: number, closeT: number, what: string }
+		print(
+			`[ReceiveContact row 21] {f.what}: the closest approach comes {string.format(
+				"%.3f",
+				f.entryT - f.closeT
+			)} s before the box entry`
+		)
+		for _, fps in FPS do
+			local now = T0 + math.floor(0.3 * fps) / fps
+			local plain = ReceiveContact.predict(f.traj, now, sweet, P) :: ReceiveContact.Contact
 			expect.truthy(
-				found ~= nil,
-				"a flat ball whose closest approach is outside the box, entering later"
+				plain.tc < f.entryT - 0.015,
+				`@{fps}: without the entry, tc is the earlier closest approach`
 			)
-			local f = found :: { traj: Trajectory.Trajectory, entryT: number, closeT: number, what: string }
-			print(
-				`[ReceiveContact row 21] {f.what}: the closest approach comes {string.format(
-					"%.3f",
-					f.entryT - f.closeT
-				)} s before the box entry`
-			)
-			for _, fps in FPS do
-				local now = T0 + math.floor(0.3 * fps) / fps
-				local plain = ReceiveContact.predict(f.traj, now, sweet, P) :: ReceiveContact.Contact
-				expect.truthy(
-					plain.tc < f.entryT - 0.015,
-					`@{fps}: without the entry, tc is the earlier closest approach`
-				)
-				local c = ReceiveContact.predict(f.traj, now, sweet, P, f.entryT)
-				expect.truthy(c ~= nil, `@{fps}: a contact`)
-				local cc = c :: ReceiveContact.Contact
-				expect.near(cc.tc, f.entryT, 1e-9, `@{fps}: tc = the box entry`)
-				expect.vecNear(
-					cc.pc,
-					Trajectory.positionAt(f.traj, f.entryT),
-					1e-6,
-					`@{fps}: pc at the entry`
-				)
+			local c = ReceiveContact.predict(f.traj, now, sweet, P, f.entryT)
+			expect.truthy(c ~= nil, `@{fps}: a contact`)
+			local cc = c :: ReceiveContact.Contact
+			expect.near(cc.tc, f.entryT, 1e-9, `@{fps}: tc = the box entry`)
+			expect.vecNear(cc.pc, Trajectory.positionAt(f.traj, f.entryT), 1e-6, `@{fps}: pc at the entry`)
+		end
+	end
+	test(
+		"row 21: a box entry after a closest approach outside the box is the contact (R-207, 30 / 60 / 144)",
+		function()
+			row21(0)
+		end
+	)
+	-- T-244 batch report, the live twin. The search's balls pass 1.2-2.4 over the sweet spot: just over the thin slab's top
+	-- face there. Today's box top over the sweet spot is higher (centre 0.95 up, 3.9 thick), so all of them are inside it
+	-- at their closest approach and none is found. The twin moves the band up by the change of the box top over the
+	-- sweet spot (the inflated box's highest point on the vertical through it, bisected, live vs the thin slab).
+	-- Mutant (by hand, Dec 8): dyShift 0 on the live box finds no ball.
+	local function boxTopOverSweet(): number
+		local sweet = ReceiveContact.sweetSpot(ROOT, P)
+		local lo, hi = sweet.Y, sweet.Y + 20
+		local function inside(y: number): boolean
+			local q = Vector3.new(sweet.X, y, sweet.Z)
+			return TouchMath.receiveSweepFraction(q, q, ROOT, 1, 0) ~= nil
+		end
+		assert(inside(lo), "the sweet spot is in the box")
+		for _ = 1, 60 do
+			local mid = (lo + hi) / 2
+			if inside(mid) then
+				lo = mid
+			else
+				hi = mid
 			end
+		end
+		return lo
+	end
+	test(
+		"row 21: a box entry after a closest approach outside the box is the contact (R-207, 30 / 60 / 144) (live ball)",
+		function()
+			local live = boxTopOverSweet()
+			local slab = Tune.withOverrides(
+				{ ["Receive.BoxForward"] = 0, ["Receive.BoxUp"] = 0, ["Receive.BoxSize.Thickness"] = 1.6 },
+				boxTopOverSweet
+			)
+			print(`[ReceiveContact row 21 live] the box top over the sweet spot: {live} (thin slab {slab})`)
+			expect.truthy(live - slab > 0.5, "today's top is higher")
+			row21(live - slab)
 		end
 	)
 
