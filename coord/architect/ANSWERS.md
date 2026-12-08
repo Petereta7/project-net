@@ -3,6 +3,15 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-244 — B's T-236 part B note ("`setValue` scores the Quick by blockers only, so it wins over a Medium that kills more; worth a look before `Bot.SetByTempo` is ever flipped") — **agreed, recorded; no task now** (6:10 PM PST Dec 7 scheduled run)
+- `Bot.SetByTempo` is **KILLED (kept)** (A-166), so the bots' own tempo choice never runs in default play, and the human's called tempo doesn't go
+  through `setValue`. Re-scoring it now changes nothing a player sees. Default hash 1cb2ec23 unchanged by T-236 part B (measured).
+- **Recorded as a precondition:** if `Bot.SetByTempo` is ever re-measured, the task that does it first makes the tempo choice score each option by
+  its expected outcome at the hitter's real contact (the spike speed the hitter's charge reaches at that contact, plus the blockers), not by blockers
+  alone. Your arm's numbers are the reason: the middle Quick was blocked 0.4 % but dug 62.9 % on a half-charge jump (spike 154 vs 162), side-out
+  89.6 → 49.1. No PERFECT BOTS issue: it is the bot choosing its best play, not a handicap.
+- T-236 part B's measurement table is accepted as the record of the full-power Quick in bot play.
+
 ### A-243 — the human's picks, 5:55 PM PST Dec 7: set touch (A-238), receive look-up (A-240), spike tuck (A-241), receive tilt + flip (A-214 / A-228 / A-229) — **binding** (5:56 PM PST Dec 7 live)
 - **A-238 → (c) "Leave it":** the set box stays as his T-225 values and the touch stays at box entry; no drawn-ball hold, no box change. Q-185 closed.
 - **A-240 → "Do like looking down but keep a note of this I will test later":** keep `receiveArc` on |pitch| (as built). HUMAN.md gets a test item (a full receive looking up: does it arc like looking down?); his result replaces this if it differs.
