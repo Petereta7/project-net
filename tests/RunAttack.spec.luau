@@ -92,12 +92,14 @@ local function apexOf(charge: number, running: boolean): number
 end
 
 return function(test)
-	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); live twins on 0.57 s owed (tests/ChargePre234)
+	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s) (tests/ChargePre234). T-234 re-pin pass: A-077's
+	-- live twin checks the weaker-spike half (the rescue half has no live scene); R-184 item 1 has none (see the rows)
 	test = require("./ChargePre234")(test, {
 		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
 		"R-184 item 1: a run kind the offset grid steps over keeps running (the canonical plan)",
 	})
 	-- T-235: constructed scenes placed on the jump float before T-235 (the hitter x where all six lose the gate; the run contacts between two grid points) (tests/JumpPre235)
+	-- T-234 re-pin pass: R-093's live twin at x -12 (see the row)
 	test = require("./JumpPre235")(test, {
 		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
 		"R-184 item 1: a run kind the offset grid steps over keeps running (the canonical plan)",
@@ -106,6 +108,7 @@ return function(test)
 		"choice: running with room and time; standing with no room, late, tired or Bot.RunAttack 0",
 		"fullSpike (A-077 retry; T-171.1 deleted the RunFullSpike probe): a running plan meets the ball only with a full spike charge",
 		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
+		"A-077 item 1: default choice never takes a weaker spike (live ball)",
 		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
 		"R-093: planQuality at a plan's own contact = that plan's attackQuality (the planner's pick, both kinds)",
 	})
@@ -539,9 +542,11 @@ return function(test)
 		end
 	)
 
-	test(
-		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
-		function()
+	local A077_ROW =
+		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike"
+	-- rescue: also the RunRetryFull half (the live twin has no scene for it)
+	local function a077Row(rescue: boolean)
+		do
 			local runs, flips = 0, 0
 			eachSet(function(traj, b, tag)
 				local stand = BotBrain.planAttack(b, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
@@ -566,6 +571,9 @@ return function(test)
 				flips >= 10,
 				`the gate turns weaker running spikes into standing ones ({flips}; runs {runs})`
 			)
+			if not rescue then
+				return
+			end
 			local rescued = 0
 			withTune("Bot.RunRetryFull", 1, function()
 				eachSet(function(traj, b, tag)
@@ -583,7 +591,21 @@ return function(test)
 			end)
 			expect.truthy(rescued >= 10, `RunRetryFull 1 rescues running attacks ({rescued})`)
 		end
-	)
+	end
+	test(A077_ROW, function()
+		a077Row(true)
+	end)
+	-- T-234 re-pin pass: the weaker-spike half of the row above on today's ball (the row above keeps its ChargePre234 pin;
+	-- both keep BallTime1, the TimeScale 1 path: at the default scale this grid has 7 flips of 66 runs, bar 10). The
+	-- RunRetryFull rescue half has no live scene: at Bot.DescentSpike 0 (today's default) no running full spike meets the
+	-- ball before its apex at the 0.57 s charge (0 rescues, tests/DescentSpike.spec pins it as the T-234 regression,
+	-- Q-181), and at flag 1 the retry's descent contact is 2.1-5.5 studs under the standing one on this grid (47
+	-- candidates, 0 rescues at Bot.RunTie 0.25, printed by DescentSpike.spec). Its pinned original keeps checking it.
+	-- Mutant (by hand, Dec 7): Bot.RunSpeedTie 0.6 (the gate never binds) fails "the gate turns weaker running spikes
+	-- into standing ones" (0 flips).
+	test("A-077 item 1: default choice never takes a weaker spike (live ball)", function()
+		a077Row(false)
+	end)
 
 	-- R-093: the reader's read under the gate on and off.
 	local function readBoth(traj: Trajectory.Trajectory, b: BotBrain.BotView): ({ any }, { any })
@@ -595,9 +617,9 @@ return function(test)
 		return on, off
 	end
 
-	test(
-		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
-		humanLimits(function()
+	local R093_ROW = "R-093: a running plan that loses the hitter's spike-quality gate is read standing"
+	local function r093Row(hx: number): () -> ()
+		return humanLimits(function()
 			local n = 0
 			for _, z in { -8, 8 } do
 				for _, netX in { 2, 3, 4 } do
@@ -605,7 +627,7 @@ return function(test)
 					-- R-184 (T-155 one ball, off tests/OldBall): x -9.5, was -10; on the one ball (TimeScale 1) a hitter
 					-- at -10 wins the gate on netX 2 / 3 and runs; -9.5 is the x where all six lose it (-9: netX 4's
 					-- old read already stands)
-					local b = hitter(Vector3.new(-9.5, STAND, z), 100)
+					local b = hitter(Vector3.new(hx, STAND, z), 100)
 					local where = `z {z} netX {netX}`
 					local plan = BotBrain.planAttackChoice(b, traj, 0, 3, FACING) :: BotBrain.AttackPlan
 					local run = BotBrain.planAttack(b, traj, 0, 3, FACING, true, false) :: BotBrain.AttackPlan
@@ -630,7 +652,14 @@ return function(test)
 			end
 			expect.equal(n, 6)
 		end)
-	)
+	end
+	test(R093_ROW, r093Row(-9.5))
+	-- T-234 re-pin pass: the same row on today's ball (the row above keeps its JumpPre235 + BallTime1 pins), at the
+	-- default Ball.TimeScale. Scan (Dec 7, today's Config, hitter x -20..-5 step 0.25): all six sets pass at x -14..-10
+	-- (-14.5 / -14.25: 2 of 6, the other four run; -9.75 / -9.5: 4 of 6, netX 4 runs; elsewhere every set runs), so the
+	-- twin stands in the middle, x -12. Mutant (by hand, Dec 7): Bot.ReadRunGate 0 for both reads fails "the gated read
+	-- stands".
+	test(`{R093_ROW} (live ball)`, r093Row(-12))
 
 	test("R-093: a running plan that wins the gate is read running, as before", function()
 		for _, z in { -8, 8 } do
@@ -814,6 +843,11 @@ return function(test)
 	-- hitter at (-8, -5.6) is a running attack on the canonical grid, but the full-spike run's contacts fit between two
 	-- grid points at offset 2 / 16: the running scan at that offset finds nothing. The hitter keeps the visible kind and
 	-- takes the canonical running plan (before: the choice at the offset, a standing plan, so the read was wrong).
+	-- T-234 re-pin pass: no live scene (pins stay). The row's finder (attackKind "run", then the 16 offsets: every one
+	-- runs, its own run or else the canonical one, >= 2 offsets stepped over) on today's Config, netX 2/3/4/5/6/8 x z
+	-- -20..20 step 4 x z factor 0.7 / 1 x hitter x -18..-6: at the default scale 1470 running sets, at TimeScale 1 876, and
+	-- the running grid steps over no offset in any of them (the same at Bot.DescentSpike 1); the property itself held on
+	-- every one. The gap this row guards needs a narrow full-spike running window, which the 0.57 s charge no longer gives.
 	test("R-184 item 1: a run kind the offset grid steps over keeps running (the canonical plan)", function()
 		Tune.withOverrides({ ["Ball.TimeScale"] = 1 }, function()
 			local traj = setTo(4, -8)

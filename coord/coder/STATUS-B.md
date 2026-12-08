@@ -3581,3 +3581,31 @@ same body registered as `<name> (live ball)` with no Pre pin.
   25 of 327 specs; 3747 tests). Hash 1cb2ec23 unchanged (tests only).
 - **Next (B):** slice 3 = RunAttack ×3 (A-077 item 1, R-093, R-184 item 1), SetPredictsHitter A-178 (69.2 % vs the 70 % bar), the
   MatchLog R-070 re-scan on today's Config; then T-236 part B.
+
+### T-234 re-pin pass, slice 3 — DONE: live twins for SetPredictsHitter A-178, RunAttack A-077 (weaker-spike half) and R-093, and both MatchLog R-070 rows (a live scene again); R-184 item 1 and A-077's rescue half have no live scene (Coder B)
+Tests only: `default_hash` **1cb2ec23 unchanged** (no `src/` change). No Studio. The pinned originals keep their pins; each twin is
+the same body (now a local function) run on today's Config. First, every slice-3 row was run with its Pre pins emptied (scratch): all
+four failed (A-077 rescues 0, R-093 "the old read runs" at netX 4, R-184 "the canonical grid runs", A-178 69.2 % vs the 70 % bar).
+| Row (spec) | Pins on the original | Live twin | Mutant on the twin |
+|---|---|---|---|
+| SetPredictsHitter A-178 | SetPre242 | **seed 8501** (40 of 52 = 76.9 %, planned 20). Scan 8500–8529 × 24 rallies: 26 of 30 pass (70.0–90.2 %; 8500 69.2, 8505 63.8, 8506 67.4, 8524 57.4 miss) | the row's own mutation (predict = planned) has no edge on all 26 (predicted = planned) |
+| RunAttack R-093 "loses the gate → read standing" | JumpPre235 + BallTime1 | **hitter x −12**, default Ball.TimeScale. Scan x −20..−5 step 0.25: all six sets pass at x −14..−10 (−14.5 / −14.25: 2 of 6; −9.75 / −9.5: 4 of 6, netX 4 runs; elsewhere all run) | Bot.ReadRunGate 0 for both reads (by hand): fails "the gated read stands" |
+| RunAttack A-077 item 1 | ChargePre234 + BallTime1 | **"… never takes a weaker spike (live ball)"**: the weaker-spike half only, BallTime1 kept (at the default scale the grid has 7 flips of 66 runs, bar 10) | Bot.RunSpeedTie 0.6 (by hand): 0 flips, fails |
+| MatchLog R-070 regression + contrast | ChargePre234, ReceivePre227, SpikePre226, JumpPre235 | **seed 8522**, frame 2354 (spike 2349 by 105, bot 1's pre-dive) | sticky intercept off through record + replay (by hand): fails "bot 1 still plays the ball (base)"; the contrast twin is that recording's `dropped` miss |
+- **R-070 re-scan (today's Config, seeds 8500–8999, recordR070's tune, sticky off, 7 rallies):** 3 `dropped` misses: 8522 (bot 1),
+  8625 (bot 102, spike 2044 by 5), 8812 (bot 3, spike 1952 by 104). All three pass with sticky on (0 drops, pre-dive at spike + 1 / 3 / 5 /
+  10 frames). T-229 found none on its ball. Miss tally sticky off: not_assigned 552, dropped 3, unreachable 854, wrong_press 78,
+  committed_elsewhere 9. `recordR070` takes an optional seed; the row bodies are `r070Regression` / `r070Contrast` (module level).
+- **No live scene (pins stay):**
+  - **A-077's RunRetryFull rescue half:** at Bot.DescentSpike 0 (default) no running full spike meets the ball before its apex at 0.57 s (0
+    rescues; DescentSpike.spec pins that 0, Q-181). At flag 1 the retry exists but meets the ball 2.1–5.5 studs under the standing
+    contact (47 candidates, **0 rescues** at Bot.RunTie 0.25, DescentSpike.spec's print). So RunRetryFull rescues nothing on today's
+    ball at either flag. That's a measurement, not a change. Worth an Architect look: is RunRetryFull still worth keeping at 1?
+  - **R-184 item 1 (the offset grid steps over a run):** the row's finder over netX 2/3/4/5/6/8 × z −20..20 step 4 × z factor 0.7 / 1 ×
+    hitter x −18..−6: 1470 running sets at the default scale, 876 at TimeScale 1, and **no** stepped-over offset in any (the same at
+    DescentSpike 1); the property held on every one. The 0.57 s charge no longer gives the narrow full-spike running window.
+- With slices 1–3 the re-pin pass is done: every ChargePre234 / JumpPre235 / JumpPre241 / SetPre242 row has a live twin or a written
+  "no live scene" with its scan (QuickCommit A-151 trade-off, R-184 item 1, A-077's rescue half).
+- **Checks:** the three specs PASS (`--select`; RunAttack 25, SetPredictsHitter 4, MatchLog 22 rows). `lune run tools/check_all`
+  **PASS: all 7 checks** (242 s; cache + affected 24 of 327 specs; 3752 tests). Hash 1cb2ec23 unchanged (tests only).
+- **Next (B):** T-236 part B (every Quick at full power).

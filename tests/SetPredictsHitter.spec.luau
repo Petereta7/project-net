@@ -55,8 +55,8 @@ end
 
 local RALLIES = 24
 
-local function rows(flag: number): { SwapCause.Row }
-	local r = SwapCause.record(8500, { ["Bot.SetPredictsHitter"] = flag }, RALLIES)
+local function rows(flag: number, seed: number?): { SwapCause.Row }
+	local r = SwapCause.record(seed or 8500, { ["Bot.SetPredictsHitter"] = flag }, RALLIES)
 	return r
 end
 
@@ -81,8 +81,8 @@ local function hits(rs: { SwapCause.Row }): (number, number, number, number)
 end
 
 return function(test)
-	-- T-242: the seed-8500 share was measured on the ball before T-242 (36 of 52 = 69 % on the T-242 ball, bar 70 %); live
-	-- twin with T-234's re-pin pass (tests/SetPre242)
+	-- T-242: the seed-8500 share was measured on the ball before T-242 (36 of 52 = 69 % on the T-242 ball, bar 70 %); the
+	-- live twin (seed 8501) is the row below it (T-234 re-pin pass) (tests/SetPre242)
 	test = require("./SetPre242")(test, {
 		"A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)",
 	})
@@ -144,18 +144,20 @@ return function(test)
 		)
 	end)
 
-	test("A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)", function()
-		local n, pred, plan, named = hits(rows(1))
-		local n0, _, _, named0 = hits(rows(0))
+	local A178_ROW = "A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)"
+	local function a178Row(seed: number)
+		local n, pred, plan, named = hits(rows(1, seed))
+		local n0, _, _, named0 = hits(rows(0, seed))
 		local prev = BotBrain._predictPlannedForTests
 		BotBrain._predictPlannedForTests = true
-		local ok, got = pcall(rows, 1)
+		local ok, got = pcall(rows, 1, seed)
 		BotBrain._predictPlannedForTests = prev
 		assert(ok, got)
 		local nm, predM, planM = hits(got :: { SwapCause.Row })
 		print(
 			string.format(
-				"  [SetPredictsHitter] seed 8500, %d rallies: flag 1 predicted = spiker %d / planned = spiker %d of %d (named %d); flag 0 named %d of %d; mutation predicted %d / planned %d of %d",
+				"  [SetPredictsHitter] seed %d, %d rallies: flag 1 predicted = spiker %d / planned = spiker %d of %d (named %d); flag 0 named %d of %d; mutation predicted %d / planned %d of %d",
+				seed,
 				RALLIES,
 				pred,
 				plan,
@@ -174,5 +176,16 @@ return function(test)
 		expect.truthy(pred > plan, `flag 1: the prediction beats the plan ({pred} vs {plan} of {n})`)
 		expect.truthy(pred >= 0.7 * n, `flag 1: the prediction is the spiker on >= 70 % ({pred} of {n})`)
 		expect.truthy(predM <= planM, `mutation: no edge over the plan ({predM} vs {planM} of {nm})`)
+	end
+	test(A178_ROW, function()
+		a178Row(8500)
+	end, { slow = true })
+	-- T-234 re-pin pass: the same row on today's ball (the row above keeps its SetPre242 pin). Scan (Dec 7, today's
+	-- Config, seeds 8500-8529, 24 rallies): 26 of 30 pass (prediction share 70.0-90.2 %; 8500 69.2 %, 8505 63.8 %,
+	-- 8506 67.4 %, 8524 57.4 % miss the 70 % bar), and on all 26 the row's mutation (predict = the planned hitter) has no
+	-- edge (predicted = planned), so it would fail "the prediction beats the plan". The twin takes 8501: 40 of 52 = 76.9 %
+	-- vs 20 planned.
+	test(`{A178_ROW} (live ball)`, function()
+		a178Row(8501)
 	end, { slow = true })
 end

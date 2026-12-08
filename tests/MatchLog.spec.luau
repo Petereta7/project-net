@@ -81,13 +81,13 @@ end
 
 -- R-070 / T-129 (A-127): the recorded scene for the sticky-intercept rows. `noSticky` switches BotBrain.stickyIntercept
 -- off (test-only BotBrain._noStickyForTests) for the contrast row; restored even if the recording errors.
-local function recordR070(noSticky: boolean): MatchRecord.Recording
+local function recordR070(noSticky: boolean, seed: number?): MatchRecord.Recording
 	BotBrain._noStickyForTests = noSticky
 	local ok, rec = pcall(function()
 		return MatchRecord.record({
 			fps = 60,
 			teamSize = 6,
-			seed = 8556, -- R-184 (T-155 one ball): was 8534 (its case gone on the one ball; see the row)
+			seed = seed or 8556, -- R-184 (T-155 one ball): was 8534 (its case gone on the one ball; see the row)
 			difficulty = 1,
 			tune = {
 				["Bot.PartialBlock"] = 0,
@@ -110,6 +110,42 @@ local function recordR070(noSticky: boolean): MatchRecord.Recording
 		error(rec, 0)
 	end
 	return rec
+end
+
+-- R-070: bot `bot`'s covering pre-dive survives the spike by `spiker`, `frame` = a few frames after it (sticky on)
+local function r070Regression(seed: number, frame: number, spiker: number, bot: number)
+	local rec = recordR070(false, seed)
+	local r = MatchRecord.replay(rec.lines, frame)
+	expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
+	local sim = r.sim :: any
+	expect.equal(sim.ball.kind, "Spike")
+	expect.equal(sim.ball.toucher, spiker)
+	local task = sim.byId[bot].task
+	expect.truthy(
+		task ~= nil and task.kind == "predive",
+		`bot {bot} still plays the ball ({task and task.kind})`
+	)
+	for _, line in rec.lines do
+		local e = MatchLog.decode(line)
+		if e.ev == "miss" then
+			expect.truthy(e.detail ~= "dropped", `a dropped intercept at frame {e.frame}`)
+		end
+	end
+end
+-- R-070 contrast: the same seed with the sticky intercept off has a `dropped` miss
+local function r070Contrast(seed: number)
+	local rec = recordR070(true, seed)
+	local dropped = 0
+	for _, line in rec.lines do
+		local e = MatchLog.decode(line)
+		if e.ev == "miss" and e.detail == "dropped" then
+			dropped += 1
+		end
+	end
+	expect.truthy(
+		dropped >= 1,
+		"no `dropped` miss without the sticky intercept: the R-070 scene is gone, re-find it (seeds 8500-8559)"
+	)
 end
 
 return function(test)
@@ -518,41 +554,37 @@ return function(test)
 			-- A-088 item 2: and with the fixed attack grid (Bot.AttackGridRandom 0), for the same reason.
 			-- T-129 / A-127: and with the old 14-stud dive, for the same reason (at 21 no seed 8500-8559 has the case); the
 			-- contrast row below records the same scene with the sticky call off and must see the `dropped` miss.
-			local rec = recordR070(false)
-			local r = MatchRecord.replay(rec.lines, 722)
-			expect.truthy(r.ok and r.stopped and r.sim ~= nil, `stopped: {r.reason}`)
-			local sim = r.sim :: any
-			expect.equal(sim.ball.kind, "Spike")
-			expect.equal(sim.ball.toucher, 102)
-			local task = sim.byId[3].task
-			expect.truthy(
-				task ~= nil and task.kind == "predive",
-				`bot 3 still plays the ball ({task and task.kind})`
-			)
-			for _, line in rec.lines do
-				local e = MatchLog.decode(line)
-				if e.ev == "miss" then
-					expect.truthy(e.detail ~= "dropped", `a dropped intercept at frame {e.frame}`)
-				end
-			end
+			r070Regression(8556, 722, 102, 3)
 		end,
 		{ slow = true }
 	)
 	test(
 		"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",
 		function()
-			local rec = recordR070(true)
-			local dropped = 0
-			for _, line in rec.lines do
-				local e = MatchLog.decode(line)
-				if e.ev == "miss" and e.detail == "dropped" then
-					dropped += 1
-				end
-			end
-			expect.truthy(
-				dropped >= 1,
-				"no `dropped` miss without the sticky intercept: the R-070 scene is gone, re-find it (seeds 8500-8559)"
-			)
+			r070Contrast(8556)
+		end,
+		{ slow = true }
+	)
+	-- T-234 re-pin pass: both R-070 rows on today's Config (the rows above keep their ChargePre234 / ReceivePre227 /
+	-- SpikePre226 / JumpPre235 pins). The finder (recordR070's tune, sticky intercept off, 7 rallies, a `dropped` miss;
+	-- then sticky on: no drop and the bot's pre-dive kept after the spike) re-run Dec 7, seeds 8500-8999: three `dropped`
+	-- misses (T-229 found none on its ball): 8522 (bot 1, spike 2349 by 105, ball down 2381), 8625 (bot 102, spike 2044
+	-- by 5), 8812 (bot 3, spike 1952 by 104); all three pass sticky on (pre-dive at spike + 1 / 3 / 5 / 10 frames, 0
+	-- drops). Miss tally sticky off: not_assigned 552, dropped 3, unreachable 854, wrong_press 78, committed_elsewhere 9.
+	-- The twins take 8522, 5 frames after the spike. Mutant (by hand, Dec 7): the sticky intercept off through the
+	-- recording and the replay fails the regression twin, "bot 1 still plays the ball (base)"; the contrast twin is that
+	-- recording's `dropped` miss.
+	test(
+		"R-070 regression: bot 1's covering pre-dive survives the spike's replan (seed 8522 frame 2354) (live ball)",
+		function()
+			r070Regression(8522, 2354, 105, 1)
+		end,
+		{ slow = true }
+	)
+	test(
+		"R-070 contrast: seed 8522 with the sticky intercept off drops the ball (else the row above is empty) (live ball)",
+		function()
+			r070Contrast(8522)
 		end,
 		{ slow = true }
 	)
