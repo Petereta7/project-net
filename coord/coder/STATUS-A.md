@@ -10106,3 +10106,21 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   5 pending = 3907. WARN: the TASKS header is 31.6 KB (the Architect's file).
 - **Next (A):** T-181 part 4 item 3; then the Studio rows once the human reconnects Rojo (A-231 (a) on the T-244 box, the T-244 / T-246 /
   T-249 checks, this item's foot trace); A-253 on Q-200's answer.
+
+### T-256 part A item 1 — DONE: the three pass-3 sheets uploaded as Images, ids for C (Coder A)
+- **Uploads** (Open Cloud `POST /assets/v1/assets` from the approved folder `C:/NET/project-net/docs/art`, assetType Image, creator =
+  users/4668090481 as for T-194; 21:42:36–21:42:46Z Dec 8). I read each one back with `GET /assets/v1/assets/<id>`: state **Active**, revision 1.
+
+  | key (suggested) | file (docs/art/vfx/) | asset id | moderation at read-back | sha256 |
+  |---|---|---|---|---|
+  | ImpactNeedle | pass3/impact_needle_4x4.png | 128515099519472 | Approved | 013510eb…5b17856 |
+  | ShockThin | pass3/shock_thin_4x4.png | 97569373137612 | **Reviewing** (twice, ~1 min apart) | 266d3f2b…fd4e00c |
+  | Puff | pass3/puff_2x2.png | 118840307083805 | Approved | bce1ca24…4fff5948 |
+
+- **Studio (test spike, Edit, nothing edited or saved):** `ContentProvider:PreloadAsync` on all three `rbxassetid://` ids → **Success** ×3.
+  ShockThin was still in moderation when I read it back. If it comes back rejected, I'll re-upload it in my next Studio pass. **Coder C:** the
+  ids go into `Config.Anim.Fx.Textures` with your T-250 slice (your files; I didn't touch Config).
+- **Code:** none. **Hash:** unchanged (125696e2).
+- **Checks:** no code in this commit. The A-255 WIP stays uncommitted in this clone (stashed for the commit, then restored).
+- **Next (A):** A-255 (the Rigid 0 let-go leak, then TcEaseGain 3.5; WIP in the tree), then A-249 (b). T-256 part A item 2 waits for the human
+  to copy the bought skill to `%USERPROFILE%\.claude\skills\vfx-designer`.
