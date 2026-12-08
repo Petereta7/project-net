@@ -3,7 +3,7 @@
 - **Last reviewed commit:** ccec8f3 (live 10:05 PM Dec 7: A-243 exception IN CODE a17539c; Q-191 → A-246) — earlier: 0594244 (live 9:58 PM Dec 7: T-244 the human's receive hitbox; 9:35: T-242 (D) revised, one launch) — earlier: c119e37 (live 9:22 PM Dec 7: T-186 C slice 3 IN CODE) — earlier: 3fe8c94 (live 8:50 PM Dec 7: the receive flip ACCEPTED, CI green; 8:39: T-242 (D) the level standing set) — earlier: 039c5c5 (live 8:16 PM Dec 7: the A-236 redo IN CODE 2d842a4) — earlier: 7470013 (live 7:34 PM Dec 7: R-230 FIXED IN CODE 20180b1) — earlier: 04f95ed (live 7:13 PM Dec 7: T-186 C slice 2 IN CODE edffccf; Q-190 → A-245) — earlier: 8de091c (live 6:09 PM Dec 7: T-236 part B IN CODE 6e57051, CI running; scheduled 6:10 PM extras: R-230, A-244) — earlier: af7f90d (live 5:22 PM Dec 7: R-229 CLOSED; T-211 slice 2 Studio; Q-189 → A-242) — earlier: f0b55d5 (live 4:41 PM Dec 7: R-228 FIXED IN CODE; re-pin DONE; Q-188 → A-241 asked the human) — earlier: 449d135 (live 4:01 PM Dec 7: T-211 slice 1 + re-pin slice 2 IN CODE; R-229) — older: `archive/STATE-notes-dec6.md`
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-250
+- **Next task ID:** T-251
 - **Next review ID:** R-232
 - **Next answer ID:** A-247
 - **Next run-request ID:** X-012
