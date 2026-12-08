@@ -18,7 +18,7 @@
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-232 — minor (review of A-246 @ db716d4, 12:03 AM PST Dec 8 live check-in; class "joint rate > 12° a 60-fps frame" (human rule, JOINT LIMITS), pre-existing; Coder A) — the spike Landing one-shot's first key turns the knees ≈ 840–870°/s from the touchdown pose
-- **Status:** OPEN, **Coder A**, with T-184 part A (the SpikeLanding work) or before it, whichever comes first.
+- **Status:** **FIXED IN CODE 1:38 AM PST Dec 8** (A 95b42ad: Landing's first key Linear, key 0.12, Duration 0.41; SpikeFit R-232 row from the touchdown pose with A-246's leftover at h 7 / 9 / 13 / 14.8 × LandScale: every joint ≤ 720, worst 526; QuadOut mutant fails at 704–763). Closes on green CI.
 - **Found by:** A's own db716d4 STATUS ("Landing's first key from the touchdown pose … 864, 870 / 858 … ~840 with the knees' Ends 0.16; pre-existing, Landing's own keys; flagged, no fix").
 - **Problem:** the human's standing rule is ≤ 12° a 60-fps frame for every joint, with exactly one named exception (the spike's wind-up and tuck, A-243). The landing is not in it. A-246 also widened A-157's touchdown sub-check (knees vs the hold) from 5 to **12** because the paced settle leaves the knees 7.1 / 7.3 off on the taps; that is acceptable **only** because the leftover rides into Landing — so Landing itself must carry it at ≤ 720°/s.
 - **Fix:** pace Landing's first segment from the drawn touchdown pose (Ends / a Linear first segment / a longer first key, as R-226 did for BlockLanding), ≤ 720°/s on every joint at 30 / 60 / 144 for h 7 / 9 / 13 / 14.8 taps and full jumps, the tap's A-246 leftover included. Real technique stays: knees bend on landing, not a snap.
