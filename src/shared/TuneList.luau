@@ -440,6 +440,7 @@ add("Animation", "Anim.Breath.Shrug", 0.01, 0, 0.3, "Breath shrug")
 add("Animation", "Anim.Breath.RootBob", 0.01, 0, 0.15, "Breath bob")
 add("Animation", "Anim.Breath.ShoulderComp", 0.5, -20, 20, "Breath shoulder comp")
 add("Animation", "Anim.Breath.ElbowComp", 0.5, -20, 20, "Breath elbow comp")
+add("Animation", "Anim.Breath.FullRate", 0.05, 0.2, 2, "Breath rate at full stamina (Hz)") -- T-186 §6
 add("Animation", "Anim.JointOffsetMax", 0.05, 0, 1, "Joint offset max (studs)") -- R-209 item 3
 add("Animation", "Anim.HighReceive.On", 1, 0, 1, "High receive: hands layer on (1) / off (0)") -- T-213 part A
 add("Animation", "Anim.HighReceive.HandsY", 0.05, 0, 2, "High receive: hands from (studs above root)") -- T-213
@@ -623,6 +624,7 @@ for _, name in
 		"BlockPress",
 		"BlockRecoil", -- T-210 part A
 		"BlockSoft", -- T-210 part A
+		"RechargeDrop", -- T-186 part C slice 3 (§6)
 		"ServeToss", -- T-070
 		"Serve",
 		"JumpServeToss",

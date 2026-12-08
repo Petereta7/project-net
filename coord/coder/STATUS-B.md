@@ -3735,3 +3735,43 @@ Human (2:12 AM PST Dec 7): "a quick should always be a full power set ... as muc
   set frame). Source restored.
 - **Hash:** default_hash **1cb2ec23 unchanged** (measured, re-recorded; bots-only never makes a called attack). check_all **PASS** (all 7 checks,
   107 of 331 specs affected; test_all 1147 passed + 2634 cached). Studio: none needed (pure).
+
+### T-186 part C slice 3 — DONE: §5 sprint lean + §6 recharge, pure (Coder B)
+- **§5 sprint:** `Poses.Sprint` = **Root pitch −4 / Waist −8 / Neck +10** (was Waist −10 / Neck 8: the lean now starts at the Root, trunk 12 = +20 %,
+  head level). New pure **`PoseMath.sprintLeanWeight(prev, speed, grounded, walk, sprint, dt, time)`**: the raw `sprintWeight` (0 while not
+  grounded) reached by `PoseMath.settle` over `time` (= `Anim.BlendIn` 0.12, no new key). Shift / landing at sprint speed / release / take-off:
+  90 % over **7 frames at 60 fps** (bar ≥ 4; the raw weight did it in 1), ≤ 1.4° a frame on the lean joints (bar 3), the same time ±1 frame at
+  30 / 60 / 144. Part A: BodyAnimator line ≈ 2743 keeps `st.sprintW`, calls this with `grounded = not airborne and name ~= "Dive"`, then
+  `RunCycle.sprintLeanWeight` as today; reset to 0 on CharacterAdded.
+- **§6 recharge:** `Poses.Recharge` Neck **−10 → −16** (face 67° down at the exhale bottom), `Breath.WaistLift` **5.5**, `Shrug` **0.10**. On the old
+  trunk the new breath reads trunk 44.5 at the inhale peak (< T-055's 45 window), so the base was **refit** on T062 (grid, PoseMetrics.rechargeFails
+  over 25 breath points incl. b = 1): Waist −30 → **−31**, Shoulders 28 / −34 → **27 / −36**, Elbows 21 → **23**, comps 1 / −14 → **−1 / −13**.
+  Over the breath: trunk 45.5–51, face 59.5–67, elbow 157–170, palms **0.118**–0.311 above the knee (was 0.104 at the bottom), gap −0.042 … −0.035,
+  lateral ≤ 0.13 (was 0.086), soles 0.000. New **`Breath.FullRate` 0.45** (TuneList) + pure **`PoseMath.rechargeBreathRate(f, Rate, FullRate)`**
+  (0.7 Hz empty → 0.45 full; the idleBreathRate line). Part A: rechargePose recomputes the phase from `t × rate` today, so it must switch to
+  `advanceBreathPhase` (a stored phase) before the rate varies, or the breath jumps; remote stamina readability is unverified (§6: fall back to
+  time in the hold if it isn't replicated).
+- **`RechargeDrop`** (new pose + one-shot, Duration 0.2 in TuneList): `@from` → **RechargeDrop at 0.13 (Linear)** → `@hold` at 0.2 (Linear). The
+  key is Recharge **0.06 lower**, legs re-solved by `legIK` (Hips 57.98 / roll 10.76, Knees −38.6: both ankles where Recharge puts them, soles
+  exact), and the **elbows give 23 → 64** (Shoulders 7 / −34) so the palms ride the thighs (gap −0.030, above the knee 0.061). The first fit
+  (roll −41, elbows 46) put the upper arm **0.21 into the chest**: PoseGuard's every-frame row caught it in check_all; the refit is the closest
+  palms-on-thighs arm that passes PoseGuard. Easing: QuadOut on the drop gave the hip 27.7° a 30 fps frame from Idle, and at 0.12 the elbow 24.5;
+  QuadInOut on the return 15.7° a 60 fps frame → both Linear, 0.13: every joint ≤ 720°/s from Idle / Ready / Stance / Recharge at 30 / 60 / 144.
+  **Deviation:** both segments Linear (the research's "overshoot" shape kept; the eased settle exceeded the 12°-a-frame rule).
+- **Pre-existing, for part A:** from **Stance** the plain 0.12 s hold blend into Recharge already dips a sole to **−0.121** (angle interpolation off
+  Stance's Root −0.4); the RechargeDrop shot is no worse (−0.121). `PinFeet` would pin Recharge's wider stance to Stance's ankles, so it's left off;
+  part A's call (a T-181 foot pin on this edge, or a Root-first blend).
+- **Rows:** new `tests/AthleticPass.spec` (6): sprint keys; the settled weight (4 cases × 3 fps, the raw-weight pop as contrast); the breath rate
+  line + clamp + a 15 s strip from empty stamina at 30 / 60 / 144 (each breath ≥ the last, first < 1 / 0.6 s, last = 1 / 0.45 s ± 1.5 frames, the
+  phase never jumps; a fixed rate shows no tell); the Recharge hold passes rechargeFails at 25 breath points (+ the old-trunk contrast fails the
+  peak); the RechargeDrop key (0.06, ankles ≤ 0.01, soles, palms); the shot (≤ 720°/s, the low point exactly at the key, ends on the hold, soles ≥
+  −0.05 or the blend it replaces).
+- **Mutants (hand-run, sed + restore): 12 / 12 killed:** no settle; `grounded` ignored; rate reversed; fixed rate; Sprint Root 0; old trunk Waist
+  −30; drop elbows 23; drop arrival QuadOut; return QuadInOut; no overshoot (2 rows); legs not re-solved; FullRate = Rate.
+- **Hash:** default_hash **1cb2ec23 unchanged** (measured on the final tree, inputs 993993702c34; client pose only). **Checks:** `[check_all] PASS:
+  all 7 checks (2250 s; step 4 local; cache + affected full)`; `test_all: PASS  3614 passed + 174 cached + 0 unaffected + 2 pending = the plain
+  count (3790)`. Studio: none (pure).
+- **Studio owed (lane A, with T-186 part A):** §5's side 60 fps strip walk → Shift → release → jump → land (lean 90 % over ≥ 4 frames, no joint
+  > 3° a frame); §6's T-055 palms check live at 12 breath points + a 15 s strip showing the rate slow; the RechargeDrop entry from Idle and Stance.
+- **Not done:** §5's cut / bank term (the research puts it in T-182's filter, not here); idle fidgets (need the human's OK).
+- **Next (B):** the SHARED POOL (T-181 part 4 pure).

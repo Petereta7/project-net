@@ -2143,14 +2143,15 @@ local Config = {
 		-- WaistLift degrees, the head NeckLift, the shoulders shrug Shrug studs, the body rises RootBob studs, and the arms
 		-- take ShoulderComp / ElbowComp degrees (fitted in Studio) so the palms stay on the thighs.
 		Breath = {
-			Rate = 0.7, -- T-055, Hz (~40 breaths/min after a hard sprint)
+			Rate = 0.7, -- T-055, Hz (~40 breaths/min after a hard sprint); T-186 §6: the rate at zero stamina
+			FullRate = 0.45, -- T-186 §6 TUNE, Hz at full stamina: the breath slows from Rate to this as stamina fills (PoseMath.rechargeBreathRate), a "nearly full" tell
 			Inhale = 0.4, -- T-055, fraction of a breath spent inhaling
-			WaistLift = 4.5, -- T-055, degrees of Waist pitch at the inhale peak (rounds back on the exhale)
+			WaistLift = 5.5, -- T-055 4.5; T-186 §6 5.5 (+20 %, reads from far), degrees of Waist pitch at the inhale peak (rounds back on the exhale)
 			NeckLift = 2, -- T-055, degrees of Neck pitch following the trunk
-			Shrug = 0.08, -- T-055, studs both shoulders rise at the inhale peak
+			Shrug = 0.1, -- T-055 0.08; T-186 §6 0.10 (+20 %), studs both shoulders rise at the inhale peak
 			RootBob = 0.03, -- T-055, studs the body rises at the inhale peak
-			ShoulderComp = 1, -- T-055 (tools/recharge_fit), degrees of shoulder pitch at the inhale peak (keeps the palms planted)
-			ElbowComp = -14, -- T-055 / T-075 (-13.5 -> -14 on T062; fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
+			ShoulderComp = -1, -- T-055 (tools/recharge_fit) 1; T-186 §6 refit -1 (tests/AthleticPass row 4), degrees of shoulder pitch at the inhale peak (keeps the palms planted)
+			ElbowComp = -13, -- T-055 / T-075 (-13.5 -> -14 on T062; T-186 §6 refit -13; fit: the elbow straightens as the trunk lifts), degrees of elbow pitch at the inhale peak (keeps the palms planted)
 		},
 		OwnBlockDedupe = 0.5, -- R-061 / R-199 TUNE, s: a server-resolved block plays our BlockPress unless one started this recently (0.5: the echo arrives one one-way latency after our press; two real blocks by one player can't be 0.5 s apart)
 		OwnSpikeDedupe = 1, -- R-062 TUNE, s: a server-resolved block's payload plays our own Spike / Feint swing unless one started this recently (it played from our request)
@@ -3203,10 +3204,13 @@ local Config = {
 			Recharge = { -- §6 / §10.8 hands on the knees, head hanging. T-055 refit with tools/recharge_fit (R15 FK + PoseMetrics):
 				-- every rechargeFails check passes at 12 points of a breath; palms on the front of the thighs 0.11-0.25 above the knee, centred across them
 				Root = { pitch = -20, offset = Vector3.new(0, -0.135, 0) }, -- T-055: -20 (was -15); T-075: Y -0.17 -> -0.135 = feet on the T062 floor
-				Waist = { pitch = -30 }, -- T-055: trunk 50 with the -20 Root (§6 45-55)
-				Neck = { pitch = -10 }, -- T-055: face 60 below horizontal (§6 50-70; was +25 = head up)
-				Shoulders = { pitch = 28, roll = -34 }, -- T-055: arms onto the thighs (was 85); T-075 T062 refit 26 / -31 -> 28 / -34
-				Elbows = { pitch = 21 }, -- T-055 / T-075 (24 -> 21 on T062): 159 included, nearly straight (§6 155-175; was 30); straightens on the inhale
+				-- T-186 §6 refit (WaistLift 5.5 lifts the trunk 5.5 at the inhale peak: at trunk 50 the peak read 44.5 < 45):
+				-- Waist -30 -> -31, Shoulders 28 / -34 -> 27 / -36, Elbows 21 -> 23, comps 1 / -14 -> -1 / -13; over 25 breath
+				-- points trunk 45.5-51, face 59.5-67, elbow 157-170, palms 0.118-0.311 above the knee, gap -0.042..-0.035
+				Waist = { pitch = -31 }, -- T-055: trunk 50 with the -20 Root (§6 45-55); T-186: 51 at the exhale bottom
+				Neck = { pitch = -16 }, -- T-055: face 60 below horizontal (§6 50-70; was +25 = head up); T-186 §6: -10 -> -16, face 67
+				Shoulders = { pitch = 27, roll = -36 }, -- T-055: arms onto the thighs (was 85); T-075 T062 refit 26 / -31 -> 28 / -34; T-186 27 / -36
+				Elbows = { pitch = 23 }, -- T-055 / T-075 (24 -> 21 on T062; T-186 23): 159 included, nearly straight (§6 155-175; was 30); straightens on the inhale
 				Hips = { pitch = 50, roll = 10 }, -- T-075: roll 15 -> 10 on T062. T-055: roll spreads the knees under the hands (the arms hang 0.5 outside the shoulders)
 				Knees = { pitch = -25 }, -- T-055: knee 155 included (§6 145-160; was -30)
 				Ankles = { pitch = 10 },
@@ -3219,9 +3223,27 @@ local Config = {
 				Root = { offset = Vector3.new(0, -0.024, 0) },
 				Hips = { roll = 9.5 },
 			},
-			Sprint = { -- §10.8 sprint lean, added on top of Roblox's run x PoseMath.sprintWeight
-				Waist = { pitch = -10 },
-				Neck = { pitch = 8 },
+			-- T-186 §6: the RechargeDrop one-shot's key (0.12 s into the 0.2 s entry): Recharge 0.06 lower (the overshoot),
+			-- the legs re-solved by PoseMath.legIK so the ankles stay where Recharge puts them (soles on the floor), and the
+			-- elbows give (23 -> 64, shoulders 27 / -36 -> 7 / -34) so the palms ride the thighs instead of sinking into them
+			-- (gap -0.030, above the knee 0.061; the closest fit that also passes PoseGuard: roll -41 put the upper arm 0.21
+			-- into the chest; the window's floor is -0.05). Fitted on T062 (tests/AthleticPass row 5).
+			RechargeDrop = {
+				Root = { pitch = -20, offset = Vector3.new(0, -0.195, 0) },
+				Waist = { pitch = -31 },
+				Neck = { pitch = -16 },
+				Shoulders = { pitch = 7, roll = -34 },
+				Elbows = { pitch = 64 },
+				Hips = { pitch = 57.98, roll = 10.76 },
+				Knees = { pitch = -38.6 },
+				Ankles = { pitch = 10 },
+			},
+			Sprint = { -- §10.8 sprint lean, added on top of Roblox's run x the settled PoseMath.sprintWeight
+				-- T-186 §5: the lean starts at the Root (rule 5), +20 % with the head level: Root -4 / Waist -8 / Neck +10
+				-- (was Waist -10 / Neck 8, all at the waist). Weight settled over Anim.BlendIn (PoseMath.sprintLeanWeight).
+				Root = { pitch = -4 },
+				Waist = { pitch = -8 },
+				Neck = { pitch = 10 },
 			},
 			-- T-070 serve (tools/serve_fit, R15 FK). Left foot ahead in every serve pose; the left hand carries / tosses.
 			ServeHold = { -- holding the serve ball: ball on the left palm at chest height (Anim.ServeCarry), slight lean
@@ -3546,6 +3568,19 @@ local Config = {
 			-- T-212 part C (stance_movement §3): additive on Ready / Stance, fired on the opponent's spike or serve contact
 			-- (SplitStepCue; BodyAnimator wiring is part A). 0.12 -> 0.20 s (tennis returners: ~0.14 s in the air, landing
 			-- 0.10-0.20 s after the server's impact): up 0.04 -> 0.07, down 0.08 -> 0.13.
+			-- T-186 §6 (ANIM_DEFENSE_ATHLETIC §6 / §7 "-> Recharge"): the entry into the Recharge hold, replacing the plain
+			-- 0.12 s blend: the body drops onto the hands 0.06 below the hold (RechargeDrop at 0.13, about the old blend time) and
+			-- settles back up by 0.2 s (both segments Linear: <= 720 deg/s). Pure data; BodyAnimator plays it on the Recharge edge in part A.
+			RechargeDrop = {
+				Duration = 0.2,
+				Easing = "QuadOut",
+				FootPlant = true,
+				Keys = {
+					{ t = 0, pose = "@from" },
+					{ t = 0.13, pose = "RechargeDrop", Easing = "Linear" }, -- <= 720 deg/s from Idle (QuadOut front-loaded the hip to 27.7 deg a 30 fps frame; at 0.12 the elbow read 24.5)
+					{ t = 0.2, pose = "@hold", Easing = "Linear" }, -- the elbows unbend 41 deg in 0.07 s: QuadInOut peaked at 15.7 deg a 60 fps frame, Linear 9.8
+				},
+			},
 			SplitStep = {
 				Duration = 0.2,
 				Easing = "QuadInOut",

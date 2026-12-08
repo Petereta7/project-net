@@ -1379,6 +1379,13 @@ function PoseMath.idleBreathRate(staminaFraction: number, rate: number, tiredRat
 	return tiredRate + (rate - tiredRate) * math.clamp(staminaFraction, 0, 1)
 end
 
+-- T-186 §6: the Recharge breath rate (Hz) at `staminaFraction` (0..1): `rate` (Config.Anim.Breath.Rate) when empty,
+-- slowing linearly to `fullRate` (Breath.FullRate) when full, so the breathing tells how near full the player is. The
+-- same line as idleBreathRate. Advance the phase with advanceBreathPhase so a changing rate never jumps the breath.
+function PoseMath.rechargeBreathRate(staminaFraction: number, rate: number, fullRate: number): number
+	return PoseMath.idleBreathRate(staminaFraction, fullRate, rate)
+end
+
 -- T-059: the breath phase (0..1) after `dt` s at `rate` Hz. Phase-continuous: a rate change only changes how fast
 -- the phase moves from here on, never where it is.
 function PoseMath.advanceBreathPhase(phase: number, rate: number, dt: number): number
@@ -1645,6 +1652,22 @@ function PoseMath.sprintWeight(speed: number, walk: number, sprint: number): num
 		return if speed > walk then 1 else 0
 	end
 	return math.clamp((speed - walk) / (sprint - walk), 0, 1)
+end
+
+-- T-186 §5: the sprint lean's weight this frame. The raw weight (sprintWeight of the ground `speed`; 0 while `grounded`
+-- is false: in the air, on a dive) is reached from last frame's `prev` by PoseMath.settle over `time` s (Anim.BlendIn),
+-- so the Humanoid's near-instant speed change on Shift, a landing or a dive's end can't pop the lean in 1-2 frames.
+function PoseMath.sprintLeanWeight(
+	prev: number,
+	speed: number,
+	grounded: boolean,
+	walk: number,
+	sprint: number,
+	dt: number,
+	time: number
+): number
+	local target = if grounded then PoseMath.sprintWeight(speed, walk, sprint) else 0
+	return PoseMath.settle(prev, target, dt, time)
 end
 
 -- R-020: the shuffle layer's tunables (Config.Anim.Shuffle, read through Tune).
