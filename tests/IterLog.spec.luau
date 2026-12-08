@@ -2,6 +2,8 @@
 -- T-125: coder-loop iteration metrics (tests/IterLog): claude JSON parse, LOOP_RESULT from `.result`, the jsonl
 -- record with missing fields, and the per lane per day report.
 
+local fs = require("@lune/fs")
+
 local IterLog = require("./IterLog")
 local expect = require("./expect")
 
@@ -274,4 +276,136 @@ return function(test)
 			expect.truthy(string.find(IterLog.formatLaneTotals({}), "no iterations", 1, true))
 		end
 	)
+	-- T-240 part 2: the loops tee stream-json to logs/stream-<lane>-<iter>.jsonl and iter_log reads that file.
+	-- tests/data/LaneStream-tworesult.jsonl is a real `claude -p --output-format stream-json --verbose` run (2.1.337,
+	-- trimmed: init lines cut to a few fields, usage blobs dropped, a temp path shortened): a background command, the
+	-- first turn ends "waiting", the task notification starts a second turn that prints the marker.
+	test(
+		"T-240 stream: the real 2-result recording -> summed turns / time / tokens, last cost, LOOP_RESULT",
+		function()
+			local text = fs.readFile("tests/data/LaneStream-tworesult.jsonl")
+			local st = IterLog.parseStream(text)
+			expect.truthy(st, "a stream")
+			local s = st :: IterLog.Stream
+			expect.equal(#s.results, 2, "one result per turn")
+			expect.equal(
+				s.sessionId,
+				"11111111-2222-4333-8444-555555555555",
+				"the --session-id the loop passed"
+			)
+			expect.equal(#s.stderr, 0)
+			expect.equal(
+				IterLog.text(text),
+				"waiting\nprinted 42\nLOOP_RESULT: WORKED",
+				"every result's text in order"
+			)
+			local r = IterLog.record({
+				lane = "C",
+				start = 100,
+				finish = 110,
+				output = text,
+				claim = "T-240 part 2",
+				stream = "logs/stream-C-20261208-054833.jsonl",
+			})
+			expect.equal(r.loop_result, "WORKED")
+			expect.equal(r.results, 2)
+			expect.equal(r.num_turns, 3, "2 + 1: summed")
+			expect.equal(r.duration_ms, 3908 + 1600, "per-turn durations summed")
+			expect.equal(r.input_tokens, 8, "usage is per result: summed")
+			expect.equal(r.output_tokens, 234 + 21)
+			expect.near(
+				r.cost_usd :: number,
+				0.0082493,
+				1e-9,
+				"total_cost_usd is a running total: the last one, not 0.016"
+			)
+			expect.equal(r.duration_api_ms, 4502, "API time is a running total too")
+			expect.equal(r.session_id, "11111111-2222-4333-8444-555555555555")
+			expect.equal(r.terminal_reason, "completed")
+			expect.equal(r.stop_reason, "end_turn")
+			expect.equal(r.permission_denials, 0)
+			expect.equal(r.claim, "T-240 part 2")
+			expect.equal(r.stream, "logs/stream-C-20261208-054833.jsonl")
+			expect.equal(r.fail_sig, nil, "a result: no failure signature")
+			-- the marker in the FIRST turn and a second turn without one (a late background notification): still WORKED;
+			-- the pre-T-240 rule (last result only) would have said NONE
+			local swapped = string.gsub(text, '"result":"waiting"', '"result":"done\\nLOOP_RESULT: WORKED"')
+			swapped =
+				string.gsub(swapped, '"result":"printed 42\\nLOOP_RESULT: WORKED"', '"result":"ok, noted"')
+			expect.equal(IterLog.text(swapped), "done\nLOOP_RESULT: WORKED\nok, noted", "both texts swapped")
+			expect.equal(
+				IterLog.record({ lane = "C", output = swapped }).loop_result,
+				"WORKED",
+				"marker in turn 1"
+			)
+			local last = (IterLog.parseStream(swapped) :: IterLog.Stream).results
+			expect.equal(
+				IterLog.loopResult(IterLog.resultText("", last[#last])),
+				"",
+				"old rule: the last result only"
+			)
+			-- a BOM on the first line (Windows PowerShell 5.1 Add-Content) changes nothing
+			expect.equal(IterLog.text("\u{FEFF}" .. text), "waiting\nprinted 42\nLOOP_RESULT: WORKED", "BOM")
+		end
+	)
+
+	test(
+		"T-240 stream: no result (crash / hang) -> stderr text, NONE, a failure signature; old JSON unchanged",
+		function()
+			local crash = table.concat({
+				'{"type":"system","subtype":"session_state_changed","state":"running","session_id":"s1"}',
+				'{"type":"system","subtype":"init","session_id":"s1"}',
+				"Error: fake crash: socket hang up",
+				"    at fake (claude.js:1:1)",
+			}, "\n")
+			local r = IterLog.record({ lane = "C", start = 0, finish = 60, output = crash })
+			expect.equal(r.loop_result, "NONE")
+			expect.equal(r.session_id, "s1")
+			expect.equal(r.results, 0)
+			expect.equal(r.duration_ms, 60000, "no result: wall time")
+			expect.equal(r.fail_sig, "error: fake crash: socket hang up", "the loop's BACKOFF key")
+			expect.equal(
+				IterLog.text(crash),
+				"Error: fake crash: socket hang up\nat fake (claude.js:1:1)",
+				"trimmed"
+			)
+			local hung = '{"type":"system","subtype":"init","session_id":"s2"}\n'
+				.. '{"type":"assistant","message":{"content":[]},"session_id":"s2"}\n'
+			expect.equal(
+				IterLog.text(hung),
+				"(claude stream ended without a result: 2 lines, last assistant)"
+			)
+			-- the old one-object JSON output still reads the same (a one-line stream)
+			expect.equal(IterLog.text(OK_JSON), "Done T-125.\n\nLOOP_RESULT: WORKED")
+			expect.equal(IterLog.record({ lane = "A", output = OK_JSON }).cost_usd, 1.25)
+			expect.equal(
+				IterLog.text("plain text\nLOOP_RESULT: IDLE"),
+				"plain text\nLOOP_RESULT: IDLE",
+				"raw passes"
+			)
+		end
+	)
+
+	test("T-240 claimOf: the last added 'claimed by' line of the CLAIMS diff, cut to its id", function()
+		local diff = table.concat({
+			"diff --git a/coord/coder/CLAIMS-C.md b/coord/coder/CLAIMS-C.md",
+			"--- a/coord/coder/CLAIMS-C.md",
+			"+++ b/coord/coder/CLAIMS-C.md",
+			"@@ -1,2 +1,4 @@",
+			" T-239 (old line) claimed by C @ 2026-12-07 08:48 local",
+			"+T-240 part 2 (loop + hooks per A-235 / A-236: ...) claimed by C @ 2026-12-07 20:10 local",
+			"+T-253 part C claimed by C @ 2026-12-08 07:00 local",
+		}, "\n")
+		expect.equal(IterLog.claimOf(diff), "T-253 part C", "the last added one; ' claimed by' cut")
+		expect.equal(IterLog.claimOf(string.gsub(diff, "\n%+T%-253[^\n]*", "")), "T-240 part 2", "' (' cut")
+		expect.equal(IterLog.claimOf(" T-239 claimed by C\n"), nil, "a context line is not a claim")
+		expect.equal(IterLog.claimOf("+++ b/claimed by"), nil, "the file header is not a claim")
+		expect.equal(IterLog.claimOf(""), nil)
+		expect.equal(IterLog.claimOf(nil), nil)
+		expect.equal(
+			#(IterLog.claimOf("+" .. string.rep("x", 90) .. " claimed by C") :: string),
+			60,
+			"cut to 60"
+		)
+	end)
 end

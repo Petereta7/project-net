@@ -92,7 +92,7 @@ export type Live = {
 	results: number, -- result lines seen (a background notification starts a new turn: part 0)
 	turns: number, -- num_turns summed over every result
 	durationMs: number, -- duration_ms summed over every result
-	costUsd: number,
+	costUsd: number, -- the last result's total_cost_usd (claude keeps a running total)
 	result: {
 		subtype: string?,
 		isError: boolean,
@@ -280,7 +280,8 @@ function LaneState.applyStream(live: Live, msg: any, now: number)
 		live.results += 1
 		live.turns += tonumber(msg.num_turns) or 0
 		live.durationMs += tonumber(msg.duration_ms) or 0
-		live.costUsd += tonumber(msg.total_cost_usd) or 0
+		-- total_cost_usd is the session's running total (a 2-result recording: 0.0078 then 0.0082), not per result
+		live.costUsd = tonumber(msg.total_cost_usd) or live.costUsd
 		local denials = if type(msg.permission_denials) == "table" then #msg.permission_denials else 0
 		live.result = {
 			subtype = msg.subtype,

@@ -4,6 +4,8 @@
 -- Appends one line to logs/iterations-<lane>.jsonl and prints the text the loop logs and scans for LOOP_RESULT
 -- (claude's `.result`, or the raw output when it isn't JSON). The loops fall back to the raw output when this tool
 -- prints nothing, so a broken tool never changes a LOOP_RESULT.
+-- T-240 part 2: <output file> is the iteration's stream file (logs/stream-<lane>-<iter>.jsonl); the record keeps its path
+-- and the claim the iteration made (the CLAIMS-<lane>.md lines added between the two heads).
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local IterLog = require("../tests/IterLog")
@@ -16,6 +18,14 @@ if cmd ~= "record" or not lane or not outFile then
 	process.exit(2)
 end
 local output = if fs.isFile(outFile :: string) then fs.readFile(outFile :: string) else ""
+local before, after = process.args[6], process.args[7]
+local claim: string? = nil
+if before and after and before ~= "" and after ~= "" and before ~= after then
+	local ok, r = pcall(process.exec, "git", { "diff", before, after, "--", `coord/coder/CLAIMS-{lane}.md` })
+	if ok and r.ok then
+		claim = IterLog.claimOf(r.stdout)
+	end
+end
 local rec = IterLog.record({
 	lane = lane :: string,
 	start = tonumber(process.args[4]),
@@ -23,6 +33,8 @@ local rec = IterLog.record({
 	headBefore = process.args[6],
 	headAfter = process.args[7],
 	output = output,
+	claim = claim,
+	stream = if string.find(outFile :: string, "stream-", 1, true) then outFile else nil,
 })
 pcall(function()
 	if not fs.isDir("logs") then
@@ -35,4 +47,4 @@ pcall(function()
 	end
 	fs.writeFile(path, old .. IterLog.encode(rec) .. "\n")
 end)
-print(IterLog.resultText(output, IterLog.parseOutput(output)))
+print(IterLog.text(output))

@@ -13,6 +13,13 @@
 # which restarts a dead / stale loop and kills a stuck claude call. Dry runs write it only with -Beat <path>;
 # -FakeClaude <s> (dry runs) stands in for claude with a job that sleeps that long, e.g. the stuck-call dry run:
 #   powershell -File tools\coder-loop.ps1 -Lane C -DryRun -FakeClaude 600 -MaxIter 1 -Beat .cache\heartbeat-C
+# T-240 part 2 (Lane Status): claude runs with `--output-format stream-json --verbose --session-id <uuid>`; every line is
+# teed to logs\stream-<lane>-<yyyyMMdd-HHmmss>.jsonl (the newest $StreamKeep kept), NET_LANE=<lane> lets the lane-events
+# hook (tools\githooks\lane-event.sh) write .cache\lane-events-<lane>.jsonl, and every $LiveEvery s `tools/lane_live`
+# folds both into .cache\lane-<lane>.json (tests\LaneLive). LOOP_RESULT still comes from the result text (tools/iter_log).
+# Dry runs: -FakeKind idle|long|hung|retry|usage|crash plays a tests\FakeStream scenario of -FakeClaude seconds through
+# the same tee (files tagged <lane>-dry, so a dry run never touches the real lane's files), e.g. the hung-child dry run:
+#   powershell -File tools\coder-loop.ps1 -Lane C -DryRun -FakeClaude 90 -FakeKind hung -MaxIter 1 -WaitScale 0.01
 # T-174 part 2 (U1 idle gate, tests\IdleGate.luau): IDLE waits 2 -> 4 -> 8 -> 15 min ($IdleSteps; reset by WORKED / error /
 # wake). Each iteration start marks origin/main as the lane's last-seen sha (.cache\idlegate-<lane>); every $PollEvery s of an
 # idle wait `lune run tools/idle_gate poll` (git fetch + diff + a red-main check, 0 tokens) wakes the lane at once when a
@@ -27,7 +34,8 @@ param(
     [switch]$DryRun,          # no claude call, no lock: a missing prompt -> error, otherwise IDLE
     [switch]$NoHostWatch,     # T-121: don't watch coord/hosts/<lane> (dry runs never watch)
     [string]$Beat = "",       # T-190: heartbeat file (default .cache\heartbeat-<lane>; dry runs: none unless given)
-    [int]$FakeClaude = 0,     # T-190: dry runs only: a fake claude call that sleeps this many seconds
+    [int]$FakeClaude = 0,     # T-190: dry runs only: a fake claude call that lasts this many seconds
+    [ValidateSet("idle", "long", "hung", "retry", "usage", "crash")][string]$FakeKind = "idle",   # T-240: its scenario
     [string]$GateArgs = ""    # T-174: extra tools/idle_gate options; a dry run uses the gate only when this is set
 )
 Set-Location (Join-Path $PSScriptRoot "..")
@@ -41,6 +49,8 @@ $IdleSteps      = @(120, 240, 480, 900)  # T-174: the wait after the 1st / 2nd /
 $ErrorSleepMin  = 120                  # error backoff: 120 -> 240 -> 480 -> 900 max, reset by WORKED / IDLE
 $ErrorSleepMax  = 900
 $PollEvery      = 20                   # during an idle wait: run the idle gate this often (tests\IdleGate PollEvery)
+$LiveEvery      = 15                   # T-240: seconds between tools/lane_live folds while claude runs
+$StreamKeep     = 300                  # T-240: stream files kept per lane
 $UseGate        = (-not $DryRun) -or [bool]$GateArgs
 if ($Lane -eq "B" -or $Lane -eq "C") {
     # B and C: the same no-Studio rules; C also stays out of the bot-brain files (PROTOCOL.md "Third Coder").
@@ -71,6 +81,7 @@ function Write-Log([string]$line) { Write-Host $line; Add-Content $Log $line }
 # its fields); unforced writes are throttled to one per 30 s.
 if (-not $Beat -and -not $DryRun) { $Beat = ".cache\heartbeat-$Lane" }
 if (-not $DryRun) { $FakeClaude = 0 }
+$Tag = if ($DryRun) { "$Lane-dry" } else { $Lane }   # T-240: names the stream / live / events files
 $script:BeatFields = [ordered]@{ state = "start" }
 $script:NextBeat = [datetime]::MinValue
 $script:FailSig = ""
@@ -128,27 +139,55 @@ function Exit-Moved {
     exit 0
 }
 
-# Runs claude in a background job so the host watcher can stop it. Returns its output, or $null when it was stopped
-# because the lane moved.
-function Invoke-Claude([string]$prompt) {
+# T-240: tools/lane_live (the live lane file); its one-line answer, "" when lune itself failed. Observe only.
+function Invoke-Live([string[]]$argv) {
+    try { return (& lune run tools/lane_live @argv 2>$null | Out-String).Trim() } catch { return "" }
+}
+
+# Runs claude in a background job so the host watcher can stop it. T-240: its stream-json goes line by line to
+# $stream (UTF-8, no BOM); the job itself returns nothing. Returns $true when the call ended, or $null when it was
+# stopped because the lane moved.
+function Invoke-Claude([string]$prompt, [string]$stream, [string]$sessionId) {
     $pidFile = Join-Path $env:TEMP "project-net-claude-$Lane-$PID.pid"
     Remove-Item $pidFile -ErrorAction SilentlyContinue
+    $dir = Split-Path $stream -Parent
+    if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    [void](Invoke-Live @("start", $Tag, $script:IterId, ($stream -replace "\\", "/"), $sessionId))
     $job = Start-Job -ScriptBlock {
-        param($dir, $p, $pf, $fake)
+        param($dir, $p, $pf, $fake, $kind, $stream, $sid, $tag)
         Set-Location $dir
         Set-Content $pf $PID
-        if ($fake -gt 0) { Start-Sleep -Seconds $fake; "fake claude call ($fake s)`nLOOP_RESULT: IDLE"; return }   # T-190 dry runs
-        & claude -p $p --permission-mode auto --max-turns 250 --output-format json 2>&1 | Out-String   # T-125: JSON (metrics)
-    } -ArgumentList (Get-Location).Path, $prompt, $pidFile, $FakeClaude
+        $env:NET_LANE = $tag                              # T-240: the lane-events hook writes only when this is set
+        $env:CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS = "1"  # T-240: session_state_changed lines in the stream
+        $utf8 = New-Object System.Text.UTF8Encoding $false
+        try { [Console]::OutputEncoding = $utf8 } catch { }   # decode claude's UTF-8 stdout (a job may have no console)
+        $w = New-Object System.IO.StreamWriter ((Join-Path $dir $stream), $true, $utf8)
+        $w.AutoFlush = $true
+        try {
+            if ($fake -gt 0) {
+                # T-190 / T-240 dry runs: a scripted stream (tests\FakeStream) through the same tee
+                & lune run tools/fake_claude $kind $fake $sid 2>&1 | ForEach-Object { $w.WriteLine("$_") }
+            } else {
+                & claude -p $p --permission-mode auto --max-turns 250 --output-format stream-json --verbose --session-id $sid 2>&1 |
+                    ForEach-Object { $w.WriteLine("$_") }
+            }
+        } finally { $w.Dispose() }
+    } -ArgumentList (Get-Location).Path, $prompt, $pidFile, $FakeClaude, $FakeKind, $stream, $sessionId, $Tag
     $claudeStart = Get-Unix
     $jobPid = 0
-    Write-Beat "run" @{ claudeStart = $claudeStart }
+    $nextLive = (Get-Date).AddSeconds($LiveEvery)
+    $runFields = @{ claudeStart = $claudeStart; stream = $stream; session = $sessionId }
+    Write-Beat "run" $runFields
     while ($job.State -eq "Running" -or $job.State -eq "NotStarted") {
         if ($jobPid -eq 0 -and (Test-Path $pidFile)) {
             [void][int]::TryParse((Get-Content $pidFile -Raw -ErrorAction SilentlyContinue).Trim(), [ref]$jobPid)
-            if ($jobPid -gt 0) { Write-Beat "run" @{ claudeStart = $claudeStart; jobPid = $jobPid } }
+            if ($jobPid -gt 0) { $runFields.jobPid = $jobPid; Write-Beat "run" $runFields }
         } else {
             Write-Beat "" @{} $false
+        }
+        if ((Get-Date) -ge $nextLive) {
+            $nextLive = (Get-Date).AddSeconds($LiveEvery)
+            [void](Invoke-Live @("update", $Tag))
         }
         if (Test-Path "coord\STOP") { break }
         if (Test-HostMove $false) {
@@ -159,28 +198,31 @@ function Invoke-Claude([string]$prompt) {
             Remove-Job $job -Force -ErrorAction SilentlyContinue
             Remove-Item $pidFile -ErrorAction SilentlyContinue
             Write-Log "-> stopped claude (lane moved to $($script:MovedTo))"
+            [void](Invoke-Live @("update", $Tag, "--final"))
             return $null
         }
         Wait-Job $job -Timeout 5 | Out-Null
     }
-    $out = (Receive-Job $job -Wait -ErrorAction SilentlyContinue | Out-String)
+    $jobErr = (Receive-Job $job -Wait -ErrorAction SilentlyContinue 2>&1 | Out-String).Trim()
     Remove-Job $job -Force -ErrorAction SilentlyContinue
     Remove-Item $pidFile -ErrorAction SilentlyContinue
-    return $out
+    if ($jobErr) { Add-Content $stream $jobErr }   # e.g. 'claude' not found: lands in the stream as a stderr line
+    $live = Invoke-Live @("update", $Tag, "--final")
+    if ($live) { Write-Host "-> $live" }
+    return $true
 }
 
 # T-125: logs the iteration to logs/iterations-<lane>.jsonl and returns the text to log and scan for LOOP_RESULT
-# (claude's `.result`, via tools/iter_log). If the tool fails or prints nothing, the raw output is used, as before.
-function Get-IterResult([string]$raw, [long]$start, [string]$headBefore) {
+# (claude's result text, via tools/iter_log). T-240: it reads the stream file; if the tool fails or prints nothing, the
+# stream file's last 40 lines are used (the raw output, as before).
+function Get-IterResult([string]$stream, [long]$start, [string]$headBefore) {
     $end = [DateTimeOffset]::Now.ToUnixTimeSeconds()
     $headAfter = (git rev-parse --short HEAD 2>$null | Out-String).Trim()
-    $tmp = Join-Path $env:TEMP "project-net-iter-$Lane-$PID.txt"
     try {
-        Set-Content -Path $tmp -Value $raw -Encoding UTF8 -NoNewline
-        $text = (& lune run tools/iter_log record $Lane $tmp $start $end "$headBefore" "$headAfter" 2>$null | Out-String).Trim()
+        $text = (& lune run tools/iter_log record $Tag ($stream -replace "\\", "/") $start $end "$headBefore" "$headAfter" 2>$null | Out-String).Trim()
     } catch { $text = "" }
-    Remove-Item $tmp -ErrorAction SilentlyContinue
-    if ($text) { return $text } else { return $raw }
+    if ($text) { return $text }
+    return (Get-Content $stream -Tail 40 -ErrorAction SilentlyContinue | Out-String)
 }
 
 # T-174: runs tools/idle_gate <cmd> for this lane; returns its one-line answer ("" when lune itself failed).
@@ -243,20 +285,25 @@ for ($i = 1; $i -le $MaxIter; $i++) {
     if ($UseGate) { $marked = Invoke-Gate "mark"; if ($marked -notlike "marked *") { Write-Log "-> idle gate: $marked" } }
 
     Write-Beat "start"
+    # T-240: this iteration's id, stream file and session id
+    $script:IterId = Get-Date -Format "yyyyMMdd-HHmmss"
+    $stream = "logs\stream-$Tag-$($script:IterId).jsonl"
+    $sessionId = [guid]::NewGuid().ToString()
     if (-not (Test-Path $PromptFile)) {
         $out = "prompt file not found: $PromptFile"
     } elseif ($DryRun -and $FakeClaude -gt 0) {
-        $raw = Invoke-Claude "fake"
-        if ($null -eq $raw) { Exit-Moved }
-        $out = $raw
+        $ended = Invoke-Claude "fake" $stream $sessionId
+        if ($null -eq $ended) { Exit-Moved }
+        $out = Get-IterResult $stream $iterStart ""
     } elseif ($DryRun) {
         $out = "dry run (lane $Lane)`n$LaneHeader`nLOOP_RESULT: IDLE"
     } else {
+        [void](Invoke-Live @("prune", $Tag, "$StreamKeep"))
         $Prompt = "$LaneHeader`n`n" + (Get-Content $PromptFile -Raw)
         $headBefore = (git rev-parse --short HEAD 2>$null | Out-String).Trim()
-        $raw = Invoke-Claude $Prompt
-        if ($null -eq $raw) { Exit-Moved }
-        $out = Get-IterResult $raw $iterStart $headBefore
+        $ended = Invoke-Claude $Prompt $stream $sessionId
+        if ($null -eq $ended) { Exit-Moved }
+        $out = Get-IterResult $stream $iterStart $headBefore
     }
     Add-Content $Log $out
     $m = [regex]::Matches($out, "LOOP_RESULT: [A-Z]+")

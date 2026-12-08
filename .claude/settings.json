@@ -65,6 +65,86 @@
             "timeout": 90
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"${NET_LANE:-}\" ] || exit 0; . \"${CLAUDE_PROJECT_DIR:-.}/tools/githooks/lane-event.sh\"",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }
