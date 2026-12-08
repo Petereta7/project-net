@@ -148,3 +148,25 @@ def thin_ring(ctx):
         for k in range(4):
             a = centres[k % 3] + (half + 0.05) * (1 if k % 2 else -1)
             cv.disc("body", (rr + 0.03) * cos(a), (rr + 0.03) * sin(a), 0.014 + 0.006 * (k % 2))
+
+
+def puff(ctx):
+    """T-251: a small cel puff for the receive's sideways thump and the dive's floor dust (not a soft glow: hard-edged
+    lobes that split and erode). +x of the cell = the push direction (the view aims it sideways off the platform /
+    along the floor). 2x2: 4 drawings."""
+    L, cv, d = ctx.lib, ctx.cv, ctx.d
+    rng = ctx.rng()
+    lobes = [(rng.uniform(-0.35, 0.45), rng.uniform(-0.3, 0.3), rng.uniform(0.22, 0.36)) for _ in range(5)]
+    u = d / max(ctx.D - 1, 1)
+    for k, (x, y, r) in enumerate(lobes):
+        if u > 0.6 and k % 2:
+            continue
+        drift = 0.25 * L.ease_out(u, 1.6) * (1.2 if x > 0 else 0.6)
+        rr = r * (0.85 + 0.35 * u) * (1 - 0.65 * max(0.0, u - 0.4) / 0.6)
+        cx, cy = min(0.9 - rr, x + drift), y * (1 + 0.3 * u)
+        cv.disc("body", cx, cy, rr)
+        if u < 0.34:
+            cv.disc("core", cx - rr * 0.25, cy + rr * 0.25, rr * 0.45)
+    if u > 0.6:  # erode: two small specks shed forward
+        for k in range(2):
+            cv.disc("body", 0.62 + 0.12 * k, -0.15 + 0.3 * k, 0.04)

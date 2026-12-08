@@ -1,0 +1,9 @@
+PASS  puff_2x2.png  (2x2, cell 512x512, pad 16px)
+  hidden RGB: 866421 alpha-0 px, 866421 white, 0 non-white (all white); mip fringe p5/p95 by level: L1 -0.000/+0.000, L2 -0.003/+0.005, L3 -0.048/+0.032
+  drawings: 4 unique runs, holds [1, 1, 1, 1]; 45.0 ms/cell
+  contrast (best tone vs bg): sky top 5.6, sky mid 8.9, sky horizon 13.2, wood near 6.7, wood far 11.4, court line 17.8, out floor 4.4
+  frame  cover%  energy%  soft  edge_px  bbox
+      1    21.1     19.9   3.1       86  (120, 137, 425, 396)
+      2    26.4     25.0   3.1       45  (128, 123, 466, 412)
+      3    16.0     14.5   3.1       57  (155, 133, 454, 404)
+      4     6.0      5.0   3.1       72  (187, 155, 439, 383)
