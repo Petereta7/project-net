@@ -882,6 +882,59 @@ return function(test)
 		end
 	)
 
+	-- T-184 part A: BodyAnimator's landing edge now plays PoseMath.landingShotFor's SpikeLanding after a jump that spiked, so
+	-- a spike's touchdown goes into SpikeLanding (not Landing): the same continuous-rate bar from the same drawn pose, and the
+	-- edge's wiring (the shot name from landingShotFor, the LandScale key under the edge's own pose name).
+	test(
+		"T-184 part A: SpikeLanding from the spike's touchdown pose: every joint <= 720 deg/s at 1/1200 s, h 7 / 9 / 13 / 14.8, LandScale own / Min / 1 / Max; the landing edge wiring",
+		function()
+			local SL = Config.Anim.OneShots.SpikeLanding
+			expect.equal(SL.Keys[2].pose, "Landing")
+			expect.equal(SL.Keys[2].Easing, "Linear")
+			local worstAll = 0
+			for _, h in { 7, 9, 13, 14.8 } do
+				local from = landingDrawn(h)
+				local parts: { string } = {}
+				for _, s in landingScales(h) do
+					local r, where = landingRate(SL, from, s)
+					worstAll = math.max(worstAll, r)
+					table.insert(parts, string.format("s %.2f %.0f (%s)", s, r, where))
+					expect.truthy(r <= LAND_RATE + 1e-6, `h {h} scale {s}: {r} deg/s ({where})`)
+				end
+				print(
+					string.format(
+						"[SpikeFit T-184 A] h %s SpikeLanding worst deg/s: %s",
+						tostring(h),
+						table.concat(parts, "; ")
+					)
+				)
+			end
+			expect.truthy(worstAll > 0, "SpikeLanding moves")
+			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			expect.truthy(
+				string.find(
+					src,
+					"local shotName = PoseMath.landingShotFor(edgeShot, spiked) :: string",
+					1,
+					true
+				)
+						~= nil
+					and string.find(src, "startOneShot(st, shotName)", 1, true) ~= nil
+					and string.find(src, "shot.name == shotName and pose", 1, true) ~= nil,
+				"the landing edge plays landingShotFor's shot"
+			)
+			expect.truthy(
+				string.find(src, "shot.scaledKeys = { [edgeShot] = PoseMath.landingKey(pose, s", 1, true)
+					~= nil,
+				"the LandScale key goes in under the edge's pose name (SpikeLanding's keys name Landing)"
+			)
+			expect.truthy(
+				string.find(src, "startOneShot(st, edgeShot)", 1, true) == nil,
+				"no landing edge starts the raw edge shot"
+			)
+		end
+	)
+
 	test(
 		"R-232 mutant: Landing's first key on the shot's QuadOut (before R-232) goes over 720 deg/s",
 		function()

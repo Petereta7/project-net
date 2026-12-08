@@ -9836,3 +9836,41 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Checks:** `[check_all] PASS: all 7 checks` (42 s; cache + affected 7 of 332 specs). WARN: the TASKS header is 27.7 KB (the Architect's file).
 - **Next (A):** T-202's 2-client strip when the human is at the PC; the T-244 / T-246 / T-249 Studio checks once B lands them (then this
   re-measure again on the moved box, per Q-194 (b)); T-253 / T-254 / T-255 part A checks; T-184 part A.
+
+### T-184 part A slice 1 — the landing edge plays SpikeLanding after a spike (wiring + rows + live Studio numbers; captures next slice) (Coder A)
+- **Pick:** A's order (1:49 AM): A-231 (a) done (5ecb0f0, blocked on Q-194); T-202's strip needs the human (asleep); B's T-244 / T-246 /
+  T-249 batch and T-253 / T-254 / T-255 aren't in; T-211 part A has no captures left; so T-184 part A. Claim 658dc7d.
+- **Code:** `BodyAnimator` landing edge: `spiked` (lastSpikeAt >= edge.airSince, as before) is computed first, the shot is
+  `PoseMath.landingShotFor(edgeShot, spiked)` (Landing after a spike -> **SpikeLanding**; BlockLanding / plain Landing unchanged), and the
+  LandScale key still goes in as `scaledKeys[edgeShot]` (SpikeLanding's keys name the `Landing` pose, so it is `scaledKeys.Landing`).
+  `TuneList`: `Anim.OneShots.SpikeLanding.Duration` added (the sampler reads every shot's Duration through `Tune.get`, which errors on an
+  unlisted path: without it the wired shot would have thrown on its first frame).
+- **Rows (`tests/SpikeFit`, new):** SpikeLanding drawn from the spike's touchdown pose (A-246 leftover in, R-232's `landingDrawn` /
+  `landingRate`), continuous 1/1200 s, h 7 / 9 / 13 / 14.8 x LandScale own / Min / 1 / Max: worst **339-372 deg/s** (LeftShoulder in the rise
+  at 0.56 s; bar 720); plus source needles for the wiring. Mutant (the edge starts the raw `edgeShot`): the row fails (21 / 22). AttackPass
+  row 6's offline SpikeLanding rows (low ~0.4 s, legs <= 720 from every FlightSim jump) were already there (part C).
+- **Studio (live, Play Solo, test spike; SyncStamp 658dc7df...-20261208T100120Z + Config / PoseMath / TuneList / BodyAnimator / FxMath
+  length + FNV-1a match). Input lock ON for the runs, OFF at the end (read back false).** Character pivoted to (-10, 3, 0), driven only by
+  InputInject (Jump held 0.12 / 0.2 / 0.34 s; PrimaryHit in the air for the spikes, whiffs: no ball). Drawn parts read at RenderStepped:
+  | jump | shot at touchdown | low point after touchdown | drop (LowerTorso vs root) | worst joint after the touchdown frame |
+  |---|---|---|---|---|
+  | spike, hold 0.12 | **SpikeLanding** | 0.450 s | 0.320 | 272 deg/s |
+  | spike, hold 0.2 | **SpikeLanding** | 0.450 s | 0.347 | 261 |
+  | spike, hold 0.34 | **SpikeLanding** | 0.449 s | 0.388 | 285 |
+  | plain, hold 0.12 | Landing | 0.200 s | 0.266 | 287 |
+  | plain, hold 0.34 | Landing | 0.199 s | 0.308 | 292 |
+  The slow sink shows live (low ~0.45 s vs 0.2 for a plain landing, deeper by the SpikeMul scale).
+- **Flagged, pre-existing (not this change):** on the **touchdown frame itself** the foot vs the lower leg turns **679-1666 deg/s** (RightFoot;
+  the most on the 0.12 tap) on plain Landing and SpikeLanding alike, i.e. before either shot's first key moves: the airborne toe-clear /
+  FloorGuard flatten meeting the floor (A-239's area; its offline row holds ankles <= 720 over the touchdown phase sweep, so live differs).
+  One-frame, measured part-to-part (rotation of the Foot in LowerLeg space / RenderStepped dt). Not fixed here; for the Architect to file.
+- **Console:** the known `rbxassetid://203785492` / DataStore lines; one `RootReport ... fell back to the server root after 6 bad reports`
+  (my client-side PivotTo teleports between runs); 7 `Spike whiff` lines (no ball, expected). The stale FxMath twin is still in Studio
+  (2 copies; HUMAN.md item), not hit (no spike contact). Play stopped; nothing edited or saved in Studio.
+- **Not in this slice (owed, slice 2):** the handbook 08 captures, the §2 30 fps release -> touchdown strip with / without, the bow named
+  from behind at 0.13 s, SpikeLanding vs an instant run.
+- **Hash:** **1cb2ec23 unchanged** (`tools/default_hash --record`, inputs 7c5c45e8ffe1; TuneList touched with a client pose Duration only).
+- **Checks:** `[check_all] PASS: all 7 checks` (full: `test_all: PASS 3390 passed + 417 cached + 0 unaffected + 2 pending = the plain count
+  (3809)`, 1534 s; after the hash record: `190 passed + 3617 cached`, 100 s). WARN: the TASKS header is 28.1 KB (the Architect's file).
+- **Next (A):** T-184 part A slice 2 (the captures / strips above); T-202's strip when the human is at the PC; the T-244 / T-246 / T-249
+  Studio checks once B lands them (+ the A-231 (a) re-measure on the moved box, Q-194 (b)); T-253 / T-254 / T-255 part A checks.

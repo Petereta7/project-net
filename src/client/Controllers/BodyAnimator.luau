@@ -2401,12 +2401,15 @@ local function stepCharacter(
 	if edgeShot == "Takeoff" then
 		startTakeoff(st)
 	elseif edgeShot then
-		startOneShot(st, edgeShot)
+		-- T-184 part A: a plain Landing after a jump that spiked plays the slow-sink SpikeLanding (the human's pick
+		-- `spike-landing`); its keys name the same "Landing" pose, so the LandScale key below goes in as scaledKeys.Landing.
+		local spiked = st.lastSpikeAt ~= nil and st.lastSpikeAt >= st.edge.airSince
+		local shotName = PoseMath.landingShotFor(edgeShot, spiked) :: string
+		startOneShot(st, shotName)
 		local shot = st.oneShot
 		local pose = POSES[edgeShot]
-		if shot and shot.name == edgeShot and pose then
+		if shot and shot.name == shotName and pose then
 			-- T-181 part 2: Landing / BlockLanding sized by the impact (a spike in this jump lands deeper)
-			local spiked = st.lastSpikeAt ~= nil and st.lastSpikeAt >= st.edge.airSince
 			local s = PoseMath.landScale(st.airVy, spiked, landScaleParams())
 			shot.scaledKeys = { [edgeShot] = PoseMath.landingKey(pose, s, st.thigh, st.shin) }
 			if isStudio then

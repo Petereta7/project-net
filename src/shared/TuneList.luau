@@ -625,6 +625,7 @@ for _, name in
 		"Takeoff",
 		"ApproachTakeoff",
 		"Landing",
+		"SpikeLanding", -- T-184 part A (wired at the landing edge)
 		"SplitStep",
 		"SplitDrop", -- T-212 part A
 		"Spike",
