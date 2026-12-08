@@ -89,7 +89,6 @@ return function(test)
 				"Practice.SetFlightTime",
 				"Zone.Duration",
 				"HUD.GhostTime",
-				"HUD.ChargeLinger",
 				"HUD.WeakFlashTime",
 			}
 		do

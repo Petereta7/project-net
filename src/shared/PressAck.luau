@@ -2,23 +2,22 @@
 -- PressAck (T-187 item 4, GAMEFEEL_RESPONSIVENESS §3.1): every touch press gets a visible and audible "heard you" on
 -- its own frame, even when the outcome comes later (an early release armed for <Kind>.BufferTime, T-179's 0.5 s window).
 -- Pure decisions; ActionController fires `PressAck(kind, fired)` on the release frame, BodyAnimator adds the micro-pose,
--- HUDController flashes the charge bar, ContactFeedback plays the tick. Client-only presentation: no sim input, the
+-- ContactFeedback plays the tick (A-256: the HUD's press flash is gone; T-254's bars hide when the charge ends). Client-only presentation: no sim input, the
 -- hash doesn't move.
 --
 --   * kindOf: which InputLogic effects are a committed touch press (the release that fires or arms the touch).
 --   * cues: what plays on the press frame. A press whose touch fires on that frame already has its thump, so the tick
---     plays only for an armed press; the micro-pose and the charge-bar flash play for both.
+--     plays only for an armed press; the micro-pose plays for both.
 --   * Spike: a release that fires at once swings at once (as before). A release outside the sphere holds the cocked pose
 --     (CharacterController reports "SpikeCharge" while the spike is armed) and swings when the ball enters (the
 --     T-187 item 5 contact jump then puts the hand on the ball the next frame), or swings into a whiff when the window
 --     expires. A landing whiff drops the hold without a swing (the landing owns the body).
 --   * weight: the 2-3 frame "commit" micro-pose envelope, full on the press frame and eased out over Anim.PressAck.Time.
---   * flash: the charge bar's flash, 1 on the press frame, linear to 0 over HUD.PressFlashTime.
 
 local PressAck = {}
 
 export type Kind = "Receive" | "Set" | "Spike" | "Feint" | "Serve"
-export type Cues = { tick: boolean, pose: boolean, flash: boolean }
+export type Cues = { tick: boolean, pose: boolean }
 
 -- The InputLogic / ActionController effect that commits a touch press, and the ack kind; nil = not a touch press
 -- (charge starts, tosses, cancels, the feint conversion).
@@ -37,7 +36,7 @@ end
 
 -- What plays on the press frame. `fired` = the touch was sent on this frame (its thump plays now).
 function PressAck.cues(fired: boolean): Cues
-	return { tick = not fired, pose = true, flash = true }
+	return { tick = not fired, pose = true }
 end
 
 -- A spike / feint release: swing now when its touch fires on this frame, else hold cocked while it is armed.
@@ -64,14 +63,6 @@ function PressAck.weight(elapsed: number, time: number): number
 	end
 	local r = 1 - math.max(elapsed, 0) / time
 	return r * r
-end
-
--- The charge bar's flash alpha `elapsed` s after the press (1 -> 0, linear); 0 when off or over.
-function PressAck.flash(elapsed: number, time: number): number
-	if time <= 0 or elapsed >= time then
-		return 0
-	end
-	return 1 - math.max(elapsed, 0) / time
 end
 
 return PressAck

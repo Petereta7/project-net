@@ -70,16 +70,16 @@ return function(test)
 	end)
 
 	test(
-		"T-187 row 2: cues on the press frame (tick only for an armed press; pose + flash always)",
+		"T-187 row 2: cues on the press frame (tick only for an armed press; pose always; no HUD flash, A-256)",
 		function()
 			local fired = PressAck.cues(true)
 			expect.equal(fired.tick, false, "fired: its thump plays this frame")
 			expect.equal(fired.pose, true)
-			expect.equal(fired.flash, true)
+			expect.equal((fired :: any).flash, nil, "A-256: no charge-bar flash cue")
 			local armed = PressAck.cues(false)
 			expect.equal(armed.tick, true, "armed: the tick is the only sound this frame")
 			expect.equal(armed.pose, true)
-			expect.equal(armed.flash, true)
+			expect.equal((armed :: any).flash, nil, "A-256: no charge-bar flash cue")
 		end
 	)
 
@@ -223,12 +223,13 @@ return function(test)
 		expect.equal(FeedbackMath.pressTick("Toss", 1), 0, "unknown kind silent")
 	end)
 
-	test("T-187 row 7: the charge bar flash and the armed charge", function()
-		local t = Config.HUD.PressFlashTime
-		expect.near(PressAck.flash(0, t), 1, 1e-12)
-		expect.near(PressAck.flash(t / 2, t), 0.5, 1e-12)
-		expect.equal(PressAck.flash(t, t), 0)
-		expect.equal(PressAck.flash(0, 0), 0, "off")
+	test("T-187 row 7: the armed charge (A-256: the press flash and its keys are gone)", function()
+		-- A-256 (Q-201): T-254's bars hide the frame the charge ends, so the flash / linger keys were removed
+		local hudCfg = Config.HUD :: any
+		for _, key in { "ChargeLinger", "PressFlashTime", "PressFlashColour" } do
+			expect.equal(hudCfg[key], nil, `Config.HUD.{key} removed`)
+		end
+		expect.equal((PressAck :: any).flash, nil, "PressAck.flash removed")
 		-- a running charge wins; an armed release keeps the bar up at its released charge; nothing -> no bar
 		local l1, f1 = HUDMath.pickChargeOrArmed(nil, "Spike", 0.4, "Receive", 0.9)
 		expect.equal(l1, "Spike")
@@ -361,6 +362,7 @@ return function(test)
 		-- tunable
 		local tl = fs.readFile("src/shared/TuneList.luau")
 		expect.truthy(contains(tl, '"Anim.PressAck.Time"') ~= nil, "TuneList Anim.PressAck.Time")
-		expect.truthy(contains(tl, '"HUD.PressFlashTime"') ~= nil, "TuneList HUD.PressFlashTime")
+		expect.equal(contains(tl, '"HUD.PressFlashTime"'), nil, "A-256: TuneList HUD.PressFlashTime gone")
+		expect.equal(contains(tl, '"HUD.ChargeLinger"'), nil, "A-256: TuneList HUD.ChargeLinger gone")
 	end)
 end

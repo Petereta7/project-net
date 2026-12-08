@@ -2688,3 +2688,21 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   - after the release the cursor is back at the pixel where C was pressed, and visible.
 - **Not covered:** in the Stillpoint map / replay camera modes the mouse rule belongs to that mode, so a free mouse there still doesn't move the wheel. Those modes aren't play moments for a call.
 - **Next (C):** T-255 part C.
+
+### A-256 — DONE: the unused HUD flash / linger keys removed (Coder C)
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1905 s; Config touched, so the affected set was the whole suite: 3746 passed + 177 cached, 5 pending). Studio: none needed (no visible change; T-254 already hides the bars the frame the charge ends).
+- **Removed (Q-201 → A-256):**
+  - `Config.HUD.ChargeLinger`, `HUD.PressFlashTime`, `HUD.PressFlashColour`.
+  - TuneList `HUD.ChargeLinger` / `HUD.PressFlashTime`.
+  - `PressAck.flash` and the `flash` field of `PressAck.cues` (nothing read it after T-254). The header comment is updated.
+  - Flags check: none of the four is a FLAG (`tools/flags` lists 45 tags, none of them these), so they were deleted, not KILLED.
+- **Kept:** BodyAnimator's PressAck micro-pose (`PressAck.weight`) and the tick. `HUDMath.pickChargeOrArmed` was out of A-256's scope, so it was left alone.
+- **Rows (`tests/PressAck.spec`):**
+  - Row 2: the cues have no `flash` field.
+  - Row 7: the three Config keys and `PressAck.flash` are nil.
+  - Row 10: TuneList has neither path.
+  - `tests/TuneList.spec` no longer expects `HUD.ChargeLinger`.
+- **Mutants (4 / 4 killed; backups `.cache/A-256-mut*.bak`, restored):** PressFlashTime back in Config · `PressAck.flash` back · the `flash` cue back · the TuneList ChargeLinger line back.
+- **Hash:** check_all flagged the Config / TuneList change as unmeasured, so I measured it. `lune run tools/default_hash` gave **bfbf7249** (unchanged; inputs daa0381f7835).
+- **Not mine:** `docs/research/library/gamefeel-cases/our_build.md` still says the serve press fires "the tick and the flash" (Architect's doc).
+- **Next (C):** T-255 part C.

@@ -285,10 +285,8 @@ add("Ball shadow (all touches)", "Ball.ShadowTransparencyHigh", 0.05, 0, 1, "Sha
 add("Ball shadow (all touches)", "Ball.ShadowFadeHeight", 1, 2, 90, "Shadow full-size height (studs)")
 
 add("HUD", "HUD.GhostTime", 0.05)
-add("HUD", "HUD.ChargeLinger", 0.01)
 add("HUD", "HUD.WeakFlashTime", 0.05)
 add("HUD", "HUD.ChargeTweenTime", 0.01, 0, 0.3, "Cursor charge bar size tween (s, 0 = off)") -- T-254
-add("HUD", "HUD.PressFlashTime", 0.01, 0, 0.5, "Press ack charge-bar flash (s, 0 = off)") -- T-187
 add("HUD", "HUD.CalloutLife", 0.05, 0.2, 3, "Whiff / reject / grade callout life (s)") -- T-187
 add("HUD", "HUD.LowPulseRate", 0.25, 0, 6, "Low-stamina bar pulse (Hz, 0 = steady)") -- T-187
 -- T-165 part 1: the touch timing grade's bands (feedback only; the human tunes the feel).

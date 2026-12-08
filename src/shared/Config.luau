@@ -1072,7 +1072,6 @@ local Config = {
 		Smoothing = 12, -- T-025, 1/s: shown stamina eases toward the server value at this rate
 		GhostTime = 0.4, -- T-025, s: white segment showing stamina just spent
 		ToastDuration = 1.2, -- T-039, s a centred toast ("Shift lock on") stays up
-		ChargeLinger = 0.15, -- T-025, s: charge bar stays visible after the charge ends (a tap is still seen)
 		BottomOffset = 24, -- T-025, px from the screen bottom to the stamina bar
 		StaminaWidth = 320, -- T-025, px
 		StaminaHeight = 14, -- T-025, px
@@ -1101,8 +1100,6 @@ local Config = {
 		BackTransparency = 0.35, -- T-025
 		WeakFlashTime = 0.3, -- T-027, s: stamina bar flashes red after a touch weakened by exhaustion
 		WeakFlashColour = { R = 200, G = 20, B = 20 }, -- T-027, stamina bar background during that flash
-		PressFlashTime = 0.12, -- T-187 item 4, s: the charge bar flashes white on a touch press (PressAck.flash), fired or armed
-		PressFlashColour = { R = 255, G = 255, B = 255 }, -- T-187 item 4, charge fill at the flash's peak (blends back to the fill colour)
 		ChargeFullColour = { R = 255, G = 245, B = 190 }, -- T-027, charge fill at full charge (brighter)
 		ChargeFullStroke = 2, -- T-027, px white outline on the charge bar at full charge
 		OverlayTextSize = 11, -- T-027, px "RECHARGING" text inside the stamina bar
