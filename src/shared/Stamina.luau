@@ -142,6 +142,26 @@ function Stamina.spendForJump(s: State, charge: number, now: number, costMultipl
 	return used
 end
 
+-- T-253 part B (+ the 12:2x AM amendment, SPIKED client dump): a jump costs `base` + its charge bonus `bonus` (studs,
+-- 0..6 from JumpMath.chargeBonus), times `costMultiplier` (default 1, Zone). Short of it, the jump still happens: the
+-- whole `value` is spent (stamina -> 0) and the bonus is capped at `cap`. Returns (stamina spent, bonus used). Pure:
+-- a cancelled hold (no take-off) never calls it. Wired in place of spendForJump in the next slice.
+function Stamina.jumpSpend(
+	value: number,
+	bonus: number,
+	base: number,
+	cap: number,
+	costMultiplier: number?
+): (number, number)
+	local mult = costMultiplier or 1
+	local b = math.max(bonus, 0)
+	local cost = (base + b) * mult
+	if value >= cost - 1e-9 then -- MaxHeight's 13.000000000000039 literal: 15 stamina pays a full jump
+		return math.min(cost, math.max(value, 0)), b
+	end
+	return math.max(value, 0), math.min(b, math.max(cap, 0))
+end
+
 -- R-040 (server): stamina the sprint drained during the dive message's trip, which the dive may still use. The server
 -- drains sprint at receipt time, so a dive pressed at `at` (clamped server time) while sprinting was charged
 -- sprintPerSecond x (now - at) more than it had at the press. Capped at maxRewind; 0 when not sprinting.

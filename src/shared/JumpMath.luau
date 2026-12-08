@@ -229,6 +229,108 @@ function JumpMath.chargedLaunchHeight(
 	return JumpMath.launchHeight(JumpMath.targetHeight(charge, running, heights), g, w, c)
 end
 
+-- T-253 part B (SPIKED client dump): the charge (0..1) of a jump held `heldFor` seconds, and whether the hold is
+-- cancelled. Fills linearly over `chargeTime`, stays full `fullHold`, then drains in closed form (frame-rate exact):
+-- c(t) = -1 + sqrt(4 - 3 t / D), t = time since the drain began, D = `drainTime` (c(0) = 1, c(D) = 0; slow at full,
+-- 2x near empty). Reaching 0 while held cancels: returns (0, true) from t >= D on. `drainTime` <= 0 = no drain.
+function JumpMath.chargeAt(
+	heldFor: number,
+	chargeTime: number,
+	fullHold: number,
+	drainTime: number
+): (number, boolean)
+	local held = math.max(heldFor, 0)
+	if chargeTime > 0 and held < chargeTime then
+		return held / chargeTime, false
+	end
+	local t = held - math.max(chargeTime, 0) - math.max(fullHold, 0)
+	if t <= 0 or drainTime <= 0 then
+		return 1, false
+	end
+	if t >= drainTime then
+		return 0, true
+	end
+	return -1 + math.sqrt(4 - 3 * t / drainTime), false
+end
+
+-- T-253 part B: seconds after the drain begins at which the charge falls to `level` (0..1), the inverse of chargeAt's
+-- drain: t = D (4 - (1 + level)^2) / 3. level 0 -> D (the cancel), FullZone 0.825 -> 0.0558 s at D 0.25.
+function JumpMath.drainTimeTo(level: number, drainTime: number): number
+	local l = math.clamp(level, 0, 1)
+	return math.max(drainTime, 0) * (4 - (1 + l) * (1 + l)) / 3
+end
+
+-- T-253 part B (+ the 12:2x AM full-zone amendment): the charge's height bonus (studs above MinHeight): `meterBonus`
+-- x c below `fullZone`, `full` (MaxHeight - MinHeight) from `fullZone` up (SPIKED: a bonus >= 5.5 snaps to 6).
+function JumpMath.chargeBonus(charge: number, meterBonus: number, fullZone: number, full: number): number
+	local c = math.clamp(charge, 0, 1)
+	if c >= fullZone then
+		return full
+	end
+	return math.min(meterBonus * c, full)
+end
+
+-- T-253 part B: the running bonus (studs) of a press at horizontal root speed `vPress`: vPress / `divisor`.
+function JumpMath.speedBonus(vPress: number, divisor: number): number
+	if divisor <= 0 then
+		return 0
+	end
+	return math.max(vPress, 0) / divisor
+end
+
+-- T-253 part B: the Jump config keys the height and the float read (a Config.Jump table fits).
+export type Jump253 = {
+	MinHeight: number,
+	MaxHeight: number,
+	RunMaxHeight: number,
+	MeterBonus: number,
+	FullZone: number,
+	RunBonusDivisor: number,
+}
+
+-- T-253 part B: apex target (studs) of a jump released at `charge` after a press at horizontal speed `vPress`:
+-- MinHeight + chargeBonus + speedBonus. Replaces targetHeight's standing / running pairs for the height.
+function JumpMath.heightFor(charge: number, vPress: number, j: Jump253): number
+	return j.MinHeight
+		+ JumpMath.chargeBonus(charge, j.MeterBonus, j.FullZone, j.MaxHeight - j.MinHeight)
+		+ JumpMath.speedBonus(vPress, j.RunBonusDivisor)
+end
+
+-- T-253 part B: the float of a jump whose running bonus is `bonus` studs. The cut is linear in the bonus through
+-- T-241's two knots, `cut` at 0 (standing full 1.000 s) and `runCut` at `knot` (RunMaxHeight - MaxHeight = 1.8: the
+-- full jump with that bonus is 14.8, 1.100 s), continued past `knot` the same way and clamped to [0, 0.99]; the window
+-- is FloatTime `T` with that cut. Returns (window w, cut c).
+function JumpMath.floatForBonus(
+	bonus: number,
+	T: number,
+	g: number,
+	cut: number,
+	runCut: number,
+	knot: number
+): (number, number)
+	local f = if knot > 0 then math.max(bonus, 0) / knot else 0
+	local c = clampCut(cut + (runCut - cut) * f)
+	return JumpMath.windowFromTime(T, g, c), c
+end
+
+-- T-253 part B: the move speed cap's factor `t` seconds after a jump press while the charge is held:
+-- (1 - perFrame)^(60 t), frame-rate free (0.06 -> 29 % left at 0.33 s). 1 before the press.
+function JumpMath.chargeSlow(t: number, perFrame: number): number
+	if t <= 0 then
+		return 1
+	end
+	return (1 - math.clamp(perFrame, 0, 1)) ^ (60 * t)
+end
+
+-- T-253 part B: is a jump press at `t` locked out by the last real jump, released at `lastJumpAt`? Locked over
+-- [lastJumpAt, lastJumpAt + lockout). A cancelled hold never sets `lastJumpAt` (it unlocks at once). nil -> false.
+function JumpMath.lockedOut(t: number, lastJumpAt: number?, lockout: number): boolean
+	if not lastJumpAt then
+		return false
+	end
+	return t < lastJumpAt + lockout
+end
+
 -- R-233: seconds left until the Humanoid's grounded flag flips, counted one frame early: the flag flips while the root is
 -- still `lift` studs above its take-off height (Config.Anim.ToeClearLift, measured), and the next frame it shows may be the
 -- grounded one, so the last airborne frame reads <= 0 (minus `dt`, this frame's length). `h`, `vy`, `g`, `w`, `c` as

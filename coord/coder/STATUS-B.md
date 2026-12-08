@@ -4090,3 +4090,32 @@ today's Config (Dec 8).
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (264 s; 26 of 335 specs affected + cache; `328 passed + 3562 cached
   + 1 unaffected + 5 pending = 3896`). WARN: TASKS header 32.2 KB (Architect).
 - **Next (B):** T-253 part B (the report commit is done but for the 3 ReceiveRigidRows twins, which follow A-253).
+
+### T-253 part B — slice 1: the pure jump rules + Config keys (drain / cancel, full-zone height + press-speed bonus, bonus-interpolated float, charge slowdown, lockout, jump stamina 9 + bonus); not wired yet (Coder B)
+Pure helpers and new keys only: **no caller reads them yet**, so **hash bfbf7249 unchanged (measured**: `tools/default_hash`, inputs
+bd5390e5bbaf). Slice 2 wires them (client hold / bar / slowdown / lockout, server take-off + refusal, Stamina, bots) in one hash move.
+- **Config.Jump (new):** `DrainTime` 0.25, `FullHold` 0, `MeterBonus` 20/3 (SPIKED meter 10 / 1.5), `FullZone` 0.825 (= 5.5 / MeterBonus),
+  `RunBonusDivisor` 15, `ChargeSlowPerFrame` 0.06, `Lockout` 1. **Config.Stamina (new):** `JumpBaseCost` 9, `JumpShortBonusCap` 1.
+  `JumpCost` / `JumpChargeCost` / `RunMinHeight` stay until slice 2 swaps the callers; `RunMaxHeight` stays as the float's 1.8 knot
+  (RunMaxHeight - MaxHeight). Not in TuneList yet (sliders would do nothing until wired).
+- **JumpMath:** `chargeAt(heldFor, chargeTime, fullHold, drainTime) -> (charge, cancelled)` (fill, then c(t) = -1 + sqrt(4 - 3t/D),
+  cancelled from t >= D; D <= 0 = no drain); `drainTimeTo(level, D)` (its inverse: the full zone ends **0.0558 s** into the drain);
+  `chargeBonus(c, meterBonus, fullZone, full)`; `speedBonus(vPress, divisor)`; `heightFor(c, vPress, Config.Jump)` = 7 + bonus +
+  vPress / 15; `floatForBonus(bonus, T, g, cut, runCut, knot)` (cut linear in the speed bonus through T-241's knots, continued past
+  1.8, clamped 0.99); `chargeSlow(t, perFrame)` = (1 - p)^(60 t); `lockedOut(t, lastJumpAt, lockout)` (a cancel never sets lastJumpAt).
+- **Stamina.jumpSpend(value, bonus, base, cap, mult?) -> (spent, bonus used):** 9 + bonus (full 15, tap 9); short -> all spent,
+  bonus capped at 1 (a full charge then jumps 8 + speed bonus). 1e-9 slack: MaxHeight's 13.000000000000039 literal made a full jump cost
+  15.00000000000004, so exactly 15 stamina would have fallen short.
+- **Rows (`tests/JumpDrain.spec.luau`, 10):** Config; chargeAt 0.33 -> 1, + D/2 -> 0.5811, + D cancels, fill and empty edges +-1..3
+  frames and a stepped hold's cancel frame (+-1 of 0.58 s) at 30 / 60 / 144; drain rate -1.5 / (D (1 + c)) + inverse; heights c 0.8249
+  -> 12.4993, 0.825 / 1 -> 13, walk 16 +1.067, sprint 24.4 full **14.627** / tap **8.627** (was 14.8 / 9), monotonic; the full zone
+  +-1..3 frames around 0.0558 s into the drain at 30 / 60 / 144; hang standing full **1.000** / bonus-1.8 full **1.100** (closed form
+  1e-5, stepped +-0.005 at 30 / 60 / 144), cut and full hang strictly rising over bonus 0..3, sprint 24.4 between the knots, ~1.99 above;
+  slowdown 0.2937 at 0.33 s and one second's product = 0.94^60 at 30 / 60 / 144; lockout 0.99 / 1.01 s and +-1..3 frames, nil (cancel)
+  free; jump stamina rows incl. Zone x0.5.
+- **Mutants (by hand on src, restored, no diff):** linear drain (3 rows fail); no full zone (2); floatForBonus ignoring the bonus (1);
+  slowdown at 30 t (1); lockout `<=` 2x (1); no short-bonus cap (1).
+- **Studio owed (lane A):** none new (part A's checks follow slice 2).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1940 s; the change reached 313 of 337 specs, so the full suite ran:
+  `3731 passed + 177 cached + 5 pending = 3913`). WARN: TASKS header 32.3 KB (Architect).
+- **Next (B):** T-253 part B slice 2 (wiring + bots + the hash move + phase standard vs 1cb2ec23), then T-255 part B.

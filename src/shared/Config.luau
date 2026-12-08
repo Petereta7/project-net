@@ -174,6 +174,8 @@ local Config = {
 		SprintCostPerSecond = 12.3, -- T-069 human: SPIKED video, sprint drains 100 in 8.16 s / refills in 16.4 s after ~0.3 s (was 12); GDD 3.2
 		JumpCost = 8, -- GDD 3.2 / 3.3, base cost
 		JumpChargeCost = 4, -- GDD 3.3, extra stamina x charge (0..1)
+		JumpBaseCost = 9, -- T-253 B amendment (SPIKED): a jump costs this + its charge bonus (0..6 studs), a cancel nothing (Stamina.jumpSpend; wired next slice)
+		JumpShortBonusCap = 1, -- T-253 B amendment (SPIKED): short of the cost, stamina -> 0 and the charge bonus is capped at this (studs)
 		SpikeCost = 10, -- GDD 3.2
 		BlockCost = 6, -- GDD 3.2
 		DiveCost = 15, -- GDD 3.2
@@ -204,6 +206,18 @@ local Config = {
 		FloatTime = 1.12, -- T-241 human (was 1.085 T-235 fit, 0.49 T-047). T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)
 		FloatGravityCut = 0.469929, -- T-241 human: standing jumps, standing full 1.000 s (was 0.487 T-235 shared fit, 0.5). T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
 		RunFloatGravityCut = 0.501268, -- T-241 human: running jumps (JumpMath.isRunning at take-off), running full 1.100 s. Same meaning as FloatGravityCut, for a running jump's whole flight
+		-- T-253 part B (SPIKED client dump, docs/research/SPIKED_CLIENT_DUMP.md §1.1 / §7; pure helpers in JumpMath, wired
+		-- in the next slice): the bar drains after full and a hold that reaches empty cancels the jump; height = MinHeight +
+		-- the charge bonus (MeterBonus x c below FullZone, MaxHeight - MinHeight from FullZone up) + the press speed /
+		-- RunBonusDivisor; the float cut is interpolated by that speed bonus (FloatGravityCut at 0, RunFloatGravityCut at
+		-- RunMaxHeight - MaxHeight = 1.8, continued past it).
+		DrainTime = 0.25, -- T-253 B (SPIKED MaxCharge 10 / (40 x drain 1)), s from full to empty: c(t) = -1 + sqrt(4 - 3 t / D)
+		FullHold = 0, -- T-253 B (the dump shows none), s held at full before the drain starts
+		MeterBonus = 6.666666666666667, -- T-253 B amendment (SPIKED: meter 10 / 1.5), studs of charge bonus at c = 1 before the full-zone snap
+		FullZone = 0.825, -- T-253 B amendment (SPIKED: bonus >= 5.5 snaps to 6; 5.5 / MeterBonus), charge from which the bonus is MaxHeight - MinHeight
+		RunBonusDivisor = 15, -- T-253 B (SPIKED), studs/s per stud: + horizontal root speed at the Space press / this
+		ChargeSlowPerFrame = 0.06, -- T-253 B (SPIKED), the move speed cap x (1 - this)^(60 t) while charging (frame-rate free)
+		Lockout = 1, -- T-253 B (SPIKED), s from a real jump's release before a new press counts (a cancelled hold unlocks at once)
 	},
 
 	Receive = {
