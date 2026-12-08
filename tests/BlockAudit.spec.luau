@@ -82,6 +82,13 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live ball)",
+		"recording only (blockAudit on = off once the audit lines are out; one after every Block) (live ball)",
+	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
 	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
 	test = require("./JumpPre253")(test, {

@@ -81,6 +81,14 @@ local function hits(rs: { SwapCause.Row }): (number, number, number, number)
 end
 
 return function(test)
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"A-178: predictAttacker = the touch-3 pick on the planned set path (scene; mutation)",
+		"A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)",
+		"A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation) (live ball)",
+	})
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
 	-- values before it (tests/HitPre244). Slice 7: its live twin is the seed-8501 (live ball) row below, unpinned, so it runs
 	-- on today's box (Dec 8: flag 1 predicted = spiker 32 / planned 19 of 43 = 74.4 %, flag 0 named 0, mutation 19 / 19); the

@@ -192,6 +192,12 @@ end
 local OPTIONS = { "outside", "opposite", "middle", "pipe" }
 
 return function(test)
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"assign (flag 1): at the set touch a call that holds is kept (no new task), a missed one is replanned; the other team's plan ignores the call",
+	})
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
 	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
 	test = require("./HitPre244")(test, {

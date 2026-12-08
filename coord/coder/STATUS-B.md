@@ -4249,3 +4249,45 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Checks:** rebased the WIP onto beae005f (C's T-255 slice 3 Config / TuneList merged clean; `tools/default_hash.txt` re-recorded
   after the rebase: still **243eb678**). `lune run tools/check_all` **PASS: all 7 checks** (1835 s; full affected set: 3813 passed +
   177 cached + 4 pending = 3994). WARNs are the Architect's coord sizes only.
+
+### T-253 part B slice 5: the bots slow while charging a running jump; hash 243eb678 -> 825e222e (Coder B)
+- **Flag `Bot.ChargeSlowRun` 1** (Config + TuneList, `FLAG B made:T-253 decide:T-253 state:FLIPPED`; 0 = the old sprint through the
+  charge, bit-identical paths): a running bot holds its jump charge the way a player does (T-253 item 3). BotBrain:
+  `runLead(c)` = max(RUNUP, c x ChargeTime) (the run-up starts so the press is made at full sprint: the press-speed bonus is unchanged);
+  `slowTravel(h)` = the closed-form integral of 0.94^(60 t) over the hold (frame-rate free); `runDist(c)` = sprint x (lead - hold +
+  slowTravel(hold)); `runTakeoffSpeed(c)` = sprint x `JumpMath.chargeSlow(hold)` (full charge: 24.4 -> 7.17 studs/s at take-off).
+  `runCarry` takes the take-off speed; attackAt's jumps carry runSpeed / runDist / runLead (goal, goalAt, runFrom, standing-charge
+  hvel); the jump-serve run-up pays the slowed hold; `runupStamina` pays sprint over the whole run-up. The threat read (`readScan`)
+  reads the running hitter on the same run-up (ground, lead, carry at the slowed speed): visible inputs only.
+- **BotDriver `groundPiece`:** on a running take-off's run-up after the press (`b.chargeFrom`) the piece moves by the cap's exact
+  integral (full sprint before the press, slowTravel after) and leaves at the slowed speed; it still reports the sprint (the key is
+  held: sprint stamina, no regen).
+- **Rows:** BotDriver "T-253 B slice 5: a running take-off on the slowed run-up lands where the planner's runDist / runCarry say"
+  (charges 0 / 0.5 / 1 x 30 / 60 / 144 + phase x take-off -3..+3 frames: on the planned spot, at runTakeoffSpeed, landing runCarry's
+  total on); the retimed-take-off row (slowed spot / speed + flag-0 halves); the 50-frame running trace (air vel = the slowed speed).
+  RunAttack: net-plane row now asserts the plan's contact root = take-off + slowed carry and the driven take-off spot / speed / contact
+  root; runupStamina over runLead; "no room" hitter x -4 -> -2 (scan in the comment); twins `A-077 item 1 ... (slowed run-up)` (RESCUE_GRID,
+  14 flips of 350) and `R-093 ... (slowed run-up)` at x -14.75 (both halves live again). MatchSim: `R-075 ... (slowed run-up)` (the
+  keep-forever guard on today's ball: both scenes block, no notes).
+- **Mutants (by hand on src, restored, no diff): 5 / 5 killed:** driver piece without the slowed step (slice-5 driver row: spot 8.98 vs
+  10); runDist = sprint x lead (driver row, net-plane, R-093 live ball / slowed); runTakeoffSpeed = sprint (driver row, net-plane);
+  Bot.RunSpeedTie 0.6 (A-077 slowed twin); Bot.ReadRunGate 0 (R-093 slowed twin).
+- **Re-pins:** `tests/RunPreSlow.luau` (new; composable like JumpPre253 / ReadPre254) runs named rows at Bot.ChargeSlowRun 0. 42 rows:
+  BotDriver 1 (the part 0 carry measurement), RunAttack 6, and the 35 seeded / scene rows the hash move broke: AimCommit 1, Ape 2,
+  BlockAudit 2, Crn 1, DrillRealism 1, JumpSet 1, MatchFormat 2, MatchLog 6, MatchSim 1, SetPredictsHitter 3, SetterCall 1, TakeoffContact
+  4, ThreatRead 6, VisibleStateGuard 4 (each listed in its spec; all 50 selected rows pass pinned). Their live twins come in the T-253 B
+  report commit. VisibleStateGuard's pinned rows fail only the "outside d 0: the defence blocks" precondition on TimeScale 1
+  (checkInvariance: no invariance failure); on the default ball the check passes with no notes (the new MatchSim twin).
+- **60 x set (the default-hash sweep), 243eb678 -> 825e222e (vs 1cb2ec23):** side-out 69.8 -> **68.3** (59.4); first-ball side-out
+  60.0 -> **56.7** (41.2); dig of attacks 32.1 -> **34.1** (45.2); kill of attacks 55.0 -> **46.6** (44.9); pass quality 0.813 ->
+  **0.803**; attacks 5112 -> 6082 over 2827 -> 2857 rallies. The slowed running take-off carries ~1/3 the speed into the contact, so
+  running spikes land shorter and slower; kills drop toward the reference, rallies run longer.
+- **Hash:** `tools/default_hash --record` -> **825e222e** (inputs 77739989113a, HEAD bd71fd55: C's T-251 / T-256 C Config rows merged,
+  no sim effect: the pre-rebase run gave the same 825e222e). The first sweep overlapped my mutant edits, so it was stopped before it
+  registered and re-run clean.
+- **Rule 2 / rule 5:** bots only. Studio: owed (lane A) with T-253 part A's batch: a live bot's running full spike visibly slows over
+  the 0.33 s hold and leaves at ~7 studs/s.
+- **Not in this slice (T-253 B report):** live twins for the RunPreSlow / JumpPre253 pins, the remote press-speed replication
+  (BodyAnimator's remote touchdown float), plans-changed / full-charge / timing-miss counts, the block-out table.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (351 s; full affected set: 523 passed + 3490 cached + 4 pending = 4017).
+  WARN: TASKS header 39.1 KB (Architect).

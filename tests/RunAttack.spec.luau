@@ -117,6 +117,17 @@ return function(test)
 		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
 		"R-184 item 1: a run kind the offset grid steps over keeps running (the canonical plan)",
 	})
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a full sprint through the charge, RUNUP of
+	-- run-up; tests/RunPreSlow). The slowed run-up takes off slower and lands shorter, so a hitter at these x now runs
+	-- (or stands) on other sets; the twins on today's run-up are the "(slowed run-up)" rows (scans in their comments).
+	test = require("./RunPreSlow")(test, {
+		"A-077 item 1: default choice never takes a weaker spike (live ball)",
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing (live box)",
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing: read tc within a read step of the plan (live box)",
+		"R-109: the read's run / stand = the hitter's at every plan offset (16 offsets, plan charge 0.5 / 1)",
+		"R-184 item 1: a run kind the offset grid steps over keeps running (the canonical plan)",
+	})
 	test = require("./BallTime1")(test, {
 		"choice: running with room and time; standing with no room, late, tired or Bot.RunAttack 0",
 		"fullSpike (A-077 retry; T-171.1 deleted the RunFullSpike probe): a running plan meets the ball only with a full spike charge",
@@ -173,10 +184,20 @@ return function(test)
 			-- A-077 item 1: the running-plan mechanics under the T-104 part 1 (height-only) choice
 			heightOnly(function()
 				local st = Config.Stamina
-				local sprintCost = Tune.get("Stamina.SprintCostPerSecond") * BotBrain.RUNUP
+				-- T-253 B slice 5: the sprint is paid over the whole run-up (BotBrain.runLead: max(RUNUP, the charge's fill))
+				local function sprintCost(charge: number): number
+					return Tune.get("Stamina.SprintCostPerSecond") * BotBrain.runLead(charge)
+				end
+				expect.near(
+					BotBrain.runLead(1),
+					Tune.get("Jump.ChargeTime"),
+					1e-12,
+					"full charge: the 0.33 s hold"
+				)
+				expect.near(BotBrain.runLead(0.5), BotBrain.RUNUP, 1e-12, "half charge: RUNUP")
 				expect.near(
 					BotBrain.runupStamina(1),
-					sprintCost
+					sprintCost(1)
 						+ st.JumpBaseCost
 						+ (Config.Jump.MaxHeight - Config.Jump.MinHeight)
 						+ st.SpikeCost,
@@ -185,7 +206,7 @@ return function(test)
 				)
 				expect.near(
 					BotBrain.runupStamina(0.5),
-					sprintCost + st.JumpBaseCost + Config.Jump.MeterBonus * 0.5 + st.SpikeCost,
+					sprintCost(0.5) + st.JumpBaseCost + Config.Jump.MeterBonus * 0.5 + st.SpikeCost,
 					1e-9,
 					"half charge: 9 + 3.333"
 				)
@@ -215,7 +236,7 @@ return function(test)
 					if a then
 						plans += 1
 						local tau = a.tc - a.jumpAt
-						local _, total = BotBrain.runCarry(FACING, tau)
+						local _, total = BotBrain.runCarry(FACING, tau, BotBrain.runTakeoffSpeed(a.charge)) -- T-253 B slice 5
 						local landing = a.takeoff + FACING * total
 						local name = `netX {netX} z {z}`
 						expect.truthy(
@@ -223,6 +244,14 @@ return function(test)
 							`{name}: take-off {a.takeoff}`
 						)
 						expect.truthy(landing.X * SIDE >= BotBrain.NET_CLEAR, `{name}: landing {landing}`)
+						-- T-253 B slice 5: the plan's take-off plus the slowed take-off's carry to the contact is the root
+						-- under the ball (ball minus facing x Spike.HandForward)
+						local ball = Trajectory.positionAt(traj, a.tc)
+						local root = Vector3.new(ball.X, 0, ball.Z) - FACING * Config.Spike.HandForward
+						local reached = a.takeoff
+							+ BotBrain.runCarry(FACING, tau, BotBrain.runTakeoffSpeed(a.charge))
+						expect.near(reached.X, root.X, 1e-6, `{name}: contact root X`)
+						expect.near(reached.Z, root.Z, 1e-6, `{name}: contact root Z`)
 						-- drive a body on the plan's task through the shared driver
 						local body: BotDriver.Body = {
 							pos = b.pos,
@@ -274,7 +303,35 @@ return function(test)
 							local gNext = f / 60
 							BotDriver.stepBody(body, adapter, g, gNext)
 							g = gNext
-							flew = flew or body.air ~= nil
+							local air = body.air
+							if air and not flew then
+								-- T-253 B slice 5: the driven run-up (slowed while the charge is held) takes off where the
+								-- plan put the take-off, at the plan's take-off speed
+								expect.near(air.start.X, a.takeoff.X, 1e-3, `{name}: driven take-off X`)
+								expect.near(air.start.Z, a.takeoff.Z, 1e-3, `{name}: driven take-off Z`)
+								expect.near(
+									air.hvel.Magnitude,
+									BotBrain.runTakeoffSpeed(a.charge),
+									1e-3,
+									`{name}: driven take-off speed`
+								)
+							end
+							if
+								air
+								and g - air.t0 >= a.tc - a.jumpAt
+								and g - air.t0 < a.tc - a.jumpAt + 1 / 60
+							then
+								-- at the contact frame the root is on the plan's carry (the hand meets the ball)
+								local off =
+									BotBrain.runCarry(FACING, g - air.t0, BotBrain.runTakeoffSpeed(a.charge))
+								expect.near(
+									body.pos.X,
+									(a.takeoff + off).X,
+									1e-3,
+									`{name}: root on the planned carry`
+								)
+							end
+							flew = flew or air ~= nil
 							expect.truthy(
 								body.pos.X * SIDE >= BotDriver.NET_MARGIN - 1e-6,
 								`{name}: root {body.pos} at {g}`
@@ -306,7 +363,9 @@ return function(test)
 					false
 				)
 				if q then
-					local _, total = BotBrain.runCarry(FACING, q.tc - q.jumpAt)
+					-- T-253 B slice 5: the take-off's own (slowed) speed
+					local _, total =
+						BotBrain.runCarry(FACING, q.tc - q.jumpAt, BotBrain.runTakeoffSpeed(q.charge))
 					expect.truthy(
 						(q.takeoff + FACING * total).X * SIDE >= BotBrain.NET_CLEAR,
 						`quick ball h {h}: landing kept off the net`
@@ -337,13 +396,15 @@ return function(test)
 				)
 				expect.near(
 					run.runFrom :: number,
-					run.jumpAt - BotBrain.RUNUP,
+					run.jumpAt - BotBrain.runLead(run.charge), -- T-253 B slice 5: max(RUNUP, the charge's fill)
 					1e-9,
 					"a RUNUP sprint before take-off"
 				)
 				-- no room: a hitter still at the net has to back off for a run-up; its running contact comes later and lower,
 				-- so it jumps standing, and once the set is close no running plan fits at all
-				local atNet = hitter(Vector3.new(-4, STAND, -16), 100)
+				-- T-253 B slice 5: x -2 (was -4): the slowed run-up covers less ground, so from x -4 a running plan now fits
+				-- as high as the standing one; scan (Dec 8, TimeScale 1): every claim below holds at x -2.6..-0.6
+				local atNet = hitter(Vector3.new(-2, STAND, -16), 100)
 				local nr = BotBrain.planAttack(atNet, traj, 0, 3, FACING, true, false) :: BotBrain.AttackPlan
 				local ns = BotBrain.planAttack(atNet, traj, 0, 3, FACING, false, false) :: BotBrain.AttackPlan
 				expect.truthy(
@@ -569,7 +630,7 @@ return function(test)
 	local A077_ROW =
 		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike"
 	-- rescue: also the RunRetryFull half (the live twin has no scene for it)
-	local function a077Row(rescue: boolean)
+	local function a077Row(rescue: boolean, grid: { { number } }?)
 		do
 			local runs, flips = 0, 0
 			eachSet(function(traj, b, tag)
@@ -590,7 +651,7 @@ return function(test)
 				if old and old.running and not got.running then
 					flips += 1
 				end
-			end)
+			end, grid)
 			expect.truthy(
 				flips >= 10,
 				`the gate turns weaker running spikes into standing ones ({flips}; runs {runs})`
@@ -629,6 +690,13 @@ return function(test)
 	-- into standing ones" (0 flips).
 	test("A-077 item 1: default choice never takes a weaker spike (live ball)", function()
 		a077Row(false)
+	end)
+	-- T-253 B slice 5: the weaker-spike half on the slowed run-up, on the default ball (no BallTime1). Count (Dec 8,
+	-- 243eb678 + the slowdown): the 5 x 5 x 3 grid above has 5 flips of 70 runs (TimeScale 1: 9 of 64), RESCUE_GRID 14 of
+	-- 350 (TimeScale 1: 86 of 268), so this twin runs on RESCUE_GRID (bar 10). Mutant (by hand, Dec 8): Bot.RunSpeedTie
+	-- 0.6 (the gate never binds) fails "the gate turns weaker running spikes into standing ones" (0 flips).
+	test("A-077 item 1: default choice never takes a weaker spike (slowed run-up)", function()
+		a077Row(false, RESCUE_GRID)
 	end)
 
 	-- R-093: the reader's read under the gate on and off.
@@ -716,6 +784,13 @@ return function(test)
 	-- at x -8.5..-6.5). "The old read runs" is skipped (the timed earliest-of-two stands, as above). Mutant (by hand,
 	-- Dec 8): readScan with ReadCharge alone (READ_CHARGES ignored) fails "read tc" (z -8 netX 2: 1.220 vs plan 1.120).
 	test(`{R093_ROW}: read tc within a read step of the plan (live box)`, r093Row(-7.5, false, true))
+	-- T-253 B slice 5: the three rows above keep their scenes on the old run-up (tests/RunPreSlow): on the slowed run-up
+	-- a hitter at x -7.5 runs on every set. Scan (Dec 8, 243eb678 + the slowdown, default ball and read, hitter x
+	-- -24..-2 step 0.5): all six sets stand, lose the gate, the old read runs, the gated read stands and its tc is within
+	-- one READ_STEP of the plan at x -15.5..-14 (-16 / -16.5: 2 of 6; -13.5: 4; x -6.5..-2 stand but the old read
+	-- stands too), so the full row (both halves) is live again at x -14.75. Mutants (by hand, Dec 8): Bot.ReadRunGate
+	-- 0 for both reads fails "the gated read stands"; readScan with ReadCharge alone fails "read tc".
+	test(`{R093_ROW} (slowed run-up)`, r093Row(-14.75))
 
 	test("R-093: a running plan that wins the gate is read running, as before", function()
 		for _, z in { -8, 8 } do

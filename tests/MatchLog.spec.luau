@@ -149,6 +149,17 @@ local function r070Contrast(seed: number)
 end
 
 return function(test)
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",
+		"R-070 contrast: seed 8512 with the sticky intercept off drops the ball (else the row above is empty) (live box)",
+		"R-070 contrast: seed 8522 with the sticky intercept off drops the ball (else the row above is empty) (live ball)",
+		"R-070 regression: bot 1's covering pre-dive survives the spike's replan (seed 8522 frame 2354) (live ball)",
+		"R-070 regression: bot 102's covering pre-dive survives the spike's replan (seed 8512 frame 1626) (live box)",
+		"R-074 / R-065: owners that never press (ownersMiss): backups are assigned, and nothing is refused (no stale backup) (live box)",
+	})
 	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
 	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
 	test = require("./ReadPre254")(test, {

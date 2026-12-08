@@ -804,6 +804,12 @@ return function(test)
 		"commitCheck = commitDefence on the same world with our block view; press / stance cleared",
 		"replan: R-147 item 2: a charging body keeps its jump task unless the new task also takes off; the charge carries",
 	})
+	-- T-253 B slice 5: the part 0 carry measurement (2.4 studs, stopped in 0.17-0.20 s) was taken at a full-sprint
+	-- take-off; with the charge slowdown a full charge leaves at 7.17 studs/s, so the measured scene is kept on the old
+	-- run-up (tests/RunPreSlow); the slowed take-off's own row is "T-253 B slice 5: a running take-off ..." below.
+	test = require("./RunPreSlow")(test, {
+		"T-104 running attack released at take-off: the flight follows JumpMath.carry (stops in 0.17-0.20 s, ~2.4 studs)",
+	})
 	test(
 		"parity trace: MatchSim's adapter and a BotService-shaped adapter give identical frames (6 scripts)",
 		function()
@@ -922,9 +928,10 @@ return function(test)
 		local trace = run(SCRIPTS.running_attack, newBody, function(b: Body, log: Log)
 			return gameAdapter(b, 100, log)
 		end)
-		local sprint = Tune.get("Movement.SprintSpeed")
+		-- T-253 B slice 5: the script's full-charge running take-off leaves at the slowed speed (BotBrain.runTakeoffSpeed)
+		local speed = BotBrain.runTakeoffSpeed(1)
 		expect.truthy(
-			string.find(trace[50], string.format("%.6f,0.000000,", -sprint), 1, true) ~= nil,
+			string.find(trace[50], string.format("%.6f,0.000000,", -speed), 1, true) ~= nil,
 			`air vel = hvel: {trace[50]}`
 		)
 		local dive = run(SCRIPTS.dive_and_replan, newBody, function(b: Body, log: Log)
@@ -1026,13 +1033,13 @@ return function(test)
 			end)
 			Tune.reset("Movement.SprintSpeed")
 			expect.truthy(before[30] ~= after[30], "different run-up")
+			-- T-253 B slice 5: frame 30 (g 0.5) is inside the script's charge (pressed at 0.7 - ChargeTime): the slowed cap
+			-- of the overridden sprint
+			local held = 30 * DT - (0.7 - Tune.get("Jump.ChargeTime"))
+			local speed = (Config.Movement.SprintSpeed - 2)
+				* JumpMath.chargeSlow(held, Tune.get("Jump.ChargeSlowPerFrame"))
 			expect.truthy(
-				string.find(
-					after[30],
-					string.format("%.6f,0.000000,", -(Config.Movement.SprintSpeed - 2)),
-					1,
-					true
-				) ~= nil,
+				string.find(after[30], string.format("%.6f,0.000000,", -speed), 1, true) ~= nil,
 				after[30]
 			)
 		end
@@ -2025,16 +2032,24 @@ return function(test)
 					jumpAt = jumpAt,
 					jumpCharge = 1,
 				}
+				-- T-253 B slice 5 (Bot.ChargeSlowRun 1): full sprint to the press (jumpAt - ChargeTime), then the slowed
+				-- cap's travel; the take-off carries the slowed speed. Flag 0: sprint all the way (before).
+				local hold = Tune.get("Jump.ChargeTime")
+				local spotSlow = 30 - sprint * (jumpAt - runFrom - hold + BotBrain.slowTravel(hold))
+				local slowSpeed = sprint * 0.94 ^ (60 * hold)
+				local task0 = table.clone(task)
 				local b = stepped(task, Vector3.new(30, STAND, 0), grid.fps, grid.phase, jumpAt)
 				local air = b.air :: BotDriver.Air
 				expect.near(air.t0, jumpAt, 1e-9, `{name}: t0`)
-				expect.near(
-					air.start.X,
-					30 - sprint * (jumpAt - runFrom),
-					1e-3,
-					`{name}: take-off spot (float32)`
-				)
-				expect.near(air.hvel.X, -sprint, 1e-3, `{name}: run-up speed carried`)
+				expect.near(air.start.X, spotSlow, 1e-3, `{name}: take-off spot (float32)`)
+				expect.near(air.hvel.X, -slowSpeed, 1e-3, `{name}: the slowed run-up speed carried`)
+				expect.near(slowSpeed, 7.1667, 1e-3, `{name}: 24.4 x 0.94^19.8`)
+				Tune.withOverrides({ ["Bot.ChargeSlowRun"] = 0 } :: any, function()
+					local b0 = stepped(task0, Vector3.new(30, STAND, 0), grid.fps, grid.phase, jumpAt)
+					local air0 = b0.air :: BotDriver.Air
+					expect.near(air0.start.X, 30 - sprint * (jumpAt - runFrom), 1e-3, `{name}: flag 0 spot`)
+					expect.near(air0.hvel.X, -sprint, 1e-3, `{name}: flag 0 speed`)
+				end)
 				expect.near(air.vy0, BotBrain.launchVy(1, true), 1e-9, `{name}: full running charge`)
 				-- T-241: the arc carries its kind, and lands on the running float (T-253 B: the sprint press's bonus 1.627,
 				-- between the 1.000 / 1.100 s knots: BotBrain.spec pins it to the player's)
@@ -2115,6 +2130,71 @@ return function(test)
 					`{name}: stopped at {stopped} (measured 0.17-0.20)`
 				)
 				expect.equal(b.air, nil, `{name}: landed`)
+			end
+		end
+	)
+
+	-- T-253 B slice 5: the planner's run-up (BotBrain.runLead / runDist / runTakeoffSpeed / runCarry) is what the driver
+	-- flies: a task built the way attackAt builds it (runFrom = jumpAt - runLead, the goal runDist back from the take-off)
+	-- takes off on the take-off spot at the slowed speed and lands runCarry's total further on, at every fps / phase, and
+	-- with the take-off moved -3 .. +3 frames (rule 3).
+	test(
+		"T-253 B slice 5: a running take-off on the slowed run-up lands where the planner's runDist / runCarry say",
+		function()
+			local sprint = Tune.get("Movement.SprintSpeed")
+			local takeoffX = 10
+			for _, charge in { 0, 0.5, 1 } do
+				local hold = charge * Tune.get("Jump.ChargeTime")
+				local speed = BotBrain.runTakeoffSpeed(charge)
+				expect.near(speed, sprint * 0.94 ^ (60 * hold), 1e-9, `{charge}: take-off speed`)
+				expect.near(BotBrain.runLead(charge), math.max(BotBrain.RUNUP, hold), 1e-12, `{charge}: lead`)
+				for _, grid in GRIDS do
+					for df = -3, 3 do
+						local name = `charge {charge} {grid.fps} fps + {grid.phase} df {df}`
+						local jumpAt = 0.8017 + df / grid.fps
+						local startX = takeoffX + BotBrain.runDist(charge)
+						local task: Task = {
+							kind = "attack",
+							goal = Vector3.new(startX, STAND, 0),
+							goalAt = 0,
+							facing = Vector3.new(-1, 0, 0),
+							running = true,
+							runFrom = jumpAt - BotBrain.runLead(charge),
+							airRelease = 0,
+							jumpAt = jumpAt,
+							jumpCharge = charge,
+						}
+						local b = newBody(Vector3.new(startX, STAND, 0))
+						b.task = task
+						local a = gameAdapter(b, 100, {})
+						local dt = 1 / grid.fps
+						local g, f = grid.phase, 0
+						local air: BotDriver.Air? = nil
+						local landedAt: Vector3? = nil
+						while g < jumpAt + 1.5 and landedAt == nil do
+							f += 1
+							local gNext = grid.phase + f * dt
+							BotDriver.stepBody(b, a, g, gNext)
+							g = gNext
+							if air and b.air == nil then
+								landedAt = b.pos
+							end
+							air = air or b.air
+						end
+						local fl = air :: BotDriver.Air
+						expect.truthy(fl ~= nil, `{name}: took off`)
+						expect.near(fl.t0, jumpAt, 1e-9, `{name}: t0`)
+						expect.near(fl.start.X, takeoffX, 1e-3, `{name}: on the planned take-off spot`)
+						expect.near(fl.hvel.X, -speed, 1e-3, `{name}: the slowed speed carried`)
+						local _, total = BotBrain.runCarry(Vector3.new(-1, 0, 0), 0, speed)
+						expect.near(
+							fl.start.X - (landedAt :: Vector3).X,
+							total,
+							2e-3,
+							`{name}: carry = runCarry's total`
+						)
+					end
+				end
 			end
 		end
 	)

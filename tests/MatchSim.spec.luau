@@ -57,6 +57,12 @@ local function bot(): MatchSim.Bot
 end
 
 return function(test)
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"R-075: the defence's plans don't change with the hitter's hidden choices",
+	})
 	test = require("./BallTime1")(test, {
 		"R-075: the defence's plans don't change with the hitter's hidden choices",
 	})
@@ -448,4 +454,15 @@ return function(test)
 		-- Q-052: the body lives in tests/VisibleStateGuard.luau (bot_tune runs the same check on every candidate).
 		expect.equal(VisibleStateGuard.check(), nil)
 	end)
+	-- T-253 B slice 5: the row above is pinned (BallTime1 + RunPreSlow): on TimeScale 1 the slowed run-up's read no
+	-- longer blocks the "outside" scene (a precondition, not a leak: checkInvariance finds no invariance failure there).
+	-- This twin runs the whole check on today's ball and run-up, where both scenes block and every compare holds
+	-- (checked Dec 8: no notes, not vacuous). Keep forever, like the row above.
+	test(
+		"R-075: the defence's plans don't change with the hitter's hidden choices (slowed run-up)",
+		function()
+			expect.equal(Tune.get("Bot.ChargeSlowRun"), 1)
+			expect.equal(VisibleStateGuard.check(), nil)
+		end
+	)
 end

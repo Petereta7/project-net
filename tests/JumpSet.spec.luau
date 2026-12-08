@@ -398,6 +398,12 @@ local function assignRow(flag: number, seed: number)
 end
 
 return function(test)
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
+	})
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
 	-- values before it (tests/HitPre244). Slice 7: its live twin is the flag-1 (live ball) row below, unpinned, so it runs on
 	-- today's box (Dec 8, 8402: 22 worlds, tight pass 11 jump / 21 sets, setter at its spot 11 / 11, 11 tempo sets, worst

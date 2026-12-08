@@ -159,6 +159,16 @@ return function(rawTest)
 		"T-234 mutation: the flat pass fails the flag-1 quick box row (live ball)",
 	})
 
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
+		"A-153(b) mutation: the flat pass reads the quick's contact >= 0.1 s early",
+		"T-234 mutation: the flat pass fails the flag-1 quick box row (live ball)",
+		"T-234 mutation: the flat pass fails the flag-1 quick box row (live box)",
+	})
+
 	rawTest("A-153(b): flag 0 (the default) keeps the flat pass even with the seen jump", function()
 		local h = hitter(BotBrain.launchVy(1, true))
 		local c = column()

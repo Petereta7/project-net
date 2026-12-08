@@ -53,6 +53,15 @@ local function withOracle<R>(fn: () -> R): R
 end
 
 return function(test)
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"A-089: the defaults are non-vacuous in both scenes, and the scenes are a different set and attack",
+		"Q-052 mutation: a defence plan that reads the hitter's hidden choice fails the check",
+		"Q-052: a param layer passes through Tune.withOverrides (defaults as a layer, and a tunable moved)",
+		"Q-052: the defaults pass the moved R-075 check",
+	})
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
 	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
 	test = require("./HitPre244")(test, {

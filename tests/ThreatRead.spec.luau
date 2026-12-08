@@ -120,6 +120,17 @@ local function allUp(names: { string }, chargedPeak: number?)
 end
 
 return function(test)
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked",
+		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked (live ball)",
+		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked (live box)",
+		"R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick",
+		"R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick (live ball)",
+		"R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick (live box)",
+	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
 	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
 	test = require("./JumpPre253")(test, {

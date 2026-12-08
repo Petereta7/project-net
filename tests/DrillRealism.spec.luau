@@ -82,6 +82,12 @@ local function passCache(fp: string, verdict: string?): { [string]: any }
 end
 
 return function(test)
+	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
+	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
+	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	test = require("./RunPreSlow")(test, {
+		"realism mechanics at a small size: same classifier both ways, verdict table, cache key",
+	})
 	-- A-225 (was pinned to ReceivePre227 + BallTime1: no guarded drill had a pin first ball on today's Config): the
 	-- class-shut and mechanics rows run the live Config, the drills gated at Drills.SIDE_Z (the first-ball swap).
 	test("Paired.newcombe matches A-087's hand values; Wilson edges", function()

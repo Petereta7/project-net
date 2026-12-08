@@ -482,6 +482,7 @@ local function groundPiece(b: Body, a: Adapter, task: Task?, dv: boolean, t0: nu
 		return 0
 	end
 	local v = Vector3.zero
+	local slowedStep, slowedVel = nil :: Vector3?, nil :: Vector3?
 	if dv then
 		v = (b.debugVel :: { v: Vector3, untilT: number }).v
 	elseif task then
@@ -494,12 +495,29 @@ local function groundPiece(b: Body, a: Adapter, task: Task?, dv: boolean, t0: nu
 			and t0 >= task.runFrom
 			and (task.jumpAt ~= nil or Tune.get("Bot.RunUpEndsAtTakeoff") < 0.5)
 		if runUp then
-			v = b.facing * Tune.get("Movement.SprintSpeed")
+			local sprint = Tune.get("Movement.SprintSpeed")
+			local cf = b.chargeFrom
+			if cf and task.jumpAt ~= nil and BotBrain.chargeSlowOn() then
+				-- T-253 part B slice 5: holding the jump charge slows the run-up as it slows a player (the cap x
+				-- JumpMath.chargeSlow from the press). The piece moves by the cap's exact integral over it (frame-rate
+				-- free: full sprint before the press, BotBrain.slowTravel after it) and ends at the cap's speed (the
+				-- take-off's flat velocity). It still reports the sprint (the key is held: sprint stamina, no regen).
+				local full = math.max(math.min(t1, cf) - t0, 0)
+				local slowed = BotBrain.slowTravel(math.max(t1 - cf, 0))
+					- BotBrain.slowTravel(math.max(t0 - cf, 0))
+				slowedStep = b.facing * (sprint * (full + slowed))
+				slowedVel = b.facing
+					* (sprint * JumpMath.chargeSlow(t1 - cf, Tune.get("Jump.ChargeSlowPerFrame")))
+			end
+			v = b.facing * sprint
 		elseif not standingCharge then
 			v = BotDriver.moveToward(b.pos, task.goal, task.goalAt, t1, dt, a.staminaValue(), b.stance)
 		end
 	end
-	local p = b.pos + v * dt
+	local p = b.pos + (slowedStep or v * dt)
+	if slowedVel then
+		v = slowedVel
+	end
 	if p.X * b.side < BotDriver.NET_MARGIN then
 		p = Vector3.new(b.side * BotDriver.NET_MARGIN, p.Y, p.Z) -- bots never cross to the other court (T-128 net wall)
 		-- pinned at the net: report the speed it actually moved, not the one it asked for (a running take-off and
@@ -508,6 +526,9 @@ local function groundPiece(b: Body, a: Adapter, task: Task?, dv: boolean, t0: nu
 	end
 	b.pos = Vector3.new(p.X, STAND, p.Z)
 	b.vel = v
+	if slowedStep then
+		return Tune.get("Movement.SprintSpeed")
+	end
 	return v.Magnitude
 end
 

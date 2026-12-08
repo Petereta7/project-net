@@ -129,6 +129,65 @@ function BotBrain.diveY(): number
 	return DiveMath.diveRootY(BotBrain.STANDING_Y, BotBrain.RIG_HIP)
 end
 BotBrain.RUNUP = 0.3 -- s of straight sprint before a running take-off
+
+-- T-253 part B slice 5 (Bot.ChargeSlowRun): a running bot holds its jump charge the way a player does, so its move
+-- speed is Movement.SprintSpeed x JumpMath.chargeSlow from the press (Jump.ChargeSlowPerFrame, frame-rate free). The
+-- run-up is straight and starts at the sprint: it starts `runLead(charge)` = max(RUNUP, the charge's fill) before the
+-- take-off, so the press (charge x Jump.ChargeTime before it) is always made at full sprint (the press speed bonus,
+-- BotBrain.pressSpeed). Flag 0 = the old sprint through the charge (RUNUP of run-up, full speed at take-off).
+function BotBrain.chargeSlowOn(): boolean
+	return Tune.get("Bot.ChargeSlowRun") >= 0.5
+end
+
+-- T-253 part B slice 5: seconds of full-speed travel the slowed cap gives over a hold of `h` s: the integral of
+-- (1 - perFrame)^(60 t) over [0, h] (closed form; = h with no slowdown).
+function BotBrain.slowTravel(h: number): number
+	if h <= 0 then
+		return 0
+	end
+	local k = 1 - math.clamp(Tune.get("Jump.ChargeSlowPerFrame"), 0, 1)
+	if k >= 1 then
+		return h
+	end
+	if k <= 0 then
+		return 0
+	end
+	local a = -60 * math.log(k)
+	return (1 - math.exp(-a * h)) / a
+end
+
+-- T-253 part B slice 5: a running take-off's charge hold (s from the press to the take-off).
+local function runHold(charge: number): number
+	return math.max(charge, 0) * Tune.get("Jump.ChargeTime")
+end
+
+-- T-253 part B slice 5: s from the start of a running take-off's straight run-up to the take-off.
+function BotBrain.runLead(charge: number): number
+	if not BotBrain.chargeSlowOn() then
+		return BotBrain.RUNUP
+	end
+	return math.max(BotBrain.RUNUP, runHold(charge))
+end
+
+-- T-253 part B slice 5: a running take-off's flat speed at the take-off (the slowed cap at the end of its hold).
+function BotBrain.runTakeoffSpeed(charge: number): number
+	local sprint = Tune.get("Movement.SprintSpeed")
+	if not BotBrain.chargeSlowOn() then
+		return sprint
+	end
+	return sprint * JumpMath.chargeSlow(runHold(charge), Tune.get("Jump.ChargeSlowPerFrame"))
+end
+
+-- T-253 part B slice 5: the ground a running take-off's run-up covers (runLead before the take-off: full sprint to the
+-- press, then the slowed hold). Flag 0: sprint x RUNUP.
+function BotBrain.runDist(charge: number): number
+	local sprint = Tune.get("Movement.SprintSpeed")
+	if not BotBrain.chargeSlowOn() then
+		return sprint * BotBrain.RUNUP
+	end
+	local h = runHold(charge)
+	return sprint * (BotBrain.runLead(charge) - h + BotBrain.slowTravel(h))
+end
 -- studs: an attack meets the ball at its jump's apex when the ball is within this of the apex hand (contactTau);
 -- A-153(b): the take-off read's reach band above the seen hand (predictContact)
 BotBrain.APEX_REACH = 1.2
@@ -589,18 +648,19 @@ BotBrain.NET_CLEAR = Court.netClear()
 -- T-104: the stamina a running attack with `charge` needs at the plan: the run-up's sprint, the jump and the spike.
 function BotBrain.runupStamina(charge: number): number
 	local st = Config.Stamina
-	return Tune.get("Stamina.SprintCostPerSecond") * BotBrain.RUNUP
+	return Tune.get("Stamina.SprintCostPerSecond") * BotBrain.runLead(charge) -- T-253 B slice 5: the whole run-up
 		+ BotBrain.jumpCost(charge) -- T-253 part B slice 3: 9 + the charge bonus
 		+ st.SpikeCost
 end
 
 -- T-104 (part 0's measured flight): a running hitter's flat carry from take-off to `tau` after it and over the whole
 -- flight, running at sprint speed along `facing` and letting go of the input at take-off.
-function BotBrain.runCarry(facing: Vector3, tau: number): (Vector3, number)
-	local speed = Tune.get("Movement.SprintSpeed")
+-- T-253 part B slice 5: `speed` = the take-off's flat speed (BotBrain.runTakeoffSpeed of its charge); nil = sprint.
+function BotBrain.runCarry(facing: Vector3, tau: number, speed: number?): (Vector3, number)
+	local v: number = speed or Tune.get("Movement.SprintSpeed")
 	local delay, accel = Tune.get("Bot.AirInputDelay"), Tune.get("Bot.AirAccel")
-	local off = JumpMath.carry(facing * speed, tau, delay, accel)
-	return off, JumpMath.carryTotal(speed, delay, accel)
+	local off = JumpMath.carry(facing * v, tau, delay, accel)
+	return off, JumpMath.carryTotal(v, delay, accel)
 end
 
 local CHARGES = { 0, 0.5, 1 }
@@ -704,7 +764,18 @@ end
 -- same calls, so attackAt's answers are unchanged.
 -- T-234: `descent` = this scan may meet the ball after the apex (a full-charge scan with Bot.DescentSpike); each
 -- jump's `land` (its air time) bounds that search.
-type AttackJump = { charge: number, vy0: number, ta: number, apexRise: number, land: number }
+-- T-253 part B slice 5: `runSpeed` / `runDist` / `runLead` = a running take-off's speed, run-up ground and run-up
+-- time at this charge (BotBrain.runTakeoffSpeed / runDist / runLead; read once per scan like the rest).
+type AttackJump = {
+	charge: number,
+	vy0: number,
+	ta: number,
+	apexRise: number,
+	land: number,
+	runSpeed: number,
+	runDist: number,
+	runLead: number,
+}
 type AttackCtx = {
 	jumps: { AttackJump },
 	w: number,
@@ -724,6 +795,9 @@ local function attackCtx(running: boolean, descent: boolean?): AttackCtx
 			ta = ta,
 			apexRise = BotBrain.rise(vy0, ta, running),
 			land = BotBrain.airTime(vy0, running),
+			runSpeed = BotBrain.runTakeoffSpeed(charge),
+			runDist = BotBrain.runDist(charge),
+			runLead = BotBrain.runLead(charge),
 		}
 	end
 	return {
@@ -813,11 +887,11 @@ local function attackAt(
 				end
 				local takeoff, landing
 				if release then
-					local off, total = BotBrain.runCarry(facing, tau)
+					local off, total = BotBrain.runCarry(facing, tau, jump.runSpeed) -- T-253 B slice 5: the slowed take-off
 					takeoff = root - off
 					landing = takeoff + facing * total
 				else
-					local hvel = if running then facing * ctx.sprint else Vector3.zero
+					local hvel = if running then facing * jump.runSpeed else Vector3.zero
 					takeoff = root - hvel * tau
 					landing = takeoff
 				end
@@ -835,10 +909,18 @@ local function attackAt(
 					-- Jump serve: sprint straight from where the server stands to the take-off point.
 					local ahead = flat(takeoff) - flat(b.pos)
 					local d = ahead:Dot(facing)
-					local runFrom = jumpAt - d / ctx.sprint
+					-- T-253 part B slice 5: the hold covers less ground (the slowed cap): full sprint to the press, then
+					-- the hold's travel (flag 0: sprint all the way)
+					local slow = BotBrain.chargeSlowOn()
+					local hold = charge * ctx.chargeTime
+					local held = if slow then ctx.sprint * BotBrain.slowTravel(hold) else 0
+					local runFrom = if slow
+						then jumpAt - hold - (d - held) / ctx.sprint
+						else jumpAt - d / ctx.sprint
 					local lateral = (ahead - facing * d).Magnitude
 					if
 						d >= 1
+						and d >= held
 						and lateral <= 0.5
 						and runFrom >= now + BotLimits.reaction()
 						and chargeFrom >= now
@@ -855,8 +937,9 @@ local function attackAt(
 						}
 					end
 				elseif okSpot and chargeFrom >= ready then
-					local goal = if running then takeoff - facing * ctx.sprint * BotBrain.RUNUP else takeoff
-					local goalAt = if running then jumpAt - BotBrain.RUNUP else chargeFrom
+					-- T-253 part B slice 5: the run-up (its ground and time) at this charge
+					local goal = if running then takeoff - facing * jump.runDist else takeoff
+					local goalAt = if running then jumpAt - jump.runLead else chargeFrom
 					if serve and running then
 						goalAt = math.min(goalAt, chargeFrom)
 					end
@@ -867,7 +950,7 @@ local function attackAt(
 							charge = charge,
 							running = running,
 							takeoff = takeoff,
-							runFrom = if running then jumpAt - BotBrain.RUNUP else nil,
+							runFrom = if running then jumpAt - jump.runLead else nil,
 							airRelease = if release then 0 else nil,
 							goal = goal,
 							goalAt = goalAt,
@@ -3264,7 +3347,6 @@ local function readScan(
 	local runRead = Tune.get("Bot.ReadRun") >= 0.5
 	local gate = runRead and Tune.get("Bot.ReadRunGate") >= 0.5
 	local chargeTime = Tune.get("Jump.ChargeTime")
-	local runup = facing * Tune.get("Movement.SprintSpeed") * BotBrain.RUNUP
 	local function power(airTau: number): number
 		return TouchMath.spikeSpeed(TouchMath.spikeCharge(airTau)) / Tune.get("Spike.MaxSpeed")
 	end
@@ -3285,6 +3367,8 @@ local function readScan(
 		totalR: number,
 		pow: number,
 		powR: number,
+		runup: Vector3, -- T-253 part B slice 5: the running read's run-up (BotBrain.runDist along facing) and its time
+		runLead: number,
 	}
 	local jumps: { ReadJump } = {}
 	local topHand, topHandR = -math.huge, -math.huge
@@ -3294,7 +3378,7 @@ local function readScan(
 		local tau = BotBrain.apexTime(vy0)
 		local vyR = BotBrain.launchVy(charge, true)
 		local tauR = BotBrain.apexTime(vyR, true)
-		local offR, totalR = BotBrain.runCarry(facing, tauR)
+		local offR, totalR = BotBrain.runCarry(facing, tauR, BotBrain.runTakeoffSpeed(charge)) -- T-253 B slice 5
 		local j: ReadJump = {
 			lead = tau + chargeLead,
 			chargeLead = chargeLead,
@@ -3305,6 +3389,8 @@ local function readScan(
 			totalR = totalR,
 			pow = power(tau),
 			powR = power(tauR),
+			runup = facing * BotBrain.runDist(charge),
+			runLead = BotBrain.runLead(charge),
 		}
 		jumps[i] = j
 		topHand = math.max(topHand, j.hand)
@@ -3352,8 +3438,8 @@ local function readScan(
 				if
 					takeoff.X * o.side >= BotBrain.NET_CLEAR
 					and (takeoff + facing * j.totalR).X * o.side >= BotBrain.NET_CLEAR
-					and jumpAt - math.max(j.chargeLead, BotBrain.RUNUP) >= ready
-					and reach(o, takeoff - runup, now, jumpAt - BotBrain.RUNUP)
+					and jumpAt - math.max(j.chargeLead, j.runLead) >= ready
+					and reach(o, takeoff - j.runup, now, jumpAt - j.runLead)
 				then
 					r.tRun, r.pRun, r.powRun = t, ball, j.powR
 					break

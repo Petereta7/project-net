@@ -787,6 +787,7 @@ add("Bots", "Bot.ReflexHorizon", 0.05, 0.2, 1.2, "Bot reflex look-ahead (s)") --
 add("Bots", "Bot.ReadRun", 1, 0, 1, "Bot reads running hitters (0 off)") -- T-104 part 1
 add("Bots", "Bot.ReadRunGate", 1, 0, 1, "Bot read uses the hitter's run / stand gate (0 off)") -- R-093
 add("Bots", "Bot.ReadTiming", 1, 0, 1, "Bot read: charge from the hitter's visible timing (0 = ReadCharge)") -- A-254
+add("Bots", "Bot.ChargeSlowRun", 1, 0, 1, "Bot run-up: slow while charging (0 = sprint through)") -- T-253 part B slice 5
 add("Bots", "Bot.RunKindVisible", 1, 0, 1, "Bot run / stand picked on the visible canonical grid (0 off)") -- R-109
 add("Bots", "Bot.RunUpEndsAtTakeoff", 1, 0, 1, "Bot run-up ends at its take-off (0 = runs on after landing)") -- R-117
 add("Bots", "Bot.RunSpeedTie", 0.01, 0, 0.6, "Bot running attack: spike quality tie") -- A-077 item 1

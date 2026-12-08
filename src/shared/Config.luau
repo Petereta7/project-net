@@ -958,6 +958,8 @@ local Config = {
 		ReadCharge = 0.5, -- R-075, 0..1: the jump charge the reader assumes with ReadTiming 0
 		-- FLAG B made:A-254 decide:A-254 rule:none state:FLIPPED
 		ReadTiming = 1, -- A-254 (T-253 part B slice 4) TUNE: 1 = the reader takes the charge from the hitter's visible timing: at each read step the most charge of the planner's {1, 0.5, 0} whose press still fits between now + the reaction and that take-off (T-253 heights: the full zone, the sprint press bonus on a running read); 0 = ReadCharge for every read (before)
+		-- FLAG B made:T-253 decide:T-253 rule:none state:FLIPPED
+		ChargeSlowRun = 1, -- T-253 part B slice 5 TUNE: 1 = a running bot slows while it holds its jump charge, as a player does (the sprint x JumpMath.chargeSlow from the press: the run-up starts max(RUNUP, the charge's fill) before the take-off, covers less ground and takes off slower, so the carry is shorter); 0 = sprints through the charge at full speed (before)
 		ReadBand = 0.6, -- R-075, studs: the set may be this far above the assumed hand at the read's contact
 		ReadSpreadTc = 0.1, -- R-075 TUNE, s: read window half-width added at difficulty 0 (x (1 - Difficulty))
 		ReadSpreadFloor = 1 / 30, -- R-075, s: read window half-width at max difficulty
