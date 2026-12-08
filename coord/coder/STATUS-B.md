@@ -3962,3 +3962,28 @@ Tests only; **hash bfbf7249 unchanged** (no src change). Each pinned row was fir
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (575 s; 24 of 333 specs affected + cache; `587 passed + 3268 cached + 4 pending = 3859`). WARN: TASKS header 29.8 KB (Architect).
 - **Next (B):** slice 3: ReceiveRigidRows 70a / 70 (re-record the contacts on today's box unless A-249 supplies them), MatchLog × 5,
   then the rest of the 35 → T-253 part B.
+
+### T-244 + T-246 + T-249 + T-247 part B — report commit, slice 3: MatchLog × 5 twins (R-070 on 8512, R-074 on 8541), seed 8904's sticky drop (Coder B)
+Tests only; **hash bfbf7249 unchanged** (no src change). The five pinned MatchLog rows cover two claims; both finders re-run unpinned on
+today's Config, seeds 8500-8999.
+- **R-070 (sticky intercept, recordR070's tune, 7 rallies):** sticky off now gives **65 `dropped` misses** (3 on 1cb2ec23; 8522's is
+  gone). Sticky on, each checked at spike + 1 / 3 / 5 / 10 frames: **49 keep the bot's pre-dive with 0 drops**, 15 diverge before the
+  spike (a different rally, no scene), **1 fails: seed 8904** (spike frame 901 by bot 3): B's replan at 902 logs `predive_kept` for 105
+  and `predive_replaced` → base for 106 (and 101); 105 dives at 908 and misses, and the ball comes down by 106 at 928 (`not_assigned:
+  dropped`, slack 0.038). So the sticky call keeps one pre-dive, and a second bot's pre-dive that would have covered it is dropped.
+  BotBrain logic, not touched here; **reported for the Architect** (my proposal: a task to keep a replaced pre-dive whose bot still
+  covers the predicted landing when the kept one's slack is thin; I'd write the row on 8904). Not a twin.
+  Twins `(live box)`: regression on **8512** (bot 102, spike 1621 by 4, ball down 1644; frame 1626) + its contrast.
+- **R-074 / R-065 (ownersMiss, 20 rallies):** seed 8502 has **no backup** on today's box (20 receive plans, none under
+  Bot.BackupSlack: the box 0.55 forward / 0.95 up reaches the serve sooner, so the owner's slack grows). 179 of 500 seeds have backups,
+  **0 refused touches, 0 invariant fails** on all 500. Twin `(live box)` on **8541** (2 set + 2 receive backups, 4 saves); `r074Row`
+  takes the seed.
+- **Mutants (by hand, Dec 8, BotBrain restored, no src diff):** the sticky intercept off fails the R-070 regression twin; `backupWorth`
+  always false fails the R-074 twin ("backups assigned").
+- **Still pinned, next slices (27):** ReceiveRigidRows × 3 (70a / 70 need contacts re-recorded on today's box; 73 waits on Q-198),
+  ThreatRead × 6, RunAttack × 3, TakeoffContact × 2, SetCall × 2, VisibleStateGuard × 2, AimCommit, BlockAudit, BlockersFromSet, Crn,
+  JumpSet, MatchFormat, SetByTempo, SetPredictsHitter, SetterCall (1 each). ReceiveContact 24 / 55 stay pending on Q-198.
+- **Studio owed (lane A):** unchanged (d6c2b35 list + Q-197's EARLY look + Q-198).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (158 s; 22 of 333 specs affected + cache; `285 passed + 3572 cached +
+  1 unaffected + 4 pending = 3862`). WARN: TASKS header 30.1 KB (Architect).
+- **Next (B):** slice 4: ThreatRead × 6 + RunAttack × 3 + the singles, then T-253 part B.

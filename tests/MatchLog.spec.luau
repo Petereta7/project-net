@@ -599,14 +599,14 @@ return function(test)
 	)
 	local R074_ROW =
 		"R-074 / R-065: owners that never press (ownersMiss): backups are assigned, and nothing is refused (no stale backup)"
-	local function r074Row()
+	local function r074Row(seed: number?)
 		-- seed 8502, 20 rallies: 10 set / 2 receive backups. Each backup decides at the owner's press + 2 x latency +
 		-- one frame (BotBrain.backupDecideAt), so it presses only if its box still meets the ball from then. Today
 		-- none does: the ball is past every box by then (Q-025), and the backup stays as cover.
 		local rec = MatchRecord.record({
 			fps = 60,
 			teamSize = 6,
-			seed = 8502,
+			seed = seed or 8502,
 			difficulty = 1,
 			ownersMiss = true,
 			tune = { ["Ball.TimeScale"] = 1 }, -- T-140: the rallies this row was counted on
@@ -626,12 +626,45 @@ return function(test)
 		expect.equal(c.rejected or 0, 0, "no refused touch (no stale backup)")
 		expect.equal(c.invariantFails or 0, 0)
 	end
-	test(R074_ROW, r074Row, { slow = true })
+	test(R074_ROW, function()
+		r074Row()
+	end, { slow = true })
 	-- T-234 re-pin pass: the same row on today's Config (the row above keeps its ChargePre234 pin). Seed 8502 passes as
 	-- is. Mutant (by hand, Dec 7, on this twin): BotBrain.backupWorth always false fails "backups assigned". (A
 	-- backupDecideAt with no 2 x latency wait still passes here: with ownersMiss no owner touch lands for a backup to
 	-- be stale behind.)
-	test(`{R074_ROW} (live ball)`, r074Row, { slow = true })
+	test(`{R074_ROW} (live ball)`, function()
+		r074Row()
+	end, { slow = true })
+	-- T-244 batch report, slice 3: the R-070 / R-074 rows on today's box (the rows above keep their HitPre244 pin). Both
+	-- finders re-run Dec 8 on bfbf7249, seeds 8500-8999, unpinned:
+	-- * R-070 (recordR070's tune, sticky off, 7 rallies): 65 `dropped` misses (3 on 1cb2ec23; seed 8522's is gone). Sticky
+	--   on: 49 keep the bot's pre-dive at spike + 1 / 3 / 5 / 10 frames with 0 drops; 15 diverge before the spike (a
+	--   different rally, no scene); 1 fails: seed 8904 (spike 901 by 3): B's replan keeps 105's pre-dive and replaces
+	--   106's, 105 dives and misses, the ball drops at 106 (frame 928, slack 0.038). Reported in STATUS-B (slice 3), not
+	--   a twin. The twins take 8512 (bot 102, spike 1621 by 4, ball down 1644), 5 frames after the spike. Mutant (by
+	--   hand, Dec 8): the sticky intercept off through the recording and the replay fails the regression twin.
+	-- * R-074 (ownersMiss, 20 rallies): seed 8502 has no backup today (20 receive plans, slack >= Bot.BackupSlack on
+	--   every one: the box 0.55 forward / 0.95 up reaches the serve sooner). 179 of 500 seeds have backups, none refused,
+	--   no invariant fail; the twin takes 8541 (2 set + 2 receive backups, 4 saves). Mutant (by hand, Dec 8):
+	--   BotBrain.backupWorth always false fails "backups assigned".
+	test(
+		"R-070 regression: bot 102's covering pre-dive survives the spike's replan (seed 8512 frame 1626) (live box)",
+		function()
+			r070Regression(8512, 1626, 4, 102)
+		end,
+		{ slow = true }
+	)
+	test(
+		"R-070 contrast: seed 8512 with the sticky intercept off drops the ball (else the row above is empty) (live box)",
+		function()
+			r070Contrast(8512)
+		end,
+		{ slow = true }
+	)
+	test(`{R074_ROW} (live box)`, function()
+		r074Row(8541)
+	end, { slow = true })
 
 	test(
 		"R-069 fix 2 / A-062: ownersMiss with Bot.Reflex 2: the backup dives for the visibly missed ball and saves more than at 0",
