@@ -3620,7 +3620,8 @@ local Config = {
 					-- R-228: Linear out of the tuck (QuadOut's start is 2x the mean rate): the legs <= Anim.SpikeUnfoldRate
 					{ t = 0.37, pose = "SpikeTuckHold", Easing = "Linear" },
 					{ t = 0.5, pose = "SpikeFollow", Easing = "Linear" },
-					{ t = 0.6, pose = "@hold" },
+					-- A-246: Linear into the flight hold too (QuadOut's start drew the arms' settle at 1400-1700 deg/s)
+					{ t = 0.6, pose = "@hold", Easing = "Linear" },
 				},
 				-- T-071 dial: the SpikeScrunch key is SpikeAction + (SpikeScrunch - SpikeAction) x Tune "Anim.SpikeScrunch".
 				-- T-078: the tuck hold's end key scales the same way (dial 0 drops both).
@@ -3630,11 +3631,15 @@ local Config = {
 				},
 				-- R-034: in the air, the keys after the Contact key are fitted so the Unfold key lands before touchdown.
 				-- R-228: Tuck / Hold name the tuck peak and the hold's end for PoseMath.paceUnfold.
+				-- A-246: After / Settle: the settle SpikeFollow -> "@hold" (the flight hold, one of Settle's poses) is paced too:
+				-- the @hold key moves later when its turn needs more than the authored 0.1 s.
 				FitToAir = {
 					Contact = "SpikeAction",
 					Unfold = "SpikeFollow",
 					Tuck = "SpikeScrunch",
 					Hold = "SpikeTuckHold",
+					After = "@hold",
+					Settle = { "FlightRise", "Airborne", "FlightFall" },
 				},
 				-- §9: pelvis + non-hitting arm at 0, trunk +0.022 (T-058: the pelvis' yaw speed peaks 0.02+ s before the trunk's), shoulder +0.03,
 				-- elbow +0.06, wrist +0.09. T-071 whip: ankles +0.04 behind the hips. T-076: legs first - the knees and hips
@@ -3670,6 +3675,9 @@ local Config = {
 				-- T-078 human: SPIKED whip, delays scale too (T-077 kept them): a fast joint's delay is delay / speed, and a
 				-- distal joint whose end ties (or comes before) the one above it in the chain waits for the next frame.
 				FastJointsScaleDelays = true,
+				-- A-246 (Q-191): the arm's x speed clock stops at the tuck key: after SpikeScrunch the fast joints run on the
+				-- shot's own clock, so their unfold out of the tuck hold is paced with the body (PoseMath.paceUnfold).
+				FastUntil = "SpikeScrunch",
 			},
 			-- T-211 part C (attack_serve.md F2): the contact key 0.20 -> 0.10 (the ball has left by <= 0.1 s, the hand
 			-- trailed it), the push key at 0.18, Duration 0.4 -> 0.35; Cocking + the shoulder slerp as the spike (the first

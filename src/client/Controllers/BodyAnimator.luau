@@ -153,9 +153,18 @@ type OneShotDef = {
 	-- T-071: keys whose pose is scaled from another pose by a Tune weight (PoseMath.exaggerate)
 	Exaggerate: { [string]: { from: string, tune: string } }?,
 	-- R-034: post-contact keys fitted to the air left (PoseMath.fitKeysToAir); R-228 Tuck / Hold: the unfold paced
-	FitToAir: { Contact: string, Unfold: string, Tuck: string?, Hold: string? }?,
+	-- A-246 After / Settle: the settle into the key after the unfold, against these poses, paced too
+	FitToAir: {
+		Contact: string,
+		Unfold: string,
+		Tuck: string?,
+		Hold: string?,
+		After: string?,
+		Settle: { string }?,
+	}?,
 	FastJoints: { [string]: string }?, -- T-077: joint -> Tune key of its travel speed (PoseMath.jointTimeFast)
 	FastJointsScaleDelays: boolean?, -- T-078: the FastJoints' delays divide by the speed too (PoseMath.fastFinishes)
+	FastUntil: string?, -- A-246: the key where the FastJoints' speed-up ends (then the shot's own clock)
 }
 -- mirror: play the poses mirrored (left-reach dive); fixed: keys are in seconds as given (no Tune duration scaling).
 -- speed: Studio-only playback rate (NetAnimShotSpeed), 1 when nil.
@@ -691,7 +700,14 @@ end
 local function fitToAir(
 	st: CharState,
 	shot: OneShot,
-	fit: { Contact: string, Unfold: string, Tuck: string?, Hold: string? }
+	fit: {
+		Contact: string,
+		Unfold: string,
+		Tuck: string?,
+		Hold: string?,
+		After: string?,
+		Settle: { string }?,
+	}
 )
 	local def = shot.def
 	local contactT, unfoldT
@@ -720,10 +736,16 @@ local function fitToAir(
 	local tuck = if fit.Tuck and fit.Hold and exag then exag[fit.Tuck] else nil
 	if tuck and fit.Tuck and fit.Hold then
 		local pace
+		local settle: { PoseMath.Pose } = {}
+		if fit.Settle then
+			for _, name in fit.Settle do
+				table.insert(settle, POSES[name])
+			end
+		end
 		keys, pace = PoseMath.paceUnfold(
 			keys,
-			{ Tuck = fit.Tuck, Hold = fit.Hold, Unfold = fit.Unfold },
-			PoseMath.tuckTurns(POSES[tuck.from], POSES[fit.Tuck], POSES[fit.Hold], POSES[fit.Unfold]),
+			{ Tuck = fit.Tuck, Hold = fit.Hold, Unfold = fit.Unfold, After = fit.After },
+			PoseMath.tuckTurns(POSES[tuck.from], POSES[fit.Tuck], POSES[fit.Hold], POSES[fit.Unfold], settle),
 			Tune.get(tuck.tune) * dial,
 			Tune.get("Anim.SpikeUnfoldRate"),
 			toDef,
@@ -1196,7 +1218,8 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 			def.Ends,
 			def.Slerp,
 			fastSpeeds(def),
-			def.FastJointsScaleDelays
+			def.FastJointsScaleDelays,
+			PoseMath.keyTimeOf(keys, def.FastUntil)
 		)
 	local pinned = shot.pin
 	local recoilW = shot.recoilW

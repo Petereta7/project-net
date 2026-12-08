@@ -9653,3 +9653,55 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Checks:** `[check_all] PASS: all 7 checks` (184 s; `test_all: PASS 336 passed + 3458 cached + 1 unaffected + 3 pending = the plain
   count (3798)`). WARN: the TASKS header is 23.7 KB (the Architect's file).
 - **Next (A):** A-246 (pace the upper body's unfold out of the tuck), then T-212 part A's owed Studio with / without.
+
+### A-246 — DONE (the spike's upper-body unfold out of the tuck paced: every joint <= 720 deg/s outside the A-243 exception; pending row live + 2 mutants) (Coder A)
+- **Pick:** A's order (10:27 PM line): R-231 (done, 1a298879) -> **A-246**. Claimed 15969326.
+- **Correction to Q-191:** the fast segment was not hold -> unfold. With the fitted tap keys (h 7: Scrunch 0.140, TuckHold 0.167,
+  Follow 0.327, @hold 0.384 past touchdown 0.367) the clock 0.33 / 0.49 Q-191 quoted is the **SpikeFollow key**, so the upper body's
+  750-2371 deg/s was the **settle SpikeFollow -> "@hold"** (the flight hold), QuadOut over ~0.06 s on a tap (0.1 s on a full jump). On
+  hold -> follow the arms turn only 20-50 deg against the legs' 110, so (b) alone changed nothing. A-246's rule (every joint <= 720
+  outside the two excused segments) covers the settle too, so I paced it with the same pacer:
+  1. **(a) `Spike.FastUntil = "SpikeScrunch"`** (`PoseMath.jointTimeFast` `untilT`, threaded through `jointClock` / `sampleKeys` /
+     `PoseMath.jointClock`; `PoseMath.keyTimeOf`): the hitting arm's x2.5 clock holds the tuck key until the shot's own clock gets
+     there, then runs on it. Contact / wind-up timing unchanged (the stop is after the contact key; HitStop's contact time untouched).
+     Alone: RightShoulder 2371 -> 1681, RightWrist 2208 -> 1048.
+  2. **(b) `tuckTurns` over every joint** (`PoseMath.poseTurn`: per joint the larger of the biggest axis turn and the whole rotation,
+     Root included). Needs are no longer monotonic in the dial (a smaller tuck unfolds the legs less but the arms more, from
+     SpikeAction), so `paceUnfold`'s dial search **scans down in 1/64 steps for the largest dial that fits, then bisects** inside that
+     step (none fits: the smallest need). At the default dial nothing moves (the legs' 110 still sets hold -> follow).
+  3. **The settle (new, same rule):** `FitToAir.After = "@hold"`, `FitToAir.Settle = { FlightRise, Airborne, FlightFall }`;
+     `tuckTurns`' third value = the farthest settle turn (91 deg, FlightRise); `paceUnfold` moves the After key (and anything after it)
+     later to unfold + turn x easePeak / rate, never earlier, so **the unfold key keeps its time** (R-034 / A-157 unchanged). The @hold
+     key's Easing is **Linear** now (QuadOut's start doubled the rate; R-228 did the same for the hold / unfold keys). Authored keys:
+     @hold 0.6 -> 0.5 + 91/690 = 0.632.
+- **Rows (tests/SpikeFit):**
+  - **`A-243 / A-246` row live** (was pending "R-228 upper body (Q-191)"): continuous 1/1200 s, h 7 / 9 / 13 / 14.8: every joint **0
+    deg/s over 720** outside the exception; per upper joint Waist / shoulders / elbows / wrists all 0 over. The A-243 Root / Neck / legs
+    row unchanged (0 over; 1730 excused samples).
+  - **Mutant (a)** fast clock past the tuck key -> **796 deg/s** (h 14.8 RightShoulder) fails. **Mutant (b)** R-228's legs-only
+    tuckTurns, no settle -> **949 deg/s** (h 7 RightShoulder) fails.
+  - **Fallback (A-246), the tap's leftover at touchdown** (drawn vs the live hold, whole turn, deg): h 7: Root 10.4, Waist 17.5, Neck
+    2.1, LShoulder 28.9, RShoulder 37.8, LElbow 29.9, RElbow 12.5, RWrist 23.5, LHip 9.1, RHip 7.1, knees 7.1 / 7.1, ankles 13.9 / 10.7;
+    h 9 within 2 deg of those. It rides into Landing, whose "@from" is the drawn pose (`startOneShot`: from = st.output), so no snap.
+  - **A-157's touchdown sub-check changed:** knees vs the hold at touchdown <= **12** (one 60-fps frame, PoseGuard.STEP_MAX), was 5:
+    the paced settle leaves the knees 7.1 / 7.3 off the hold on the taps. Every joint's leftover is printed. The knees >= 150 by
+    touchdown - 0.05 bar and the floor bar are unchanged and pass. Its mutation row now reads the hold side (live falling hold vs
+    Airborne knees), since the drawn pose at touchdown is mostly the unfold now.
+  - **Landing's first key from the touchdown pose (printed, with / without A-246; bound 2 x turn / 0.12, delays ignored):** upper body
+    now 90-606 deg/s (was 22-538). The worst joint is the **knees, already over 720 before this change**: 914 vs 910 (h 7), 899 / 889, 879
+    / 864, 870 / 858. The bound ignores the knees' Ends 0.16, so the real rate is lower (~840). Pre-existing, Landing's own keys
+    (T-184 part A's SpikeLanding / R-226's area), not this change; flagged here, no fix.
+  - Unit rows: `jointTimeFast` untilT (same before the key, held, then the shot's clock, clamped at the last key, continuous at 1/1200
+    s), `keyTimeOf`, `poseTurn` (>= legTurn, symmetric, 40 on a 40-deg elbow), the settle turn, `paceUnfold` After (@hold -> 0.5 + 91/690,
+    unfold key stays; no After -> 0.6), the non-monotonic scan row (band 0.6-0.7 fits, 0.5 doesn't -> 0.7), Config + wiring needles
+    (BodyAnimator / PoseBench / FlightSim pass the FastUntil key time; fitToAir passes After + settle).
+  - R-228 rows unchanged (legs 633 deg/s worst, dial factor 1.000 at every apex press); A-239 sweep passes (ankles 473 deg/s).
+  - Hand mutation: the dial scan taking only dials <= 0.1 (what a plain bisection lands on for the band row) -> the scan row fails at
+    0.0999; reverted.
+- **Hash:** **1cb2ec23 unchanged** (`default_hash --record`, inputs c4b39d4d1103).
+- **Checks:** `[check_all] PASS: all 7 checks` (2023 s; full: Config changed). `test_all: PASS 3651 passed + 149 cached + 0 unaffected +
+  2 pending = the plain count (3802)`. WARN: the TASKS header is 23.7 KB (the Architect's file).
+- **Studio:** none this iteration (client pose only). Owed with T-212 part A's strip: a tap spike and a full spike from the side, 60
+  fps, so the human can see the slower settle into the flight hold (the arms ~30 deg short of it at a tap's touchdown).
+- **Next (A):** T-212 part A's owed Studio with / without (+ the A-246 spike strip above), then T-202's 2-client strip when the human is
+  at the PC; Q-192 when answered.

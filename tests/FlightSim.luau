@@ -140,7 +140,8 @@ local function sampleShot(shot: Shot, hold: PoseMath.Pose, t: number): PoseMath.
 		def.Ends,
 		def.Slerp,
 		fast,
-		def.FastJointsScaleDelays
+		def.FastJointsScaleDelays,
+		PoseMath.keyTimeOf(named, def.FastUntil)
 	)
 end
 

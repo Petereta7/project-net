@@ -541,6 +541,31 @@ function PoseMath.legTurn(a: Pose, b: Pose): number
 	return most
 end
 
+-- A-246: the most any joint turns from `a` to `b`, in degrees (expanded poses): per joint the larger of its biggest
+-- axis turn (legTurn's measure) and its whole rotation (shortest arc between toCFrame's rotations, PoseGuard.jointStep's
+-- measure), over every joint, Root's rotation included.
+function PoseMath.poseTurn(a: Pose, b: Pose): number
+	local most = 0
+	for _, name in PoseMath.Joints do
+		local ja, jb = a[name], b[name]
+		if ja ~= nil or jb ~= nil then
+			local pa, pb = ja or {} :: JointPose, jb or {} :: JointPose
+			local _, angle = (
+				PoseMath.toCFrame(name, pa).Rotation:Inverse() * PoseMath.toCFrame(name, pb).Rotation
+			):ToAxisAngle()
+			local whole = math.abs(math.deg(angle)) % 360
+			most = math.max(
+				most,
+				if whole > 180 then 360 - whole else whole,
+				math.abs((pb.pitch or 0) - (pa.pitch or 0)),
+				math.abs((pb.roll or 0) - (pa.roll or 0)),
+				math.abs((pb.yaw or 0) - (pa.yaw or 0))
+			)
+		end
+	end
+	return most
+end
+
 -- R-228: an easing's steepest slope (f' over 0..1, sampled; Linear 1, the quads 2).
 function PoseMath.easePeak(name: string?): number
 	local n, most, prev = 256, 0, PoseMath.ease(name, 0)
@@ -552,32 +577,47 @@ function PoseMath.easePeak(name: string?): number
 	return most
 end
 
--- R-228: the spike tuck's two leg turns at dial k (PoseMath.exaggerate of `scrunch` / `tuckHold` from `action`): tuck
+-- R-228: the spike tuck's two turns at dial k (PoseMath.exaggerate of `scrunch` / `tuckHold` from `action`): tuck
 -- peak -> hold end, and hold end -> the unfold pose `follow`. Feeds PoseMath.paceUnfold.
+-- A-246 (Q-191): over every joint (PoseMath.poseTurn: arms + Waist + legs), was the legs only (legTurn): the arms turn
+-- more than the legs in the same time (the hitting arm runs on the shot's clock after the tuck key, Spike.FastUntil).
+-- A-246 `settle` (the poses the "@hold" key after the unfold can draw, e.g. the flight holds): the third turn, `follow` ->
+-- the farthest of them (0 without), the settle into the hold that PoseMath.paceUnfold's `names.After` paces.
 function PoseMath.tuckTurns(
 	action: Pose,
 	scrunch: Pose,
 	tuckHold: Pose,
-	follow: Pose
-): (number) -> (number, number)
-	return function(k: number): (number, number)
+	follow: Pose,
+	settle: { Pose }?
+): (number) -> (number, number, number)
+	local after = 0
+	if settle then
+		for _, p in settle do
+			after = math.max(after, PoseMath.poseTurn(follow, p))
+		end
+	end
+	return function(k: number): (number, number, number)
 		local peak, hold = PoseMath.exaggerate(action, scrunch, k), PoseMath.exaggerate(action, tuckHold, k)
-		return PoseMath.legTurn(peak, hold), PoseMath.legTurn(hold, follow)
+		return PoseMath.poseTurn(peak, hold), PoseMath.poseTurn(hold, follow), after
 	end
 end
 
-export type PaceKeys = { Tuck: string, Hold: string, Unfold: string }
+export type PaceKeys = { Tuck: string, Hold: string, Unfold: string, After: string? }
 -- R-228: pace the way out of a fitted tuck so no leg joint turns faster than `rate` deg/s. `keys` are in the def's
 -- seconds (`toDef` def seconds per real second) and run tuck peak (`names.Tuck`) -> hold end (`names.Hold`) -> unfold
 -- (`names.Unfold`); `turns(k)` gives the leg turns of those two segments at dial k (PoseMath.tuckTurns). A segment of
 -- turn A eased with peak slope P needs A·P / rate real seconds. The hold-end key moves earlier (never before the tuck
 -- peak + its own segment's need) so the unfold gets its time; when the whole tuck -> unfold span is shorter than both
 -- needs, the dial comes down (bisection) until they fit. `easing` = the shot's default (a key's own Easing wins).
+-- A-246 `names.After` (the key right after the unfold, the spike's "@hold"): the settle unfold -> After turns `turns`'
+-- third value; when its segment is shorter than that needs, the After key (and every key after it) moves later, so the
+-- unfold itself keeps its time (R-034 / A-157: unfolded before touchdown); a settle cut by touchdown rides into the
+-- Landing one-shot from the drawn pose.
 -- Returns the keys (`keys` itself when nothing moves) and the dial factor 0..1 (x `dial`; 1 = unchanged).
 function PoseMath.paceUnfold(
 	keys: { NamedKey },
 	names: PaceKeys,
-	turns: (number) -> (number, number),
+	turns: (number) -> (number, number, number?),
 	dial: number,
 	rate: number,
 	toDef: number,
@@ -607,25 +647,58 @@ function PoseMath.paceUnfold(
 	local k = dial
 	local nh, nu = needs(k)
 	if nh + nu > span then
-		local lo, hi = 0, dial
-		for _ = 1, 24 do
-			local mid = (lo + hi) / 2
-			local a, b = needs(mid)
+		-- A-246: over every joint the need isn't monotonic in the dial (a smaller tuck unfolds the legs less but the arms
+		-- more, from SpikeAction), so scan down for the largest dial that fits, then bisect inside that step. None fits:
+		-- the dial with the smallest need (the rest rides into the Landing one-shot).
+		local steps = 64
+		local lo, hi, best, bestNeed = nil :: number?, dial, 0, math.huge
+		for i = 0, steps do
+			local kk = dial * (1 - i / steps)
+			local a, b = needs(kk)
 			if a + b <= span then
-				lo = mid
-			else
-				hi = mid
+				lo = kk
+				break
 			end
+			if a + b < bestNeed then
+				best, bestNeed = kk, a + b
+			end
+			hi = kk
 		end
-		k = lo
+		if lo then
+			local l = lo :: number
+			for _ = 1, 24 do
+				local mid = (l + hi) / 2
+				local a, b = needs(mid)
+				if a + b <= span then
+					l = mid
+				else
+					hi = mid
+				end
+			end
+			k = l
+		else
+			k = best
+		end
 		nh, nu = needs(k)
 	end
 	local holdT = math.max(tT + math.max(nh, 1e-4), math.min(tH, tU - nu))
-	if holdT >= tH and k >= dial then
+	local shift = 0
+	local iA = iU + 1
+	if names.After and keys[iA] and keys[iA].pose == names.After then
+		local _, _, a = turns(k)
+		local na = (a or 0) * PoseMath.easePeak(keys[iA].Easing or easing) / rate * toDef
+		shift = math.max(0, tU + na - keys[iA].t)
+	end
+	if holdT >= tH and k >= dial and shift <= 0 then
 		return keys, 1
 	end
 	local out: { NamedKey } = table.clone(keys)
 	out[iH] = { t = holdT, pose = keys[iH].pose, Easing = keys[iH].Easing }
+	if shift > 0 then
+		for i = iA, #keys do
+			out[i] = { t = keys[i].t + shift, pose = keys[i].pose, Easing = keys[i].Easing }
+		end
+	end
 	return out, k / dial
 end
 
@@ -715,6 +788,9 @@ end
 -- then the joint holds it). The rest of the shot maps linearly over [finish', last'], so speed 1 is jointTime exactly.
 -- T-078 `scaleDelay`: the start also divides by the speed (delay' = delay / speed, finish' = delay' + (finish - delay) /
 -- speed); `finishAt` overrides finish' (sampleKeys' chain tie-break, PoseMath.fastFinishes). Speed 1 is still jointTime.
+-- A-246 `untilT` (a key time after the contact): the speed-up ends there. Once the fast clock reaches `untilT` the joint
+-- holds that key until the shot's own clock `t` gets there, then runs on `t` (the whip is the contact, not the
+-- recovery: the unfold after it is paced with the rest of the body, PoseMath.paceUnfold).
 function PoseMath.jointTimeFast(
 	keys: { Key },
 	t: number,
@@ -723,8 +799,16 @@ function PoseMath.jointTimeFast(
 	contactT: number,
 	speed: number,
 	scaleDelay: boolean?,
-	finishAt: number?
+	finishAt: number?,
+	untilT: number?
 ): number
+	if untilT ~= nil then
+		local jt = PoseMath.jointTimeFast(keys, t, delay, finish, contactT, speed, scaleDelay, finishAt)
+		if jt >= untilT then
+			return math.max(untilT, math.min(t, keys[#keys].t))
+		end
+		return jt
+	end
 	if finish == nil or #keys < 2 or finish <= delay or speed == 1 then
 		return PoseMath.jointTime(keys, t, delay, finish)
 	end
@@ -790,7 +874,8 @@ local function jointClock(
 	ends: { [string]: number }?,
 	fast: { [string]: number }?,
 	fastScaleDelays: boolean?,
-	finishes: { [string]: number }?
+	finishes: { [string]: number }?,
+	fastUntil: number?
 ): number
 	local e = if ends then ends[name] or ends[groupOf[name] or name] else nil
 	local speed = if fast then fast[name] else nil
@@ -803,7 +888,8 @@ local function jointClock(
 			keys[2].t,
 			speed,
 			fastScaleDelays,
-			if finishes then finishes[name] else nil
+			if finishes then finishes[name] else nil,
+			fastUntil
 		)
 	end
 	return PoseMath.jointTime(keys, t, d, e)
@@ -818,17 +904,32 @@ function PoseMath.jointClock(
 	delays: { [string]: number }?,
 	ends: { [string]: number }?,
 	fast: { [string]: number }?,
-	fastScaleDelays: boolean?
+	fastScaleDelays: boolean?,
+	fastUntil: number?
 ): number
 	local d = if delays then delays[name] or delays[groupOf[name] or name] or 0 else 0
 	local finishes = if fast and fastScaleDelays
 		then PoseMath.fastFinishes(delays, ends, fast, PoseMath.FastTieFrame)
 		else nil
-	return jointClock(keys, t, name, d, ends, fast, fastScaleDelays, finishes)
+	return jointClock(keys, t, name, d, ends, fast, fastScaleDelays, finishes, fastUntil)
+end
+
+-- A-246: the time of the first key named `pose` (nil when the key isn't active), e.g. a def's FastUntil key.
+function PoseMath.keyTimeOf(keys: { NamedKey }, pose: string?): number?
+	if pose == nil then
+		return nil
+	end
+	for _, k in keys do
+		if k.pose == pose then
+			return k.t
+		end
+	end
+	return nil
 end
 
 -- T-077 `fast` (joint name -> speed): those joints use jointTimeFast with the contact at keys[2] (the first window's key).
 -- T-078 `fastScaleDelays`: their delays divide by the speed too, with fastFinishes' chain order.
+-- A-246 `fastUntil`: the key time where the fast joints' speed-up ends (PoseMath.jointTimeFast `untilT`).
 function PoseMath.sampleKeys(
 	keys: { Key },
 	t: number,
@@ -837,7 +938,8 @@ function PoseMath.sampleKeys(
 	ends: { [string]: number }?,
 	slerp: { [string]: boolean }?,
 	fast: { [string]: number }?,
-	fastScaleDelays: boolean?
+	fastScaleDelays: boolean?,
+	fastUntil: number?
 ): Pose
 	assert(#keys >= 1, "PoseMath.sampleKeys: no keys")
 	local names: { [string]: boolean } = {}
@@ -855,7 +957,7 @@ function PoseMath.sampleKeys(
 		if delays then
 			d = delays[name] or delays[groupOf[name] or name] or 0
 		end
-		local jt = jointClock(keys, t, name, d, ends, fast, fastScaleDelays, finishes)
+		local jt = jointClock(keys, t, name, d, ends, fast, fastScaleDelays, finishes, fastUntil)
 		local jp = sampleJoint(keys, name, jt, easing, slerp ~= nil and slerp[name] == true)
 		local offsetDelay = if delays and name == "Root" then delays.RootOffset else nil
 		if offsetDelay ~= nil then

@@ -256,7 +256,8 @@ local function sampleOneShot(shot: Shot, hold: Layer, now: number): Layer?
 			def.Ends,
 			def.Slerp,
 			fastSpeeds(def),
-			def.FastJointsScaleDelays
+			def.FastJointsScaleDelays,
+			PoseMath.keyTimeOf(keys, def.FastUntil)
 		)
 	if shot.pin then
 		pose = PoseMath.pinFeet(pose, shot.pin, PoseMath.pinWeight(keys, t, def.Easing)) -- T-181 part 3

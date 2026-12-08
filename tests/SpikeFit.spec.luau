@@ -50,11 +50,27 @@ local function fit(tLand: number)
 end
 
 -- R-228: fit, then pace the way out of the tuck (BodyAnimator.fitToAir; def seconds = real seconds here)
+local SETTLE: { PoseMath.Pose } = {}
+for _, name in SPIKE.FitToAir.Settle do
+	table.insert(SETTLE, POSES[name])
+end
 local TUCK_TURNS =
-	PoseMath.tuckTurns(POSES.SpikeAction, POSES.SpikeScrunch, POSES.SpikeTuckHold, POSES.SpikeFollow)
-local PACE_KEYS = { Tuck = SPIKE.FitToAir.Tuck, Hold = SPIKE.FitToAir.Hold, Unfold = SPIKE.FitToAir.Unfold }
+	PoseMath.tuckTurns(POSES.SpikeAction, POSES.SpikeScrunch, POSES.SpikeTuckHold, POSES.SpikeFollow, SETTLE)
+local PACE_KEYS = {
+	Tuck = SPIKE.FitToAir.Tuck,
+	Hold = SPIKE.FitToAir.Hold,
+	Unfold = SPIKE.FitToAir.Unfold,
+	After = SPIKE.FitToAir.After,
+}
 -- R-228 mutant switch: the old way out (no pacing, the shot's QuadOut on every segment)
 local unpaced = false
+-- A-246 mutant switch: R-228's legs-only pacing (legTurn, no settle into the hold)
+local legsOnly = false
+local function legTurns(k: number): (number, number, number)
+	local peak = PoseMath.exaggerate(POSES.SpikeAction, POSES.SpikeScrunch, k)
+	local hold = PoseMath.exaggerate(POSES.SpikeAction, POSES.SpikeTuckHold, k)
+	return PoseMath.legTurn(peak, hold), PoseMath.legTurn(hold, POSES.SpikeFollow), 0
+end
 local function paced(tLand: number, dial: number): ({ PoseMath.NamedKey }, number)
 	local keys, scale = fit(tLand)
 	if unpaced then
@@ -67,7 +83,7 @@ local function paced(tLand: number, dial: number): ({ PoseMath.NamedKey }, numbe
 	local out, pace = PoseMath.paceUnfold(
 		keys,
 		PACE_KEYS,
-		TUCK_TURNS,
+		if legsOnly then legTurns else TUCK_TURNS,
 		dial * scale,
 		Tune.get("Anim.SpikeUnfoldRate"),
 		1,
@@ -113,6 +129,8 @@ local function fastOf(): { [string]: number }
 	end
 	return out
 end
+-- A-246 mutant switch: the arm's fast clock runs past the tuck key (the T-078 timeline, FastUntil ignored)
+local fastPast = false
 local function sampleFull(
 	tLand: number,
 	dial: number,
@@ -144,7 +162,8 @@ local function sampleFull(
 		SPIKE.Ends,
 		SPIKE.Slerp,
 		fastOf(),
-		SPIKE.FastJointsScaleDelays
+		SPIKE.FastJointsScaleDelays,
+		if fastPast then nil else PoseMath.keyTimeOf(named, SPIKE.FastUntil)
 	),
 		named
 end
@@ -332,10 +351,13 @@ return function(test)
 		local sc = PoseMetrics.scrunch(rig, joints) :: any
 		return { Left = sc.Left.kneeIncluded, Right = sc.Right.kneeIncluded }, rig
 	end
-	local UNFOLD_BY, KNEE_OPEN, HOLD_TOL, FPS = 0.05, 150, 5, 60
+	-- A-246: HOLD_TOL was 5 (the knees on the hold at touchdown). The settle into the flight hold is paced now (<= 720
+	-- deg/s), so a tap lands part-way into it and the rest rides into the Landing one-shot (its "@from" is the drawn pose:
+	-- no snap). The knees' leftover stays within one 60-fps frame's 12 deg; every joint's leftover is printed.
+	local UNFOLD_BY, KNEE_OPEN, HOLD_TOL, FPS = 0.05, 150, PoseGuard.STEP_MAX, 60
 
 	test(
-		"A-157 tuck on (dial 1), live flight hold: a tap spike unfolds to knees >= 150 before touchdown - 0.05, lands within 5 deg of the hold, feet never below the floor",
+		"A-157 tuck on (dial 1), live flight hold: a tap spike unfolds to knees >= 150 before touchdown - 0.05, lands within 12 deg of the hold (A-246 settle), feet never below the floor",
 		function()
 			expect.equal(Config.Anim.SpikeScrunch, 1)
 			for _, h in { 7, 9 } do
@@ -363,7 +385,7 @@ return function(test)
 				for s, v in best do -- 1.
 					expect.truthy(v >= KNEE_OPEN, `h {h} {s}: most open knee {v} by touchdown - {UNFOLD_BY}`)
 				end
-				-- 2. at touchdown the knees are the hold's own (both with the drift on)
+				-- 2. at touchdown the knees are within HOLD_TOL of the hold's own (both with the drift on)
 				local pose, holdPose = liveFrame(h, tLand, tLand, holdFor(h))
 				local k, kh = knees(pose), knees(holdPose)
 				for _, s in { "Left", "Right" } do
@@ -372,6 +394,23 @@ return function(test)
 						`h {h} {s}: knee {k[s]} at touchdown vs the hold's {kh[s]}`
 					)
 				end
+				-- A-246: the leftover per joint at touchdown (the settle the Landing one-shot carries on from)
+				local parts: { string } = {}
+				for _, j in PoseMath.Joints do
+					local d = PoseGuard.jointStep(j, (pose :: any)[j], (holdPose :: any)[j])
+					if d >= 0.5 then
+						table.insert(parts, string.format("%s %.1f", j, d))
+					end
+				end
+				print(
+					string.format(
+						"[SpikeFit A-246] h %s leftover at touchdown (deg, drawn vs the hold): %s; knees %.1f / %.1f",
+						tostring(h),
+						table.concat(parts, ", "),
+						k.Left - kh.Left,
+						k.Right - kh.Right
+					)
+				)
 			end
 		end
 	)
@@ -382,14 +421,13 @@ return function(test)
 			for _, h in { 7, 9 } do
 				local w, c = floatOf(h)
 				local tLand = JumpMath.timeToLand(h, 0, G, w, c)
-				local live = knees((liveFrame(h, tLand, tLand, holdFor(h))))
-				local apex = knees((liveFrame(h, tLand, tLand, function()
-					return POSES.Airborne
-				end)))
+				-- A-246: the drawn pose at touchdown is mostly the unfold now (the settle is paced), so the row's hold
+				-- reading is its reference: the live falling hold's knees vs the apex hang's
+				local live, apex = knees(holdFor(h)(tLand)), knees(POSES.Airborne)
 				for _, s in { "Left", "Right" } do
 					expect.truthy(
 						math.abs(live[s] - apex[s]) >= 1,
-						`h {h} {s}: live {live[s]} vs Airborne hold {apex[s]}`
+						`h {h} {s}: live hold {live[s]} vs Airborne hold {apex[s]}`
 					)
 				end
 			end
@@ -590,7 +628,10 @@ return function(test)
 											SPIKE.Delays,
 											SPIKE.Ends,
 											fast,
-											SPIKE.FastJointsScaleDelays
+											SPIKE.FastJointsScaleDelays,
+											if fastPast
+												then nil
+												else PoseMath.keyTimeOf(named :: any, SPIKE.FastUntil)
 										)
 										local jb = PoseMath.jointClock(
 											named :: any,
@@ -599,7 +640,10 @@ return function(test)
 											SPIKE.Delays,
 											SPIKE.Ends,
 											fast,
-											SPIKE.FastJointsScaleDelays
+											SPIKE.FastJointsScaleDelays,
+											if fastPast
+												then nil
+												else PoseMath.keyTimeOf(named :: any, SPIKE.FastUntil)
 										)
 										if
 											not excuseOff
@@ -631,7 +675,7 @@ return function(test)
 		return worst, at, excused, worstEx
 	end
 
-	-- The upper body: its unfold out of the tuck hold is not paced yet (R-228 paced the legs only); Q-191 asks how.
+	-- The upper body (A-246 paces it: Spike.FastUntil + tuckTurns over every joint + the settle into the hold).
 	local UPPER = {
 		Waist = true,
 		LeftShoulder = true,
@@ -658,7 +702,7 @@ return function(test)
 			expect.truthy(worst <= ALL_RATE, `{worst} deg/s at {at}`)
 			-- the exception is in use (a stale FAST_SEGMENTS entry would excuse nothing and should go)
 			expect.truthy(ex > 0 and wex > ALL_RATE, "the wind-up / tuck still turns faster than 720 deg/s")
-			-- info until Q-191: the upper body outside the exception, per joint
+			-- info: any upper-body joint outside the exception over the bar (the A-246 row below asserts it)
 			for _, j in PoseMath.Joints do
 				if UPPER[j] then
 					local only: { [string]: boolean } = {}
@@ -667,7 +711,7 @@ return function(test)
 					end
 					local w, where = wholeSweep(only)
 					if w > ALL_RATE then
-						print(string.format("[SpikeFit A-243] info (Q-191): %s %.0f deg/s (%s)", j, w, where))
+						print(string.format("[SpikeFit A-243] info: %s %.0f deg/s (%s)", j, w, where))
 					end
 				end
 			end
@@ -683,10 +727,223 @@ return function(test)
 		expect.truthy((worst :: number) > 1500, "the tuck fling is > 1500 deg/s")
 	end)
 
-	test("A-243: the drawn spike's upper body <= 720 deg/s outside the exception", function()
+	-- A-246 (Q-191): every joint, the upper body included, <= 720 deg/s outside the exception, continuous (1/1200 s),
+	-- h 7 / 9 / 13 / 14.8; the worst per upper joint printed.
+	local function upperSweep(): (number, string, { string })
+		local parts: { string } = {}
+		for _, j in PoseMath.Joints do
+			if UPPER[j] then
+				local only: { [string]: boolean } = {}
+				for _, k in PoseMath.Joints do
+					only[k] = k ~= j
+				end
+				local w = wholeSweep(only)
+				table.insert(parts, string.format("%s %.0f", j, w))
+			end
+		end
 		local worst, at = wholeSweep()
-		expect.truthy(worst <= ALL_RATE, `{worst} deg/s at {at}`)
-	end, { pending = "R-228 upper body (Q-191)" })
+		return worst, at, parts
+	end
+
+	test(
+		"A-243 / A-246: the drawn spike's every joint (upper body too) <= 720 deg/s outside the exception",
+		function()
+			local worst, at, parts = upperSweep()
+			print(
+				string.format(
+					"[SpikeFit A-246] every joint: worst %.0f deg/s outside the exception (%s); upper: %s",
+					worst,
+					at,
+					table.concat(parts, ", ")
+				)
+			)
+			expect.truthy(worst <= ALL_RATE, `{worst} deg/s at {at}`)
+		end
+	)
+
+	test("A-246 mutation (a): the arm's fast clock past the tuck key fails the upper-body bar", function()
+		fastPast = true
+		local ok, worst, at = pcall(wholeSweep)
+		fastPast = false
+		assert(ok, worst)
+		print(
+			string.format(
+				"[SpikeFit A-246 mutant a] fast past the tuck: %.0f deg/s (%s)",
+				worst :: number,
+				at
+			)
+		)
+		expect.truthy((worst :: number) > ALL_RATE, `fast past the tuck {worst}`)
+	end)
+
+	test("A-246 mutation (b): legs-only tuckTurns (R-228's, no settle) fails the upper-body bar", function()
+		legsOnly = true
+		local ok, worst, at = pcall(wholeSweep)
+		legsOnly = false
+		assert(ok, worst)
+		print(
+			string.format("[SpikeFit A-246 mutant b] legs-only pacing: %.0f deg/s (%s)", worst :: number, at)
+		)
+		expect.truthy((worst :: number) > ALL_RATE, `legs-only {worst}`)
+	end)
+
+	-- A-246 fallback: what the paced settle leaves at touchdown rides into the Landing one-shot, whose "@from" is the drawn
+	-- pose (BodyAnimator.startOneShot: from = st.output), so nothing snaps. Its first key (Landing, 0.12 s, QuadOut) then
+	-- turns each joint by (drawn at touchdown -> Landing); printed with / without A-246 per joint (the bound QuadOut peak
+	-- 2 x turn / 0.12, delays ignored) so a change in the Landing's start shows.
+	test(
+		"A-246: the Landing one-shot's first key from the touchdown pose, with / without A-246 (printed)",
+		function()
+			local LAND = Config.Anim.OneShots.Landing
+			local land = POSES.Landing
+			local t1 = LAND.Keys[2].t
+			for _, h in { 7, 9, 13, 14.8 } do
+				local w, c = floatOf(h)
+				local tLand = JumpMath.timeToLand(h, 0, G, w, c)
+				local function drawn(): PoseMath.Pose
+					local drift =
+						PoseMath.flightDrift(JumpMath.airTime(h, G, w, c) / 2 + tLand, 0, 1, 1, DRIFT)
+					local pose = sampleFull(tLand, Config.Anim.SpikeScrunch, tLand, holdFor(h)(tLand))
+					return PoseMath.toeClear(PoseMath.addRaw(pose, drift), 1)
+				end
+				local now = drawn()
+				fastPast, legsOnly = true, true
+				local ok, old = pcall(drawn)
+				fastPast, legsOnly = false, false
+				assert(ok, old)
+				local worstNew, worstOld, parts = 0, 0, {}
+				for _, j in PoseMath.Joints do
+					local a = PoseGuard.jointStep(j, (now :: any)[j], (land :: any)[j]) * 2 / t1
+					local b = PoseGuard.jointStep(j, (old :: any)[j], (land :: any)[j]) * 2 / t1
+					worstNew, worstOld = math.max(worstNew, a), math.max(worstOld, b)
+					if math.abs(a - b) >= 25 then
+						table.insert(parts, string.format("%s %.0f (was %.0f)", j, a, b))
+					end
+				end
+				print(
+					string.format(
+						"[SpikeFit A-246] h %s Landing first key peak: worst %.0f deg/s (was %.0f); changed: %s",
+						tostring(h),
+						worstNew,
+						worstOld,
+						table.concat(parts, ", ")
+					)
+				)
+			end
+		end
+	)
+
+	test("A-246: jointTimeFast untilT / keyTimeOf / poseTurn / paceUnfold After rows + the wiring", function()
+		-- jointTimeFast: fast to the until key, hold it until the shot's clock gets there, then the shot's clock
+		local keys: { PoseMath.Key } = {
+			{ t = 0, pose = {} },
+			{ t = 0.1, pose = {} },
+			{ t = 0.2, pose = {} },
+			{ t = 0.5, pose = {} },
+		}
+		local function jt(t: number, untilT: number?): number
+			return PoseMath.jointTimeFast(keys, t, 0, 0.1, 0.1, 2.5, false, nil, untilT)
+		end
+		-- the fast clock: first window [0, 0.04], then 0.1 + (t - 0.04) / 0.22 x 0.4 (last' = 0.1 + 0.4 / 2.5 = 0.26), so
+		-- it reaches 0.2 at t = 0.095
+		for _, t in { 0, 0.02, 0.04, 0.09 } do
+			expect.near(jt(t, 0.2), jt(t, nil), 1e-12, `before the until key at {t}`)
+		end
+		expect.truthy(jt(0.09, nil) < 0.2 and jt(0.1, nil) > 0.2, "crosses between 0.09 and 0.1")
+		expect.near(jt(0.1, 0.2), 0.2, 1e-12, "held at the until key")
+		expect.near(jt(0.15, 0.2), 0.2, 1e-12, "held at the until key")
+		expect.near(jt(0.19, 0.2), 0.2, 1e-12, "held at the until key")
+		expect.near(jt(0.3, 0.2), 0.3, 1e-12, "the shot's clock after it")
+		expect.near(jt(0.7, 0.2), 0.5, 1e-12, "clamped at the last key")
+		expect.truthy(jt(0.3, nil) > 0.3, "without: still fast")
+		-- continuous through the hand-over (1/1200 s steps never jump more than the fast clock's own step)
+		local prev = jt(0, 0.2)
+		for i = 1, 600 do
+			local v = jt(i / 1200, 0.2)
+			expect.truthy(v >= prev - 1e-12 and v - prev <= 2.5 / 1200 + 1e-9, `step at {i / 1200}`)
+			prev = v
+		end
+		-- keyTimeOf
+		local named = { { t = 0, pose = "@from" }, { t = 0.17, pose = "SpikeScrunch" } }
+		expect.equal(PoseMath.keyTimeOf(named, "SpikeScrunch"), 0.17)
+		expect.equal(PoseMath.keyTimeOf(named, "Nope"), nil)
+		expect.equal(PoseMath.keyTimeOf(named, nil), nil)
+		-- poseTurn: >= legTurn, the whole turn of a non-leg joint, symmetric, 0 on itself
+		expect.near(PoseMath.poseTurn(POSES.SpikeFollow, POSES.SpikeFollow), 0, 1e-4) -- CFrame round trip
+		expect.truthy(
+			PoseMath.poseTurn(POSES.SpikeTuckHold, POSES.SpikeFollow)
+				>= PoseMath.legTurn(POSES.SpikeTuckHold, POSES.SpikeFollow) - 1e-9,
+			">= legTurn"
+		)
+		expect.near(
+			PoseMath.poseTurn({ LeftElbow = { pitch = 10 } }, { LeftElbow = { pitch = 50 } }),
+			40,
+			1e-4
+		)
+		expect.near(
+			PoseMath.poseTurn(POSES.SpikeFollow, POSES.FlightRise),
+			PoseMath.poseTurn(POSES.FlightRise, POSES.SpikeFollow),
+			1e-4
+		)
+		-- tuckTurns' settle: the farthest of the Settle poses, 0 without
+		local _, _, a = TUCK_TURNS(1)
+		local _, _, none =
+			PoseMath.tuckTurns(POSES.SpikeAction, POSES.SpikeScrunch, POSES.SpikeTuckHold, POSES.SpikeFollow)(
+				1
+			)
+		expect.equal(none, 0)
+		expect.near(a, PoseMath.poseTurn(POSES.SpikeFollow, POSES.FlightRise), 1e-9)
+		-- paceUnfold After: the authored keys at 690: the @hold key moves to unfold + settle / 690 (Linear), the unfold
+		-- key itself stays
+		local paced, pace = PoseMath.paceUnfold(SPIKE.Keys, PACE_KEYS, TUCK_TURNS, 1, 690, 1, SPIKE.Easing)
+		expect.equal(pace, 1)
+		local tU, tA = PoseMath.keyTimeOf(paced, "SpikeFollow"), PoseMath.keyTimeOf(paced, "@hold")
+		expect.near(tU :: number, 0.5, 1e-12)
+		expect.near(tA :: number, 0.5 + a / 690, 1e-9)
+		expect.truthy(a / 690 > 0.1, "the settle needs more than the authored 0.1 s")
+		-- without After: the @hold key stays
+		local plain = PoseMath.paceUnfold(
+			SPIKE.Keys,
+			{ Tuck = PACE_KEYS.Tuck, Hold = PACE_KEYS.Hold, Unfold = PACE_KEYS.Unfold },
+			TUCK_TURNS,
+			1,
+			690,
+			1,
+			SPIKE.Easing
+		)
+		expect.near(PoseMath.keyTimeOf(plain, "@hold") :: number, 0.6, 1e-12)
+		-- a non-monotonic need (A-246's scan): the largest dial that fits (0.7), not one a plain bisection lands on (0.1)
+		local bump = function(k: number): (number, number, number)
+			return 0, if k > 0.7 then 100 elseif k > 0.6 then 10 elseif k > 0.1 then 100 else 10, 0
+		end
+		local _, kb = PoseMath.paceUnfold(SPIKE.Keys, PACE_KEYS, bump, 1, 100, 1, SPIKE.Easing) -- span 0.33: 10 fits, 100 not
+		expect.truthy(kb > 0.69 and kb <= 0.7 + 1e-6, `bump dial {kb}`)
+		-- Config + wiring
+		expect.equal(SPIKE.FastUntil, "SpikeScrunch")
+		expect.equal(SPIKE.FitToAir.After, "@hold")
+		expect.equal(SPIKE.Keys[#SPIKE.Keys].pose, "@hold")
+		expect.equal(SPIKE.Keys[#SPIKE.Keys].Easing, "Linear")
+		local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+		expect.truthy(
+			string.find(src, "PoseMath.keyTimeOf(keys, def.FastUntil)", 1, true) ~= nil,
+			"sampleOneShot passes the FastUntil key time"
+		)
+		expect.truthy(
+			string.find(src, "After = fit.After", 1, true) ~= nil
+				and string.find(src, "POSES[fit.Unfold], settle)", 1, true) ~= nil,
+			"fitToAir paces the settle"
+		)
+		local bench = fs.readFile("tests/PoseBench.luau")
+		local sim = fs.readFile("tests/FlightSim.luau")
+		expect.truthy(
+			string.find(bench, "PoseMath.keyTimeOf(keys, def.FastUntil)", 1, true) ~= nil,
+			"PoseBench"
+		)
+		expect.truthy(
+			string.find(sim, "PoseMath.keyTimeOf(named, def.FastUntil)", 1, true) ~= nil,
+			"FlightSim"
+		)
+	end)
 
 	test("R-228 mutation: the old unfold (no pacing, QuadOut) turns the knees > 1500 deg/s", function()
 		unpaced = true
@@ -702,9 +959,19 @@ return function(test)
 		expect.near(PoseMath.easePeak("QuadOut"), 2, 0.01)
 		expect.near(PoseMath.easePeak("QuadIn"), 2, 0.01)
 		expect.near(PoseMath.legTurn(POSES.SpikeTuckHold, POSES.SpikeFollow), 110, 1e-9) -- knees -120 -> -10
-		local _, u0 = TUCK_TURNS(0)
-		local _, u1 = TUCK_TURNS(1)
-		expect.truthy(u0 < u1, "a smaller dial unfolds less")
+		-- A-246: tuckTurns is over every joint (poseTurn) now; the legs' own unfold still shrinks with the dial
+		local function legsU(k: number): number
+			return PoseMath.legTurn(
+				PoseMath.exaggerate(POSES.SpikeAction, POSES.SpikeTuckHold, k),
+				POSES.SpikeFollow
+			)
+		end
+		expect.truthy(legsU(0) < legsU(1), "a smaller dial unfolds the legs less")
+		for _, k in { 0, 0.5, 1 } do
+			local h, u = TUCK_TURNS(k)
+			expect.truthy(u >= legsU(k) - 1e-9, `every joint >= the legs at dial {k}`)
+			expect.truthy(h >= 0, "")
+		end
 		local function holdT(keys: { PoseMath.NamedKey }): number
 			for _, k in keys do
 				if k.pose == SPIKE.FitToAir.Hold then
