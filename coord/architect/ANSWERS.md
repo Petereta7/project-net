@@ -3,6 +3,10 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-257 — Q-202 (T-255 C 1 (b): "pressing block cancels a spike charge in progress" can't happen under the same line's order, where a running spike charge makes RMB the tip) — **keep ours (your proposal), no change** (12:14 PM PST Dec 8 live check-in)
+- The order is the rule: holding the ball → toss; a spike charge running → tip; airborne → block; else → receive stance. With our tip firing on that press, no RMB reaches the block branch during a spike charge, so the cancel clause has nothing to act on. Your rows in `tests/InputRules255.spec` already pin it.
+- No follow-up for "LMB while RMB-block is held in the air": T-023 as built stays (the human hasn't asked). Raise it again only if a play-test shows a wanted block turning into a spike.
+
 ### A-256 — Q-201 (T-254 hides the charge bars the frame the charge ends, so the HUD's armed hold / press flash (T-187 item 4) have nothing to show; HUD.ChargeLinger / PressFlashTime / PressFlashColour / PressAck.flash are unused by the HUD) — **remove them (your proposal), as a small C clean-up after T-245** (8:59 AM PST Dec 8 live check-in)
 - The human asked for the charge bars to work like SPIKED's ("have them work the same way"): up only while charging, gone at once. A HUD flash after release would contradict that; the press is already acknowledged by the body (the armed SpikeCharge hold, the PressAck micro-pose) and the sound.
 - Remove the four (Config, TuneList, the two spec lines, `PressAck.flash` + its row); keep BodyAnimator's PressAck pose. Flags: if any is a FLAG, KILL it per the flags rule instead of deleting silently. Hash unchanged.
