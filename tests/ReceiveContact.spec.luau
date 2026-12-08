@@ -1479,9 +1479,8 @@ return function(test)
 		end
 	)
 
-	test(
-		"row 24: the body layer moves the platform out to the ball (realised reach on the box points)",
-		function()
+	local function row24()
+		do
 			local box, size = TouchMath.receiveBox(ROOT, 1)
 			local sweet = ReceiveContact.sweetSpot(ROOT, P)
 			local h = size / 2 + Vector3.new(R, R, R)
@@ -1585,6 +1584,19 @@ return function(test)
 				)
 			)
 		end
+	end
+	test(
+		"row 24: the body layer moves the platform out to the ball (realised reach on the box points)",
+		row24
+	)
+	-- T-244 batch report, the live twin: the same grid on today's box (centre 0.55 ahead / 0.95 up, 3.9 thick). It fails
+	-- (Dec 8, unpinned: 243 points, within 0.15 arms only 2, with the body layer 14, mean gap 3.53 -> 2.48 = -29.7 %, the
+	-- bar >= 30 %): the box reaches further from the sweet spot than the layer's budget, so the body layer can't close it.
+	-- Q-198 (the receive body / nudge on today's box, A-249's re-measure); the twin goes live with that fix.
+	test(
+		"row 24: the body layer moves the platform out to the ball (realised reach on the box points) (live box)",
+		row24,
+		{ pending = "T-244 live box: Q-198" }
 	)
 
 	test(
@@ -2503,9 +2515,8 @@ return function(test)
 		return out
 	end
 
-	test(
-		"row 33 (T-202 item 7): the drawn ball's nudge around an armed receive, in the renderer's frame order",
-		function()
+	local function row33(uncoveredOf: (gap: Vector3) -> number, tag: string)
+		do
 			local lines = {}
 			local bad = {}
 			for _, fps in FPS do
@@ -2523,7 +2534,7 @@ return function(test)
 					check(d.peak <= P.CheatMax + 1e-6, `above CheatMax ({d.peak})`)
 					-- the touch frame: what CheatMax covers of the gap is closed (the rest is the budget's miss)
 					local left = (d.gap - d.before).Magnitude
-					local uncovered = math.max(d.gap.Magnitude - P.CheatMax, 0)
+					local uncovered = uncoveredOf(d.gap)
 					check(left <= uncovered + 0.1, `the touch frame leaves {left} of {d.gap.Magnitude}`)
 					check(
 						(d.after - d.before).Magnitude <= 1e-6,
@@ -2547,10 +2558,41 @@ return function(test)
 				end
 			end
 			print(
-				"[ReceiveContact] row 33 @ 60 (ball | the body's gap at the contact | nudge drawn on the touch frame | left):\n"
+				`[ReceiveContact] row 33{tag} @ 60 (ball | the body's gap at the contact | nudge drawn on the touch frame | left):\n`
 					.. table.concat(lines, "\n")
 			)
 			expect.truthy(#bad == 0, `{#bad} failed: ` .. table.concat(bad, "; "))
+		end
+	end
+	test(
+		"row 33 (T-202 item 7): the drawn ball's nudge around an armed receive, in the renderer's frame order",
+		function()
+			row33(function(gap: Vector3): number
+				return math.max(gap.Magnitude - P.CheatMax, 0)
+			end, "")
+		end
+	)
+	-- T-244 batch report, the live twin. On the thin slab the body's gap at the contact was small, so CheatMax covered
+	-- it along its own direction (uncovered = |gap| - CheatMax). On today's box the gaps are 0.74-2.49 and mostly
+	-- vertical, so the cheat's own rule, the vertical part first (ReceiveContact.cheat's capVertFirst), decides what it
+	-- covers. The twin's bar: the touch frame leaves at most the part a vertical-first cap of CheatMax can't cover (+ 0.1),
+	-- computed here, not with the module's helper. Every other check is the row's.
+	-- Mutant (by hand, Dec 8): nudgeStep drawing half the cheat (`cheat(...) * 0.5`) fails it.
+	local function uncoveredVertFirst(gap: Vector3): number
+		local cap = P.CheatMax
+		if gap.Magnitude <= cap then
+			return 0
+		end
+		local vy = math.clamp(gap.Y, -cap, cap)
+		local hz = Vector3.new(gap.X, 0, gap.Z)
+		local room = math.sqrt(math.max(cap * cap - vy * vy, 0))
+		local hs = if hz.Magnitude > 1e-9 then hz.Unit * math.min(hz.Magnitude, room) else Vector3.zero
+		return (gap - Vector3.new(hs.X, vy, hs.Z)).Magnitude
+	end
+	test(
+		"row 33 (T-202 item 7): the drawn ball's nudge around an armed receive, in the renderer's frame order (live box)",
+		function()
+			row33(uncoveredVertFirst, " (live box)")
 		end
 	)
 
@@ -4973,10 +5015,10 @@ return function(test)
 			expect.truthy(s2.from ~= nil, "eases (w changes)")
 		end)
 
-		test(
-			"row 55 (T-202 part 2d): arming at entry - 0.17 / - 0.28 keeps dw, dbw <= 1.5 x the unarmed step",
-			function()
+		local function row55()
+			do
 				local lines = {}
+				local bad = {}
 				local offBreaks = false
 				for _, fps in FPS do
 					for _, ball in Q156 do
@@ -4987,14 +5029,12 @@ return function(test)
 						local line = string.format("%3d %-17s unarmed %.3f / %.3f", fps, name, u.dw, u.dbw)
 						for _, lead in { 0.17, 0.28 } do
 							local a = easeRun(P, traj, fps, entry - lead)
-							expect.truthy(
-								a.dw <= 1.5 * u.dw + 1e-9,
-								`{name} @ {fps} lead {lead}: dw {a.dw} vs {u.dw}`
-							)
-							expect.truthy(
-								a.dbw <= 1.5 * u.dbw + 1e-9,
-								`{name} @ {fps} lead {lead}: dbw {a.dbw} vs {u.dbw}`
-							)
+							if not (a.dw <= 1.5 * u.dw + 1e-9) then
+								table.insert(bad, `{name} @ {fps} lead {lead}: dw {a.dw} vs {u.dw}`)
+							end
+							if not (a.dbw <= 1.5 * u.dbw + 1e-9) then
+								table.insert(bad, `{name} @ {fps} lead {lead}: dbw {a.dbw} vs {u.dbw}`)
+							end
 							local off = easeRun(withEase(0), traj, fps, entry - lead)
 							if lead == 0.17 and off.dw > 1.5 * u.dw then
 								offBreaks = true
@@ -5015,11 +5055,24 @@ return function(test)
 					"[row 55] fps ball | unarmed max dw / dbw | lead: armed dw / dbw (TcEase 0)\n"
 						.. table.concat(lines, "\n")
 				)
+				expect.truthy(#bad == 0, `{#bad} over 1.5 x: ` .. table.concat(bad, "; "))
 				expect.truthy(
 					offBreaks,
 					"with TcEase 0 the 0.17 arming breaks the bar (the row sees the pop)"
 				)
 			end
+		end
+		test(
+			"row 55 (T-202 part 2d): arming at entry - 0.17 / - 0.28 keeps dw, dbw <= 1.5 x the unarmed step",
+			row55
+		)
+		-- T-244 batch report, the live twin: the same balls on today's box. It fails (Dec 8, unpinned): the box entry is
+		-- 0.068 s before the closest approach on left-low (0.016 on the slab), so the arming's tc switch is ~4 x what TcEase
+		-- (0.067) was set for; left-low @ 30 lead 0.17: dw 0.441 vs the unarmed 0.244. Q-198; live with that fix.
+		test(
+			"row 55 (T-202 part 2d): arming at entry - 0.17 / - 0.28 keeps dw, dbw <= 1.5 x the unarmed step (live box)",
+			row55,
+			{ pending = "T-244 live box: Q-198" }
 		)
 
 		test(

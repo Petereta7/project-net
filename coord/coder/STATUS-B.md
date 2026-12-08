@@ -3936,3 +3936,29 @@ bfbf7249). The other 35 HitPre244 rows get their twins in the next slices (below
 - **After the push's rebase** (A's ae2e139 R-233: client pose code; A took Q-196 first, so mine is **Q-197**): `check_all` again **PASS: all 7
   checks** (514 s; 31 of 332 specs affected + cache).
 - **Next (B):** slice 2 of these twins (ReceiveContact 24 / 33 / 55, ReceiveRigidRows, MatchLog), then slice 3, then T-253 part B.
+
+### T-244 + T-246 + T-249 + T-247 part B — report commit, slice 2: ReceiveContact rows 24 / 33 / 55 twins, the receive look on the new box (Q-198) (Coder B)
+Tests only; **hash bfbf7249 unchanged** (no src change). Each pinned row was first run unpinned on today's Config, to tell "old scene" apart from
+"real change". **All three fail for real reasons, not stale scenes:** the receive body / nudge were sized for the thin slab.
+- **Row 33 (the drawn ball's nudge, renderer frame order) → live twin `(live box)`, passes.** Unpinned it failed 27 of 30 on one check:
+  "the touch frame leaves <= |gap| - CheatMax + 0.1". On the slab the gaps were 0.01-0.47 (one 1.26), so the cap acted along the gap. Now
+  they are 0.74-2.49 and mostly vertical, and `ReceiveContact.cheat` caps **vertical first** (`capVertFirst`). The twin's bar is what a
+  vertical-first cap of CheatMax leaves (computed in the spec, not with the module's helper) + 0.1. Every other check (no early draw,
+  <= CheatMax, no drop on the path swap, no growth, side gone by SideTime, back on the path by ReconcileTime) is unchanged. Mutant (by
+  hand): `nudgeStep` drawing half the cheat fails both rows. Probe: the touch fires one frame after the body's tc (0.917 vs 0.904 @ 60),
+  the nudge drawn is the full 0.5.
+- **Row 24 (body layer reach on the box points) → twin registered `pending = "T-244 live box: Q-198"`.** Live: 243 points, within 0.15
+  arms only 2 / body layer 14 (6 %) / + cheat 24; **mean gap 3.53 → 2.48 = −29.7 % (bar ≥ 30 %)**; skew fine. (Slab: 3.26 → 2.04.)
+- **Row 55 (arming keeps dw / dbw ≤ 1.5 × unarmed) → twin pending (same ID).** Live: the box entry is 0.050-0.068 s before the closest
+  approach (slab 0.016-0.019), so the tc switch is ~4 × what TcEase 0.067 covers: **dw 0.41-0.49 a frame at 30 fps** vs unarmed 0.24
+  (60: 0.19-0.29 vs 0.12; 144: 0.09-0.13 vs 0.05); 36 of 48 cells over. The row now collects every cell and prints the table before failing
+  (same bars) so the pending twin reports in full when it goes live.
+- **ReceiveRigidRows (run unpinned, 1311 s, for the next slice):** rows 70a / 70 replay T-206's logged contacts: 104 of 105 enter today's
+  box at the logged touch, and one 60 fps touch lands 0.034 s off. They need a re-recording on today's box. Row 73 (A-229) fails for real:
+  the high balls' arms turn 720 deg/s @ 30 vs 610-659 @ 60.
+- **Q-198** (lane A's call, with A-249 (b)): the receive's drawn ball sits 0.39-2.26 studs off the forearms at the touch, the arming pop,
+  row 73's fps split; proposals there. Client pose only; nothing here touches the ball.
+- **Studio owed (lane A):** unchanged (d6c2b35 list + Q-197's EARLY look); Q-198 is A-249 (b)'s re-measure made concrete.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (575 s; 24 of 333 specs affected + cache; `587 passed + 3268 cached + 4 pending = 3859`). WARN: TASKS header 29.8 KB (Architect).
+- **Next (B):** slice 3: ReceiveRigidRows 70a / 70 (re-record the contacts on today's box unless A-249 supplies them), MatchLog × 5,
+  then the rest of the 35 → T-253 part B.

@@ -2307,3 +2307,28 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   feedback-only change to `gradeTouch` / `predictGrade`, client = server, with rows and the hash unchanged. (c) **Scale `Feedback.Grade.*`
   by the box.** My pick is (a) until he says otherwise. (b) is small if he wants it.
 - **Until answered:** the twin checks parity and prints the grades; the pinned row stays on the thin slab.
+
+### Q-198 — On the human's T-244 box the receive's drawn body and ball miss by more than the slab's bars: contact gap 0.74-2.49 vs CheatMax 0.5, the arming tc switch 4 x bigger (a 0.44 weight step a frame at 30 fps), a 30 / 60 fps arm-speed split (Coder B, T-244 batch report slice 2)
+- **Measured (offline, live Config, Dec 8; the pinned rows still pass on the thin slab):**
+  1. **ReceiveContact row 33** (the Studio balls, the renderer's frame order): the body's gap between the platform and where the ball is at
+     the touch is **0.74-2.49** (centre-low 0.74 … wide-right-waist 2.49; on the slab 0.01-0.47, one 1.26). The nudge draws its whole
+     CheatMax 0.5 (vertical first) on the touch frame, so the drawn ball is still **0.39-2.26 studs off the forearms** at the touch. The
+     ball touches at the box entry, which is now up to ~2 studs above / ahead of the forearms. The live twin passes on the cheat's own
+     vertical-first cap; it's a design check, not the look.
+  2. **Row 24** (243 box points): the body layer closes 29.7 % of the mean gap (3.53 -> 2.48; bar >= 30 %), within 0.15 on 14 points
+     (6 %; arms only 2). The box now reaches further than the layer's budget.
+  3. **Row 55** (arming early): the box entry is 0.050-0.068 s before the closest approach (0.016-0.019 on the slab), so the tc switch at
+     arming is ~4 x what TcEase 0.067 was set for. The envelope weight steps **0.41-0.49 a frame at 30 fps** (unarmed 0.24), 0.19-0.29
+     at 60, 0.09-0.13 at 144: 36 of 48 cells over the 1.5 x bar.
+  4. **ReceiveRigidRows row 73** (A-229, FrameCap as 720 deg/s): the high balls' arms turn at 720 deg/s @ 30 vs 610-659 @ 60 on today's
+     box (same deg/s was the bar). Rows 70a / 70 replay T-206's logged contacts (recorded on the slab): 104 of 105 enter today's box at
+     their logged touch. They need a re-recording, not a fix.
+- **Whose:** client pose only (ReceiveContact / RigidDrive are T-202 / T-208 lane A code); no gameplay, hash bfbf7249 unaffected. This is
+  A-249 (b)'s re-measure "after T-244", made concrete offline.
+- **Proposed answer:** lane A, with A-249 (b)/(c): (1) + (2) the contact is now the box entry, so the body's design point (`tc` = box
+  entry, `frame`'s target) should sit where the ball enters, and the layer budget re-measured per axis on the real box faces (R-205 item 2's
+  "coverage on real contacts", now that the box moved); (3) TcEase scaled by the switch's size (e.g. E = clamp(k x |dtc|, 0.067, ~0.2))
+  or the arming envelope starting from the entry from the press on; (4) re-check after (1). Rows: my pending live twins (ReceiveContact
+  rows 24 / 55 `(live box)`, `pending = "T-244 live box: Q-198"`) go live in that commit. **B re-records T-206's contacts on today's box
+  for rows 70a / 70** in the next slice, unless you say A's Bots6 re-measure should supply them.
+- **Until answered:** the pinned rows stay on the thin slab; rows 24 / 55's twins are pending, row 33's is live.
