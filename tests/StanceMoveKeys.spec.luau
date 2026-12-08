@@ -22,7 +22,15 @@
 --   6. source: the movement speeds and jump heights pinned, and Config.Anim's poses / one-shots read only by pose code;
 --   7. mutation rows: the pre-T-212 values fail rows 1, 3, 4 and 5; a cue on our own side / any hold fails row 2; A-221:
 --      T-212's QuadOut 0.04 / 0.05 / 0.06, today's Ends under QuadOut and Linear with the hips at 0.12 fail row 5's step.
--- Mutations by hand (each seen failing, then reverted): see the STATUS-C entry for T-212 part C.
+--   8. (part A) our own press (entering Stance) plays SplitDrop: no hop (no sole over the hold's, 1/1200 s), a wider
+--      no-sink drop that loads the knees, <= 12 deg a frame at 30 / 60 / 144; never over a running split; rule 3 around
+--      the end of the opponent's split at -3 .. +3 frames;
+--   9. (part A) the opponent's SplitStep replacing a running SplitDrop at every drop frame: the replace frame draws what
+--      was on screen (Root move 0), every joint <= 12 deg a frame, the Root <= 1.25 x the split's own speed; mutant: no
+--      carry moves the Root >= 0.1 in the replace frame;
+--  10. (part A) source needles (splitOnContact defined + called live and in the replay, SplitStep started only there,
+--      pressShot / carryWeight used, splitT0 checkpointed, the old press cue gone) + AnimSource keeps a recorded p0.
+-- Mutations by hand (each seen failing, then reverted): see the STATUS-C entry for T-212 part C and STATUS-A's part A.
 
 local fs = require("@lune/fs")
 local Config = require("../src/shared/Config") :: any
@@ -698,4 +706,232 @@ return function(test: any)
 			expect.equal(SHOTS.ApproachTakeoff.Keys[2].Easing, "Linear")
 		end)
 	end
+
+	-- T-212 part A: the wiring (BodyAnimator: SplitStepCue.pressShot on a hold change, splitOnContact on the live
+	-- broadcast and the replay, the additive carry). Rows 8 - 11.
+	local DROP_T = SHOTS.SplitDrop.Keys[2].t
+	test("8. part A: our press plays the drop only (no hop), never over a running split", function()
+		local cases = {
+			{ "Stance", nil, "SplitDrop" },
+			{ "Stance", "BlockPress", "SplitDrop" },
+			{ "Stance", "SplitStep", nil },
+			{ "Stance", "SplitDrop", nil },
+			{ "Ready", nil, nil },
+			{ "Run", nil, nil },
+			{ "JumpCharge", nil, nil },
+			{ "SetReady", nil, nil },
+		}
+		for _, c in cases do
+			expect.equal(SplitStepCue.pressShot(c[1], c[2]), c[3], `pressShot({c[1]}, {tostring(c[2])})`)
+		end
+		expect.equal(SplitStepCue.pressShot(nil, nil), nil, "no hold")
+		local def = SHOTS.SplitDrop
+		expect.truthy(def.Additive == true, "SplitDrop is additive")
+		expect.near(def.Keys[#def.Keys].t, def.Duration, 1e-9)
+		for _, hold in { "Ready", "Stance" } do
+			local base = E(POSES[hold])
+			local b0 = body(base)
+			-- no hop: no sole rises over the hold's at any 1/1200 s of the shot
+			local rise = -math.huge
+			for i = 0, math.floor(def.Duration * 1200) do
+				local b = body(PoseMath.addRaw(base, sampleShot(def, {}, {}, i / 1200)))
+				rise = math.max(rise, b.soleL - b0.soleL, b.soleR - b0.soleR)
+			end
+			expect.truthy(rise <= 0.005, `{hold}: the drop lifts a sole {fmt(rise)} (no hop)`)
+			local down = body(PoseMath.addRaw(base, sampleShot(def, {}, {}, DROP_T)))
+			expect.truthy(
+				down.feet > b0.feet + 0.05,
+				`{hold}: drop feet {fmt(down.feet)} on {fmt(b0.feet)} (wider)`
+			)
+			expect.truthy(
+				down.soleL >= math.min(b0.soleL, 0) - 0.02 and down.soleR >= math.min(b0.soleR, 0) - 0.02,
+				`{hold}: drop soles {fmt(down.soleL)} / {fmt(down.soleR)} (no added sink)`
+			)
+			expect.truthy(down.kneeAngle < b0.kneeAngle, `{hold}: the drop loads the knees`)
+			for _, fps in FPS do
+				local prev = base
+				local worst = 0
+				for f = 1, math.ceil(def.Duration * fps) do
+					local pose =
+						PoseMath.addRaw(base, sampleShot(def, {}, {}, math.min(f / fps, def.Duration)))
+					worst = math.max(worst, (PoseGuard.maxStep(prev, pose)))
+					prev = pose
+				end
+				expect.truthy(
+					worst <= PoseGuard.STEP_MAX,
+					`{hold} drop at {fps} fps: {fmt(worst)} deg a frame`
+				)
+			end
+			print(
+				`  [T-212 A drop over {hold}] lift {fmt(rise)}, feet {fmt(b0.feet)} -> {fmt(down.feet)}, soles {fmt(
+					down.soleL
+				)} / {fmt(down.soleR)}`
+			)
+		end
+		-- rule 3: a press -3 .. +3 frames around the end of the opponent's split step: the drop from the first frame
+		-- the split no longer plays (BodyAnimator: the shot plays while its clock < the last key), never before
+		local split = SHOTS.SplitStep
+		for _, fps in FPS do
+			local endF = math.ceil(split.Duration * fps - 1e-9)
+			for d = -3, 3 do
+				local t = (endF + d) / fps
+				local running = if t < split.Keys[#split.Keys].t then "SplitStep" else nil
+				local want = if d >= 0 then "SplitDrop" else nil
+				expect.equal(
+					SplitStepCue.pressShot("Stance", running),
+					want,
+					`{fps} fps, frame {d} around the end`
+				)
+			end
+		end
+	end)
+
+	-- Row 9: the drawn additive when the opponent's SplitStep replaces a running SplitDrop at drop frame k: the new
+	-- shot from @zero + the drop's last drawn delta x carryWeight (BodyAnimator's additive path). `carry` false = the
+	-- mutant (the replaced delta dropped at once).
+	local function replaceRun(base: Pose, fps: number, k: number, carry: boolean): (number, number, number)
+		local dt = 1 / fps
+		local drop, split = SHOTS.SplitDrop, SHOTS.SplitStep
+		local fade = split.Keys[2].t
+		local prev = PoseMath.addRaw(base, sampleShot(drop, {}, {}, (k - 1) * dt))
+		local last = sampleShot(drop, {}, {}, (k - 1) * dt)
+		local worstAngle, worstY, switchY = 0, 0, 0
+		for f = 0, math.ceil(split.Duration * fps) do
+			local t = f * dt
+			local d = sampleShot(split, {}, {}, math.min(t, split.Duration))
+			if carry then
+				d = PoseMath.addRaw(d, PoseMath.scale(last, SplitStepCue.carryWeight(t, fade)))
+			end
+			local pose = PoseMath.addRaw(base, d)
+			worstAngle = math.max(worstAngle, (PoseGuard.maxStep(prev, pose)))
+			local y0 = if prev.Root and prev.Root.offset then prev.Root.offset.Y else 0
+			local y1 = if pose.Root and pose.Root.offset then pose.Root.offset.Y else 0
+			worstY = math.max(worstY, math.abs(y1 - y0) / dt)
+			if f == 0 then
+				switchY = math.abs(y1 - y0) -- the replace frame's Root move (studs)
+			end
+			prev = pose
+		end
+		return worstAngle, worstY, switchY
+	end
+	-- the split's own Root speed (from rest), the bar's unit
+	local function ownRootSpeed(base: Pose, fps: number): number
+		local split = SHOTS.SplitStep
+		local prev, worst = base, 0
+		for f = 1, math.ceil(split.Duration * fps) do
+			local pose = PoseMath.addRaw(base, sampleShot(split, {}, {}, math.min(f / fps, split.Duration)))
+			local y0 = if prev.Root and prev.Root.offset then prev.Root.offset.Y else 0
+			local y1 = if pose.Root and pose.Root.offset then pose.Root.offset.Y else 0
+			worst = math.max(worst, math.abs(y1 - y0) * fps)
+			prev = pose
+		end
+		return worst
+	end
+
+	test(
+		"9. part A: the opponent's split over a running drop carries the drop out (no snap) at 30 / 60 / 144",
+		function()
+			expect.near(SplitStepCue.carryWeight(0, 0.07), 1, 1e-9)
+			expect.near(SplitStepCue.carryWeight(0.035, 0.07), 0.5, 1e-9)
+			expect.near(SplitStepCue.carryWeight(0.07, 0.07), 0, 1e-9)
+			expect.near(SplitStepCue.carryWeight(1, 0.07), 0, 1e-9)
+			expect.near(SplitStepCue.carryWeight(0.01, 0), 0, 1e-9)
+			expect.near(SplitStepCue.carryWeight(0 / 0, 0.07), 0, 1e-9)
+			for _, hold in { "Ready", "Stance" } do
+				local base = E(POSES[hold])
+				for _, fps in FPS do
+					local own = ownRootSpeed(base, fps)
+					local bar = 1.25 * own -- the carry's fade and the split's rise together stay at the split's own speed
+					local wA, wY, wS = 0, 0, 0
+					for k = 1, math.ceil(SHOTS.SplitDrop.Duration * fps) do
+						local a, y, sw = replaceRun(base, fps, k, true)
+						wA, wY, wS = math.max(wA, a), math.max(wY, y), math.max(wS, sw)
+					end
+					expect.truthy(wA <= PoseGuard.STEP_MAX, `{hold} {fps} fps: {fmt(wA)} deg a frame`)
+					expect.truthy(wY <= bar, `{hold} {fps} fps: Root {fmt(wY)} studs/s (bar {fmt(bar)})`)
+					-- the replace frame draws what was on screen (the carry at weight 1 over the split's @zero)
+					expect.truthy(wS <= 1e-9, `{hold} {fps} fps: the replace frame moves the Root {fmt(wS)}`)
+					-- mutant: without the carry the replaced drop vanishes in one frame (at its deepest frame)
+					local deepest = math.round(DROP_T * fps) + 1
+					local _, _, mS = replaceRun(base, fps, deepest, false)
+					expect.truthy(
+						mS >= 0.1,
+						`{hold} {fps} fps mutant (no carry): the replace frame moves the Root {fmt(mS)}`
+					)
+					print(
+						`  [T-212 A carry over {hold} @{fps}] worst {fmt(wA)} deg, Root {fmt(wY)} studs/s (own {fmt(
+							own
+						)}, bar {fmt(bar)}); replace frame {fmt(wS)}, no carry {fmt(mS)}`
+					)
+				end
+			end
+		end
+	)
+
+	test(
+		"10. part A: the wiring in BodyAnimator / AnimSource (source needles) and the recorded payload's p0",
+		function()
+			local src = fs.readFile("src/client/Controllers/BodyAnimator.luau")
+			local function count(needle: string): number
+				local n, at = 0, 1
+				while true do
+					local i = string.find(src, needle, at, true)
+					if not i then
+						return n
+					end
+					n += 1
+					at = i + #needle
+				end
+			end
+			expect.equal(
+				count("splitOnContact("),
+				3,
+				"splitOnContact: the definition + the live broadcast + the replay"
+			)
+			expect.equal(
+				count('startOneShot(st, "SplitStep")'),
+				1,
+				"SplitStep starts only from splitOnContact"
+			)
+			expect.equal(
+				count("SplitStepCue.pressShot(name, "),
+				1,
+				"the press goes through pressShot on the new hold"
+			)
+			expect.equal(count("startOneShot(st, press)"), 1, "and pressShot's answer is what starts")
+			expect.equal(
+				count("SplitStepCue.carryWeight("),
+				2,
+				"the carry in the additive path + additiveLive"
+			)
+			expect.equal(count('"splitT0", -- T-212 part A'), 1, "splitT0 is a checkpoint field")
+			expect.truthy(
+				string.find(src, 'elseif name == "Stance" then\n\t\t\tstartOneShot(st, "SplitStep")', 1, true)
+					== nil,
+				"the old press cue is gone"
+			)
+			local AnimSource = require("../src/shared/AnimSource")
+			local ReplayTrack = require("../src/shared/ReplayTrack")
+			local data = ReplayTrack.encodeData({
+				kind = "Spike",
+				toucher = 7,
+				t0 = 12.5,
+				p0 = { 0.2, 9, 3 },
+				v0 = { 0, 30, 0 },
+			})
+			local p = AnimSource.touchPayload(data)
+			expect.truthy(p ~= nil and p.p0 ~= nil, "p0 recorded")
+			local got = (p :: any).p0 :: Vector3
+			expect.near((got - Vector3.new(0.2, 9, 3)).Magnitude, 0, 1e-6)
+			-- a vertical v0 falls back to p0: the recorded payload names the same side as the live one
+			expect.equal(
+				SplitStepCue.fromPayload(p :: any, Vector3.new(-12, 3, 0), "Ready", false, nil),
+				true
+			)
+			expect.equal(
+				SplitStepCue.fromPayload(p :: any, Vector3.new(12, 3, 0), "Ready", false, nil),
+				false
+			)
+		end
+	)
 end

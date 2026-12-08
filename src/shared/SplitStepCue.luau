@@ -62,6 +62,32 @@ function SplitStepCue.shouldFire(
 	return lastT0 == nil or t0 ~= lastT0
 end
 
+-- T-212 part A (audit §3: "keep the press cue only as the drop (no hop)"): the split shots, and what our own press plays.
+SplitStepCue.SHOTS = table.freeze({ SplitStep = true, SplitDrop = true })
+
+-- The additive one-shot to start when the hold changes to `newHold` (`running` = the additive one-shot playing now, nil
+-- = none): entering Stance (the bump press) plays the drop only, and nothing while a split shot already plays (its
+-- drop is in it). Every other hold change plays nothing.
+function SplitStepCue.pressShot(newHold: string?, running: string?): string?
+	if newHold ~= "Stance" then
+		return nil
+	end
+	if running ~= nil and SplitStepCue.SHOTS[running] == true then
+		return nil
+	end
+	return "SplitDrop"
+end
+
+-- T-212 part A: a new additive one-shot that replaces a running one starts from @zero, so the replaced one's last
+-- drawn delta fades out under it instead of vanishing in one frame: its weight `age` seconds into the new shot, 1 -> 0
+-- linearly over `fade` (the new shot's first key). 0 when there is nothing to fade.
+function SplitStepCue.carryWeight(age: number, fade: number): number
+	if not (fade > 0) or age ~= age then
+		return 0
+	end
+	return 1 - math.clamp(age / fade, 0, 1)
+end
+
 function SplitStepCue.attackSide(p0: Vector3, v0: Vector3?): string
 	if v0 ~= nil and v0.X > 0 then
 		return "A"

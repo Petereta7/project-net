@@ -93,6 +93,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local PoseGuard = require(ReplicatedStorage.Shared.PoseGuard)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
 local RunCycle = require(ReplicatedStorage.Shared.RunCycle)
+local SplitStepCue = require(ReplicatedStorage.Shared.SplitStepCue)
 local RunSmear = require(ReplicatedStorage.Shared.RunSmear)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
@@ -175,6 +176,11 @@ type OneShot = {
 	recoilOn: number?, -- T-202 part 2c item 8: the recoil's onset on the shot clock (ReceiveRecoil.onset), set on the touch's frame
 	pre: number?, -- T-202 part 2c item 6: pre-started for our armed receive's contact at this live time (nil = started on a touch)
 	preTraj: Trajectory.Trajectory?, -- R-212: the drawn trajectory the pre-start was timed on (a new one drops the shot)
+	-- T-212 part A (additive shots): the replaced additive's last drawn delta, faded out over `carryFade` s
+	-- (SplitStepCue.carryWeight), and this shot's own last drawn delta (with its carry) for the next one to fade
+	carry: Pose?,
+	carryFade: number?,
+	lastDelta: Pose?,
 }
 -- T-202 part 2b: the receive body layer's inputs, kept between frames (held through the touch while it lets go).
 type RcBody = {
@@ -205,6 +211,7 @@ type CharState = {
 	drawn: { [string]: CFrame }, -- T-211 part A (Q-189): each leg joint as drawn last frame (ours or the Animator's)
 	animBase: { [string]: CFrame? }, -- R-024: the Animator's value last seen per joint (PoseMath.transformBase)
 	holdName: string,
+	splitT0: number?, -- T-212 part A: the t0 of the opponent contact that last started a split step (SplitStepCue)
 	hold: Layer,
 	holdFrom: Layer,
 	holdMemo: PoseMath.LerpMemo, -- T-139 step 2 (c): the finished hold blend is reused, not rebuilt each frame
@@ -831,6 +838,12 @@ local function startOneShot(
 		st.reachHit = { at = shot.start, mode = reachMode, w0 = st.reachW, pos = nil }
 	end
 	if def.Additive then
+		-- T-212 part A: a running additive's last drawn delta fades out under this one (starts at @zero): no snap
+		local running = st.additive
+		if running and running.lastDelta then
+			shot.carry = running.lastDelta
+			shot.carryFade = if def.Keys[2] then def.Keys[2].t else def.Duration
+		end
 		st.additive = shot
 	else
 		st.oneShot = shot
@@ -1218,6 +1231,18 @@ function sampleOneShot(shot: OneShot, hold: Layer, now: number): Layer?
 		pose = pin(pose)
 	end
 	return { pose = pose, w = w, legW = legW, recoilArms = recoilArms }
+end
+
+-- T-212 part A: the additive one-shot still plays at `now` (its own keys, or what is left of its carry)
+local function additiveLive(st: CharState, now: number): boolean
+	local add = st.additive
+	if not add then
+		return false
+	end
+	if sampleOneShot(add, st.hold, now) ~= nil then
+		return true
+	end
+	return add.carry ~= nil and SplitStepCue.carryWeight(now - add.start, add.carryFade or 0) > 0
 end
 
 -- T-109 part 2: the whole-body block lean on the Root joint (TouchMath.blockLeanRootPre: a roll about the facing axis,
@@ -2433,8 +2458,13 @@ local function stepCharacter(
 			-- the dip's first frame already uses the approach flag
 			name, target, cocking =
 				holdTarget(st, netPose, charge, airborne, ballPos, speed, now, isLocal, velocity.Y)
-		elseif name == "Stance" then
-			startOneShot(st, "SplitStep")
+		end
+		-- T-212 part A (audit §3): our own bump press (entering Stance) drops the weight only (SplitDrop); the hop +
+		-- drop plays on the opponent's contact (splitOnContact). Nothing while a split shot still plays.
+		local press =
+			SplitStepCue.pressShot(name, if additiveLive(st, now) then (st.additive :: OneShot).name else nil)
+		if press then
+			startOneShot(st, press)
 		end
 		if name == "Dive" then
 			st.oneShot = nil -- the dive owns the body
@@ -2590,8 +2620,16 @@ local function stepCharacter(
 	local add = st.additive
 	if add then
 		local delta = sampleOneShot(add, hold, now)
-		if delta then
-			out = { pose = PoseMath.addRaw(out.pose, delta.pose), w = out.w, legW = out.legW }
+		-- T-212 part A: plus what is left of the additive it replaced (SplitStepCue.carryWeight)
+		local carry = add.carry
+		local carryW = if carry then SplitStepCue.carryWeight(now - add.start, add.carryFade or 0) else 0
+		if delta or carryW > 0 then
+			local d: Pose = if delta then delta.pose else {}
+			if carry and carryW > 0 then
+				d = PoseMath.addRaw(d, PoseMath.scale(carry, carryW))
+			end
+			add.lastDelta = d
+			out = { pose = PoseMath.addRaw(out.pose, d), w = out.w, legW = out.legW }
 		else
 			st.additive = nil
 		end
@@ -2862,6 +2900,19 @@ local function touchHold(kind: string, speed: number, viewer: FeedbackMath.Viewe
 	return if tier then tier.holdFrames else 0
 end
 
+-- T-212 part A (audit §3): an opponent's Spike / Serve contact starts the split step on every drawn character on the
+-- other half that stands in Ready / Stance on the floor, once per contact (SplitStepCue.fromPayload). The live
+-- broadcast and the replay both call it on the frame the touch arrives, before the rigs step.
+local function splitOnContact(payload: { [string]: any }, list: { CharState })
+	for _, st in list do
+		local root = st.source:rootCFrame().Position
+		if SplitStepCue.fromPayload(payload, root, st.holdName, st.source:airborne(), st.splitT0) then
+			st.splitT0 = payload.t0
+			startOneShot(st, "SplitStep")
+		end
+	end
+end
+
 local function playTouch(
 	payload: AnimSource.TouchPayload,
 	resolve: (userId: number) -> CharState?,
@@ -3092,7 +3143,16 @@ end
 
 -- A live touch broadcast: other players' / bots' contact one-shots (ours already played from PoseEvent).
 local function onTrajectory(payload: Types.BallTrajectoryPayload?)
-	if not payload or payload.toucher == nil then
+	if not payload then
+		return
+	end
+	-- T-212 part A: the split step on the opponent's contact (every drawn character, ours included)
+	local drawnList: { CharState } = {}
+	for _, st in states do
+		table.insert(drawnList, st)
+	end
+	splitOnContact({ kind = payload.kind, p0 = payload.p0, v0 = payload.v0, t0 = payload.t0 }, drawnList)
+	if payload.toucher == nil then
 		return
 	end
 	local character = player.Character
@@ -3131,6 +3191,7 @@ local CHECKPOINT_FIELDS = {
 	"drawn", -- T-211 part A: CFrames by joint, set in place each frame (copied)
 	"animBase",
 	"holdName",
+	"splitT0", -- T-212 part A: a number
 	"hold",
 	"holdFrom",
 	"holdSwitch",
@@ -3319,8 +3380,16 @@ local function replayFrame(r: Replay, k: number)
 		local a, b = r.ballAt(k - 2), r.ballAt(k - 1)
 		incoming = if a and b then (b - a).Magnitude / (prev.gameT - before2.gameT) else nil
 	end
-	for _, p in r.index.touchesAt[k] or ({} :: { AnimSource.TouchPayload }) do
-		playTouch(p, replayState, nil, nil, p.incoming or incoming)
+	local touches = r.index.touchesAt[k] or ({} :: { AnimSource.TouchPayload })
+	if #touches > 0 then
+		local rigStates: { CharState } = {}
+		for _, rig in r.rigs do
+			table.insert(rigStates, rig.st)
+		end
+		for _, p in touches do
+			splitOnContact({ kind = p.kind, p0 = p.p0, v0 = p.v0, t0 = p.t0 }, rigStates) -- T-212 part A, as live
+			playTouch(p, replayState, nil, nil, p.incoming or incoming)
+		end
 	end
 	if dt <= 1e-6 then
 		return

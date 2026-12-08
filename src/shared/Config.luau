@@ -3592,6 +3592,19 @@ local Config = {
 					{ t = 0.2, pose = "@zero" },
 				},
 			},
+			-- T-212 part A (audit §3: "keep the press cue only as the drop (no hop)"): our own bump press (entering
+			-- Stance) drops the weight only; the hop + drop (SplitStep) plays on the opponent's Spike / Serve contact
+			-- (shared/SplitStepCue). Down by 0.08, back by 0.20.
+			SplitDrop = {
+				Duration = 0.2,
+				Easing = "QuadInOut",
+				Additive = true,
+				Keys = {
+					{ t = 0, pose = "@zero" },
+					{ t = 0.08, pose = "SplitDown" },
+					{ t = 0.2, pose = "@zero" },
+				},
+			},
 			Spike = {
 				-- T-071: contact 0.10 -> scrunch peak 0.25, held to 0.35 -> unfolded (SpikeFollow) by 0.50 -> the airborne hold
 				-- at 0.60 (was 0.5 with SpikeFollow at 0.30). A touchdown starts the Landing one-shot over this as before.

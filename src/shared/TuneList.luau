@@ -617,6 +617,7 @@ for _, name in
 		"ApproachTakeoff",
 		"Landing",
 		"SplitStep",
+		"SplitDrop", -- T-212 part A
 		"Spike",
 		"Feint",
 		"BlockTakeoff",

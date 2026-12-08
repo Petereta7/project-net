@@ -9557,3 +9557,64 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   here: this commit changes no sim input).
 - **Next (A):** Q-191's fix when answered; T-211 part A's remaining captures -> the Bots6 reach re-measure (A-231 (a)) -> R-223
   item 4. R-231's live switch check is still owed (not run in the flip session).
+
+### R-231 — BLOCKED (Studio is in the human's own Play session; the live check is still owed) (Coder A)
+- **Pick:** A's order (8:50 PM line): T-202's 2-client strip needs the human and a second client (not arranged by this loop); next
+  R-231's live check. Claim ee6e194.
+- **Session start:** test spike in Edit, `sync_stamp --deep` stamp `ee6e194e...-20261208T055427Z`; the stamp + Config / FloorGuard /
+  HitStop / JointWriter / PoseMath / TuneList / BodyAnimator match (length + FNV-1a). Play Solo started, input lock ON, ShiftLock off.
+- **What happened:** between my lock call and my first run, **the human restarted Play himself** (console: a second "Server ready", then
+  "Hitbox editor open (Receive)" and his `Tune Receive.BoxSize.Thickness` / `BoxUp` / `BoxForward` edits). My lock / ShiftLock were in the
+  old session; my one recorded run (`a1`: a teleport to (0, 3, -56), Sprint + Jump 0.5 s injected, MoveTo) ran on **his** character while the
+  hitbox editor had it anchored, so nothing moved. As soon as I saw it I cancelled the MoveTo, released Sprint / Jump and stopped using
+  Studio; I didn't stop his Play. Told him in HUMAN.md.
+- **One useful number from that run (anchored, no run, a standing JumpCharge):** the left sole settled at **-0.076** and the right at
+  **-0.171** (floor top -0.05), with no catch-up at all. That is the same band R-231 quotes for the live switch (left -0.06 .. -0.10, right
+  -0.14 .. -0.17). Offline (ApproachCatchUp row 2) the left sole stays >= rest - 0.02 and the right sits at rest - 0.09 .. -0.12 (the
+  heel plant, by design). So my working read is that the live gap is mostly **where the rest sole sits against the floor top**, not the
+  catch-up. FloorGuard's floor is the rig's rest sole, and R-231 measures against the floor part's top. The re-run settles it. One
+  standing sample isn't enough to close anything.
+- **Plan for the re-run (when Studio is free):** record leg rates in `RunService.PreSimulation` with its own `dt` (BodyAnimator's clock;
+  the 715-737 deg/s came from RenderStep's dt), the rest sole standing still (all Transforms identity vs the floor top), and per frame
+  each sole against the floor top **and** against FloorGuard's want (min(rest, the charge pose's own) - 0.02), at 3 run phases; then the
+  captured-frame row + mutant R-231 asks for, and the Root rise rate if the bob shows in the gameplay camera strip.
+- **Code:** none. **Hash:** n/a.
+
+### T-212 part A — IN CODE: the split step plays on the opponent's Spike / Serve contact; our own bump press drops the weight only (Coder A)
+- **Pick:** A's order: R-231 blocked on Studio; T-211 part A's captures and the Bots6 re-measure need Studio too, so the next item that
+  can be coded offline is T-212 part A (items 3-5's wiring; C's part C has the keys + `SplitStepCue`; items 1-2 still paused by T-215).
+  Claim ccec8f3.
+- **Code (client pose only):**
+  - `SplitStepCue.pressShot(newHold, running)`: entering Stance (the bump press) plays **`SplitDrop`** (the drop, no hop: the audit's
+    "keep the press cue only as the drop"), nothing while a split shot still plays; `SplitStepCue.carryWeight(age, fade)`.
+  - `Config.Anim.OneShots.SplitDrop` (additive, 0.20 s, @zero -> SplitDown at 0.08 -> @zero, QuadInOut) + its TuneList duration.
+  - `BodyAnimator`: `splitOnContact(payload, states)` runs `SplitStepCue.fromPayload` for **every drawn character** (ours too) and starts
+    `SplitStep` once per contact (`st.splitT0`, checkpointed). It's called from the live `BallTrajectory` handler (before its toucher check)
+    and from `replayFrame` for each recorded touch (the replay matches live), on the frame the touch arrives. The old `elseif name ==
+    "Stance" then startOneShot(st, "SplitStep")` is gone; the hold change asks `pressShot` (`additiveLive`: the running additive still
+    plays at `now`).
+  - **The additive carry:** a new additive shot that replaces a running one (the opponent's split over our drop) starts from `@zero`, so
+    the replaced shot's last drawn delta (`lastDelta`) fades out under it over the new shot's first key (`carry`, `carryFade`). Without
+    it the drop's -0.12 Root vanished in one frame.
+  - `AnimSource.touchPayload` keeps the recorded `p0` (`attackSide`'s fallback for a vertical v0), so a replay picks the same side as live.
+- **Rows (`tests/StanceMoveKeys.spec`, new 8-10; header updated):**
+  - 8: the `pressShot` table (Stance +/- running split / BlockPress, other holds); SplitDrop over Ready / Stance: no sole above the
+    hold's at any 1/1200 s (lift **0.000**), feet 2.131 -> **2.361** / 2.294 -> **2.555**, no added sink, knees loaded, <= 12 deg a frame
+    at 30 / 60 / 144; rule 3: a press -3 .. +3 frames around the end of the opponent's split gives the drop from frame 0 on, never before.
+  - 9: the opponent's split replacing the drop at **every** drop frame at 30 / 60 / 144 over Ready / Stance: the replace frame moves the
+    Root **0.000** (no carry: **0.113 / 0.120 / 0.120**), worst joint 7.96 / 6.42 / 3.48 deg a frame, the Root <= 1.25 x the split's own
+    speed (it equals it: 2.99 / 4.82 / 6.27 studs/s); `carryWeight`'s edges (0, half, end, fade 0, NaN).
+  - 10: source needles (splitOnContact defined + live + replay, `SplitStep` started only there, `pressShot(name, ...)` -> `startOneShot(st,
+    press)`, `carryWeight` in both places, `splitT0` checkpointed, the old press cue gone) + a recorded payload's `p0` decoded and
+    `fromPayload` on it naming the right side.
+  - Hand mutations, each failed its row and was restored: (m2) `pressShot` ignores a running split -> row 8; (m3) `carryWeight` 0 -> row 9;
+    (m4) no replay `splitOnContact` -> row 10; (m5) the press starts `"SplitDrop"` without asking `pressShot` -> row 10. (My first m5
+    attempt didn't match stylua's line wrap, so it never ran. Re-done on the formatted text.)
+- **Hash:** **1cb2ec23 unchanged** (`default_hash --record`, inputs 401aa4604c72).
+- **Checks:** `[check_all] PASS: all 7 checks (2094 s; step 4 local; cache + affected full)`; `test_all: PASS 3645 passed + 149 cached +
+  0 unaffected + 3 pending = the plain count (3797)`. WARN: the TASKS header is 20.3 KB (the Architect's file). The rebase before the push
+  brought only coord / docs commits (no re-run).
+- **Studio (owed, lane A, with R-231's re-run):** a split-step side strip at 60 fps timed against an opponent's spike (Bots6, spectating
+  a back-row receiver) + our bump press with / without, gameplay camera.
+- **Next (A):** R-231's re-run + T-212 part A's strip as soon as Studio is free; T-211 part A's captures; the Bots6 reach re-measure;
+  Q-191 when answered.

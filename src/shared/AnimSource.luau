@@ -73,6 +73,7 @@ export type TouchPayload = {
 	v0: Vector3,
 	spike: any, -- untrusted: BlockReveal.spikeFromPayload checks it
 	t0: number?, -- R-201: the new path's start = the server's contact time (game time)
+	p0: Vector3?, -- T-212 part A: the new path's start point (SplitStepCue.attackSide's fallback)
 	incoming: number?, -- R-201 (replay index only): |velocityAt| of the previous recorded path at t0, studs/s
 	serve: boolean?, -- R-222 item 4: a serve's path (T-048): a Spike with serve true is a jump serve (FeedbackMath.impactKind)
 }
@@ -155,6 +156,7 @@ function AnimSource.touchPayload(data: string?): TouchPayload?
 			v0 = v0,
 			spike = spikeOf(t.spike),
 			t0 = num(t.t0),
+			p0 = vec(t.p0),
 		}
 	end)
 	return if ok then result else nil
