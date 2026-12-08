@@ -9387,3 +9387,48 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   TASKS header is 24.0 KB (the Architect's file).
 - **Next (A):** A-238 / the flip when the human answers, else T-211 part A slice 2 (captures) / the Bots6 reach re-measure
   (A-231 (a)) per the order line.
+
+### T-211 part A slice 2 — Studio: the approach step-close from the side at depth 0.25 / 0.5 / 1; live finding: the run -> charge switch snaps the legs 28-42 deg in one frame and drags a trailing left toe 0.17-0.20 through the floor (Coder A)
+- **Pick:** A's order line (5:00 PM): R-229 done (2790e24); A-238 / A-241 / the flip still wait on the human; so T-211 part A's next
+  slice (the captures). Claim 8974a57.
+- **Session:** one Play Solo on test spike (PlaceId 88471203703459), code = 2790e24 (R-229). Rojo serving; `tools/sync_stamp --deep`
+  stamp `2790e24f...-20261208T010216Z`; in Edit the stamp + PoseMath / Config / TuneList / BodyAnimator / FxMath match (length + FNV-1a).
+  The stale 11,710-byte FxMath twin is still there (HUMAN.md item, unchanged). **Input lock ON** for the whole session, **OFF** at the end
+  (read back false); **ShiftLock OFF** for the runs (with it on the face-camera facing stops `MoveTo`), **back to true** (read back).
+  Driven by `InputInject` (Sprint, Jump) + `Humanoid:MoveTo` (`Humanoid:Move` is zeroed every frame by the control module under the lock).
+  Practice Off. Nothing edited or saved in Studio; the ghosts were client-side and destroyed.
+- **Runs:** from (0, 3, -56) sprint +Z (16 studs/s along the facing, above `Anim.ApproachSpeed` 12, so `approachFlag` is on), Jump held
+  0.125 / 0.25 / 0.5 s (charge depth 0.25 / 0.5 / 1), recorded at RenderStep Last + 5 (every BasePart CFrame). Floor top -0.05
+  (raycast, `OutFloor`). Soles = the foot box's lowest corner; "L ahead" = left foot minus right foot along the root's look.
+
+  | run | L ahead at the press | left sole, press -> +0.12 s | worst left sole | right sole in the plant | worst leg joint, press -0.1 .. +0.25 s |
+  |---|---|---|---|---|---|
+  | d025 | **+1.61** (left leg forward in the run cycle) | 0.19 -> 0.02 (lifted, down by PlantTime) | -0.03 | -0.14 / -0.15 | RightAnkle **1814 deg/s** (28.2 deg in a frame, +0.034), RightHip 1793, RightKnee 1318, LeftKnee 1215 |
+  | d050 | **-1.23** (left foot trailing) | 0.00 -> **-0.22** at +0.035 -> 0.16 -> 0.02 | **-0.22** | -0.15 | LeftHip **2502 deg/s** (40.8 deg, +0.035), LeftKnee 1858, RightAnkle 1391 |
+  | d100 | **-0.90 / -1.23** (trailing) | -0.07 -> **-0.25** at +0.035 -> 0.15 -> 0.02 | **-0.25** | -0.14 / -0.15 | LeftHip **2307 deg/s** (41.6 deg, +0.035), LeftKnee 1838, RightKnee 1426 |
+
+  - **What works (slice 1, live):** after the switch the left foot lands 1.05-1.10 ahead of the right and comes down by +0.12 s (0.16 ->
+    0.02 -> -0.05) on every run, as row 3 offline; the right heel plant (R-229) holds the right sole at -0.14 / -0.15 (the Dip's own
+    0.09-0.10 under the floor, row 2's band), no extra dip. The take-off follows the release on the next frame.
+  - **Defect (live only, not in the offline rows): the switch from Roblox's run (T-215: Animate's run plays) to the charge pose is
+    ~2 frames, whatever the run's phase.** The step-close's lift assumes the left leg is the run's forward swing leg (row 3 starts from the
+    plant pose). When Jump is pressed with the left foot trailing (2 of 3 runs, about half of all presses), the left leg swings ~2.3 studs
+    back -> front in 2-3 frames (40 deg of hip in one 60 fps frame) and its toe sweeps **0.17-0.20 below the floor** on the way
+    (`t211-approach-d100-floor.jpg`). Even in phase (d025) the right leg snaps 28 deg a frame into the heel plant. Both break the human's
+    Dec 5 guards (> 12 deg a frame; a limb through the floor). The offline rows never see it: they start from the charge pose, not from
+    the run's drawn legs. → **Q-189** (fix proposed; I'll build it next unless the Architect says otherwise).
+- **Captures** (`coord/coder/captures/`, anchored copies of the recorded rig, left leg blue, side camera from the left; the run goes
+  screen-left, so time reads right -> left):
+  - `t211-approach-d100-side.jpg`: depth 1, frames -0.017 / 0 / +0.035 / +0.071 / +0.100 / +0.150 / +0.300 (the trailing left leg swings
+    through in ~2 frames, then the plant hold);
+  - `t211-approach-d025-side.jpg`: depth 0.25, -0.016 / 0 / +0.034 / +0.068 / +0.101 / +0.134 (release) / +0.202 (in the air);
+  - `t211-approach-d100-floor.jpg`: depth 1 at +0.035, floor level: the left toe below the floor.
+  - d050 is the same timeline as d100 (pressed at the same run phase), not captured separately.
+- **Not done this slice (still owed, T-211 part A):** the with / without of every serve pose, the cock and contact from the game camera,
+  the feint, A-205's 1-frame vs 2-frame serve elbow. They need a serve hold / spike ball set-up; they go with the re-shoot after Q-189's fix
+  (the approach plant re-captured in the same session).
+- **Other live notes:** the jump charge's run carries into the dip at 16 studs/s until a stop at z ≈ -32 (the court's end, not the charge);
+  walking to z -62 dropped the character off `OutFloor` and respawned it once (RootReport fallback line, my run set-up, not a game bug).
+- **Hash:** none (no code change). **Checks:** `[check_all] PASS: all 7 checks (67 s; step 4 local; cache + affected 6 of 328 specs)`;
+  `test_all: PASS 270 passed + 3483 cached + 5 unaffected + 2 pending = the plain count (3760)`. WARN: the TASKS header is 24.1 KB (the Architect's file).
+- **Next (A):** Q-189's fix (unless answered otherwise), then the rest of the slice 2 captures; A-238 / the flip when the human answers.

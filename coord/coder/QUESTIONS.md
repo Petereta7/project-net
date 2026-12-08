@@ -2153,3 +2153,20 @@ delete tasks (or the decision) retag them.
 - **Proposed:** keep both as authored (the human's own clip timing, and the A-239 / R-228 work covers what reads as a snap at landing). If the
   guard should win, the fix is the same tool as R-228: Linear segments + the tuck peak at contact + 125 / 690 = 0.28 s (the tuck would then
   arrive ~10 frames after contact, not 2), so it needs the human's pick.
+### Q-189 — T-211 part A slice 2 (Studio): the run -> approach-charge switch snaps the legs 28-42 deg in one frame and, when Jump is pressed with the left foot trailing, drags the left toe 0.17-0.20 through the floor. OK to fix it as below? (Coder A, 2026-12-07 PST)
+- **Measured live** (STATUS-A "T-211 part A slice 2", 3 sprints at 16 studs/s, 60 fps): the hold switch from Animate's run to JumpCharge takes
+  ~2 frames whatever the run's phase. With the left foot trailing at the press (2 of 3 runs; any phase is equally likely), LeftHip 2307-2502
+  deg/s (41 deg in a frame), the left sole -0.22 / -0.25 (floor -0.05). In phase (left foot forward): RightAnkle / RightHip ~1800 deg/s.
+  Offline rows start from the charge pose, so they pass.
+- **Proposed fix (lane A, client pose only, hash unchanged):**
+  1. On an approach charge, the switch from the run is rate-limited per leg joint at <= 720 deg/s (the shared `stepLimit` path R-228 used),
+     starting from the last drawn run pose, so the step-close is reached as fast as the cap allows (worst ~41 deg -> ~3-4 frames at 60 fps).
+  2. A trailing left foot swings through above the floor: while the left leg is in that catch-up, its sole is kept >= floor - 0.02 (the
+     swing lifts the foot by the deficit through the knee, the way `footPlant` re-solves), so the left foot passes over the floor as a real
+     close step does.
+  3. Rows (new, `tests/ApproachStep`): start from recorded run poses at 8 phases of the run cycle (left forward ... trailing), at 30 / 60 /
+     144: every leg joint <= 720 deg/s from the press to +0.25 s, both soles >= floor - 0.02 except the right heel plant's known band, the
+     left foot planted 0.8-1.2 ahead by PlantTime + the catch-up; mutant: today's 2-frame switch fails.
+- **The alternative I didn't pick:** mirror the step-close when the right foot leads (right foot closes instead). Real technique for a
+  right-hander is always right-left (the left foot plants last), so I kept the left close and only fixed how it gets there. Note: the cap makes
+  the plant reach the floor up to ~0.05 s later than PlantTime when pressed out of phase; the charge time and the jump are unchanged.
