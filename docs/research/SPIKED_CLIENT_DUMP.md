@@ -115,12 +115,12 @@ Read by four agents (hitbox / timings / power / cooldowns; mechanics, both copie
 | Air lean | every airborne player: A / D rolls 10° a frame to 30°; the cap × 0.95 a frame while falling; landing → 0 | blockers 25°, instant | T-255 C3 |
 | Input rules | RMB order (ball → jump-serve toss; spike charging → tip; air → block, cancels the spike charge; else stance); no stance from the Space press to landing; 0-charge set / receive dropped; no jump with the ball / in a dive / during V / root ≥ 5 up; no sprint / V start in the air or while charging; a set charge carries through a jump | — | T-255 C1 (verify) |
 | Robustness | Ragdoll / FallingDown / Physics states off; reset button off; menu frees the mouse | — | T-255 C4 |
-| Keys | V charge, Q dive, F / R set, **B serve**, **G spawn ball**, 1 / 2 abilities, T zone | practice ball on B | T-255 C4: practice ball → G; B = SERVE asked |
+| Keys | V charge, Q dive, F / R set, **B serve**, **G spawn ball**, 1 / 2 abilities, T zone | practice ball on B | T-255 C4: practice ball → G |
 | Hand | LEFT / RIGHT setting swaps only the spike charge + spike poses | — | T-255 A2 |
 | Dive poses | 8 directions from the move direction vs facing | one | T-255 A1 |
-| Receive break | the server roots the receiver 1.0 s (trigger server-side) | — | asked |
-| Foot save | a touch at the ball, foot by the side of the ball (right-vector sign) | — | asked |
-| Serve toss | its own meter (150 / 10, like the set), aimed by the body's facing; a type picker (a > 120 and b < 5 → jump serve; a ≤ 120 and b > 5 → float; else normal) whose inputs are unknown | fixed tosses | asked |
+| Receive break | the server roots the receiver 1.0 s (trigger server-side) | — | **ability: out of scope** (human Dec 8) |
+| Foot save | a touch at the ball, foot by the side of the ball (right-vector sign) | — | **ability: out of scope** (human Dec 8) |
+| Serve toss | its own meter (150 / 10, like the set), aimed by the body's facing; a type picker (a > 120 and b < 5 → jump serve; a ≤ 120 and b > 5 → float; else normal) whose inputs are unknown | fixed tosses | not pursued (human Dec 8) |
 | Squeak / net sounds | squeak on a > 60° turn while moving (6 checks / s, pitch 0.8–1.1, others hear); tape and net have separate sounds | — | T-255 C5 |
 | Callouts | "<player> hit antenna / line faulted / hit out / has scored", a serve countdown | `Serve.Clock` 8 read by no code | T-255 B3 + C6 |
 | Not adopted | shift-lock-only input, position picker, end-of-match stats, camera shake (a translation), client-reported hits with no distance check, HitboxClass's 0.1 s velocity lead, gamepad regen, vault, abilities | | |
