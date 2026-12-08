@@ -602,11 +602,12 @@ end
 -- raised above the head. Centre = root + up x Block.BoxUp + horizontal facing x Block.BoxForward; local size =
 -- (Width, Height, Depth) x `hitboxMult` (Zone). Shared by the hit tests and the debug visualizer. T-111: every size and
 -- offset is read through Tune.get; + right x Block.BoxSide (the rolled right under a lean, so the whole box rolls).
--- T-109 (GDD 3.7 "Block glide + lean"): `lean` = the held side (-1 = A / left, +1 = D / right, 0 / nil = upright, the
--- T-023 box bit for bit). A lean rolls the whole box about the root's horizontal facing axis, through the root
--- position, by lean x Block.LeanAngle: the box's up tilts toward the held side (up' = up cos a + right sin a, right' =
--- right cos a - up sin a, right = facing x up = the player's right). The facing offset doesn't change. Instant: no
--- in-between angles (TouchMath.blockLeanSide / blockLeanAt). The deflection never reads it (buildBlock).
+-- T-109 (GDD 3.7 "Block glide + lean"): `lean` = the body's roll as a fraction of Block.LeanAngle (-1 = full left / A,
+-- +1 = full right / D, 0 / nil = upright, the T-023 box bit for bit; T-255 part C item 3: any value in between, the air
+-- lean of TouchMath.airLeanTrack; was the instant side -1 / 0 / 1). A lean rolls the whole box about the root's
+-- horizontal facing axis, through the root position, by lean x Block.LeanAngle: the box's up tilts toward the held side
+-- (up' = up cos a + right sin a, right' = right cos a - up sin a, right = facing x up = the player's right). The facing
+-- offset doesn't change. The deflection never reads it (buildBlock).
 function TouchMath.blockBox(root: CFrame, hitboxMult: number, lean: number?): (CFrame, Vector3)
 	local facing = TouchMath.flatUnit(root.LookVector) or Vector3.xAxis
 	local size = Vector3.new(Tune.get("Block.Width"), Tune.get("Block.Height"), Tune.get("Block.Depth"))
@@ -651,26 +652,69 @@ function TouchMath.blockLeanAt(events: { LeanKeyEvent }, t: number, airborne: bo
 	return TouchMath.blockLeanSide(held.A, held.D, airborne)
 end
 
--- T-109 part 2: the client's lean state: `side` (-1 / 0 / 1) and `at` = the game time the side began (nil while upright).
-export type LeanState = { side: number, at: number? }
+-- T-109 part 2 / T-255 part C item 3: the client's air lean state. `side` = the body's roll as a fraction of
+-- Block.LeanAngle (within +-airLeanMax 1.2, 0 = upright; was the instant side -1 / 0 / 1); `at` = the game time the current lean
+-- direction (its sign) began (nil while upright); `fallFor` = seconds spent falling in this airborne stretch (nil on the
+-- ground).
+export type LeanState = { side: number, at: number?, fallFor: number? }
 
--- T-109 part 2: one frame of the client's lean tracking (ActionController, polled every frame, so the side switches on
--- the press / release frame). `blocking` = block held and airborne. A new non-zero side starts at `frameStart` (the
--- game time of the previous frame = the start of this frame's hit sweep), so a ball that enters the leaned box anywhere
--- in the press frame has a contact time >= `at` and the server (blockLeanAtContact) judges it leaned too. Unchanged
--- side -> the same table back.
-function TouchMath.blockLeanTrack(
+-- T-255 part C item 3: the full air lean in lean units (Block.AirLeanAngle / Block.LeanAngle = 30 / 25 = 1.2; 0 when
+-- LeanAngle is tuned to 0). Bots still lean by the instant side +-1 (= LeanAngle, T-109) until B moves them.
+function TouchMath.airLeanMax(): number
+	local unit = Tune.get("Block.LeanAngle")
+	if unit <= 0 then
+		return 0
+	end
+	return math.max(0, Tune.get("Block.AirLeanAngle")) / unit
+end
+
+-- T-255 part C item 3: while falling, the most the body may be rolled, as a fraction of the full air lean:
+-- Block.LeanFallDecay ^ (60 x seconds falling) (SPIKED: the cap x 0.95 each 60 fps frame; frame-rate free). 1 while
+-- rising.
+function TouchMath.airLeanCap(fallFor: number): number
+	if fallFor <= 0 then
+		return 1
+	end
+	return Tune.get("Block.LeanFallDecay") ^ (60 * fallFor)
+end
+
+-- T-255 part C item 3 (SPIKED client dump: the air lean for every airborne player; was T-109's instant lean, blockers
+-- only): one frame of the client's lean (ActionController, every frame, before the block sweep). In the air, A only /
+-- D only rolls the body toward that side at Block.LeanRate deg/s; neither or both keeps the roll where it is (a key
+-- release does not undo it). The roll never passes Block.AirLeanAngle (airLeanMax in lean units), and while `falling` (the root moving down) the
+-- cap shrinks (airLeanCap), so the body is squared up by landing. On the ground: upright at once. `dt` = this frame's
+-- game seconds; a lean that changes direction (sign) starts `at` = `frameStart` (the previous frame's game time = the
+-- start of this frame's hit sweep), so a ball the leaned box meets anywhere in this frame has a contact time >= `at`
+-- (blockLeanAtContact). Unchanged state -> the same table back.
+function TouchMath.airLeanTrack(
 	state: LeanState,
 	aHeld: boolean,
 	dHeld: boolean,
-	blocking: boolean,
+	airborne: boolean,
+	falling: boolean,
+	dt: number,
 	frameStart: number
 ): LeanState
-	local side = TouchMath.blockLeanSide(aHeld, dHeld, blocking)
-	if side == state.side then
+	local angle = Tune.get("Block.LeanAngle")
+	if not airborne or angle <= 0 then
+		if state.side == 0 and state.fallFor == nil then
+			return state
+		end
+		return { side = 0 }
+	end
+	local step = math.max(dt, 0)
+	local fallFor = (state.fallFor or 0) + (if falling then step else 0)
+	local cap = TouchMath.airLeanMax() * math.min(1, TouchMath.airLeanCap(fallFor))
+	local dir = TouchMath.blockLeanSide(aHeld, dHeld, true)
+	local side = math.clamp(state.side + dir * Tune.get("Block.LeanRate") / angle * step, -cap, cap)
+	if side == state.side and fallFor == state.fallFor then
 		return state
 	end
-	return { side = side, at = if side ~= 0 then frameStart else nil }
+	local at = state.at
+	if math.sign(side) ~= math.sign(state.side) then
+		at = if side ~= 0 then frameStart else nil
+	end
+	return { side = side, at = at, fallFor = fallFor }
 end
 
 -- T-109 part 2: the whole-body lean as a rotation in the root's own frame (root.CFrame * this = the leaned root): a roll
@@ -695,15 +739,28 @@ function TouchMath.blockLeanRootPre(c0: CFrame, lean: number?): CFrame?
 	return c0:Inverse() * TouchMath.blockLeanRoll(lean) * c0
 end
 
+-- T-255 part C item 3: the largest |lean| the network may carry: the full air lean (airLeanMax, 1.2), never below the
+-- bots' instant side 1.
+function TouchMath.leanBound(): number
+	return math.max(1, TouchMath.airLeanMax())
+end
+
+-- T-255 part C item 3: is `x` a lean the network may carry: a finite number in [-leanBound, leanBound] (lean units of
+-- Block.LeanAngle; was exactly -1 / 0 / 1)? HistoryStamp.parse repeats this rule (it can't require TouchMath).
+function TouchMath.validLean(x: unknown): boolean
+	local bound = TouchMath.leanBound()
+	return type(x) == "number" and x >= -bound and x <= bound
+end
+
 -- T-109: the untrusted `lean` / `leanAt` fields of a Block request. Returns (ok, lean, leanAt): `lean` absent -> (true,
--- 0, nil) = upright (bots, old clients); -1 / 0 / 1 exactly -> that side; anything else (NaN, 2, 0.5, "x") -> (false)
--- = drop. `leanAt` (game time the held side began, from the press / release times): absent or finite; a non-zero
+-- 0, nil) = upright (bots, old clients); a valid lean (TouchMath.validLean: within +-1.2, T-255 part C item 3) -> kept;
+-- anything else (NaN, 2, -1.5, "x") -> (false) = drop. `leanAt` (game time the held side began, from the press / release times): absent or finite; a non-zero
 -- lean needs it.
 function TouchMath.parseBlockLean(lean: unknown, leanAt: unknown): (boolean, number, number?)
 	if lean == nil then
 		return leanAt == nil, 0, nil
 	end
-	if type(lean) ~= "number" or not (lean == -1 or lean == 0 or lean == 1) then
+	if not TouchMath.validLean(lean) then
 		return false, 0, nil
 	end
 	local side = lean :: number
@@ -720,36 +777,37 @@ function TouchMath.parseBlockLean(lean: unknown, leanAt: unknown): (boolean, num
 	return true, side, at
 end
 
--- R-087: a lean side going into the server's history (a bot's body side, BotService): exactly -1 / 0 / 1 is kept,
--- anything else (nil, NaN, 2, 0.5, a non-number) is upright (0). Human sides are parsed with the RootReport
+-- R-087: a lean going into the server's history (a bot's body side, BotService): a valid lean (within +-1.2, T-255 part C
+-- item 3; was exactly -1 / 0 / 1) is kept, anything else (nil, NaN, 2, a non-number) is upright (0). Human sides are parsed with the RootReport
 -- (HistoryStamp.parse drops a report with a bad one).
 function TouchMath.historyLean(side: unknown): number
-	if type(side) == "number" and (side == -1 or side == 0 or side == 1) then
-		return side
+	if TouchMath.validLean(side) then
+		return side :: number
 	end
 	return 0
 end
 
 -- T-109 part 3: the lean everyone else sees. The server writes the character attribute `NetBlockLean` (a human's
 -- from each accepted RootReport, a bot's from bot.blockLean); every client's remote path (BodyAnimator's whole-body
--- roll, the visualizer's box) and a replay read it back. Value = -1 / 1, or nil when upright, so an upright body
--- leaves no attribute. `blockHeld` / `airborne` false (a report's own flags) force upright: a lean only exists in an
--- air block. Reading an untrusted attribute = TouchMath.historyLean (anything else = upright).
+-- roll, the visualizer's box) and a replay read it back. Value = the lean (within +-1.2, not 0), or nil when upright, so an
+-- upright body leaves no attribute. `airborne` false (the report's own flag) forces upright: a lean only exists in the
+-- air. T-255 part C item 3: every airborne player leans, so a released block no longer forces upright (`_blockHeld`
+-- is kept for the callers' flags; was: blockHeld false -> nil). Reading an untrusted attribute = TouchMath.historyLean.
 TouchMath.LEAN_ATTRIBUTE = "NetBlockLean"
-function TouchMath.netBlockLean(side: unknown, blockHeld: boolean?, airborne: boolean?): number?
-	if blockHeld == false or airborne == false then
+function TouchMath.netBlockLean(side: unknown, _blockHeld: boolean?, airborne: boolean?): number?
+	if airborne == false then
 		return nil
 	end
 	local s = TouchMath.historyLean(side)
 	return if s ~= 0 then s else nil
 end
 
--- R-088 (client gate): the lean a remote rig / box is drawn with. NetBlockLean and NetPose replicate on different
--- channels (RootReport vs ActionState), so a side may still be set while the rig is already in its landing pose (or
--- set a frame before NetPose reaches "Block"). Lean only while the replicated pose is "Block" and the rig is airborne;
--- anything else is upright (0). `attr` is untrusted (TouchMath.historyLean).
-function TouchMath.remoteLean(attr: unknown, netPose: unknown, airborne: boolean): number
-	if netPose ~= "Block" or not airborne then
+-- R-088 (client gate): the lean a remote rig / box is drawn with. NetBlockLean (RootReport) may still be set on the
+-- frame a rig lands, so a lean is drawn only while the rig is airborne; on the ground it is upright (0). T-255 part C
+-- item 3: every airborne player leans, so the replicated pose no longer gates it (was: NetPose "Block" only).
+-- `attr` is untrusted (TouchMath.historyLean).
+function TouchMath.remoteLean(attr: unknown, airborne: boolean): number
+	if not airborne then
 		return 0
 	end
 	return TouchMath.historyLean(attr)

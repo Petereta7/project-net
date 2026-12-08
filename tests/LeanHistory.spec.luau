@@ -184,14 +184,14 @@ return function(test)
 
 	test("the history side is refused on a bad value", function()
 		local base = { clientTime = 10, root = ROOT }
-		for _, bad in { 2, -2, 0.5, NAN, math.huge, "x", "1", true } do
+		for _, bad in { 2, -2, 1.21, -1.21, NAN, math.huge, "x", "1", true } do -- T-255 C 3: 0.5 is now valid
 			local p = table.clone(base) :: { [string]: any }
 			p.lean = bad
 			local clientTime = HistoryStamp.parse(p)
 			expect.equal(clientTime, nil, `RootReport lean {tostring(bad)} drops the report`)
 			expect.equal(TouchMath.historyLean(bad), 0, `bot side {tostring(bad)} -> upright`)
 		end
-		for _, good in { -1, 0, 1 } do
+		for _, good in { -1.2, -1, -0.35, 0, 0.5, 1, 1.2 } do -- T-255 C 3: a part lean and the full air lean too
 			local p = table.clone(base) :: { [string]: any }
 			p.lean = good
 			local clientTime, _, flags = HistoryStamp.parse(p)

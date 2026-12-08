@@ -80,8 +80,11 @@ end
 
 local function onHeartbeat()
 	local source = leanSource
-	if ActionController:IsBlockHeld() ~= lastBlockHeld or (source ~= nil and source() ~= lastLean) then
-		send() -- R-073: the block press / release edge; R-087: the lean side change (pacing unchanged)
+	if
+		ActionController:IsBlockHeld() ~= lastBlockHeld
+		or (source ~= nil and math.sign(source()) ~= math.sign(lastLean))
+	then
+		send() -- R-073: the block press / release edge; R-087: the lean's direction change (T-255 C 3: its sign; pacing unchanged)
 	end
 	local due, newNext = HistoryStamp.nextSend(nextDue, GameClock.localNow(), Config.Net.RootReportRate)
 	if due then

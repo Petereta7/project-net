@@ -1,6 +1,6 @@
 --!strict
 -- T-109 part 2 (GDD 3.7 "Block glide + lean"): the client half of the block lean. Pure rows on the code the client runs
--- (TouchMath.blockLeanTrack / blockLeanRoll / blockLeanRootPre), a forward-kinematics row on the real rig (the whole
+-- (TouchMath.blockLeanRoll / blockLeanRootPre; the tracking rows, T-255 part C item 3's airLeanTrack, are in AirLean255.spec), a forward-kinematics row on the real rig (the whole
 -- body rolls about the facing axis through the root; the arms don't move relative to the torso), and source rows on the
 -- wiring (InputController's A / D sides, ActionController's sweep + Block payload, RootReport, BodyAnimator, visualizer).
 
@@ -112,56 +112,7 @@ return function(test)
 		end
 	)
 
-	test(
-		"lean tracking at 30 / 60 / 144 fps: on from the press frame, off on the release frame, no in-between",
-		function()
-			for _, fps in { 30, 60, 144 } do
-				local dt = 1 / fps
-				-- airborne block from frame 0; D pressed during frame 10 (seen at frame 10), released during frame 30
-				local s: TouchMath.LeanState = { side = 0 }
-				local prev = 100
-				for frame = 1, 45 do
-					local now = 100 + frame * dt
-					local dHeld = frame >= 10 and frame < 30
-					local next = TouchMath.blockLeanTrack(s, false, dHeld, true, prev)
-					if frame == 10 then
-						expect.equal(next.side, 1)
-						expect.near(next.at :: number, prev, 1e-9) -- the press frame's sweep start
-						-- a ball entering anywhere in the press frame (prev .. now) is judged leaned by the server
-						for _, u in { 0, 0.5, 1 } do
-							local ct = prev + u * (now - prev)
-							local leanAt = math.min(next.at :: number, ct)
-							expect.equal(TouchMath.blockLeanAtContact(next.side, leanAt, ct), 1)
-						end
-					elseif frame > 10 and frame < 30 then
-						expect.truthy(next == s, "unchanged side returns the same state (leanAt kept)")
-					end
-					expect.equal(next.side, if dHeld then 1 else 0)
-					if next.side == 0 then
-						expect.equal(next.at, nil)
-					end
-					-- the drawn roll is exactly 0 or the full angle
-					local up = TouchMath.blockLeanRoll(next.side).UpVector
-					local deg = math.deg(math.acos(math.clamp(up.Y, -1, 1)))
-					expect.truthy(
-						math.abs(deg) < 1e-6 or math.abs(deg - Config.Block.LeanAngle) < 1e-3,
-						`{fps} fps: {deg}`
-					)
-					s = next
-					prev = now
-				end
-			end
-			local s0: TouchMath.LeanState = { side = 0 }
-			expect.equal(TouchMath.blockLeanTrack(s0, true, true, true, 1).side, 0) -- both held
-			expect.equal(TouchMath.blockLeanTrack(s0, true, false, false, 1).side, 0) -- not blocking / grounded
-			expect.equal(TouchMath.blockLeanTrack(s0, true, false, true, 1).side, -1) -- A
-			local d = TouchMath.blockLeanTrack(s0, false, true, true, 1)
-			expect.equal(TouchMath.blockLeanTrack(d, false, true, false, 2).side, 0) -- landing drops it at once
-			local a = TouchMath.blockLeanTrack(d, true, false, true, 3) -- D -> A directly
-			expect.equal(a.side, -1)
-			expect.equal(a.at, 3)
-		end
-	)
+	-- T-255 part C item 3: the tracking rows (was T-109's instant side, blockLeanTrack) live in AirLean255.spec.
 
 	test("wiring: A / D sides, leaned sweep + Block payload, RootReport, body roll, visualizer", function()
 		local input = read("src/client/Controllers/InputController.luau")
@@ -208,11 +159,14 @@ return function(test)
 			"the client hit test uses the leaned box"
 		)
 		local track = body(action, "local function stepBuffers")
-		expect.truthy(string.find(track, "TouchMath.blockLeanTrack(", 1, true) ~= nil)
-		expect.truthy(string.find(track, "st.blockHeld and airborne()", 1, true) ~= nil)
+		-- T-255 part C item 3: every airborne player (not only a blocker), falling from the root's vertical speed
+		expect.truthy(string.find(track, "TouchMath.airLeanTrack(", 1, true) ~= nil)
+		expect.truthy(string.find(track, "st.blockHeld and airborne()", 1, true) == nil, "no block gate")
+		expect.truthy(string.find(track, "AssemblyLinearVelocity.Y < 0", 1, true) ~= nil, "falling")
+		expect.truthy(string.find(track, "gameNow - gameFrameStart", 1, true) ~= nil, "the frame's dt")
 		-- tracked before the block sweep runs in the same frame
 		expect.truthy(
-			(string.find(track, "blockLeanTrack", 1, true) :: number)
+			(string.find(track, "airLeanTrack", 1, true) :: number)
 				< string.find(track, "stepBlock()", 1, true) :: number
 		)
 

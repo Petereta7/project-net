@@ -215,7 +215,7 @@ local techniqueRemote: RemoteEvent -- T-067
 local hitter: TechniqueMath.HitterReset = TechniqueMath.hitterIdle()
 -- T-023 block: the ball is inside the box since the last entry (fire once per entry).
 local blockLatched = false
--- T-109 part 2: the held block lean (TouchMath.blockLeanTrack, every frame) and the previous frame's game time.
+-- T-109 part 2 / T-255 part C item 3: the air lean (TouchMath.airLeanTrack, every frame) and the previous frame's game time.
 local blockLean: TouchMath.LeanState = { side = 0 }
 local lastGameNow: number? = nil
 -- T-024 dive: server-time start of the local dive (nil = none yet), its direction, and whether it already fired.
@@ -926,8 +926,8 @@ local function fireBlock(root: BasePart, clientTime: number)
 		charge = 1,
 		clientTime = clientTime,
 		root = root.CFrame,
-		-- T-109 part 2: the held side and when it began (never after the contact: a side pressed on this frame covers
-		-- this frame's whole sweep, see blockLeanTrack). Upright = lean 0, no leanAt.
+		-- T-109 part 2: the lean and when its direction began (never after the contact: a lean started on this frame
+		-- covers this frame's whole sweep, see airLeanTrack). Upright = lean 0, no leanAt. T-255 C 3: a fraction.
 		lean = blockLean.side,
 		leanAt = if blockLean.at then math.min(blockLean.at, clientTime) else nil,
 	}
@@ -1357,12 +1357,15 @@ local function stepBuffers()
 	if stepRoot then
 		lastGroundedX = TouchMath.carryGroundedX(lastGroundedX, stepRoot.Position.X, airborne()) -- R-168
 	end
-	-- T-109 part 2: the lean side this frame (A / D held while the block is held in the air), before the block sweep.
-	blockLean = TouchMath.blockLeanTrack(
+	-- T-255 part C item 3: the air lean this frame (every airborne player: A / D roll the body, the cap shrinks while
+	-- falling, upright on the ground; was T-109's instant side while blocking), before the block sweep.
+	blockLean = TouchMath.airLeanTrack(
 		blockLean,
 		InputController:IsSideHeld("A"),
 		InputController:IsSideHeld("D"),
-		st.blockHeld and airborne(),
+		airborne(),
+		stepRoot ~= nil and stepRoot.AssemblyLinearVelocity.Y < 0,
+		gameNow - gameFrameStart,
 		gameFrameStart
 	)
 	trackInside(t)
@@ -1474,8 +1477,9 @@ function ActionController:IsBlockActive(): boolean
 	return blockActiveNow(root)
 end
 
--- T-109 part 2: the held block lean side (-1 = A, 0 = upright, +1 = D), as the Block request and RootReport send it,
--- and the game time it began (nil while upright). BodyAnimator rolls the body by it; the visualizer rolls the box.
+-- T-109 part 2: the air lean (a fraction of Block.LeanAngle: -1 = full A, 0 = upright, +1 = full D; T-255 part C item 3,
+-- every airborne player), as the Block request and RootReport send it, and the game time its direction began (nil while
+-- upright). BodyAnimator rolls the body by it; the visualizer rolls the block box.
 function ActionController:GetBlockLean(): (number, number?)
 	return blockLean.side, blockLean.at
 end

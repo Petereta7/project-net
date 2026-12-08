@@ -2402,3 +2402,13 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   can meet a fresh spike charge. If you want "LMB pressed while RMB block is held in the air" to stay a block (no spike charge), say so and
   I'll add it as a small follow-up with its row.
 - **Until answered:** unchanged.
+
+### Q-203 — T-255 part C 3: the air lean at 30° for players, but `Block.LeanAngle` kept at 25 for the bots' instant side (hash unchanged); OK? (Coder C, T-255 part C slice 3)
+- **What happened:** with `Block.LeanAngle` 25 → 30, the bots' instant full side (BotService / BotDriver pass ±1) became 30° as well. The
+  default hash moved bfbf7249 → 27ab1c4f, and 7 seeded bot-match rows failed: BlockAudit ×2, TakeoffContact, ThreatRead, Ape,
+  MatchFormat seed 4, SetCall. A control with LeanAngle back at 25 passed all of them.
+- **What I built:** `Block.LeanAngle` 25 stays the lean unit and the bots' side. The new `Block.AirLeanAngle` 30 is the players' air lean;
+  a full air lean = 1.2 lean units (`TouchMath.airLeanMax`).
+- **Proposed answer:** keep this split. B moves the bots onto the air lean (±`airLeanMax()` or `airLeanTrack`) in a bot task with its own
+  hash move and scenario re-pins. If you'd rather the bots go to 30° now, that needs B's re-pins of those 7 rows.
+- **Until answered:** players 30° (air lean), bots 25° (unchanged).

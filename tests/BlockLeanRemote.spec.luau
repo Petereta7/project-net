@@ -25,27 +25,30 @@ end
 
 return function(test)
 	test(
-		"netBlockLean: -1 / 1 kept, upright = nil (no attribute), junk = nil, landed / released = nil",
+		"netBlockLean: a lean in [-1, 1] kept (T-255 C 3), upright = nil (no attribute), junk = nil, landed = nil",
 		function()
 			expect.equal(TouchMath.LEAN_ATTRIBUTE, "NetBlockLean")
 			expect.equal(TouchMath.netBlockLean(-1), -1)
 			expect.equal(TouchMath.netBlockLean(1), 1)
 			expect.equal(TouchMath.netBlockLean(1, true, true), 1)
 			expect.equal(TouchMath.netBlockLean(-1, nil, nil), -1, "flags absent = the side as reported")
-			for _, junk in { 0, nil, 0 / 0, 2, -2, 0.5, math.huge, "x", true, {} } do
+			expect.equal(TouchMath.netBlockLean(0.5, true, true), 0.5, "T-255 C 3: a part lean is kept")
+			expect.equal(TouchMath.netBlockLean(-0.2), -0.2)
+			for _, junk in { 0, nil, 0 / 0, 2, -2, 1.21, math.huge, "x", true, {} } do
 				expect.equal(TouchMath.netBlockLean(junk :: any), nil, `junk {tostring(junk)}`)
 			end
-			expect.equal(TouchMath.netBlockLean(1, false, true), nil, "block released -> upright")
+			-- T-255 part C item 3: every airborne player leans, so a released block keeps the lean (was: upright)
+			expect.equal(TouchMath.netBlockLean(1, false, true), 1, "block released, still airborne -> kept")
 			expect.equal(TouchMath.netBlockLean(-1, true, false), nil, "grounded -> upright")
 		end
 	)
 
 	test("write -> read round trip: every side a client draws is the side the server wrote", function()
-		for _, side in { -1, 0, 1 } do
+		for _, side in { -1, -0.4, 0, 0.25, 1 } do
 			expect.equal(TouchMath.historyLean(TouchMath.netBlockLean(side)), side)
 		end
 		-- an attribute nobody should have written (an old place / a bad value) draws upright
-		for _, bad in { 3, 0.25, "1", 0 / 0 } do
+		for _, bad in { 3, -1.5, "1", 0 / 0 } do
 			expect.equal(TouchMath.historyLean(bad), 0)
 		end
 		-- the remote roll is the local roll for the same side (one function, one angle)
@@ -148,39 +151,17 @@ return function(test)
 	)
 	-- R-088 -------------------------------------------------------------------------------------------------------
 	test(
-		"R-088 remoteLean: a side is drawn only in a Block pose in the air (attr x NetPose x airborne)",
+		"R-088 remoteLean: a lean is drawn only in the air, any pose (T-255 C 3; attr x airborne)",
 		function()
-			local attrs: { any } = { -1, 0, 1, "1", 0 / 0, 2 }
-			local poses: { any } = { "Block", "Landing", "None", "SpikeCharge", "Stance", 7 }
+			local attrs: { any } = { -1, -0.5, 0, 0.3, 1, "1", 0 / 0, 2 }
 			for _, attr in attrs do
 				local want = TouchMath.historyLean(attr)
-				for _, pose in poses do
-					for _, air in { true, false } do
-						local got = TouchMath.remoteLean(attr, pose, air)
-						local expected = if pose == "Block" and air then want else 0
-						expect.equal(
-							got,
-							expected,
-							`attr {tostring(attr)} pose {tostring(pose)} air {tostring(air)}`
-						)
-					end
-				end
-				expect.equal(
-					TouchMath.remoteLean(attr, nil, true),
-					0,
-					`attr {tostring(attr)} without a NetPose`
-				)
+				expect.equal(TouchMath.remoteLean(attr, true), want, `attr {tostring(attr)} airborne`)
+				expect.equal(TouchMath.remoteLean(attr, false), 0, `attr {tostring(attr)} grounded`)
 			end
-			-- the cross-channel cases from the review: the side outlives the block (landing), or arrives before it
-			expect.equal(TouchMath.remoteLean(1, "Landing", false), 0, "landing pose, side still set")
-			expect.equal(TouchMath.remoteLean(1, "Landing", true), 0, "NetPose left Block first")
-			expect.equal(TouchMath.remoteLean(-1, "None", true), 0, "side before NetPose reached Block")
-			expect.equal(TouchMath.remoteLean(-1, "Block", true), -1)
-			expect.equal(
-				TouchMath.remoteLean(1, "Block", false),
-				0,
-				"Block pose on the ground (touchdown frame)"
-			)
+			-- the lean outlives the landing on the other channel: the touchdown frame is upright
+			expect.equal(TouchMath.remoteLean(1, false), 0, "touchdown frame, lean still set")
+			expect.equal(TouchMath.remoteLean(-0.6, true), -0.6, "a spiker's air lean (was: Block pose only)")
 		end
 	)
 
@@ -200,8 +181,9 @@ return function(test)
 				nil
 			)
 			expect.equal(
-				TouchMath.leanAfterReport(1, true, { lean = 1, blockHeld = false, airborne = true }),
-				nil
+				TouchMath.leanAfterReport(1, true, { lean = 0.7, blockHeld = false, airborne = true }),
+				0.7,
+				"T-255 C 3: no block, still airborne -> the air lean is shown"
 			)
 			expect.equal(
 				TouchMath.leanAfterReport(1, true, { lean = 1, blockHeld = true, airborne = false }),

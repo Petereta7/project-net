@@ -1,6 +1,8 @@
 --!strict
 -- T-109 part 1 (GDD 3.7 "Block glide + lean"): holding A / D while blocking rolls the whole block box Block.LeanAngle
--- (25) degrees about the root's facing axis, instantly; the deflection is unchanged. Pure TouchMath rows + a source row
+-- (25) degrees about the root's facing axis, instantly; the deflection is unchanged. T-255 part C item 3: the lean is
+-- now a value in lean units (a player's air lean up to AirLeanAngle 30 = 1.2, AirLean255.spec); the +-1 rows here are the
+-- bots' instant side. Pure TouchMath rows + a source row
 -- on TouchService's Block path. Real Config (T-127): box 5.8 x 6.8 x 1.2 at root + up 0.2 + facing 0.6 (it spans
 -- root -3.2 ... +3.6), ball radius 0.75.
 
@@ -246,7 +248,7 @@ return function(test)
 		end
 	)
 
-	test("payload fuzz: lean exactly -1 / 0 / 1 (+ finite leanAt when non-zero), else dropped", function()
+	test("payload fuzz: |lean| <= 1.2 (T-255 C 3; + finite leanAt when non-zero), else dropped", function()
 		local nan = 0 / 0
 		local rows: { { name: string, lean: any, at: any, ok: boolean, side: number?, leanAt: number? } } = {
 			{ name = "absent", lean = nil, at = nil, ok = true, side = 0 },
@@ -259,7 +261,18 @@ return function(test)
 			{ name = "NaN", lean = nan, at = 1, ok = false },
 			{ name = "2", lean = 2, at = 1, ok = false },
 			{ name = "-2", lean = -2, at = 1, ok = false },
-			{ name = "0.5", lean = 0.5, at = 1, ok = false },
+			{ name = "0.5 (T-255 C 3: kept)", lean = 0.5, at = 1, ok = true, side = 0.5, leanAt = 1 },
+			{
+				name = "-1.2 (T-255 C 3: the full air lean)",
+				lean = -1.2,
+				at = 2,
+				ok = true,
+				side = -1.2,
+				leanAt = 2,
+			},
+			{ name = "0.5 without at", lean = 0.5, at = nil, ok = false },
+			{ name = "1.21", lean = 1.21, at = 1, ok = false },
+			{ name = "-1.21", lean = -1.21, at = 1, ok = false },
 			{ name = "inf", lean = math.huge, at = 1, ok = false },
 			{ name = '"x"', lean = "x", at = 1, ok = false },
 			{ name = '"1"', lean = "1", at = 1, ok = false },

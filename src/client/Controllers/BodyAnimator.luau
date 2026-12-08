@@ -2961,13 +2961,12 @@ local function stepCharacter(
 		else nil
 	-- T-109 part 2: the local player's held block lean rolls the whole body. Part 3: every other rig (humans, bots, and
 	-- every rig in a replay) rolls by its replicated NetBlockLean (TouchMath.netBlockLean; untrusted -> upright).
-	-- R-088: only while its NetPose is "Block" and it is airborne (TouchMath.remoteLean), so a side that outlives the
-	-- block on the other channel never rolls the landing pose.
+	-- R-088: only while it is airborne (TouchMath.remoteLean), so a lean that outlives the landing never rolls the
+	-- landing pose. T-255 part C item 3: the air lean of every airborne player (was: NetPose "Block" only).
 	local leanSide = if isLocal
 		then (ActionController:GetBlockLean())
 		else TouchMath.remoteLean(
 			st.source:getAttribute("NetBlockLean"), -- = TouchMath.LEAN_ATTRIBUTE (AttrName literal for the type)
-			st.source:getAttribute("NetPose"),
 			airborne
 		)
 	-- T-211 part A (Q-189): the approach catch-up runs on the ground only (a take-off ends it)

@@ -2820,3 +2820,70 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   - Shift pressed in the air: no sprint until the floor.
 - **Not touched:** bots (B's files); server refusals (the rules are client input; the server's jump / sprint checks are unchanged).
 - **Next (C):** T-255 part C slice 3: item 3, the air lean.
+
+### T-255 part C slice 3 — DONE: item 3, the air lean for every airborne player (Coder C)
+- **Scope:** T-255 part C item 3. One pure tracker (`TouchMath.airLeanTrack`), with the lean carried as a value in lean units through the
+  client, the Block request, RootReport and NetBlockLean. Bots are not touched (B's files).
+- **The rule (was T-109: blockers only, instant, 25°):**
+  - In the air, A only / D only rolls the body toward that side at `Block.LeanRate` **600°/s**, up to the new
+    `Block.AirLeanAngle` **30**: full in 0.05 s. Both keys or neither keeps the roll where it is: **a key release does not undo it.**
+  - While falling (the root's vertical speed < 0), the cap shrinks to 30 × `Block.LeanFallDecay` 0.95^(60 t), t = seconds falling. This
+    is frame-rate free; it is 1.38° after 1 s. The roll follows the cap down, so the body is square by landing.
+  - On the ground the body is upright from the landing frame, and the fall clock resets.
+  - **The block box rolls with the body** (`blockBox` reads the same lean). No other hitbox reads the lean (only `boxOf("Block")` takes
+    it, unchanged), and the ball never changes.
+- **Why `Block.LeanAngle` stays 25 (deviation, please confirm):** the first build set LeanAngle 25 → 30. That also turned the bots' instant
+  full side (BotService / BotDriver pass ±1) from 25° to 30°. The default hash moved bfbf7249 → 27ab1c4f, and 7 bot-match scenario rows
+  failed: BlockAudit ×2, TakeoffContact, ThreatRead, Ape, MatchFormat (seed 4), SetCall. A control run of exactly those specs with only
+  LeanAngle set back to 25 passed them all (8 / 17 / 29 / 11 / 11 / 47). So I kept **LeanAngle 25 as the lean unit and the bots' side**
+  and added **AirLeanAngle 30** for the players' air lean. A full air lean is 30 / 25 = **1.2** lean units (`TouchMath.airLeanMax`), and
+  the network bound is `leanBound` = max(1, 1.2).
+  - **Hook for B:** bots get the 30° / air lean by passing ±`TouchMath.airLeanMax()` (or tracking with `airLeanTrack`) in their own
+    hash move. Re-pinning those 7 seeded match rows is bot-scenario work.
+- **Network:**
+  - `lean` is a finite number within ±1.2 (`TouchMath.validLean`; was exactly -1 / 0 / 1). That covers the Block request
+    (`parseBlockLean`), RootReport (`HistoryStamp.parse`, which repeats the rule because it can't require TouchMath), the history
+    (`historyLean`) and NetBlockLean.
+  - `leanAt` = when the current direction (sign) began, so `blockLeanAtContact` keeps its rule: a lean started after the contact can't
+    reach back to it.
+  - NetBlockLean is no longer cleared by a released block, only by the ground (`netBlockLean`).
+  - Remote rigs draw the lean in any pose while airborne (`remoteLean(attr, airborne)`; was NetPose "Block" only).
+  - The edge report fires on a change of direction (sign), not on every roll step. The lean itself rides the 60 Hz reports.
+  - Known trust gap: the server doesn't re-derive the fall cap, so a client may claim up to the full 30° late in a fall (box roll only,
+    never active state).
+- **Rows:** `tests/AirLean255.spec`, 9 new, all at 30 / 60 / 144:
+  - Config;
+  - 600°/s from the press, −3 … +3 frames, full by 0.05 s;
+  - release −3 … +3 (the roll is kept);
+  - both / neither keys; D after A passes through upright, `at` restarts and the contact is judged leaned;
+  - the falling cap at 0.1 / 0.25 / 0.5 / 1 s, equal at 30 and 144 fps; a held key stays pinned to the cap; rising doesn't shrink it;
+  - landing −3 … +3 (upright, clock reset);
+  - LeanAngle tuned to 0 stays upright; half / full air lean = a 15° / 30° box;
+  - network parse rows;
+  - the sign-edge source row.
+- **Re-pinned:**
+  - `BlockLean.spec`: the payload fuzz takes 0.5 / −1.2 and refuses ±1.21. Its ±1 rows stay 25° (the bots' side).
+  - `BlockLeanClient.spec`: the old instant tracking test is replaced by AirLean255; the wiring rows check `airLeanTrack` with no block
+    gate.
+  - `BlockLeanRemote.spec`: fractional attribute; a released block in the air keeps the lean; `remoteLean` gates on airborne only.
+  - `LeanHistory.spec`: ±1.2 / 0.5 valid, ±1.21 invalid.
+- **Mutants:** 13 / 13 killed (`.cache/T255C3-*.bak`, restored):
+  - the rate ignored (instant);
+  - a release undoes the roll;
+  - the cap never shrinks;
+  - the fall clock runs while rising;
+  - landing keeps the lean;
+  - `at` not restarted on a direction change;
+  - `validLean` with no upper bound;
+  - HistoryStamp with no upper bound;
+  - netBlockLean's block gate back;
+  - the edge report on every step;
+  - `remoteLean` ignores airborne;
+  - the air max ignored (25°);
+  - `leanBound` dropped to 1.
+- **Hash:** 125696e2 measured unchanged after the rebase onto B's T-253 slice 3 (the players' air lean is client input; the bots keep
+  ±1 = 25°). `tools/default_hash.txt` re-recorded (sha / manifest only).
+- **Checks:** `lune run tools/check_all` PASS (all 7 checks, 2554 passed + 1426 cached).
+- **Not touched:** bots (BotService / BotBrain / BotDriver, hook above); the ball; every hitbox except the block box.
+- **Owed:** real-client look of the roll and remote rigs (lane A / human); Q-203 (25° bots vs 30° players).
+- **Next (C):** the next lane C item in TASKS.
