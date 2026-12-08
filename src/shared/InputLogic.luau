@@ -621,6 +621,15 @@ function InputLogic.jumpMayCharge(
 	return grounded and not insideTakeoff and not recharging and not diving
 end
 
+-- T-253 part B: what a Space press does. Inside the jump lockout (Jump.Lockout from a real jump's release) nothing:
+-- no charge and no pending (no buffer). Else the charge starts now if it may (jumpMayCharge), else it is pending.
+function InputLogic.jumpPress(mayCharge: boolean, lockedOut: boolean): "charge" | "pending" | "ignore"
+	if lockedOut then
+		return "ignore"
+	end
+	return if mayCharge then "charge" else "pending"
+end
+
 -- T-072 (e): Jump held from a press that couldn't charge yet (pending) -> start the charge this frame?
 function InputLogic.jumpResumes(
 	pending: boolean,

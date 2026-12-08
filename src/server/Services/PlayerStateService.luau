@@ -34,9 +34,11 @@
 --                   (GetDive), which accepts dive touches whose root is near the predicted lunge path.
 --   * jumpCharge -> remembered for JUMP_CHARGE_TTL s. When the character's Humanoid enters Jumping (or Freefall
 --                   straight from a grounded state while a charge is pending), the server charges
---                   Stamina.spendForJump(charge, Zone cost) once per airtime (the jump itself happens client-side,
---                   so a jump at low stamina is never refused; T-012: the charge paid is reduced to the largest
---                   affordable one, and below the base cost stamina just goes to 0). No pending charge -> charge 0; if the
+--                   Stamina.spendForJumpBonus(chargeBonus(charge), Zone cost) once per airtime (T-253 part B: 9 + the
+--                   charge bonus; the jump itself happens client-side, so a jump at low stamina is never refused: short
+--                   of the cost, stamina goes to 0 and the bonus is capped). A take-off inside Jump.Lockout (less
+--                   Net.MaxRewind) of the last accepted one is refused with Net.ActionRejected { kind = "Jump",
+--                   reason = "lockout" } (still paid; the lockout keeps the old clock). No pending charge -> charge 0; if the
 --                   jumpCharge message then arrives within JUMP_CHARGE_TTL of that jump (the remote and the
 --                   Humanoid state replicate on different channels), the surcharge is added then.
 --
@@ -57,6 +59,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local ReceiveSeed = require(ReplicatedStorage.Shared.ReceiveSeed)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
+local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Zone = require(ReplicatedStorage.Shared.Zone)
@@ -94,7 +97,8 @@ type PlayerState = {
 	jumpPaid: boolean, -- stamina already charged for the current airtime
 	jumpPaidTime: number, -- when it was charged
 	paidWithoutCharge: boolean, -- charged at charge 0 because no jumpCharge had arrived yet (late message pays extra)
-	paidCharge: number, -- charge actually paid for the current airtime (T-012: reduced to what was affordable)
+	paidSpent: number, -- T-253 part B: stamina spent on the current airtime's jump (the late jumpCharge pays the rest)
+	lastJumpSeen: number?, -- T-253 part B: server time of the last take-off accepted (the Jump.Lockout clock); nil = none
 	characterConn: RBXScriptConnection?,
 	stateConn: RBXScriptConnection?,
 	diedConn: RBXScriptConnection?, -- R-193 part 2: the current character's Humanoid.Died
@@ -122,7 +126,28 @@ local function costMultiplier(state: PlayerState, t: number): number
 	return Zone.multipliers(state.zone, t).staminaCost
 end
 
-local function onHumanoidState(state: PlayerState, old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
+-- T-253 part B: the stamina a jump with charge `charge` (0..1) costs: Stamina.spendForJumpBonus with the charge's
+-- bonus (JumpMath.chargeBonus: 9 + bonus, short -> all of it and the bonus capped). Returns the stamina spent.
+local function chargeBonus(charge: number): number
+	return JumpMath.chargeBonus(
+		charge,
+		Config.Jump.MeterBonus,
+		Config.Jump.FullZone,
+		Tune.get("Jump.MaxHeight") - Tune.get("Jump.MinHeight")
+	)
+end
+
+local function payJump(state: PlayerState, charge: number, t: number): number
+	local spent = Stamina.spendForJumpBonus(state.stamina, chargeBonus(charge), t, costMultiplier(state, t))
+	return spent
+end
+
+local function onHumanoidState(
+	player: Actor,
+	state: PlayerState,
+	old: Enum.HumanoidStateType,
+	new: Enum.HumanoidStateType
+)
 	if GROUNDED_STATES[new] then
 		state.jumpPaid = false
 		return
@@ -142,7 +167,23 @@ local function onHumanoidState(state: PlayerState, old: Enum.HumanoidStateType, 
 	state.jumpPaidTime = t
 	state.paidWithoutCharge = pending == nil
 	state.pendingJumpCharge = nil
-	state.paidCharge = Stamina.spendForJump(state.stamina, pending or 0, t, costMultiplier(state, t))
+	-- T-253 part B: a take-off inside Jump.Lockout of the last accepted one (less Net.MaxRewind for the two take-offs'
+	-- different replication delays) is refused with a reason. The jump itself already happened client-side, so it is
+	-- still paid (no free jump) and the lockout keeps the old take-off's clock.
+	if JumpMath.takeoffRefused(t, state.lastJumpSeen, Tune.get("Jump.Lockout"), Config.Net.MaxRewind) then
+		print(
+			string.format(
+				"[NET] Jump refused (lockout, %.2f s after the last take-off) %s",
+				t - (state.lastJumpSeen :: number),
+				Actors.name(player)
+			)
+		)
+		local refusal: Types.ActionRejectedPayload = { kind = "Jump", reason = "lockout", at = t }
+		Actors.fireClient(player, rejectedRemote, refusal)
+	else
+		state.lastJumpSeen = t
+	end
+	state.paidSpent = payJump(state, pending or 0, t)
 end
 
 -- R-193 part 2 (A-181): when a player's character dies the server takes ownership of the dead assembly, which still
@@ -184,7 +225,7 @@ local function watchCharacter(player: Actor, state: PlayerState, character: Mode
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid and humanoid:IsA("Humanoid") and character.Parent then
 		state.stateConn = humanoid.StateChanged:Connect(function(old, new)
-			onHumanoidState(state, old, new)
+			onHumanoidState(player, state, old, new)
 		end)
 		state.diedConn = humanoid.Died:Once(function()
 			stopDeadBody(character)
@@ -213,7 +254,8 @@ local function add(player: Actor)
 		jumpPaid = false,
 		jumpPaidTime = 0,
 		paidWithoutCharge = false,
-		paidCharge = 0,
+		paidSpent = 0,
+		lastJumpSeen = nil,
 		characterConn = nil,
 		stateConn = nil,
 		diedConn = nil,
@@ -350,15 +392,18 @@ local function onActionState(player: Actor, payload: unknown)
 		local t = now()
 		local charge = math.clamp(jumpCharge, 0, 1)
 		if state.paidWithoutCharge and t - state.jumpPaidTime <= JUMP_CHARGE_TTL then
-			-- The jump replicated before this message: it was charged at state.paidCharge (0, or less if stamina
-			-- was short), so add the surcharge now, reduced to what is still affordable (T-012).
+			-- The jump replicated before this message: it was charged at charge 0 (state.paidSpent: the base cost, or
+			-- all of it when short), so pay the rest now: the jump re-priced on the stamina it had (T-253 part B,
+			-- Stamina.jumpTopUp: short of it, all that is left and the bonus capped).
 			state.paidWithoutCharge = false
-			local mult = costMultiplier(state, t)
-			local paid = state.paidCharge
-			local budget = state.stamina.value / mult + Stamina.jumpCost(paid)
-			local used = math.max(paid, math.min(charge, Stamina.affordableJumpCharge(budget)))
-			Stamina.spendForTouch(state.stamina, (Stamina.jumpCost(used) - Stamina.jumpCost(paid)) * mult, t)
-			state.paidCharge = used
+			local extra = Stamina.jumpTopUp(
+				state.stamina,
+				state.paidSpent,
+				chargeBonus(charge),
+				costMultiplier(state, t)
+			)
+			Stamina.spendForTouch(state.stamina, extra, t)
+			state.paidSpent += extra
 		else
 			state.pendingJumpCharge = charge
 			state.pendingJumpTime = t
@@ -610,9 +655,9 @@ function PlayerStateService:OnBotAirborne(player: Actor, airborne: boolean)
 	local state = states[player]
 	if state then
 		if airborne then
-			onHumanoidState(state, Enum.HumanoidStateType.Running, Enum.HumanoidStateType.Jumping)
+			onHumanoidState(player, state, Enum.HumanoidStateType.Running, Enum.HumanoidStateType.Jumping)
 		else
-			onHumanoidState(state, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Landed)
+			onHumanoidState(player, state, Enum.HumanoidStateType.Freefall, Enum.HumanoidStateType.Landed)
 		end
 	end
 end

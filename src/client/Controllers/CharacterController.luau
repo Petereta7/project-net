@@ -11,9 +11,13 @@
 --     on the ground; overrides sprint), 0 while recharging.
 --   * Sprint lock: when the server reports stamina 0 and sprinting false, sprint stays off until Sprint is re-pressed.
 --   * Charged jump: the Humanoid's Jumping state is disabled, so pressing Jump never jumps instantly. Holding Jump on
---     the ground charges 0 -> 1 over Config.Jump.ChargeTime; on release JumpHeight = lerp(Min, Max, charge), the
---     state is enabled for this one jump, and the Humanoid is put into Jumping. The charge is capped at what the
---     reported stamina affords (T-012; 0 at 0 stamina).
+--     the ground charges 0 -> 1 over Config.Jump.ChargeTime, then (T-253 part B) drains over Jump.DrainTime
+--     (JumpMath.chargeAt); reaching empty while held cancels the hold (no jump, no stamina, a fresh press needed). On
+--     release the apex target is JumpMath.heightFor(charge, press speed): MinHeight + the charge bonus (13 flat from
+--     Jump.FullZone up) + the root's flat speed at the press / Jump.RunBonusDivisor; short of stamina the bonus is
+--     capped (Stamina.jumpSpend). The state is enabled for this one jump, and the Humanoid is put into Jumping. While
+--     charging the move speed cap is x JumpMath.chargeSlow. A press inside Jump.Lockout of the last real jump's release
+--     does nothing (InputLogic.jumpPress; a cancelled hold doesn't lock).
 --   * Jump float (T-036): JumpHeight is JumpMath.launchHeight of that target, so the apex stays at the target while a
 --     VectorForce on the root cancels Jump.FloatGravityCut (T-241: Jump.RunFloatGravityCut on a running jump) of gravity whenever |vy| < floatWindow() (T-038: from Jump.FloatTime). Only for our
 --     own charged jump: armed on release, disarmed when the Humanoid leaves Jumping / Freefall (landed, died, ...) or a
@@ -107,6 +111,12 @@ local jumpPending = false
 -- are InputLogic.insideOwnTakeoff: no second ground charge, a Dive press there is an air press).
 local jumpReleasedAt: number? = nil
 local jumpBeenAirborne = false
+-- T-253 part B: the root's flat speed when the charge started (the press; read before the first slowed frame), the last
+-- real jump's release (GameClock.localNow, the Jump.Lockout clock; a cancelled hold never sets it) and its speed bonus
+-- (studs: the float's cut, JumpMath.floatForBonus).
+local pressSpeed = 0
+local lastJumpAt: number? = nil
+local lastJumpSpeedBonus = 0
 
 local diveQueuedUntil = 0 -- GameClock.localNow: Q pressed in the air dives on touchdown until then
 local diveStartClock: number? = nil -- GameClock.localNow of the running dive's start
@@ -186,22 +196,57 @@ local function send(
 	actionRemote:FireServer(payload)
 end
 
-local function currentCharge(): number
-	-- T-012: the charge is capped at what the last reported stamina affords (0 at 0 stamina, GDD 3.2); the server
-	-- applies the same cap when it charges the jump.
-	local mult = if serverZoneActive() then Config.Zone.StaminaCostMultiplier else 1
-	-- R-134: from the predicted stamina (the last payload stepped to now), not the stale payload
-	local affordable = Stamina.affordableJumpCharge(predictStamina() / mult)
-	return math.min(
-		math.clamp((GameClock.localNow() - chargeStart) / Tune.get("Jump.ChargeTime"), 0, 1),
-		affordable
+-- T-253 part B: the held charge now (fill, then the drain; JumpMath.chargeAt) and whether the hold is cancelled (drained
+-- to empty). No stamina cap on the charge any more (was T-012's affordable charge): short of stamina the jump still
+-- happens with its bonus capped (releaseJump, Stamina.jumpSpend).
+local function chargeNow(): (number, boolean)
+	return JumpMath.chargeAt(
+		GameClock.localNow() - chargeStart,
+		Tune.get("Jump.ChargeTime"),
+		Config.Jump.FullHold,
+		Tune.get("Jump.DrainTime")
 	)
 end
 
--- T-241: the float cut of our last jump: a running jump (lastJumpRunning, decided at release) has its own
--- (Jump.RunFloatGravityCut), every other jump Jump.FloatGravityCut. Read at use time.
+local function currentCharge(): number
+	local charge = chargeNow()
+	return charge
+end
+
+-- T-253 part B: start a charge at this press (or a held Space's resume): the press speed is read now, before the
+-- slowdown's first frame.
+local function startCharge(h: Humanoid?)
+	charging = true
+	chargeStart = GameClock.localNow()
+	local root = h and h.RootPart
+	local v = if root then root.AssemblyLinearVelocity else Vector3.zero
+	pressSpeed = Vector3.new(v.X, 0, v.Z).Magnitude
+end
+
+-- T-253 part B: the Jump keys JumpMath.heightFor reads (the heights live-tuned).
+local function jumpKeys(): JumpMath.Jump253
+	return {
+		MinHeight = Tune.get("Jump.MinHeight"),
+		MaxHeight = Tune.get("Jump.MaxHeight"),
+		RunMaxHeight = Tune.get("Jump.RunMaxHeight"),
+		MeterBonus = Config.Jump.MeterBonus,
+		FullZone = Config.Jump.FullZone,
+		RunBonusDivisor = Tune.get("Jump.RunBonusDivisor"),
+	}
+end
+
+-- T-241 / T-253 part B: the float cut of our last jump, interpolated by its speed bonus (JumpMath.floatForBonus through
+-- T-241's knots: Jump.FloatGravityCut at bonus 0, Jump.RunFloatGravityCut at RunMaxHeight - MaxHeight). Read at use time.
 local function floatCut(): number
-	return if lastJumpRunning then Tune.get("Jump.RunFloatGravityCut") else Tune.get("Jump.FloatGravityCut")
+	local _, c = JumpMath.floatForBonus(
+		lastJumpSpeedBonus,
+		Tune.get("Jump.FloatTime"),
+		Workspace.Gravity,
+		Tune.get("Jump.FloatGravityCut"),
+		Tune.get("Jump.RunFloatGravityCut"),
+		Tune.get("Jump.RunMaxHeight") - Tune.get("Jump.MaxHeight")
+	)
+	return c
 end
 
 -- T-038: the float speed window (studs/s) from the tuned float time and strength, read at use time.
@@ -219,24 +264,39 @@ local function releaseJump()
 	if not isGrounded(h) or InputController:IsDown("Recharge") then
 		return
 	end
-	local charge = currentCharge()
+	local charge, cancelled = chargeNow()
+	if cancelled then
+		return -- T-253 part B: drained to empty between frames: no jump (update's cancel would have ended the hold)
+	end
 	send(sentSprinting, sentRecharging, sentStance, charge)
-	-- R-040: the jump's cost (the server pays it at take-off, x Zone) and no regen until after it
+	-- R-040: the jump's cost (the server pays it at take-off, x Zone) and no regen until after it. T-253 part B: 9 + the
+	-- charge bonus; short of it, all of it and the bonus capped (the server's Stamina.spendForJumpBonus, same rule).
 	local jumpMult = if serverZoneActive() then Config.Zone.StaminaCostMultiplier else 1
-	predictedStamina = math.max(0, predictStamina() - Stamina.jumpCost(charge) * jumpMult)
+	local keys = jumpKeys()
+	local bonus =
+		JumpMath.chargeBonus(charge, keys.MeterBonus, keys.FullZone, keys.MaxHeight - keys.MinHeight)
+	local spent, bonusUsed = Stamina.jumpSpend(
+		predictStamina(), -- R-134: the predicted stamina, not the stale payload
+		bonus,
+		Config.Stamina.JumpBaseCost,
+		Config.Stamina.JumpShortBonusCap,
+		jumpMult
+	)
+	predictedStamina = math.max(0, predictStamina() - spent)
 	lastSpendAt = GameClock.now()
 	h.UseJumpPower = false
-	-- T-061: a running jump (sprinting at take-off, decided here at release) uses the running heights.
+	-- T-061: running vs standing now only picks the take-off pose (BodyAnimator); T-253 part B decides it from the
+	-- press speed (the slowdown has cut the speed by the release).
+	lastJumpRunning = JumpMath.isRunning(pressSpeed, Tune.get("Jump.RunSpeedThreshold"))
+	lastJumpSpeedBonus = JumpMath.speedBonus(pressSpeed, keys.RunBonusDivisor) -- the float's cut (floatCut)
+	launchHeight = JumpMath.launchHeight(
+		JumpMath.heightFor(charge, pressSpeed, keys, bonusUsed),
+		Workspace.Gravity,
+		floatWindow(),
+		floatCut()
+	)
+	lastJumpAt = GameClock.localNow() -- T-253 part B: the Jump.Lockout clock (a real jump only)
 	local root = h.RootPart
-	local vel = if root then root.AssemblyLinearVelocity else Vector3.zero
-	local speed = Vector3.new(vel.X, 0, vel.Z).Magnitude
-	lastJumpRunning = JumpMath.isRunning(speed, Tune.get("Jump.RunSpeedThreshold"))
-	launchHeight = JumpMath.chargedLaunchHeight(charge, lastJumpRunning, {
-		MinHeight = Tune.get("Jump.MinHeight"),
-		MaxHeight = Tune.get("Jump.MaxHeight"),
-		RunMinHeight = Tune.get("Jump.RunMinHeight"),
-		RunMaxHeight = Tune.get("Jump.RunMaxHeight"),
-	}, Workspace.Gravity, floatWindow(), floatCut()) -- T-241: lastJumpRunning is set above
 	launchY0 = if root then root.Position.Y else 0
 	h.JumpHeight = launchHeight
 	h:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
@@ -478,6 +538,16 @@ end
 -- R-040: the server refused our running dive (Net.ActionRejected): stop the lunge and end the dive now - the same
 -- exit as a normal dive end, plus ActionController drops the dive box. Stale / malformed refusals are ignored.
 local function onActionRejected(payload: unknown)
+	if type(payload) == "table" and (payload :: { [any]: unknown }).kind == "Jump" then
+		-- T-253 part B: the server refused a take-off inside Jump.Lockout; the jump already happened here, so only log it
+		print(
+			string.format(
+				"[NET] Jump refused by the server (%s)",
+				tostring((payload :: { [any]: unknown }).reason)
+			)
+		)
+		return
+	end
 	local h = humanoid
 	if not h or not diving() or not DiveMath.isRefusalOf(payload, diveClaimedAt) then
 		return
@@ -656,6 +726,16 @@ local function update(frameDt: number?)
 		and not recharging
 		and not stance
 
+	if charging then
+		local _, cancelled = chargeNow()
+		if cancelled then
+			-- T-253 part B: the hold drained to empty: the jump is cancelled (no take-off, no stamina, no lockout); the
+			-- charge pose / bar / slowdown end this frame like a release, and a new jump needs a fresh press.
+			charging = false
+			jumpPending = false
+			print("[NET] Jump cancelled: the charge drained to empty")
+		end
+	end
 	if recharging then
 		h.WalkSpeed = 0
 		if charging then
@@ -668,6 +748,14 @@ local function update(frameDt: number?)
 		h.WalkSpeed = Tune.get("Movement.SprintSpeed")
 	else
 		h.WalkSpeed = Tune.get("Movement.WalkSpeed")
+	end
+	if charging then
+		-- T-253 part B: the cap slows from the press while the charge is held (every exit clears `charging`, so the next
+		-- frame's cap is the plain one again)
+		h.WalkSpeed *= JumpMath.chargeSlow(
+			GameClock.localNow() - chargeStart,
+			Tune.get("Jump.ChargeSlowPerFrame")
+		)
 	end
 	if charging and not grounded then
 		charging = false -- walked off a ledge mid-charge
@@ -685,9 +773,17 @@ local function update(frameDt: number?)
 		)
 	then
 		jumpPending = false
-		charging = true -- T-072 (e): Space held from the air / dive / Recharge / take-off frames
-		chargeStart = GameClock.localNow()
-		print("[NET] Jump charge from a held Space")
+		-- T-253 part B: a held Space resumes only outside the lockout (a dive after a jump can end inside it); inside it
+		-- the hold is dropped like a press there (no buffer: a fresh press after the lockout)
+		if
+			InputLogic.jumpPress(
+				true,
+				JumpMath.lockedOut(GameClock.localNow(), lastJumpAt, Tune.get("Jump.Lockout"))
+			) == "charge"
+		then
+			startCharge(h) -- T-072 (e): Space held from the air / dive / Recharge / take-off frames
+			print("[NET] Jump charge from a held Space")
+		end
 	end
 
 	if
@@ -807,6 +903,12 @@ function CharacterController:WasLastJumpRunning(): boolean
 	return lastJumpRunning
 end
 
+-- T-253 part B: the last jump's speed bonus (studs, the press speed / Jump.RunBonusDivisor): its float's cut
+-- (JumpMath.floatForBonus); BodyAnimator's touchdown prediction reads it for the local character.
+function CharacterController:GetLastJumpSpeedBonus(): number
+	return lastJumpSpeedBonus
+end
+
 -- T-027: is Recharge (V) held and in effect (on the ground) — the state last sent to the server (HUD label).
 function CharacterController:IsRecharging(): boolean
 	return sentRecharging
@@ -865,19 +967,22 @@ function CharacterController:Start()
 		if action == "Jump" then
 			local h = humanoid
 			if isDown then
-				if
-					h
-					and InputLogic.jumpMayCharge(
-						isGrounded(h),
-						insideTakeoff(h),
-						InputController:IsDown("Recharge"),
-						diving()
-					)
-				then
-					charging = true
-					chargeStart = GameClock.localNow()
-				else
+				local press = InputLogic.jumpPress(
+					h ~= nil
+						and InputLogic.jumpMayCharge(
+							isGrounded(h),
+							insideTakeoff(h),
+							InputController:IsDown("Recharge"),
+							diving()
+						),
+					JumpMath.lockedOut(GameClock.localNow(), lastJumpAt, Tune.get("Jump.Lockout")) -- T-253 part B
+				)
+				if press == "charge" then
+					startCharge(h)
+				elseif press == "pending" then
 					jumpPending = true -- T-072 (e): charges the first frame it may, while still held
+				else
+					jumpPending = false -- T-253 part B: inside the lockout a press does nothing (no buffer)
 				end
 			else
 				-- R-133: a forced release (R-115 tag) drops the charge: no take-off, no jumpCharge, no stamina

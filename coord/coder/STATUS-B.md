@@ -4119,3 +4119,52 @@ bd5390e5bbaf). Slice 2 wires them (client hold / bar / slowdown / lockout, serve
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1940 s; the change reached 313 of 337 specs, so the full suite ran:
   `3731 passed + 177 cached + 5 pending = 3913`). WARN: TASKS header 32.3 KB (Architect).
 - **Next (B):** T-253 part B slice 2 (wiring + bots + the hash move + phase standard vs 1cb2ec23), then T-255 part B.
+
+### T-253 part B — slice 2: the player's own jump wired (drain + cancel, press-speed height + bonus float, charge slowdown, 1 s lockout, jump stamina 9 + bonus, server refusal); bots + the sim stay on the old rules for slice 3's hash move (Coder B)
+The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBrain / BotDriver still read the old heights and costs
+(`Stamina.spendForJump`, `chargedLaunchHeight`, `st.JumpCost`), so **hash bfbf7249 unchanged (measured**: `tools/default_hash`, inputs
+4ba3728f8f70; check_all `bfbf7249 -> bfbf7249`).
+- **Client (`CharacterController`):** `chargeNow` = `JumpMath.chargeAt` (fill 0.33, drain over `Jump.DrainTime`). A hold drained to empty
+  is **cancelled** in `update`: no take-off, no stamina, no lockout, and `jumpPending` cleared so a new jump needs a fresh press. The
+  pose, the bar and the slowdown end that frame. `releaseJump` checks again (a release between frames that lands past D doesn't jump).
+  Height = `JumpMath.heightFor(charge, pressSpeed, keys, bonusUsed)`. `pressSpeed` is the root's flat speed read in `startCharge`,
+  before the first slowed frame (press or held-Space resume). `bonusUsed` comes from `Stamina.jumpSpend` on the predicted stamina
+  (short: the bonus is capped at 1). This replaces T-012's charge cap: the bar now shows the real charge, including the drain.
+  Float cut = `floatForBonus(speedBonus)` through T-241's knots. `lastJumpRunning` (only the take-off pose uses it now) comes from the
+  press speed, because the slowdown has cut the speed by the release. **Slowdown:** WalkSpeed x `chargeSlow(t)` while `charging`;
+  every exit clears `charging`, so the next frame has the plain cap. **Lockout:** `InputLogic.jumpPress(mayCharge, lockedOut)`: a press
+  inside `Jump.Lockout` of the last **real** jump's release does nothing (no pending, no buffer). A held Space resuming (e.g. a dive
+  after a jump ends with Space down) is gated the same way. `onActionRejected` logs a `Jump` refusal and changes nothing else.
+- **Server (`PlayerStateService`):** jump stamina = `Stamina.spendForJumpBonus(chargeBonus(charge))` (9 + bonus, Zone x, short ->
+  0 + the bonus capped). The late-jumpCharge top-up is `Stamina.jumpTopUp`: the jump re-priced on the stamina it had, minus what was
+  paid at charge 0 (`paidSpent` replaces `paidCharge`). A take-off inside `Jump.Lockout - Net.MaxRewind` of the last accepted one is
+  **refused with a reason** (`JumpMath.takeoffRefused`; `[NET] Jump refused (lockout …)` + `Net.ActionRejected { kind = "Jump",
+  reason = "lockout", at }`; `Types.ActionRejectedPayload.kind` is now `"Dive" | "Jump"`). The jump already happened client-side, so it
+  is still paid and the lockout keeps the old clock. The MaxRewind slack covers the two take-offs' different replication delays, so an
+  honest client's jumps 1 s apart are never refused. **Live bots go through the same server path (`OnBotAirborne`)**, so they now pay
+  9 + bonus there while their planner still budgets 8 + 4c, and they could log a lockout refusal until slice 3 teaches them the lockout.
+- **BodyAnimator:** the touchdown prediction (`airLeft` / `flagLeft`) reads `jumpFloat(st)` = `floatForBonus(st.takeoffBonus)`. For the
+  local character it uses CharacterController's real bonus and kind. For remote characters it estimates the bonus from the flat speed
+  at take-off, which reads **low on a charged running jump** because the slowdown has cut that speed. Replicating the press speed (or
+  bonus) is **owed in slice 3**.
+- **TuneList:** `Jump.DrainTime`, `Jump.Lockout`, `Jump.ChargeSlowPerFrame`, `Jump.RunBonusDivisor`; the readers call `Tune.get`.
+- **Rows (`tests/JumpWire253.spec.luau`, 9):** jumpPress table; lockout press -3..+3 frames at 30 / 60 / 144 (and a cancel never
+  locks); the hold stepped like the controller: a release -3..-1 frames before the cancel frame jumps with 0 < c < 1, 0..+3 doesn't
+  and the hold ends on the cancel frame (0.58 s +-1 frame); the slowdown is 1 on the first frame after a release or a cancel
+  (30 / 60 / 144); heightFor's cap (10 stamina sprint full = 9.627, 100 = 14.627); spendForJumpBonus (15, Zone 7.5, short 10 -> bonus 1,
+  0 -> 0); jumpTopUp (6 / 3 / 0 / 0 / Zone 3, equal to paying at once); takeoffRefused -3..+3 frames around 0.75 s, nil free, 1 s -
+  MaxRewind not refused; wiring pins (client, BodyAnimator, server; no `chargedLaunchHeight` / `affordableJumpCharge` in the client,
+  no `spendForJump(` in the server, one writer of `lastJumpAt`). **Updated:** SprintLock's wiring pin (jumpSpend on the prediction);
+  AnimSource's isLocal-guarded count 8 -> 10.
+- **Mutants (by hand on src, restored, no diff): 7 / 7 killed:** jumpPress ignoring the lockout (2 rows fail); heightFor ignoring the
+  cap (1); jumpTopUp without the paid stamina (1); takeoffRefused without the slack (1); the cancel keeping jumpPending (1); releaseJump
+  without its drained check (1); no slowdown (1).
+- **Rule 2 (animation regression) and rule 5 (network):** not run here (Studio, lane A). **Owed (lane A, part A's batch):** fill 0.33 /
+  drain 0.25 / cancel at empty with the JumpCharge pose out within one frame (the pose's charge now follows the drain: say if the
+  crouch rising while it drains reads wrong); walk full ≈ 14.07, sprint full ≈ 14.63 (F9 / NetDebug); slowdown visible; a press at 0.9 s
+  does nothing, at 1.1 s charges; no `Jump refused` line at `IncomingReplicationLag` 0.1 for jumps ≥ 1 s apart; the touchdown flatten
+  on a walking full jump (the new interpolated cut).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (115 s; cache + affected full; `302 passed + 3616 cached + 5 pending =
+  3923`); default hash bfbf7249 -> bfbf7249 (measured). WARN: TASKS header 31.9 KB (Architect).
+- **Next (B):** T-253 part B slice 3: MatchSim / BotBrain / BotDriver on the new height, float, stamina, slowdown and lockout, release
+  before the drain, remote bonus replication; the hash move and the phase standard vs 1cb2ec23. Then T-255 part B.

@@ -138,7 +138,8 @@ export type PlayerStatePayload = {
 
 -- Client -> server, sent only when a field changes (T-009). Untrusted: the server type-checks every field.
 -- `jumpCharge` is set only on the message sent when the jump key is released (0..1, clamped by the server);
--- the server charges Stamina.jumpCost(jumpCharge) when it sees the character leave the ground.
+-- the server charges the jump (T-253 part B: Stamina.spendForJumpBonus of jumpCharge's bonus) when it sees the character
+-- leave the ground.
 -- `bumpStance` (T-015): bump stance held on the ground; TouchService requires it for a Receive.
 -- `blocking` (T-023): RMB held with block intent (pressed while no spike charge was running); TouchService requires it
 -- for a Block (and checks airborne + net distance itself).
@@ -174,10 +175,12 @@ export type ActionStatePayload = {
 	poseCharge: number?,
 }
 
--- Server -> one client (R-040): an action the client already played was refused. Only "Dive" today: `at` echoes the
+-- Server -> one client (R-040): an action the client already played was refused. "Dive": `at` echoes the
 -- claimed diveAt from Net.ActionState so the client cancels that dive (DiveMath.isRefusalOf), not a later one.
+-- T-253 part B "Jump" (reason "lockout"): a take-off inside Jump.Lockout; `at` = the server time it was seen. The jump
+-- already happened client-side, so the client only logs it.
 export type ActionRejectedPayload = {
-	kind: "Dive",
+	kind: "Dive" | "Jump",
 	reason: string,
 	at: number,
 }

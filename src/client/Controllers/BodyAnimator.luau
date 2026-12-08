@@ -263,6 +263,7 @@ type CharState = {
 	groundY: number, -- R-034: root Y on the last grounded frame
 	takeoffY: number, -- R-034: root Y at the last take-off edge (groundY then)
 	takeoffRun: boolean, -- T-241: that take-off was a running jump (JumpMath.isRunning of the flat root speed then)
+	takeoffBonus: number, -- T-253 part B: that jump's speed bonus (studs): its float's cut (JumpMath.floatForBonus)
 	lastBlockPressAt: number?, -- R-061: source:now() of the last BlockPress started on this character
 	lastSpikeAt: number?, -- R-062: source:now() of the last Spike / Feint one-shot started on this character
 	airVy: number, -- T-181 part 2: the root's vertical speed on the last airborne frame (the landing's impact)
@@ -613,6 +614,7 @@ local function newState(
 		groundY = rootY,
 		takeoffY = rootY,
 		takeoffRun = false,
+		takeoffBonus = 0,
 		airVy = 0,
 		reachW = 0,
 		reachSolve = {},
@@ -689,16 +691,26 @@ end
 
 -- R-034: seconds of air left to the predicted touchdown (back at the take-off height, the float included; T-241 the
 -- jump kind's own cut). A-239's touchdown ankle flatten reads the same prediction.
+-- T-253 part B: the float (window, cut) of the character's last jump, by its speed bonus (JumpMath.floatForBonus through
+-- T-241's knots; was the running / standing pair).
+local function jumpFloat(st: CharState): (number, number)
+	return JumpMath.floatForBonus(
+		st.takeoffBonus,
+		Tune.get("Jump.FloatTime"),
+		Workspace.Gravity,
+		Tune.get("Jump.FloatGravityCut"),
+		Tune.get("Jump.RunFloatGravityCut"),
+		Tune.get("Jump.RunMaxHeight") - Tune.get("Jump.MaxHeight")
+	)
+end
+
 local function airLeft(st: CharState): number
-	local g = Workspace.Gravity
-	local cut = if st.takeoffRun
-		then Tune.get("Jump.RunFloatGravityCut")
-		else Tune.get("Jump.FloatGravityCut") -- T-241
+	local w, cut = jumpFloat(st)
 	return JumpMath.timeToLand(
 		st.source:rootCFrame().Position.Y - st.takeoffY,
 		st.source:velocity().Y,
-		g,
-		JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut),
+		Workspace.Gravity,
+		w,
 		cut
 	)
 end
@@ -707,15 +719,12 @@ end
 -- one frame early (JumpMath.flagLandIn), so the ankles are level on the last airborne frame and the grounded frame's
 -- foot plant has nothing left to turn.
 local function flagLeft(st: CharState, dt: number): number
-	local g = Workspace.Gravity
-	local cut = if st.takeoffRun
-		then Tune.get("Jump.RunFloatGravityCut")
-		else Tune.get("Jump.FloatGravityCut")
+	local w, cut = jumpFloat(st)
 	return JumpMath.flagLandIn(
 		st.source:rootCFrame().Position.Y - st.takeoffY,
 		st.source:velocity().Y,
-		g,
-		JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), g, cut),
+		Workspace.Gravity,
+		w,
 		cut,
 		Tune.get("Anim.ToeClearLift"),
 		dt
@@ -958,13 +967,23 @@ local function setRecoil(st: CharState, incoming: number?)
 end
 
 -- R-016 / R-027: the take-off one-shot (BlockTakeoff for a standing jump at the net), once per jump.
-local function startTakeoff(st: CharState)
+local function startTakeoff(st: CharState, isLocal: boolean)
 	-- R-016: the hold here is JumpCharge (Space is held), so decide from the net range and the approach flag.
 	local shot = PoseMath.takeoffShot(TouchMath.blockInNetRange(st.source:rootCFrame().Position), st.approach)
 	st.takeoffY = st.groundY -- R-034
 	local v = st.source:velocity()
-	-- T-241: the jump's kind picks its float (any character: the flat speed at the take-off edge, as the jumper decided)
-	st.takeoffRun = JumpMath.isRunning(Vector3.new(v.X, 0, v.Z).Magnitude, Tune.get("Jump.RunSpeedThreshold"))
+	if isLocal then
+		-- T-253 part B: our own jump's kind and speed bonus as CharacterController decided them from the press speed
+		st.takeoffRun = CharacterController:WasLastJumpRunning()
+		st.takeoffBonus = CharacterController:GetLastJumpSpeedBonus()
+	else
+		-- T-241: the jump's kind picks its float (the flat speed at the take-off edge). T-253 part B: the bonus is
+		-- estimated from that speed too (the press speed isn't replicated; the charge slowdown makes this low on a
+		-- charged running jump: owed, next slice)
+		local flat = Vector3.new(v.X, 0, v.Z).Magnitude
+		st.takeoffRun = JumpMath.isRunning(flat, Tune.get("Jump.RunSpeedThreshold"))
+		st.takeoffBonus = JumpMath.speedBonus(flat, Tune.get("Jump.RunBonusDivisor"))
+	end
 	startOneShot(st, shot)
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
@@ -2445,7 +2464,7 @@ local function stepCharacter(
 		st.approach = false
 	end
 	if edgeShot == "Takeoff" then
-		startTakeoff(st)
+		startTakeoff(st, isLocal)
 	elseif edgeShot then
 		-- T-184 part A: a plain Landing after a jump that spiked plays the slow-sink SpikeLanding (the human's pick
 		-- `spike-landing`); its keys name the same "Landing" pose, so the LandScale key below goes in as scaledKeys.Landing.
@@ -3370,6 +3389,7 @@ local CHECKPOINT_FIELDS = {
 	"groundY",
 	"takeoffY",
 	"takeoffRun", -- T-241
+	"takeoffBonus", -- T-253 part B
 	"airVy", -- T-181 part 2: a number, copied by value
 	"lastBlockPressAt",
 	"stopEase", -- R-227: a boolean, copied by value
@@ -3857,7 +3877,7 @@ function BodyAnimator:Start()
 				)
 			end
 			if takeoff then
-				startTakeoff(st)
+				startTakeoff(st, true)
 			end
 		end)
 	end

@@ -114,9 +114,9 @@ return function(test)
 		end
 		expect.equal(
 			guarded,
-			8,
+			10,
 			"GetNetPose, GetSpikeChargeStart, GetStandingHipHeight, GetStaminaFraction, GetBlockLean (T-109), GetDiveStart (R-173), "
-				.. "GetArmedReceiveLeft + GetHitboxMult (T-202 part 2c)"
+				.. "GetArmedReceiveLeft + GetHitboxMult (T-202 part 2c), WasLastJumpRunning + GetLastJumpSpeedBonus (T-253 part B)"
 		)
 		-- the mutation check: the lint does see a read that bypasses the source
 		local mutated = outsideLive(raw .. "\nlocal _x = st.root.CFrame\n")

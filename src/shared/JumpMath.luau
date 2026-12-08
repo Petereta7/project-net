@@ -289,11 +289,14 @@ export type Jump253 = {
 }
 
 -- T-253 part B: apex target (studs) of a jump released at `charge` after a press at horizontal speed `vPress`:
--- MinHeight + chargeBonus + speedBonus. Replaces targetHeight's standing / running pairs for the height.
-function JumpMath.heightFor(charge: number, vPress: number, j: Jump253): number
-	return j.MinHeight
-		+ JumpMath.chargeBonus(charge, j.MeterBonus, j.FullZone, j.MaxHeight - j.MinHeight)
-		+ JumpMath.speedBonus(vPress, j.RunBonusDivisor)
+-- MinHeight + chargeBonus + speedBonus. Replaces targetHeight's standing / running pairs for the height. `bonusCap`
+-- (optional) caps the charge bonus (Stamina.jumpSpend's bonus used: short of stamina, at most JumpShortBonusCap).
+function JumpMath.heightFor(charge: number, vPress: number, j: Jump253, bonusCap: number?): number
+	local bonus = JumpMath.chargeBonus(charge, j.MeterBonus, j.FullZone, j.MaxHeight - j.MinHeight)
+	if bonusCap then
+		bonus = math.min(bonus, math.max(bonusCap, 0))
+	end
+	return j.MinHeight + bonus + JumpMath.speedBonus(vPress, j.RunBonusDivisor)
 end
 
 -- T-253 part B: the float of a jump whose running bonus is `bonus` studs. The cut is linear in the bonus through
@@ -329,6 +332,13 @@ function JumpMath.lockedOut(t: number, lastJumpAt: number?, lockout: number): bo
 		return false
 	end
 	return t < lastJumpAt + lockout
+end
+
+-- T-253 part B (server): is a take-off the server sees at `t` refused by the lockout of the last take-off it accepted
+-- (`lastSeen`, nil = none)? The server sees both take-offs late by the replication delay, which varies, so it allows
+-- `slack` (Net.MaxRewind) under `lockout`: refused over [lastSeen, lastSeen + lockout - slack).
+function JumpMath.takeoffRefused(t: number, lastSeen: number?, lockout: number, slack: number): boolean
+	return JumpMath.lockedOut(t, lastSeen, lockout - math.max(slack, 0))
 end
 
 -- R-233: seconds left until the Humanoid's grounded flag flips, counted one frame early: the flag flips while the root is

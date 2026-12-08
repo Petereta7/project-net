@@ -168,9 +168,16 @@ return function(test)
 		"wiring: CharacterController reads the prediction, restores lastSpendAt, DropAll from Spectator + practice",
 		function()
 			local cc = src("src/client/Controllers/CharacterController.luau")
+			-- T-253 part B: the jump's cost / bonus cap comes from Stamina.jumpSpend on the predicted stamina (was T-012's
+			-- affordableJumpCharge(predictStamina() / mult) charge cap)
 			expect.truthy(
-				string.find(cc, "Stamina.affordableJumpCharge(predictStamina() / mult)", 1, true) ~= nil,
-				"jump cap"
+				string.find(
+					cc,
+					"predictStamina(), -- R-134: the predicted stamina, not the stale payload",
+					1,
+					true
+				) ~= nil,
+				"jump cost from the prediction"
 			)
 			expect.equal(
 				string.find(cc, "affordableJumpCharge(serverStamina", 1, true),

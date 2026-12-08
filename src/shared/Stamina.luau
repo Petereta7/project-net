@@ -162,6 +162,37 @@ function Stamina.jumpSpend(
 	return math.max(value, 0), math.min(b, math.max(cap, 0))
 end
 
+-- T-253 part B (server, players and live bots): pay a jump whose charge bonus is `bonus` (JumpMath.chargeBonus) by
+-- Stamina.jumpSpend with the state's JumpBaseCost / JumpShortBonusCap (Config.Stamina when the state's config has
+-- none). Counts as spending. Returns (stamina spent, bonus used). The offline sim keeps spendForJump until its bots move
+-- to the T-253 rules (slice 3, the hash move).
+function Stamina.spendForJumpBonus(
+	s: State,
+	bonus: number,
+	now: number,
+	costMultiplier: number?
+): (number, number)
+	local c = s.config :: any
+	local d = default() :: any
+	local base = c.JumpBaseCost or d.JumpBaseCost
+	local cap = c.JumpShortBonusCap or d.JumpShortBonusCap
+	local spent, used = Stamina.jumpSpend(s.value, bonus, base, cap, costMultiplier)
+	s.value = math.max(0, s.value - spent)
+	s.lastSpendTime = now
+	return spent, used
+end
+
+-- T-253 part B (server): the rest of a jump paid at charge 0 before its jumpCharge arrived (`paid` spent then): the jump
+-- re-priced by spendForJumpBonus's rule on the stamina it had (s.value + paid), minus `paid`. Pure (never negative).
+function Stamina.jumpTopUp(s: State, paid: number, bonus: number, costMultiplier: number?): number
+	local c = s.config :: any
+	local d = default() :: any
+	local base = c.JumpBaseCost or d.JumpBaseCost
+	local cap = c.JumpShortBonusCap or d.JumpShortBonusCap
+	local total = Stamina.jumpSpend(s.value + math.max(paid, 0), bonus, base, cap, costMultiplier)
+	return math.max(total - math.max(paid, 0), 0)
+end
+
 -- R-040 (server): stamina the sprint drained during the dive message's trip, which the dive may still use. The server
 -- drains sprint at receipt time, so a dive pressed at `at` (clamped server time) while sprinting was charged
 -- sprintPerSecond x (now - at) more than it had at the press. Capped at maxRewind; 0 when not sprinting.
