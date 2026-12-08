@@ -5,25 +5,66 @@
 local BotBrain = require("../src/shared/BotBrain")
 local Config = require("../src/shared/Config")
 local JumpMath = require("../src/shared/JumpMath")
+local Stamina = require("../src/shared/Stamina")
 local Tune = require("../src/shared/Tune")
 local expect = require("./expect")
 
 local G, W, CUT = BotBrain.G, BotBrain.window(), BotBrain.cut()
 
 return function(test)
-	test("launch speed grows with charge and running, from JumpMath.chargedLaunchHeight", function()
-		for _, running in { false, true } do
-			local W, CUT = BotBrain.window(running), BotBrain.cut(running) -- T-241: the kind's own float
-			local prev = -1
-			for _, charge in { 0, 0.25, 0.5, 0.75, 1 } do
-				local vy = BotBrain.launchVy(charge, running)
-				local h = JumpMath.chargedLaunchHeight(charge, running, Config.Jump :: any, G, W, CUT)
-				expect.near(vy, math.sqrt(2 * G * h), 1e-9, "launchVy = sqrt(2 g h)")
-				expect.truthy(vy >= prev, `charge {charge} running {running} monotonic`)
-				prev = vy
+	test(
+		"launch speed grows with charge and running, from JumpMath.heightFor at the press speed (T-253 B)",
+		function()
+			for _, running in { false, true } do
+				local W, CUT = BotBrain.window(running), BotBrain.cut(running) -- T-241: the kind's own float
+				local prev = -1
+				for _, charge in { 0, 0.25, 0.5, 0.75, 1 } do
+					local vy = BotBrain.launchVy(charge, running)
+					local v = if running then Config.Movement.SprintSpeed else 0
+					local h =
+						JumpMath.launchHeight(JumpMath.heightFor(charge, v, Config.Jump :: any), G, W, CUT)
+					expect.near(vy, math.sqrt(2 * G * h), 1e-9, "launchVy = sqrt(2 g h)")
+					expect.truthy(vy >= prev, `charge {charge} running {running} monotonic`)
+					prev = vy
+				end
 			end
 		end
-	end)
+	)
+
+	test(
+		"T-253 B: a bot's jump costs 9 + its charge bonus; short -> stamina 0 and the bonus capped at 1",
+		function()
+			local st = Config.Stamina
+			expect.near(BotBrain.jumpCost(0), st.JumpBaseCost, 1e-9, "a tap: 9")
+			expect.near(
+				BotBrain.jumpCost(0.5),
+				st.JumpBaseCost + 0.5 * Config.Jump.MeterBonus,
+				1e-9,
+				"half: 12.333"
+			)
+			expect.near(BotBrain.jumpCost(0.825), st.JumpBaseCost + 6, 1e-9, "the full zone: 15")
+			expect.near(BotBrain.jumpCost(1), 15, 1e-9, "full: 15")
+			expect.near(BotBrain.jumpSetCost(1), 15 + st.SetCost, 1e-9, "jump set full")
+			-- payJump: the server's rule on a sim stamina state
+			local s = Stamina.new(0)
+			s.value = 100
+			expect.near(BotBrain.payJump(s, 1, 1, 1), 1, 1e-9, "paid in full: flies full")
+			expect.near(s.value, 85, 1e-9, "100 - 15")
+			s.value = 10
+			local c = BotBrain.payJump(s, 1, 2, 1)
+			expect.near(s.value, 0, 1e-9, "short: stamina -> 0")
+			expect.near(
+				c,
+				st.JumpShortBonusCap / Config.Jump.MeterBonus,
+				1e-9,
+				"short: the bonus capped at 1 (charge 0.15)"
+			)
+			s.value = 30
+			expect.near(BotBrain.payJump(s, 1, 3, Config.Zone.StaminaCostMultiplier), 1, 1e-9, "Zone x")
+			expect.near(s.value, 30 - 15 * Config.Zone.StaminaCostMultiplier, 1e-9, "Zone cost")
+			expect.near(BotBrain.chargeForBonus(0.4, 99), 0.4, 1e-12, "whole bonus paid: the charge kept")
+		end
+	)
 
 	test("apexTime is the top of JumpMath.riseAfter, and airTime matches JumpMath.timeToLand", function()
 		for _, running in { false, true } do
@@ -46,29 +87,40 @@ return function(test)
 	end)
 
 	test(
-		"T-241: bots' full jumps hang as the human's: standing 1.000 s, running 1.100 s (+-0.005); mutant: the standing cut",
+		"T-241 / T-253 B: bots' full jumps hang as the human's: standing 1.000 s, running = the player's sprint press (bonus 1.627: between the 1.000 / 1.100 knots); mutant: the standing cut",
 		function()
 			local stand = BotBrain.airTime(BotBrain.launchVy(1, false), false)
 			local run = BotBrain.airTime(BotBrain.launchVy(1, true), true)
 			expect.near(stand, 1.000, 0.005, "standing full")
-			expect.near(run, 1.100, 0.005, "running full")
-			local vyR = BotBrain.launchVy(1, true)
-			expect.near(
-				BotBrain.rise(vyR, BotBrain.apexTime(vyR, true), true),
-				Config.Jump.RunMaxHeight,
-				0.05,
-				"running apex"
+			-- T-253 B: the player's own rule at a sprint press (CharacterController: heightFor + floatForBonus)
+			local j = Config.Jump
+			local sprint = Config.Movement.SprintSpeed
+			local bonus = sprint / j.RunBonusDivisor
+			local w, c = JumpMath.floatForBonus(
+				bonus,
+				j.FloatTime,
+				G,
+				j.FloatGravityCut,
+				j.RunFloatGravityCut,
+				j.RunMaxHeight - j.MaxHeight
 			)
-			expect.near(BotBrain.cut(true), Config.Jump.RunFloatGravityCut, 0, "running cut")
+			local apex = JumpMath.heightFor(1, sprint, j :: any)
+			local playerAir = JumpMath.airTime(apex, G, w, c)
+			expect.near(apex, 13 + bonus, 1e-9, "running full apex 14.627 at sprint 24.4 (was 14.8)")
+			expect.near(run, playerAir, 1e-6, "running full hang = the player's at a sprint press")
+			expect.truthy(run > 1.000 + 0.005 and run < 1.100 - 0.005, `between the knots: {run}`)
+			local vyR = BotBrain.launchVy(1, true)
+			expect.near(BotBrain.rise(vyR, BotBrain.apexTime(vyR, true), true), apex, 0.05, "running apex")
+			expect.near(BotBrain.cut(true), c, 1e-12, "running cut (interpolated by the bonus)")
 			expect.near(BotBrain.cut(), Config.Jump.FloatGravityCut, 0, "standing cut (nil)")
 			-- mutant: a running jump read on the standing float (the jump kind dropped) misses both its apex and its hang
 			local wrongAir = BotBrain.airTime(vyR)
 			expect.truthy(
-				math.abs(wrongAir - 1.100) > 0.005,
+				math.abs(wrongAir - playerAir) > 0.005,
 				`running on the standing float would pass: {wrongAir}`
 			)
 			expect.truthy(
-				math.abs(BotBrain.rise(vyR, BotBrain.apexTime(vyR)) - Config.Jump.RunMaxHeight) > 0.05,
+				math.abs(BotBrain.rise(vyR, BotBrain.apexTime(vyR)) - apex) > 0.05,
 				"running apex on the standing float would pass"
 			)
 		end

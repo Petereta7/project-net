@@ -23,6 +23,7 @@ local Config = require("./Config")
 local Court = require("./Court")
 local DiveMath = require("./DiveMath")
 local JumpMath = require("./JumpMath")
+local Stamina = require("./Stamina")
 local TouchMath = require("./TouchMath")
 local Trajectory = require("./Trajectory")
 local Tune = require("./Tune")
@@ -37,10 +38,29 @@ local BotBrain = {}
 BotBrain.G = 196.2 -- character gravity (Workspace.Gravity)
 -- R-049: the float numbers are live-tuned (P menu), so read them at use time, never at load: bots, players and the
 -- Stillpoint map then share one jump.
--- T-241: a running jump (JumpMath.isRunning at take-off) floats with its own cut (Jump.RunFloatGravityCut); `running`
--- nil / false = a standing jump (Jump.FloatGravityCut). Every reader of a jump's flight passes the jump's own kind.
+-- T-253 part B slice 3: the horizontal root speed at a bot jump's Space press: a running jump sprints into its press
+-- (Movement.SprintSpeed), a standing one is still (0). The jump's height bonus and float follow from it.
+function BotBrain.pressSpeed(running: boolean?): number
+	return if running then Tune.get("Movement.SprintSpeed") else 0
+end
+-- T-253 part B slice 3: the running bonus (studs) of that press: pressSpeed / Jump.RunBonusDivisor (sprint 24.4 -> 1.627).
+function BotBrain.speedBonus(running: boolean?): number
+	return JumpMath.speedBonus(BotBrain.pressSpeed(running), Tune.get("Jump.RunBonusDivisor"))
+end
+-- T-241 / T-253 part B slice 3: a jump's float cut, interpolated by its speed bonus through T-241's knots
+-- (JumpMath.floatForBonus: Jump.FloatGravityCut at bonus 0, Jump.RunFloatGravityCut at RunMaxHeight - MaxHeight), the
+-- player's own rule; `running` nil / false = a standing jump (bonus 0: Jump.FloatGravityCut exactly). Every reader of a
+-- jump's flight passes the jump's own kind. Was: Jump.RunFloatGravityCut for any running jump.
 function BotBrain.cut(running: boolean?): number
-	return if running then Tune.get("Jump.RunFloatGravityCut") else Tune.get("Jump.FloatGravityCut")
+	local _, c = JumpMath.floatForBonus(
+		BotBrain.speedBonus(running),
+		Tune.get("Jump.FloatTime"),
+		BotBrain.G,
+		Tune.get("Jump.FloatGravityCut"),
+		Tune.get("Jump.RunFloatGravityCut"),
+		Tune.get("Jump.RunMaxHeight") - Tune.get("Jump.MaxHeight")
+	)
+	return c
 end
 function BotBrain.window(running: boolean?): number
 	return JumpMath.windowFromTime(Tune.get("Jump.FloatTime"), BotBrain.G, BotBrain.cut(running))
@@ -63,6 +83,43 @@ function BotBrain.jumpHeights(): any
 		RunMinHeight = Tune.get("Jump.RunMinHeight"),
 		RunMaxHeight = Tune.get("Jump.RunMaxHeight"),
 	}
+end
+-- T-253 part B slice 3: the Jump keys JumpMath.heightFor reads (the client's jumpKeys, the same live-tuned reads).
+function BotBrain.jumpKeys(): JumpMath.Jump253
+	return {
+		MinHeight = Tune.get("Jump.MinHeight"),
+		MaxHeight = Tune.get("Jump.MaxHeight"),
+		RunMaxHeight = Tune.get("Jump.RunMaxHeight"),
+		MeterBonus = Config.Jump.MeterBonus,
+		FullZone = Config.Jump.FullZone,
+		RunBonusDivisor = Tune.get("Jump.RunBonusDivisor"),
+	}
+end
+-- T-253 part B slice 3: the charge bonus (studs, 0..6) of a jump released at `charge` (JumpMath.chargeBonus, full zone).
+function BotBrain.chargeBonus(charge: number): number
+	local j = BotBrain.jumpKeys()
+	return JumpMath.chargeBonus(charge, j.MeterBonus, j.FullZone, j.MaxHeight - j.MinHeight)
+end
+-- T-253 part B slice 3: the stamina a jump of `charge` costs: Stamina.JumpBaseCost 9 + its charge bonus (a full jump
+-- 15). Was JumpCost 8 + JumpChargeCost 4 x charge.
+function BotBrain.jumpCost(charge: number): number
+	return Config.Stamina.JumpBaseCost + BotBrain.chargeBonus(charge)
+end
+-- T-253 part B slice 3: the charge a bot's jump actually uses when the stamina paid only `bonusUsed` of its charge
+-- bonus (Stamina.jumpSpend short: the bonus capped at JumpShortBonusCap): `charge` when the whole bonus was paid, else
+-- the charge whose bonus is `bonusUsed` (below the full zone: bonusUsed / MeterBonus).
+function BotBrain.chargeForBonus(charge: number, bonusUsed: number): number
+	if bonusUsed >= BotBrain.chargeBonus(charge) - 1e-9 then
+		return charge
+	end
+	return math.clamp(math.max(bonusUsed, 0) / Config.Jump.MeterBonus, 0, 1)
+end
+-- T-253 part B slice 3: the offline sim's jump payment (the server's rule, PlayerStateService's payJump):
+-- Stamina.spendForJumpBonus of the charge's bonus on stamina state `s` at `g`, x `mult` (Zone). Returns the charge the
+-- paid bonus flies (chargeForBonus). Was Stamina.spendForJump (8 + 4c, the charge cut to the affordable one).
+function BotBrain.payJump(s: Stamina.State, charge: number, g: number, mult: number): number
+	local _, used = Stamina.spendForJumpBonus(s, BotBrain.chargeBonus(charge), g, mult)
+	return BotBrain.chargeForBonus(charge, used)
 end
 BotBrain.STANDING_Y = 3 -- T062 rig standing root height (tests/StillpointAccuracy)
 BotBrain.RIG_HIP = 2 -- T062 rig standing Humanoid.HipHeight (STANDING_Y = floor 0 + hip 2 + root half-height 1)
@@ -107,11 +164,12 @@ end
 
 -- Jumps (the floated jump, JumpMath) -------------------------------------------------------------------------------
 
+-- T-253 part B slice 3: the apex height is the player's (JumpMath.heightFor: MinHeight + the charge bonus with its full
+-- zone + the press speed's bonus), so a running full jump is 14.627 at sprint 24.4 (was RunMaxHeight 14.8) and a
+-- standing full one 13; lowered by the jump kind's float (launchHeight).
 function BotBrain.launchVy(charge: number, running: boolean): number
-	local h = JumpMath.chargedLaunchHeight(
-		charge,
-		running,
-		BotBrain.jumpHeights(),
+	local h = JumpMath.launchHeight(
+		JumpMath.heightFor(charge, BotBrain.pressSpeed(running), BotBrain.jumpKeys()),
 		BotBrain.G,
 		BotBrain.window(running),
 		BotBrain.cut(running)
@@ -532,8 +590,7 @@ BotBrain.NET_CLEAR = Court.netClear()
 function BotBrain.runupStamina(charge: number): number
 	local st = Config.Stamina
 	return Tune.get("Stamina.SprintCostPerSecond") * BotBrain.RUNUP
-		+ st.JumpCost
-		+ st.JumpChargeCost * math.clamp(charge, 0, 1)
+		+ BotBrain.jumpCost(charge) -- T-253 part B slice 3: 9 + the charge bonus
 		+ st.SpikeCost
 end
 
@@ -5175,10 +5232,10 @@ export type JumpSetCandidate = {
 
 BotBrain.JUMP_SET_CHARGES = { 0, 0.5, 1 }
 
--- The stamina a jump set of `charge` costs: the jump, its charge and the set (GDD 3.2 / 3.3).
+-- The stamina a jump set of `charge` costs: the jump, its charge and the set (GDD 3.2 / 3.3; T-253 part B slice 3: the
+-- jump is 9 + its charge bonus).
 function BotBrain.jumpSetCost(charge: number): number
-	local st = Config.Stamina
-	return st.JumpCost + st.JumpChargeCost * math.clamp(charge, 0, 1) + st.SetCost
+	return BotBrain.jumpCost(charge) + Config.Stamina.SetCost
 end
 
 -- Every jump set (BotBrain.JUMP_SET_CHARGES) `setter` can make on `traj` before `untilT`: the ball falls through the

@@ -133,6 +133,7 @@ local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local SetCall = require(ReplicatedStorage.Shared.SetCall)
 local SetCallRules = require(ReplicatedStorage.Shared.SetCallRules)
+local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local SideSwap = require(ReplicatedStorage.Shared.SideSwap)
 local Signal = require(ReplicatedStorage.Shared.Signal)
 local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
@@ -2061,7 +2062,20 @@ local function adapterOf(b: Body): BotDriver.Adapter
 		end,
 		stamina = function(_dt: number, _g: number, _sprinting: boolean) end,
 		jumpCharge = function(charge: number, _g: number): number
-			return if staminaOf(b) > 0 then charge else 0
+			-- T-253 part B slice 3: the charge the server's Stamina.spendForJumpBonus will pay for (9 + the charge bonus,
+			-- Zone x; short -> the bonus capped at JumpShortBonusCap), so the drawn flight is the paid one (was: the whole
+			-- charge with any stamina, 0 at none)
+			local mult = if PlayerStateService:IsZoneActive(b.bot)
+				then Config.Zone.StaminaCostMultiplier
+				else 1
+			local _, used = Stamina.jumpSpend(
+				staminaOf(b),
+				BotBrain.chargeBonus(charge),
+				Config.Stamina.JumpBaseCost,
+				Config.Stamina.JumpShortBonusCap,
+				mult
+			)
+			return BotBrain.chargeForBonus(charge, used)
 		end,
 		diveAllowed = function(g: number): boolean
 			-- the sim's rule (DiveMath.canAfford); the server's own check (PlayerStateService) judges it again on arrival.

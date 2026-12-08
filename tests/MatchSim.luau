@@ -2777,7 +2777,9 @@ local function adapterOf(sim: Sim, b: Bot): BotDriver.Adapter
 			end
 		end,
 		jumpCharge = function(charge: number, g: number): number
-			return Stamina.spendForJump(b.stamina, charge, g, zoneMult(b, g).staminaCost)
+			-- T-253 part B slice 3: the server's rule (BotBrain.payJump: 9 + the charge bonus; short -> 0 and the bonus
+			-- capped), the charge the bonus paid for flies (was Stamina.spendForJump's 8 + 4c affordable charge)
+			return BotBrain.payJump(b.stamina, charge, g, zoneMult(b, g).staminaCost)
 		end,
 		diveAllowed = function(g: number): boolean
 			local active = Zone.isActive(b.zone, g)

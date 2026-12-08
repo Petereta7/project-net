@@ -82,6 +82,13 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
+	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
+	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	test = require("./JumpPre253")(test, {
+		"recording only (blockAudit on = off once the audit lines are out; one after every Block) (live ball)",
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live ball)",
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live box)",
+	})
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
 	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
 	test = require("./HitPre244")(test, {

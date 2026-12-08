@@ -314,6 +314,11 @@ local function reaimRow(snap: Snap)
 end
 
 return function(test)
+	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
+	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	test = require("./JumpPre253")(test, {
+		"blockReaim (BlockGlide 1): the side changes only after the read's delay; a covering mate keeps it square",
+	})
 	-- T-227: scenes built on the pre-T-227 pass (ArcHeight 16, 52.9 / 16.3); the taller fitted pass changes the play
 	-- (set options, timing, seeds), not the logic these rows check (tests/ReceivePre227)
 	test = require("./ReceivePre227")(test, {

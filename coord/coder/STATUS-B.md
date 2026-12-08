@@ -4168,3 +4168,47 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   3923`); default hash bfbf7249 -> bfbf7249 (measured). WARN: TASKS header 31.9 KB (Architect).
 - **Next (B):** T-253 part B slice 3: MatchSim / BotBrain / BotDriver on the new height, float, stamina, slowdown and lockout, release
   before the drain, remote bonus replication; the hash move and the phase standard vs 1cb2ec23. Then T-255 part B.
+
+### T-253 part B slice 3: the bots and the sim on the T-253 jump (press-speed height + bonus float, 9 + bonus stamina, drain / cancel, 1 s lockout); hash bfbf7249 -> 125696e2 (Coder B)
+- **BotBrain:** `pressSpeed(running)` (sprint `Movement.SprintSpeed` / standing 0) → `speedBonus` (/ `Jump.RunBonusDivisor`: 1.627 at 24.4).
+  `cut(running)` = `JumpMath.floatForBonus` by that bonus (the player's rule; standing = `FloatGravityCut` exactly, was the binary
+  `RunFloatGravityCut` for any running jump). `launchVy` = `JumpMath.launchHeight(heightFor(charge, pressSpeed, jumpKeys()))`: a
+  running full jump 14.627 (was `RunMaxHeight` 14.8), standing 13, the full zone from 0.825. `jumpKeys` / `chargeBonus` /
+  `jumpCost` (= `JumpBaseCost` 9 + the charge bonus: full 15, tap 9; was 8 + 4c) / `chargeForBonus` / `payJump` (the server's
+  `Stamina.spendForJumpBonus`; short → stamina 0, the bonus capped at 1, the charge that bonus buys flies). `runupStamina` and
+  `jumpSetCost` read `jumpCost`.
+- **BotDriver:** `heldCharge(charge, held, ct)`: the fill, then the T-253 drain (`JumpMath.chargeAt`) past full + `FullHold`, capped at
+  the task's charge; returns (charge, drained, cancelled). A take-off retimed past full + `DrainTime` is **cancelled** (no take-off,
+  no stamina, the hold ends; the take-off still due starts a fresh press). `lockoutJumpAt(jumpAt, lastT0)`: a planned take-off inside
+  `Jump.Lockout` of the bot's last take-off (its release) waits to the lockout's end. Report counters `jumpRuleCounts`
+  (lockoutDelays / drained / cancelled; never read by the driver).
+- **MatchSim adapter:** `jumpCharge` = `BotBrain.payJump` (was `Stamina.spendForJump`). **BotService adapter:** `jumpCharge` = the charge
+  `Stamina.jumpSpend` will pay for on the server (Zone ×), so the live bot's drawn flight is the paid one (was the whole charge with
+  any stamina). The live bots now plan what `OnBotAirborne` charges (slice 2's interim mismatch is gone) and never press inside the lockout.
+- **Not in this slice (next, T-253 B report / slice 4):** A-254 (the threat read takes the charge from the hitter's visible take-off
+  timing), the charge slowdown on the bots' approach (the run-up still runs at the plain cap), the remote press-speed / bonus
+  replication for BodyAnimator's remote touchdown float, the live twins of the JumpPre253 rows, and the plans-changed / full-charge /
+  timing-miss counts.
+- **Re-pins:** `tests/JumpPre253.luau` (new; composable like HitPre244) runs named rows on the pre-T-253 bot jump (binary heights,
+  8 + 4c, no drain / lockout) by swapping BotBrain.cut / launchVy / jumpCost / payJump and BotDriver.heldCharge / lockoutJumpAt for the
+  row. 22 rows pinned (Ape 1, BlockAudit 3, BlockGlide 1, MatchFormat 2, MatchLog 7, PartialBlock 1, RunAttack 2, ThreatRead 5),
+  each listed in its spec; their live twins come in the report commit. Rewritten on today's rules: BotBrain launch / hang rows
+  (running hang = the player's at a sprint press, between the 1.000 / 1.100 knots), BotDriver's running-hang and retime-into-the-drain
+  rows, RunAttack's apex and run-up stamina rows (9 + charge bonus); Ape's capture is keyed per jump model.
+- **New rows:** BotDriver: heldCharge fill / drain (0.5811 at D / 2) / cap / cancel and lockoutJumpAt at −3..+3 frames × 30 / 60 / 144;
+  a second take-off inside the lockout waits to t0 + 1 s (counted); a retime past the drain cancels and the fresh press flies from a
+  later frame. BotBrain: jumpCost 9 / 12.333 / 15 / 15, jumpSetCost, payJump (100 → 85; short 10 → 0, charge 0.15; Zone ×),
+  chargeForBonus.
+- **Mutants (by hand on src, restored, no diff): 6 / 6 killed:** lockoutJumpAt ignoring the lockout (2 rows); no drain (2); a cancel
+  taking off as a tap (1; it survived the first draft, the row now asserts the fresh press is a later frame); `cut` binary again (1);
+  `jumpCost` 8 + 4c (1; survived the first draft, new jumpCost row); `payJump` ignoring the short cap (1).
+- **Phase standard (60 × set, report only), bfbf7249 (b91d125) → 125696e2 (vs 1cb2ec23):** side-out 72.3 → **69.6** (59.4);
+  first-ball side-out 64.4 → **60.2** (41.2); dig of attacks 29.2 → **33.0** (45.2); kill of attacks 59.9 → **57.5** (44.9); pass quality
+  0.817 → **0.813** (0.812); attacks 4713 → 4826 over 2836 → 2797 rallies. Lower running apexes (14.627 vs 14.8) and the dearer full
+  jump (15 vs 12) cost the attack a little; the defence digs more.
+- **Hash:** `tools/default_hash --record` → **125696e2** (inputs 4bc1dd1b28e4, HEAD d41523e: C's T-255 C camera keys in Config /
+  TuneList measured, no sim effect).
+- **Rule 2 / rule 5:** bots only (no player input / animation path changed). Studio: owed (lane A) with T-253 part A's batch: a live bot's
+  sprinting full spike ≈ 14.63 apex, no `Jump refused (lockout …)` line from a bot in a Bots6 rally.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (391 s; cache + affected 158 of 338 specs; 652 passed + 3300 cached +
+  5 pending = 3957); the WIP before the two new rows: PASS, 1825 run + 2125 cached (1762 s). Default hash 125696e2 measured, no WARN.

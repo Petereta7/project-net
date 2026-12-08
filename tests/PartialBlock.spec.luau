@@ -151,6 +151,11 @@ local function plan(lanes: { BotBrain.BlockLane }, crossAt: number, charge: numb
 end
 
 return function(test)
+	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
+	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	test = require("./JumpPre253")(test, {
+		"Block.BoxSide: every block goal is the box-centre spot minus right x BoxSide (modes 0 / 1)",
+	})
 	-- T-226: rows replaying scenes / log cases / MatchSim counts found on the spike before T-226 (tests/SpikePre226)
 	test = require("./SpikePre226")(test, {
 		"bestBlockOption: plan / peak / late by arrival, nil after the crossing; late still takes lanes",

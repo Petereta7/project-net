@@ -92,6 +92,12 @@ local function apexOf(charge: number, running: boolean): number
 end
 
 return function(test)
+	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
+	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	test = require("./JumpPre253")(test, {
+		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
+	})
 	-- T-244 / T-246 / T-249 / T-247 B (the urgent hitbox + timing batch): rows replaying scenes / boxes found on the
 	-- values before it (tests/HitPre244); their live twins come in the batch's deferred commit.
 	test = require("./HitPre244")(test, {
@@ -153,38 +159,49 @@ return function(test)
 		end
 	)
 
-	test("apex: running 14.8 / 9, standing 13 / 7 (GDD 3.3)", function()
-		expect.near(apexOf(1, true), Config.Jump.RunMaxHeight, 0.02, "running full")
-		expect.near(apexOf(0, true), Config.Jump.RunMinHeight, 0.02, "running tap")
+	test("apex: running (sprint press, T-253 B) 14.627 / 8.627, standing 13 / 7 (GDD 3.3)", function()
+		local bonus = Config.Movement.SprintSpeed / Config.Jump.RunBonusDivisor -- 24.4 / 15 (was RunMax 14.8 / RunMin 9)
+		expect.near(apexOf(1, true), Config.Jump.MaxHeight + bonus, 0.02, "running full")
+		expect.near(apexOf(0, true), Config.Jump.MinHeight + bonus, 0.02, "running tap")
 		expect.near(apexOf(1, false), Config.Jump.MaxHeight, 0.02, "standing full")
 		expect.near(apexOf(0, false), Config.Jump.MinHeight, 0.02, "standing tap")
 	end)
 
-	test("run-up stamina: sprint x RUNUP + jump + charge + spike; below it the hitter stands", function()
-		-- A-077 item 1: the running-plan mechanics under the T-104 part 1 (height-only) choice
-		heightOnly(function()
-			local st = Config.Stamina
-			expect.near(
-				BotBrain.runupStamina(1),
-				Tune.get("Stamina.SprintCostPerSecond") * BotBrain.RUNUP
-					+ st.JumpCost
-					+ st.JumpChargeCost
-					+ st.SpikeCost,
-				1e-9,
-				"full charge"
-			)
-			local traj = setTo(4, -16)
-			local pos = Vector3.new(-14, STAND, -16)
-			local run = BotBrain.planAttackChoice(hitter(pos, 100), traj, 0, 3, FACING)
-			expect.truthy(
-				run and run.running and run.airRelease == 0,
-				"full stamina: a running plan, released at take-off"
-			)
-			local low =
-				BotBrain.planAttackChoice(hitter(pos, BotBrain.runupStamina(0) - 0.5), traj, 0, 3, FACING)
-			expect.truthy(low and not low.running and low.airRelease == nil, "below the cost: standing")
-		end)
-	end)
+	test(
+		"run-up stamina: sprint x RUNUP + jump (T-253 B: 9 + charge bonus) + spike; below it the hitter stands",
+		function()
+			-- A-077 item 1: the running-plan mechanics under the T-104 part 1 (height-only) choice
+			heightOnly(function()
+				local st = Config.Stamina
+				local sprintCost = Tune.get("Stamina.SprintCostPerSecond") * BotBrain.RUNUP
+				expect.near(
+					BotBrain.runupStamina(1),
+					sprintCost
+						+ st.JumpBaseCost
+						+ (Config.Jump.MaxHeight - Config.Jump.MinHeight)
+						+ st.SpikeCost,
+					1e-9,
+					"full charge: 9 + 6"
+				)
+				expect.near(
+					BotBrain.runupStamina(0.5),
+					sprintCost + st.JumpBaseCost + Config.Jump.MeterBonus * 0.5 + st.SpikeCost,
+					1e-9,
+					"half charge: 9 + 3.333"
+				)
+				local traj = setTo(4, -16)
+				local pos = Vector3.new(-14, STAND, -16)
+				local run = BotBrain.planAttackChoice(hitter(pos, 100), traj, 0, 3, FACING)
+				expect.truthy(
+					run and run.running and run.airRelease == 0,
+					"full stamina: a running plan, released at take-off"
+				)
+				local low =
+					BotBrain.planAttackChoice(hitter(pos, BotBrain.runupStamina(0) - 0.5), traj, 0, 3, FACING)
+				expect.truthy(low and not low.running and low.airRelease == nil, "below the cost: standing")
+			end)
+		end
+	)
 
 	test(
 		"net plane: every running plan's take-off and landing stay off the net; the driven body never passes it",

@@ -83,10 +83,14 @@ end
 type Captured = { team: string, w: BotBrain.World, ape: number }
 local captured: { Captured }? = nil
 local recording: any = nil
+-- T-253 B slice 3: the capture is kept per jump model (a JumpPre253-pinned row swaps BotBrain.launchVy), so a pinned
+-- row's old-jump match never feeds an unpinned row
+local capturedFor: any = nil
 local function capture(): { Captured }
-	if captured then
+	if captured and capturedFor == BotBrain.launchVy then
 		return captured
 	end
+	capturedFor = BotBrain.launchVy
 	local out: { Captured } = {}
 	local assign = BotBrain.assign
 	BotBrain.assign = function(w: any, team: any, ready: any): any
@@ -157,6 +161,11 @@ local function landOff(c: Captured): number
 end
 
 return function(test)
+	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
+	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	test = require("./JumpPre253")(test, {
+		"A-148: live-style passes (landing 5-6 off the net) are aped; contacts within ApeNetDist; old window: none",
+	})
 	test("T-147: apeValue uses the set's terms; apeWins = beats the discounted set by the margin", function()
 		local value, disc, margin =
 			Tune.get("Bot.ApeValue"), Tune.get("Bot.ApeTouchDiscount"), Tune.get("Bot.ApeMargin")

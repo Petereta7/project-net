@@ -534,12 +534,44 @@ end
 -- when the body has no take-off left to carry it to: no task (a Stillpoint pick makes the defenders passive and clears
 -- their tasks; a passive body's task reads as nil) or a task with no take-off (a safety net: BotDriver.replan no
 -- longer gives a charging body a non-jump task). A retimed / replaced take-off keeps the charge already held (no
--- re-arm); at take-off the charge used is min(task charge, held / ChargeTime), as before.
+-- re-arm); at take-off the charge used is BotDriver.heldCharge (min(task charge, the fill or the T-253 drain)).
 function BotDriver.chargeStale(chargeFrom: number?, task: Task?, _chargeTime: number): boolean
 	if chargeFrom == nil then
 		return false
 	end
 	return task == nil or task.jumpAt == nil
+end
+
+-- T-253 part B slice 3: how often the player's jump rules bite a driven bot (report counters, never read by the
+-- driver): a take-off moved later by Jump.Lockout, a release on the drain (held past full + FullHold), a hold drained
+-- to empty (cancelled: no take-off). Callers reset them (BotDriver.resetJumpRuleCounts).
+BotDriver.jumpRuleCounts = { lockoutDelays = 0, drained = 0, cancelled = 0 }
+function BotDriver.resetJumpRuleCounts()
+	BotDriver.jumpRuleCounts = { lockoutDelays = 0, drained = 0, cancelled = 0 }
+end
+
+-- T-253 part B slice 3: the take-off time of a jump planned at `jumpAt` under Jump.Lockout from the bot's last take-off
+-- at `lastT0` (a bot releases Space at its take-off, so that is its lockout clock; nil = none): no earlier than
+-- lastT0 + Lockout. A bot never holds a press it can't use, so the plan's take-off waits instead.
+function BotDriver.lockoutJumpAt(jumpAt: number, lastT0: number?): number
+	if lastT0 == nil then
+		return jumpAt
+	end
+	return math.max(jumpAt, lastT0 + Tune.get("Jump.Lockout"))
+end
+
+-- T-253 part B slice 3: the charge a take-off uses after holding `held` s toward the task's `charge`: the fill
+-- (held / ChargeTime) up to full, then the drain (JumpMath.chargeAt: a bot holding past full + FullHold releases on
+-- the drain), capped at `charge`. Returns (charge, drained, cancelled): cancelled = held to empty (no take-off).
+function BotDriver.heldCharge(charge: number, held: number, chargeTime: number): (number, boolean, boolean)
+	if held < chargeTime then
+		return math.min(charge, held / chargeTime + 1e-9), false, false
+	end
+	if held <= chargeTime + Config.Jump.FullHold + 1e-9 then
+		return math.min(charge, 1), false, false
+	end
+	local c, cancelled = JumpMath.chargeAt(held, chargeTime, Config.Jump.FullHold, Tune.get("Jump.DrainTime"))
+	return math.min(charge, c), true, cancelled
 end
 
 -- The ground frame [gPrev, g]. R-066 step 3: the frame is cut at every planned instant inside it (run-up start,
@@ -564,6 +596,14 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 	local chargeTime = Tune.get("Jump.ChargeTime")
 	if BotDriver.chargeStale(b.chargeFrom, task, chargeTime) then
 		b.chargeFrom = nil
+	end
+	local lastAir = b.lastAir
+	if task and task.jumpAt and lastAir then
+		local at = BotDriver.lockoutJumpAt(task.jumpAt, lastAir.t0) -- T-253 part B slice 3: Jump.Lockout
+		if at > task.jumpAt then
+			task.jumpAt = at
+			BotDriver.jumpRuleCounts.lockoutDelays += 1
+		end
 	end
 	local jumpAt, diveAt = nil :: number?, nil :: number?
 	if task then
@@ -613,9 +653,22 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 	if not task or b.air then
 		return
 	end
+	local used, drained, cancelled = 0, false, false
 	if jumpAt then
-		local charge = task.jumpCharge or 0
-		local held = jumpAt - (b.chargeFrom or jumpAt)
+		used, drained, cancelled =
+			BotDriver.heldCharge(task.jumpCharge or 0, jumpAt - (b.chargeFrom or jumpAt), chargeTime)
+		if drained then
+			BotDriver.jumpRuleCounts.drained += 1
+		end
+		if cancelled then
+			-- T-253 part B slice 3: held to empty: no take-off and no stamina; the hold ends and the take-off (still due)
+			-- starts a fresh press
+			BotDriver.jumpRuleCounts.cancelled += 1
+			b.chargeFrom = nil
+			jumpAt = nil
+		end
+	end
+	if jumpAt then
 		task.jumpAt = nil
 		-- R-131 fix 2 (b): a standing attack is braked at its take-off. planAttack's standing plan meets the ball and
 		-- lands at the take-off point (no carry), and its body is driven there "due at goalAt" = chargeFrom; with a
@@ -628,7 +681,7 @@ local function stepGround(b: Body, a: Adapter, gPrev: number, g: number)
 			b,
 			a,
 			jumpAt,
-			math.min(charge, held / chargeTime + 1e-9),
+			used,
 			task.running == true,
 			task.kind == "block",
 			task.kind == "attack" or task.kind == "jumpserve",

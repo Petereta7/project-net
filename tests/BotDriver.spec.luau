@@ -2036,9 +2036,19 @@ return function(test)
 				)
 				expect.near(air.hvel.X, -sprint, 1e-3, `{name}: run-up speed carried`)
 				expect.near(air.vy0, BotBrain.launchVy(1, true), 1e-9, `{name}: full running charge`)
-				-- T-241: the arc carries its kind, and lands on the running float (1.100 s)
+				-- T-241: the arc carries its kind, and lands on the running float (T-253 B: the sprint press's bonus 1.627,
+				-- between the 1.000 / 1.100 s knots: BotBrain.spec pins it to the player's)
 				expect.equal(air.run, true, `{name}: running arc`)
-				expect.near(air.landAt, 1.100, 0.005, `{name}: running full hang`)
+				expect.near(
+					air.landAt,
+					BotBrain.airTime(BotBrain.launchVy(1, true), true),
+					1e-9,
+					`{name}: running full hang`
+				)
+				expect.truthy(
+					air.landAt > 1.005 and air.landAt < 1.095,
+					`{name}: running hang between the knots`
+				)
 			end
 		end
 	)
@@ -3083,12 +3093,19 @@ return function(test)
 			expect.truthy(b.pos.Z > 0, "and the body moves to its new goal in the same frame")
 			expect.equal(#log, 0, "no take-off")
 			-- R-147 item 2: a retimed take-off keeps the charge already held (no re-arm, no release) and takes off at its
-			-- new time with min(its charge, held / ChargeTime), even when held past ChargeTime (a player holding Space)
-			for _, case in { { 0.4, 0.5, "0.500" }, { ct + 0.3, 1, "1.000" } } do
+			-- new time with min(its charge, held / ChargeTime). T-253 B: held past ChargeTime (a player holding Space) the
+			-- charge drains (JumpMath.chargeAt), so a retime 0.1 s into the drain takes off at the drained charge.
+			local D = Tune.get("Jump.DrainTime")
+			for _, case in { { 0.4, 0.5, "0.500" }, { 0.1, 1, "drain" } } do
 				b, a, log, g = charging()
 				local task = b.task :: Task
 				local armed = b.chargeFrom :: number
-				local newAt = g + case[1]
+				local newAt = if case[3] == "drain" then armed + ct + case[1] else g + case[1]
+				if case[3] == "drain" then
+					local c = BotDriver.heldCharge(1, newAt - armed, ct)
+					expect.near(c, -1 + math.sqrt(4 - 3 * case[1] / D), 1e-6, "the drain's closed form")
+					case[3] = string.format("%.3f", c)
+				end
 				task.jumpAt, task.jumpCharge = newAt, case[2]
 				while g < newAt + DT do
 					if b.air == nil then
@@ -3108,6 +3125,113 @@ return function(test)
 					`retimed +{case[1]}: charge {case[3]}: {log[1]}`
 				)
 			end
+			-- T-253 B: a retime past full + DrainTime is a hold drained to empty: cancelled (no take-off at it, the hold
+			-- ends, counted), and the take-off still due starts a fresh press (a tap: charge 0)
+			b, a, log, g = charging()
+			local task = b.task :: Task
+			local armed = b.chargeFrom :: number
+			local newAt = armed + ct + D + 0.05
+			task.jumpAt, task.jumpCharge = newAt, 1
+			BotDriver.resetJumpRuleCounts()
+			while g < newAt + 2 * DT do
+				BotDriver.stepBody(b, a, g, g + DT)
+				g += DT
+			end
+			expect.equal(BotDriver.jumpRuleCounts.cancelled, 1, "one cancelled hold")
+			expect.equal(#log, 1, "one take-off (the fresh press)")
+			expect.truthy(
+				string.find(log[1], "takeoff 0.000", 1, true) ~= nil,
+				`a tap after the cancel: {log[1]}`
+			)
+			-- the cancel frame itself takes nothing off: the fresh press flies from a later frame (mutant: a cancel
+			-- that takes off as a tap at the drained instant)
+			local air = b.air :: BotDriver.Air
+			expect.truthy(
+				air ~= nil and air.t0 > newAt + 1e-9,
+				`fresh press after the cancel: t0 {air and air.t0} > {newAt}`
+			)
 		end
 	)
+
+	test(
+		"T-253 B: heldCharge (fill, drain, cancel) and lockoutJumpAt (Jump.Lockout from the last take-off)",
+		function()
+			local ct, D, L = Tune.get("Jump.ChargeTime"), Tune.get("Jump.DrainTime"), Tune.get("Jump.Lockout")
+			local c, drained, cancelled = BotDriver.heldCharge(1, ct, ct)
+			expect.near(c, 1, 1e-6, "full at ChargeTime")
+			expect.equal(drained, false, "not drained at full")
+			c = BotDriver.heldCharge(0.5, ct / 4, ct)
+			expect.near(c, 0.25, 1e-6, "the fill")
+			c, drained = BotDriver.heldCharge(1, ct + D / 2, ct)
+			expect.near(c, -1 + math.sqrt(2.5), 1e-6, "half the drain: 0.5811")
+			expect.equal(drained, true, "drained")
+			c = BotDriver.heldCharge(0.5, ct + D / 2, ct)
+			expect.near(c, 0.5, 1e-9, "capped at the task's charge")
+			for _, fps in { 30, 60, 144 } do
+				local dt = 1 / fps
+				for k = 1, 3 do
+					local _, _, cBefore = BotDriver.heldCharge(1, ct + D - k * dt, ct)
+					local _, _, cAfter = BotDriver.heldCharge(1, ct + D + (k - 1) * dt, ct)
+					expect.equal(cBefore, false, `{fps} fps: {k} frames before empty: jumps`)
+					expect.equal(cAfter, true, `{fps} fps: {k - 1} frames after empty: cancelled`)
+					expect.near(
+						BotDriver.lockoutJumpAt(5 + L - k * dt, 5),
+						5 + L,
+						1e-12,
+						`{fps} fps: {k} frames inside: waits`
+					)
+					expect.near(
+						BotDriver.lockoutJumpAt(5 + L + k * dt, 5),
+						5 + L + k * dt,
+						1e-12,
+						`{fps} fps: after: as planned`
+					)
+				end
+			end
+			expect.equal(BotDriver.lockoutJumpAt(5, nil), 5, "no last take-off: as planned")
+		end
+	)
+
+	test("T-253 B: a bot's second take-off within Jump.Lockout waits for it (counted)", function()
+		local L = Tune.get("Jump.Lockout")
+		local log: Log = {}
+		local b = newBody(Vector3.new(4, STAND, 0))
+		local a = gameAdapter(b, 100, log)
+		b.task = {
+			kind = "block",
+			goal = b.pos,
+			goalAt = 0,
+			facing = Vector3.new(-1, 0, 0),
+			jumpAt = 0.1,
+			jumpCharge = 0,
+		}
+		local g = 0
+		while b.air == nil do
+			BotDriver.stepBody(b, a, g, g + DT)
+			g += DT
+		end
+		local t0 = (b.air :: BotDriver.Air).t0
+		while b.air ~= nil do
+			BotDriver.stepBody(b, a, g, g + DT)
+			g += DT
+		end
+		expect.truthy(g < t0 + L, `landed inside the lockout ({g - t0})`)
+		BotDriver.resetJumpRuleCounts()
+		b.task = {
+			kind = "block",
+			goal = b.pos,
+			goalAt = 0,
+			facing = Vector3.new(-1, 0, 0),
+			jumpAt = g + DT,
+			jumpCharge = 0,
+		}
+		while b.air == nil and g < t0 + L + 1 do
+			BotDriver.stepBody(b, a, g, g + DT)
+			g += DT
+		end
+		local air = b.air :: BotDriver.Air
+		expect.truthy(air ~= nil, "jumps once the lockout is over")
+		expect.near(air.t0, t0 + L, 1e-9, "at the lockout's end")
+		expect.truthy(BotDriver.jumpRuleCounts.lockoutDelays >= 1, "counted")
+	end)
 end
