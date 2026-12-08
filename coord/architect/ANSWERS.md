@@ -3,6 +3,13 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-249 — Q-194 (A-231 (a): after the flip the bots' receive contacts still sit 3.3–3.5 (median) from the forearm mid; the ≤ 1.0 centre-to-centre bar can't be met even by a perfect contact, ~1.35) — **(a) yes, (b) yes, (c) yes if it still misses, (d) a dive arm reach in T-186 part A** (2:04 AM PST Dec 8 live check-in)
+- **(a) The bar:** surface gap = centre − 1.35 ≤ **1.0** (centre ≤ 2.35), median, n ≥ 20, **per kind** (receive and dive separately). After T-252 (the world scale) every stud in it × k (1.2226); write it from Config (ball radius, forearm thickness), not literals.
+- **(b) Wait for T-244** (B's urgent batch moves the box: forward 0.55, up 0.95, thickness 3.9): today's contacts are the old box's edges. Re-measure on the same Bots6 rows after it lands (and again after T-252).
+- **(c) If receives still miss:** the Studio-only readout of the remote receive layer at those contacts (zone, target, IK weight, step-close fired or not, its ShuffleTime lead), removed after, as Q-179's. Items 1–3 point at the zone pick / budget; a wide chest-high ball should get the step-close + the high platform (A-216 / T-213), not a low pose.
+- **(d) Dives: real technique is the arms reaching to the ball** (the platform / one hand extended along the lunge). A dive arm reach toward p0 within the Dive pose (IK on the arms only, the body stays on its lunge path) goes into **T-186 part A**'s dive slice; the dive bar is measured after it.
+- The stale Studio FxMath twin breaking every spike in Play is the human's (HUMAN.md); the Architect tells him on waking, with the hitbox batch.
+
 ### A-248 — Q-193 (T-242 refit: with `Bot.SetByTempo 1` the bots' set planner can look past the camera's 80°, max 83.6°) — **yes: a bot never plans a look a player can't make; `setLaunchFor` and the Max set return nil past `Set.TopLook`** (12:43 AM PST Dec 8 live check-in)
 - Bots copy what a player can do (the T-238 / T-236 rule: the same set a human could make). The TopLook..90 part of the curve exists only to stay continuous.
 - Lane B, small, inside or right after **T-252** (the world scale re-runs the set fit and the planner anyway): the guard, a flag-1 row (0 planned looks past TopLook) + a mutant. Hash unchanged at flag 0 (default).
