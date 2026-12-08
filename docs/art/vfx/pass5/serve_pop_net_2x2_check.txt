@@ -1,0 +1,10 @@
+PASS  docs/art/vfx/pass5/serve_pop_net_2x2.png  (2x2, cell 512x512, pad 16px)
+  W light mip fringe +0.123: white under a dark rim lightens its edge at distance; make_sheet --hidden bleed avoids it
+  hidden RGB: 968758 alpha-0 px, 968758 white, 0 non-white (all white); mip fringe p5/p95 by level: L1 -0.002/+0.069, L2 -0.003/+0.099, L3 -0.004/+0.123
+  drawings: 4 unique runs, holds [1, 1, 1, 1]; 55.0 ms/cell
+  contrast (best tone vs bg): sky top 5.0, sky mid 8.0, sky horizon 11.8, wood near 6.0, wood far 10.2, court line 15.9, out floor 4.4
+  frame  cover%  energy%  soft  edge_px  bbox
+      1     8.9      8.0   3.3       64  (112, 109, 447, 426)
+      2    12.0     10.5   3.5       28  (39, 45, 483, 457)
+      3     7.3      6.3   3.6       41  (41, 69, 463, 448)
+      4     2.3      2.0   2.0       51  (53, 66, 460, 441)

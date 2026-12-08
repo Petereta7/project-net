@@ -1,0 +1,10 @@
+PASS  docs/art/vfx/pass5/block_band_net_2x2.png  (2x2, cell 512x512, pad 16px)
+  W light mip fringe +0.125: white under a dark rim lightens its edge at distance; make_sheet --hidden bleed avoids it
+  hidden RGB: 941534 alpha-0 px, 941534 white, 0 non-white (all white); mip fringe p5/p95 by level: L1 -0.002/+0.086, L2 -0.005/+0.105, L3 -0.004/+0.125
+  drawings: 4 unique runs, holds [1, 1, 1, 1]; 55.0 ms/cell
+  contrast (best tone vs bg): sky top 5.0, sky mid 8.0, sky horizon 11.8, wood near 6.0, wood far 10.2, court line 15.9, out floor 4.4
+  frame  cover%  energy%  soft  edge_px  bbox
+      1    18.3     16.9   3.3       30  (32, 124, 481, 387)
+      2     6.6      6.0   2.5       36  (36, 187, 475, 324)
+      3    11.4     10.1   3.1       28  (28, 166, 481, 345)
+      4     4.6      4.2   2.3       81  (81, 200, 423, 313)

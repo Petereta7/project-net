@@ -1,0 +1,11 @@
+PASS  docs/art/vfx/pass5/set_glints_net_2x2.png  (2x2, cell 512x512, pad 16px)
+  W peak at frame 3 of 4: impacts read best when they peak in the first 25-40% (anticipation is short, the hit is early)
+  W last visible frame still has > 50% of the peak's ink: the effect pops off instead of eroding into fragments
+  hidden RGB: 955313 alpha-0 px, 955313 white, 0 non-white (all white); mip fringe p5/p95 by level: L1 -0.001/+0.045, L2 -0.004/+0.092, L3 -0.006/+0.118
+  drawings: 4 unique runs, holds [1, 1, 1, 1]; 55.0 ms/cell
+  contrast (best tone vs bg): sky top 4.3, sky mid 6.8, sky horizon 10.0, wood near 5.1, wood far 8.6, court line 13.5, out floor 4.4
+  frame  cover%  energy%  soft  edge_px  bbox
+      1     8.4      7.4   4.5       30  (53, 34, 449, 481)
+      2     9.2      8.0   4.9       67  (67, 93, 435, 400)
+      3    10.0      9.0   4.7       32  (119, 32, 456, 437)
+      4     8.0      7.1   5.0       89  (96, 107, 422, 396)

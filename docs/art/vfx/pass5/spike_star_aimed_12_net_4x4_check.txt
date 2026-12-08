@@ -1,0 +1,22 @@
+PASS  docs/art/vfx/pass5/spike_star_aimed_12_net_4x4.png  (4x4, cell 256x256, pad 12px)
+  W drawing(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] last < 33 ms (13.8 ms/cell): a phone running at 30 fps can skip frames, so they may never be seen; hold them for more cells
+  hidden RGB: 964202 alpha-0 px, 964202 white, 0 non-white (all white); mip fringe p5/p95 by level: L1 -0.005/+0.078, L2 -0.020/+0.102, L3 -0.012/+0.118
+  drawings: 16 unique runs, holds [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; 13.8 ms/cell
+  contrast (best tone vs bg): sky top 5.0, sky mid 8.0, sky horizon 11.8, wood near 6.0, wood far 10.2, court line 15.9, out floor 4.4
+  frame  cover%  energy%  soft  edge_px  bbox
+      1     4.5      3.7   3.0       66  (66, 92, 152, 185)
+      2    10.1      8.7   2.7       54  (55, 65, 201, 191)
+      3    15.0     13.0   2.6       38  (38, 53, 211, 208)
+      4    19.3     16.6   2.7       29  (34, 29, 226, 212)
+      5    18.7     16.1   2.5       23  (27, 25, 232, 217)
+      6    15.8     13.2   2.3       22  (25, 22, 232, 215)
+      7    11.8      9.7   2.2       18  (18, 21, 230, 219)
+      8     9.4      7.7   2.0       19  (24, 19, 233, 215)
+      9     8.8      7.2   2.1       21  (25, 28, 234, 223)
+     10     6.2      5.0   1.8       24  (27, 31, 231, 220)
+     11     4.0      3.2   1.9       21  (30, 38, 234, 224)
+     12     2.1      1.6   1.8       24  (36, 46, 206, 231)
+     13     1.9      1.5   1.6       18  (42, 48, 192, 237)
+     14     0.9      0.7   1.7       45  (45, 55, 174, 189)
+     15     0.3      0.2   1.6       60  (63, 60, 156, 187)
+     16     0.1      0.0   1.6       76  (90, 104, 139, 179)
