@@ -4376,7 +4376,7 @@ local Config = {
 						Color = { { 0, 255, 95, 200 }, { 1, 155, 77, 255 } },
 						Transparency = { { 0, 0.35 }, { 1, 1 } },
 						LightEmission = 0, -- T-256 part C item 3: bodies alpha-blended (recipe pass 3: 0.3)
-						ZOffset = -1,
+						ZOffset = 0, -- A-269 (Studio A/B Q-212): floor-flat; < 0 draws it under the floor (was -1)
 						Rotation = { 0, 360 },
 					},
 				} :: { any },
@@ -4443,7 +4443,7 @@ local Config = {
 						Color = { { 0, 207, 244, 255 }, { 1, 111, 168, 255 } },
 						Transparency = { { 0, 0.2 }, { 1, 0.8 } },
 						LightEmission = 0.4,
-						ZOffset = -1,
+						ZOffset = 0, -- A-269 (Studio A/B Q-212): floor-flat; < 0 draws it under the floor (was -1)
 						Rotation = { 0, 360 },
 					},
 					{

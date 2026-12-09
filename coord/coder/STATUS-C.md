@@ -3333,3 +3333,23 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (395 s; affected 54 of 345 specs; 428 passed + 3660 cached + 1 unaffected + 3 pending = 4092). The first run caught ClockLint (os.clock in the controller → GameClock) and the T-262 pin in PracticeImpact.spec (now `impact or s.kind`), both fixed. Studio: skipped (lane C), owed to lane A.
 - **Pick:** lane C order (SKILL FIRST): T-269 FxStage (first after T-258 slice 2). Next: T-265 C (once A posts the
   angles), T-267, T-266.
+
+### A-269 — DONE: the floor-flat rings draw above the floor, ZOffset 0 (Coder C)
+- **What (A-269, Q-212's Studio A/B):** `Spike.FloorRing` and `Stillpoint.SpFloor` ZOffset −1 → **0** in
+  `Config.Anim.Fx.Layers` (both lie flat 0.05 studs over the floor; a negative ZOffset pushes them under it). The take-off
+  swirl inherits FloorRing's (its `Sheets.Look.Takeoff.FloorRing` sets no ZOffset). The dive `Dust` (FacingCamera) is
+  untouched: A films it, a follow-up if its bottom edge is cut.
+- **Recipe compare:** `tests/FxMath.spec` gets `ZOFFSET_OVERRIDES = { ["Spike.FloorRing"] = 0, ["Stillpoint.SpFloor"] = 0 }`
+  beside `LIGHT_OVERRIDES` (row 1's zoffset compare uses it; pass 2's recipe.json still says −1, not edited). Row 6's
+  "ZOffset < 0: never covers the ball" now skips Floor / TorsoFloor anchors. Row 3's "the floor ring has no aligned
+  variant" now expects its own 0.
+- **New row 15:** every layer of every kind, every `Sheets.Look` merge (own + remote) and the take-off look:
+  Anchor ∈ {Floor, TorsoFloor} + Orientation VelocityPerpendicular ⇒ ZOffset ≥ 0; asserts the take-off look is
+  floor-flat and both rings were reached.
+- **Mutants:** 3 / 3 killed: FloorRing −1 (rows 1 + 15), SpFloor −1 (rows 1 + 15), `ZOffset = −1` in Look.Takeoff.FloorRing
+  (row 15).
+- **Hash:** client presentation only (no sim input reads Fx layers); `lune run tools/default_hash` = **825e222e**, unchanged.
+- **Owed (lane A, Studio film):** the take-off swirl (own + a bot, 10 / 30 / 60 studs), the spike floor ring alone, the
+  Stillpoint floor ring; if z-fighting flickers at 30–60 studs, ZOffset +0.3 per A-269 (C follow-up).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2247 s; full: 345 of 345 specs, the Config change reaches > 60 %; 3914 passed + 176 cached + 3 pending = 4093; slow 1/3 2223 s with the other lanes on the machine). The first run failed stylua on the new row (formatted, re-run). Default hash 825e222e → 825e222e (play identical).
+- **Pick:** lane C order: T-269 slice 1 done → A-269. Next: A-268 (`FeedbackMath.blockGrade`), then A-267 + R-238 item 2.

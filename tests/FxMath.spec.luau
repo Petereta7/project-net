@@ -104,6 +104,9 @@ local ROTATION_FRAMES = { v_out = "VOut" } -- T-250
 -- T-256 part C item 3 (our rule, VFX_DESIGNER_ANALYSIS.md §3): the bodies (burst, ring, floor ring) are alpha-blended,
 -- LightEmission 0, where pass 3's recipe still has 0.4 / 0.5 / 0.3. Every other layer keeps the recipe's value.
 local LIGHT_OVERRIDES = { ["Spike.ImpactBurst"] = 0, ["Spike.ShockRing"] = 0, ["Spike.FloorRing"] = 0 }
+-- A-269, Studio A/B Q-212: the floor-flat rings draw at ZOffset 0 (a negative ZOffset 0.05 above the floor puts them
+-- under it), where pass 2's recipe still has -1.
+local ZOFFSET_OVERRIDES = { ["Spike.FloorRing"] = 0, ["Stillpoint.SpFloor"] = 0 }
 
 local function names(list: { FxMath.Emit }): string
 	local out = {}
@@ -220,7 +223,12 @@ return function(test)
 				else
 					expect.equal(l.LifetimeRange, nil, `{n} no lifetime_range`)
 				end
-				expect.near(l.ZOffset, r.zoffset, 1e-9, `{n} zoffset`)
+				expect.near(
+					l.ZOffset,
+					if ZOFFSET_OVERRIDES[n] ~= nil then ZOFFSET_OVERRIDES[n] else r.zoffset,
+					1e-9,
+					`{n} zoffset`
+				)
 				expect.equal(l.Rotation[1], r.rotation[1], `{n} rotation min`)
 				expect.equal(l.Rotation[2], r.rotation[2], `{n} rotation max`)
 				expect.equal(l.Locked == true, r.locked_to_part == true, `{n} locked`)
@@ -322,7 +330,11 @@ return function(test)
 		local sparks = FxMath.layer("Spike", "Sparks") :: FxMath.Layer
 		expect.equal(FxMath.zOffset(burst, true), -8, "aligned burst")
 		expect.equal(FxMath.zOffset(burst, false), -1, "front burst")
-		expect.equal(FxMath.zOffset(floor, true), -1, "the floor ring has no aligned variant")
+		expect.equal(
+			FxMath.zOffset(floor, true),
+			0,
+			"the floor ring has no aligned variant (its own 0, A-269)"
+		)
 		expect.equal(FxMath.transparency(burst, true), burst.TransparencyAligned, "aligned fade")
 		expect.equal(FxMath.transparency(burst, false), burst.Transparency, "front fade")
 		expect.equal(
@@ -488,7 +500,10 @@ return function(test)
 		for _, e in FxMath.plan("Spike", OWN) do
 			local want = if e.layer.Name == "ShockRing" or e.layer.Name == "FloorRing" then 0.016 else 0
 			expect.near(e.at, want, 1e-9, `{e.layer.Name} at {want}`)
-			expect.truthy(e.layer.ZOffset < 0, `{e.layer.Name} never covers the ball`)
+			-- A-269: the floor ring lies under the hitter (never between the camera and the ball): ZOffset 0
+			if e.layer.Anchor ~= "Floor" and e.layer.Anchor ~= "TorsoFloor" then
+				expect.truthy(e.layer.ZOffset < 0, `{e.layer.Name} never covers the ball`)
+			end
 		end
 		expect.near(FxMath.endTime(FxMath.plan("Spike", OWN)), 0.236, 1e-9, "spike end (the floor ring)")
 		-- the 2-3 frame core
@@ -874,5 +889,48 @@ return function(test)
 				expect.equal(l.LightEmission, 0, `{l.Name}: a body, alpha-blended`)
 			end
 		end
+	end)
+
+	test("15. A-269: every floor-flat layer draws above the floor (ZOffset >= 0)", function()
+		-- Q-212's Studio A/B: a quad lying flat 0.05 studs above the floor with a negative ZOffset is pushed under the
+		-- floor and vanishes (0 draws, -0.5 / -1 don't). Rule: Anchor Floor / TorsoFloor + VelocityPerpendicular (flat on
+		-- the floor) => ZOffset >= 0, on every recipe layer, every Sheets.Look merge (own + remote) and the take-off view.
+		local function floorFlat(l: FxMath.Layer): boolean
+			return (l.Anchor == "Floor" or l.Anchor == "TorsoFloor")
+				and l.Orientation == "VelocityPerpendicular"
+		end
+		local checked: { [string]: boolean } = {}
+		local function check(l: FxMath.Layer, label: string)
+			if floorFlat(l) then
+				checked[l.Name] = true
+				expect.truthy(l.ZOffset >= 0, `{label}: floor-flat, ZOffset {l.ZOffset} >= 0`)
+			end
+		end
+		for kind in FX.Layers do
+			for _, l in FxMath.layers(kind) do
+				check(l, `{kind}.{l.Name}`)
+				for rows in FX.Sheets.Look do
+					for _, own in { true, false } do
+						check(FxMath.touchLook(rows, l, own), `Look.{rows}.{l.Name} ({kind}, own {own})`)
+					end
+				end
+			end
+		end
+		-- the take-off view's layer (SpikeFxModel.takeoffView: the base layer through Look.Takeoff)
+		local base = FxMath.layer("Spike", FX.Takeoff.Layer) :: FxMath.Layer
+		for _, own in { true, false } do
+			local l = FxMath.touchLook("Takeoff", base, own)
+			expect.truthy(floorFlat(l), `take-off look (own {own}) is floor-flat`)
+			check(l, `take-off (own {own})`)
+		end
+		-- the rule reached the three A-269 names: the spike floor ring (and the take-off), the Stillpoint floor ring
+		expect.truthy(checked.FloorRing == true, "the spike floor ring is checked")
+		expect.truthy(checked.SpFloor == true, "the Stillpoint floor ring is checked")
+		expect.equal((FxMath.layer("Spike", "FloorRing") :: any).ZOffset, 0, "Spike.FloorRing ZOffset 0")
+		expect.equal(
+			(FxMath.layer("Stillpoint", "SpFloor") :: any).ZOffset,
+			0,
+			"Stillpoint.SpFloor ZOffset 0"
+		)
 	end)
 end
