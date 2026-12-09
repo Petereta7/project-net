@@ -10366,3 +10366,34 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   reset (16), input lock OFF (read back false), Play stopped. Nothing edited or saved in Studio.
 - **Code:** none. **Hash:** unchanged (825e222e). **Checks:** no code in this commit.
 - **Next (A):** Q-207 item 1's offline row + fix (pure `HighReceive`, client pose only); Q-208 when answered.
+
+### Q-207 item 1 — HighReceive's whole-pose cap fallback no longer stalls `k` on the rise; row D (turning dig run-in, 30 / 60 / 144) + mutant `kHold` (Coder A)
+- **Pick:** named as next in my last two entries: Q-207 item 1 is a bug under any answer to items 2 / 3 (pure `HighReceive`, client pose
+  only). Q-204 / Q-206 / Q-207 items 2-3 / Q-208 are still unanswered; nothing else in A's order is unblocked without the human or B / C.
+- **Repro first (offline):** a bot running 3 studs in under a dig (v 100, contact ~4.1 over the root, plan 0.46 s) while its root
+  turns and its planned contact wanders 1 stud, input pose arming: with today's code the pose-lerp fallback (`capU < 0`) fires on 5 / 15
+  frames at 60 / 144 fps and **`k` stops at 0.782 / 0.736** at the last frame before the touch. A straight run-in never reaches the fallback
+  (k 1.000 at 15 / 30 / 60 / 144), so the stall needs what live bots do (turning / re-planning), as in the Studio readout.
+- **Fix (`HighReceive.frame`, fallback branch only):** when `k` rises, the drawn pose lerps from last frame's toward `compose(k)` (this
+  frame's k, not k0), the lerp alone holding the 720 deg/s + HipStep caps, and `k` keeps its advanced value, provided the feet still land on
+  k's step points within the caps. Otherwise (the let-go, or k's step points don't fit this frame) it does exactly what it did before:
+  k = k0, lerp toward `compose(k0)`, feet on k0's points. Two attempts fed this shape: advancing k on the let-go too put a foot **0.128**
+  off its step at 144 fps (row C, match-2-60 #1384, k falling faster than the capped feet walk back), and advancing it on the rise even when
+  no step point fits put one **0.045** off (match-5-60 #35). Both back under 0.02 with the guard. Test mutant `kHold` = the old fallback.
+- **Rows (tests/HighReceiveWire.spec):**
+  - **D (new):** the turning dig run-in at 30 / 60 / 144: k **0.958 / 1.000 / 1.000** at the last frame (bar >= 0.95), fallback frames
+    0 / 3 / 10 (the row asserts it reaches the branch), drawn rate excess **-0.015 / -0.003 / -0.000 deg**, Root excess <= 0 (the caps hold).
+    **Mutant `kHold`: k 0.782 / 0.736 at 60 / 144: caught.** (30 fps never reaches the fallback here; 0.958 there is the k-rate formula.)
+  - **C (T-206's 140 real contacts):** PASS, **identical to HEAD** (full / partial: 40 / 7, 29 / 18, 22 / 25 at 30 / 60 / 144, measured
+    on both trees): the recorded drives don't turn the root, so this fallback barely fires there. Mutants noLatch / noCap / noStep still caught.
+  - **Noticed, not changed:** row C's "picked but not full" grows with fps (7 -> 18 -> 25). That's not this fallback (unchanged by the fix):
+    likely the first branch's k hold-back (`capU` >= 0, maxDeg = max(Rate dt, the input's step) is tighter per frame at 144). Not in Q-207;
+    I'll read it with the Studio re-measure after Q-206 / Q-207 item 2.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (affected 37 of 340 specs; test_all 3412 passed + 634 cached + 1 unaffected
+  + 3 pending = 4050). WARNs: the default-hash note names Config.luau / TuneList.luau changed since e7674427 by other lanes' commits (last
+  7409b2ec), not this diff; the coord-size note is the Architect's.
+- **Hash:** unchanged (825e222e) by construction: the diff is `src/shared/HighReceive.luau` + a spec; nothing on the server or in the
+  sim requires HighReceive (client pose only; `grep` of src/server: none).
+- **Studio:** the live check (k at the bots' dig touches) goes with the A-249 re-measure after Q-206 / Q-207 item 2 are answered.
+- **Next (A):** answers to Q-204 / Q-206 / Q-207 (2) / Q-208; meanwhile the parked Studio rows that don't need the human (T-258 strip
+  once C lands it).

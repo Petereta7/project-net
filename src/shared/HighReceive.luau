@@ -270,7 +270,7 @@ local NECK_A0, NECK_A1 = Vector3.new(0, 0.8, 0), Vector3.new(0, -0.586, 0)
 local EMPTY: JointPose = table.freeze({}) :: any
 -- the blend's joint rate (deg/s): PoseGuard.STEP_MAX a 60-fps frame = 720 (T-214 / A-229)
 HighReceive.Rate = PoseGuard.STEP_MAX * 60
-local mutants: { [string]: boolean } = {} -- test-only (tests/HighReceiveWire.spec): "noStep", "noCap", "noLatch"
+local mutants: { [string]: boolean } = {} -- test-only (tests/HighReceiveWire.spec): "noStep", "noCap", "noLatch", "kHold"
 
 function HighReceive._mutateForTests(name: string, on: boolean)
 	mutants[name] = on
@@ -629,7 +629,9 @@ function HighReceive.frame(live: Live?, input: FrameIn, p: Params): (Pose, Live?
 	if last and not mutants.noCap and not fits(out) then
 		-- the whole drawn pose held to the same caps from last frame's drawn pose (the input's own step let through):
 		-- first by holding k back (the feet stay on their step), else (k0 itself too far: the push keys turn 80 deg in
-		-- PushTime, the clearance re-solve) by a pose lerp from last frame's
+		-- PushTime, the clearance re-solve, a turning root re-aiming the hands) by a pose lerp from last frame's toward
+		-- this frame's k while k rises and the feet keep its step (Q-207 item 1: k keeps its own rate, so a lagging drawn
+		-- pose doesn't stall the blend; the lerp alone holds the caps), else toward k0's
 		local q0, pin0, phase0 = compose(k0)
 		if fits(q0) then
 			local lo, hi = 0, 1
@@ -645,18 +647,33 @@ function HighReceive.frame(live: Live?, input: FrameIn, p: Params): (Pose, Live?
 			out, pin, phase = compose(k)
 			nxt.capU = lo
 		else
-			local u = capFrom(last, q0, maxDeg, maxMove)
-			k, pin, phase = k0, pin0, phase0
-			out = PoseMath.lerpPose(last, q0, u)
-			if pin0 then
-				-- the feet back onto their step points when that still fits the caps
-				local feet =
-					PoseMath.feetPin(out, legs.reach, legs.hipHalfWidth, legs.thigh, legs.shin) :: any
-				feet.pin = pin0
-				local pinned = PoseMath.footPlant(PoseMath.pinFeet(out, feet, 1))
-				if fits(pinned) then
-					out = pinned
+			-- a pose lerp from last frame's toward `goal`, then the feet back onto `tp` (their step points) when that still
+			-- fits the caps; false when grounded and it doesn't
+			local function lerpTo(goal: Pose, tp: { [string]: Vector3 }?): (Pose, number, boolean)
+				local u = capFrom(last :: Pose, goal, maxDeg, maxMove)
+				local lerped = PoseMath.lerpPose(last :: Pose, goal, u)
+				if tp == nil then
+					return lerped, u, true
 				end
+				local feet =
+					PoseMath.feetPin(lerped, legs.reach, legs.hipHalfWidth, legs.thigh, legs.shin) :: any
+				feet.pin = tp
+				local pinned = PoseMath.footPlant(PoseMath.pinFeet(lerped, feet, 1))
+				if fits(pinned) then
+					return pinned, u, true
+				end
+				return lerped, u, false
+			end
+			local u, onStep = 0, false
+			if k > k0 and not mutants.kHold then
+				-- the rise: toward this frame's k (the feet on k's step points)
+				out, u, onStep = lerpTo(out, pin)
+			end
+			if not onStep then
+				-- the let-go, or the feet can't keep k's step this frame: k held at last frame's (the step holds while the
+				-- body catches up; "kHold" (test): always, as before Q-207)
+				k, pin, phase = k0, pin0, phase0
+				out, u = lerpTo(q0, pin0)
 			end
 			nxt.capU = -u -- rows: a pose lerp (the feet may leave the step)
 		end

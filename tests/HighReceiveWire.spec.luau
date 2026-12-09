@@ -25,6 +25,10 @@
 -- Mutants (row C, on the picked contacts at 30 fps): "noCap" (no cap from last frame's drawn pose) fails C3; "noLatch"
 -- (a landed foot follows the hands pose's ankle as it re-solves) fails C5's planted slide; "noStep" (the feet slide with the blend)
 -- fails C5. (The k-rate formula alone is not a mutant: the cap holds C3 without it; it shapes the blend.)
+--   D. (Q-207 item 1) a dig run-in where the root turns 150 deg and the planned contact wanders 1 stud while the input
+--      pose arms: the whole-pose cap's pose-lerp fallback fires, k still reaches >= 0.95 by the last frame before the
+--      touch at 30 / 60 / 144, and the drawn pose stays inside the caps (as C3). Mutant "kHold" (the fallback holds k at
+--      last frame's, as before Q-207) fails it (k 0.78 / 0.74 at 60 / 144).
 
 local ArmReach = require("../src/shared/ArmReach")
 local Config = require("../src/shared/Config") :: any
@@ -522,5 +526,103 @@ return function(test)
 			expect.equal(#missed, 0, `mutants not caught: {table.concat(missed, ", ")}`)
 		end,
 		{ slow = true }
+	)
+	-- Q-207 item 1: a bot turning while it runs in under a dig, its planned contact moving as it re-plans: the hands' pose
+	-- in the root frame moves faster than one capped step, so the whole-pose cap's pose-lerp fallback runs. k keeps its
+	-- own rate there (the lerp alone holds the caps), so the blend is full by the touch.
+	local function digRunIn(fps: number): (number, number, number, number)
+		local dt = 1 / fps
+		local plan = 0.46 -- s: the plan starts this long before the contact
+		local stance = PoseMath.expand(POSES.Stance)
+		local ballAt = Vector3.new(0, 7.1, -0.6) -- ~4.1 over the root at the contact (A-249 (c)'s above-head touches)
+		local live: HighReceive.Live? = nil
+		local k = 0
+		local fallbacks = 0
+		local worstExcess, worstRootExcess = -math.huge, -math.huge
+		local prevIn: Pose?, prevOut: Pose? = nil, nil
+		for i = 0, math.floor(plan / dt) - 1 do
+			local t = i * dt
+			local a = math.clamp(t / (plan - 0.1), 0, 1) -- arrives 0.1 s before the touch
+			local rootCF = CFrame.new(0, 3, 3 * (1 - a)) * CFrame.Angles(0, math.rad(150 * (1 - a)), 0)
+			local ball = ballAt + Vector3.new(math.sin(t * 7), 0, math.cos(t * 5))
+			local q = table.clone(stance)
+			local w = math.sin(t * 9) -- the receive layer's own arming moves the input under the hands
+			q.Waist = { pitch = 25 * w, roll = 10 * w }
+			q.Root = { offset = Vector3.new(0, -0.4 * a, 0), pitch = 0 }
+			local out, nxt
+			out, nxt, k = HighReceive.frame(live, {
+				pose = q,
+				rootCF = rootCF,
+				dt = dt,
+				w = 1,
+				ball = ball,
+				v = 100, -- >= DigSpeed: the overhead dig
+				tau = plan - t,
+				since = nil,
+				legs = LEGS,
+				grounded = true,
+				rig = RIG,
+				soft = SOFT,
+			}, p)
+			live = nxt
+			if nxt and nxt.capU and nxt.capU < 0 then
+				fallbacks += 1
+			end
+			if prevIn and prevOut then
+				local cap = math.max(HighReceive.Rate * dt, (PoseGuard.maxStep(prevIn, q)))
+				worstExcess = math.max(worstExcess, (PoseGuard.maxStep(prevOut, out)) - cap)
+				local move = math.max(p.HipStep * dt, (rootOffset(q) - rootOffset(prevIn)).Magnitude)
+				worstRootExcess =
+					math.max(worstRootExcess, (rootOffset(out) - rootOffset(prevOut)).Magnitude - move)
+			end
+			prevIn, prevOut = q, out
+		end
+		return k, fallbacks, worstExcess, worstRootExcess
+	end
+
+	test(
+		"Q-207 item 1 row D: the cap's fallback keeps k moving (a turning dig run-in, 30 / 60 / 144)",
+		function()
+			local lines, fails = {}, {}
+			local fellBack = 0
+			for _, fps in FPS do
+				local k, n, ex, rx = digRunIn(fps)
+				fellBack += n
+				table.insert(
+					lines,
+					string.format(
+						"%d fps: k %.3f at the last frame, %d fallback frames, rate excess %.3f deg, Root excess %.4f",
+						fps,
+						k,
+						n,
+						ex,
+						rx
+					)
+				)
+				if k < 0.95 then
+					table.insert(fails, `{fps} fps: k {k} < 0.95 before the touch`)
+				end
+				if ex > 1e-3 or rx > 1e-4 then
+					table.insert(fails, `{fps} fps: over the caps ({ex} deg, {rx} studs)`)
+				end
+			end
+			HighReceive._mutateForTests("kHold", true)
+			local ok, k60 = pcall(digRunIn, 60)
+			local _, k144 = pcall(digRunIn, 144)
+			HighReceive._mutateForTests("kHold", false)
+			assert(ok, k60)
+			table.insert(
+				lines,
+				string.format(
+					"mutant kHold (k held at k0 in the fallback): k %.3f at 60, %.3f at 144",
+					k60,
+					k144
+				)
+			)
+			print("  [Q-207 D]" .. NL .. "    " .. table.concat(lines, NL .. "    "))
+			expect.truthy(fellBack > 0, "the row never reached the fallback")
+			expect.equal(#fails, 0, NL .. "    " .. table.concat(fails, NL .. "    "))
+			expect.truthy(math.min(k60, k144) < 0.95, "mutant kHold not caught")
+		end
 	)
 end
