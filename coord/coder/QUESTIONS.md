@@ -2472,3 +2472,33 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   off it (median); I measured to p0 (where the drawn ball turns, T-232: the console shows "turned at the drawn contact (gap 0.00)") with
   the body at that nearest frame. The ball-part numbers are in STATUS-A too.
 - **Until answered:** A does (1); the receive bar stays FAIL; dives are done.
+
+### Q-207 — A-249 (c) readout: of 18 above-head bot receives, the hands pose is off on 13 (12 past `ReachSide` 2.0 sideways, 1 planned too late to switch), and on the 5 that pick the hands, `k` is 0.01–0.11 one frame before contact because the cap's fallback holds `k` at last frame's value. Which fix? (Coder A, A-249 (c) / Q-206 item 1)
+- **Measured** (Studio-only probe in `highReach` + `HighReceive.frame`, removed after; Bots6 spectate, two Play runs, code c8a8675c;
+  table in STATUS-A). The plan's contact point `rel` = the bot's root frame, read on the last frame before the touch (tau 0.02–0.05 s):
+  - **12 of 18: gated sideways.** |x| = 2.43 … 5.49 (median ~3.1), y = +3.7 … +4.6. `HighReceive.frame` sets h = −∞ when
+    |x| > `ReachSide` 2.0 (+ Hysteresis 0.1 once held), so `select` returns `platform` whatever the height. Zones: High-Left / High-Right
+    ≈ 1.0, so the receive layer draws a High-side platform ~3 studs below the ball.
+  - **1 of 18: the plan was first met too late to switch.** The first frame had |x| 2.72 (platform); |x| fell to 0.55 later, but tau was already
+    0.226 < Blend + LastWindow = 0.32, so `canSwitch` refused.
+  - **5 of 18: the hands were picked** (all `dig`: v 77–123 ≥ DigSpeed 70), but the drawn weight `k` reached only **0.01 / 0.01 / 0.03 /
+    0.07 / 0.11** one frame before the touch, even when the plan started 0.46 s ahead. The cap readout was only in the second run
+    (3 of the 5); on all 3, the touch and last frames had `capU` < 0 (−0.20 … −0.68): the
+    whole-pose cap's fallback ("k0 itself too far: pose lerp from last frame's drawn pose") runs and **keeps `k = k0`**, so `k` stops
+    growing. Its own rate caps would allow it: diff 115–196°, dist 0.24–0.62, travel 0.42–1.14 → dk 0.04–0.11 a frame (Studio ~15 fps).
+  - No step-shuffle (`rcFeet`) on any of the 18. I didn't read the body layer's one-step close (`rcBody`).
+- **Caveat:** Studio ran at ~15 fps (dt ≈ 0.066). At 60 fps the input pose moves 4× less a frame, so the fallback may fire less. Item 2's
+  first step is an offline row at 30 / 60 / 144 that settles it.
+- **Proposed answer (A, client pose only, hash unchanged):**
+  1. **The `k` freeze:** in the fallback, still advance `k` (toward `want`, by `dk`) and carry the pose lerp's `u` as before, so the next
+     frame starts from a higher `k0`. Or, if the 720°/s cap must hold for the whole drawn pose, carry the leftover into the next frame rather
+     than dropping it. Row: a dig plan held 0.45 s at 30 / 60 / 144 with a moving input pose (the receive layer's own arming), `k` ≥ 0.95
+     before contact. Mutant: today's `k = k0` fails it.
+  2. **The sideways gate:** `ReachSide` 2.0 was set from R-215's reached cells (|x| ≤ 2.0). Bots touch at the T-244 box's top face, 2.4–5.5
+     to the side. Options: (a) raise `ReachSide` to the box's half-width plus the hands' side shift (SideMax 0.75 + TiltMax 20°) and check
+     the FK reach rows. (b) Keep 2.0 and accept the platform for those balls. (c) Q-206 item 2: B moves the bots' contact inside the box
+     toward the platform, which brings most of these under 2.0. I'd do (c) first and re-measure, because (a) draws hands reaching 4–5 studs
+     sideways overhead, which real technique doesn't do.
+  3. **Late plans:** no change. The 0.32 s window protects the arms from being caught mid-blend (rule kept).
+- **Until answered:** I'd start item 1's offline row as my next iteration (pure `HighReceive`, no hash), since it's a bug under any
+  answer to item 2.

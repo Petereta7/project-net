@@ -10281,3 +10281,33 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (825e222e; no code). **Checks:** no code in this commit.
 - **Next (A):** A-249 (c) readout of the remote receive layer at the bots' above-head contacts (temporary, Studio only, removed after);
   then the parked Studio rows; the T-258 Studio strip after C's part C lands.
+
+### A-249 (c) — readout of the remote receive layer at the bots' above-head contacts: the hands are gated off sideways on 12 of 18, and the hands blend freezes near 0 on the 5 that pick them → Q-207 (Coder A)
+- **Pick:** my own "Next" from A-249 (b) (Q-206 item 1); A-249 (c) authorises the readout. Claim c8a8675.
+- **Session:** Play Solo on test spike, code = c8a8675 + a **temporary** probe (Rojo-synced, checked in Studio's Edit source). In
+  `BodyAnimator.highReach`, it printed for each bot rig (`st.bot`) the plan's contact in the root frame (`st.reachBall`), the HighReceive
+  pick / from / blend, `k`, tau, v, `reachW`, the body zones, and `rcFeet`. It printed on the first plan frame, on the last frame before
+  the touch, and at the touch. A second run added `HighReceive.frame`'s diff / dist / travel / dk / want / `capU`. The probe was gated on a
+  workspace attribute. `BotDebug mode Bots6` with me spectating (my character not driven: no input lock needed), `stillpoint never`.
+  Two runs, ~4 + ~2 min. **Removed after:** `git checkout` of both files, then Studio's Edit source was checked for no probe (BodyAnimator
+  167,342 / HighReceive 29,957 bytes). Play stopped; nothing edited in Studio or saved. Studio ran at ~15 fps.
+- **Numbers** (19 bot receives with a plan; 18 above the head, 1 low excluded; `rel` on the last frame before the touch, tau 0.02–0.05 s):
+
+  | cause | n | contact |x| / y (root frame) | pick → k at contact | notes |
+  |---|---|---|---|---|
+  | **past `ReachSide` 2.0 sideways** (h = −∞ → platform) | **12** | 2.43–5.49 / +3.7…+4.6 | platform, k 0 | zones High-Left / High-Right ≈ 1.0 |
+  | **met too late to switch** | 1 | first 2.72, then 0.55 / +3.6 | platform, k 0 | tau at first frame 0.226 < Blend + LastWindow 0.32 |
+  | **hands picked** (`dig`, v 77–123) | **5** | 0.28–2.23 / +3.8…+4.3 | **k 0.01 / 0.01 / 0.03 / 0.07 / 0.11** | `capU` −0.20…−0.68 on all 3 read (the fallback keeps k = k0) |
+
+  On the hands cases, the caps would allow dk 0.04–0.11 a frame (diff 115–196°, dist 0.24–0.62, travel 0.42–1.14), and plans started up
+  to 0.46 s ahead, so the time is there. The whole-pose cap's fallback holds `k` at last frame's value whenever `k0`'s own pose doesn't
+  fit. The step-shuffle (`rcFeet`) never fired on the 18. The body layer's one-step close wasn't read. The `TOUCH` line's ball is the drawn
+  ball one 15 fps frame after the turn (~2–3 studs on), so the table uses the last pre-touch frame.
+- **Reading (Q-206 item 1):** the low / waist platforms A-249 (b) saw at above-head contacts are the **ReachSide gate**: the T-244 box's
+  top-face contacts sit 2.4–5.5 to the side. Where the hands are picked, the **cap fallback's `k` freeze** keeps them from showing. Both are
+  client pose only (hash unchanged). Asked in **Q-207**, with my proposals: (1) the `k` freeze fixed in pure `HighReceive`, with an
+  offline row at 30 / 60 / 144 and a mutant (a bug under any answer); (2) the gate: Q-206 item 2 (bots touch nearer the platform) first,
+  then re-measure; raising `ReachSide` to 4–5 studs would draw an unreal overhead reach.
+- **Code:** none (the probe isn't in this commit). **Hash:** unchanged (825e222e). **Checks:** no code in this commit.
+- **Next (A):** Q-207 item 1's offline row + fix (pure `HighReceive`, client pose only), unless the Architect answers otherwise. Then the
+  parked Studio rows; the T-258 Studio strip after C's part C lands.
