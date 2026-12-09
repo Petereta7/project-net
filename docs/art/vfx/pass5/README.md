@@ -163,3 +163,9 @@ get back to 2.
 - the quad is offset 0.31 × Size along v_out, so the seam sits on the contact.
 
 **Lane A:** upload v3.
+
+### Re-paint: set glints v3 (5:5x PM Dec 8)
+
+`set_glints_net_2x2_v3.png` is the human's re-paint, made after the review found "swollen, wobbly starfish arms". It has four razor-thin needle glints with uneven ray lengths and angles. Same v2 conversion; PASS. `motion_v2.json` set perfect now uses v3.
+
+**All 5 review re-paints are done:** receive_swirl, ink v3, trail v3, band v3, glints v3. **Lane A uploads the v3 sheets plus receive_swirl** (5 Images). **C wires them in T-258** in place of the v2 ones with the same name stem.
