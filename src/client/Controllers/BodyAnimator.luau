@@ -236,6 +236,9 @@ type CharState = {
 	holdK: number, -- R-220: this frame's hold blend (QuadOut eased, 1 = settled)
 	holdTarget: Pose?, -- R-220: the hold's own target pose (the step-close plans from it while the blend runs)
 	output: Layer,
+	-- T-268 B1: this frame's pose before armReach / highReach (the receive layers not drawn in it; flight drift removed):
+	-- a one-shot started while those layers are live starts from it (ReceiveContact.shotFrom), as they are drawn again on top
+	baseOutput: Layer?,
 	oneShot: OneShot?,
 	additive: OneShot?,
 	edge: PoseMath.JumpEdge, -- R-027 / R-031: take-off / landing edge state (airborne, jumpShot, blockedInAir, ...)
@@ -850,6 +853,12 @@ local function newStop(shot: OneShot, at: number?, frames: number?, ground: bool
 	)
 end
 
+-- T-268 B1: the receive layers armReach / highReach draw on top of whatever the hold / shot gives them (the step-shuffle
+-- feet, the body layer, the rigid hips, the high-receive hands): while any is live, st.output carries their shift.
+local function rcLayersLive(st: CharState): boolean
+	return st.rcFeet ~= nil or st.rcBody ~= nil or st.rcHip ~= nil or st.rcHigh ~= nil
+end
+
 -- `offset` (s, live time) starts the shot that far in (T-070: a remote toss shows its release key at once).
 -- T-162 `ownSpike`: the local player's swing, played at the release; its hit-stop is armed only when the touch is really
 -- sent (ActionController.SpikeContact), so a buffered swing that whiffs never holds.
@@ -868,8 +877,10 @@ local function startOneShot(
 	if not def then
 		return
 	end
-	local shot: OneShot =
-		{ name = name, def = def, start = st.source:now() - (offset or 0), from = st.output }
+	-- T-268 B1: while the receive layers are live, st.output already carries their shift and they are drawn again on top
+	-- of the shot, so its @from and foot pin come from the layer-free pose (the pin off the shifted ankles sank the hips)
+	local from = ReceiveContact.shotFrom(st.output, st.baseOutput, rcLayersLive(st))
+	local shot: OneShot = { name = name, def = def, start = st.source:now() - (offset or 0), from = from }
 	if def.FitToAir and st.source:airborne() then
 		fitToAir(st, shot, def.FitToAir)
 	end
@@ -885,7 +896,8 @@ local function startOneShot(
 			Tune.get("Anim.FootPin.Reach"),
 			HIP_HALF_WIDTH,
 			st.thigh,
-			st.shin
+			st.shin,
+			Tune.get("Anim.FootPin.MaxDrop") -- T-268 B1
 		)
 	end
 	shot.pre = pre
@@ -2916,6 +2928,9 @@ local function stepCharacter(
 		-- T-202 part 2c item 12: a bot touches at its box entry (T-207), with its Zone hitbox (the step loop reads it)
 		armed = { who = "bot", mult = st.bot }
 	end
+	-- T-268 B1: the layer-free pose a shot started while the receive layers are live starts from (startOneShot)
+	st.baseOutput =
+		{ pose = if drift then PoseMath.add(pose, drift, -1) else pose, w = out.w, legW = out.legW }
 	pose = armReach(st, pose, holdBase, now, dt, ballPos, ballVel, path, armed) -- T-161 (off at Anim.ArmReach 0); T-202 path
 	local highK
 	pose, highK = highReach(st, pose, now, dt, path) -- T-213 part A
@@ -3386,6 +3401,7 @@ local CHECKPOINT_FIELDS = {
 	"holdTarget",
 	"holdBlend",
 	"output",
+	"baseOutput", -- T-268 B1: a Layer replaced (never mutated) each frame
 	"oneShot",
 	"additive",
 	"edge",

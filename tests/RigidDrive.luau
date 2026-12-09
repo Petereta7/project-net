@@ -172,7 +172,55 @@ export type Opts = {
 	echo: number?,
 	snapLetGo: boolean?, -- A-220 mutant: the old let-go (the body's shift and the rigid Root drop back in one frame)
 	snapStepBack: boolean?, -- R-225 item 2 mutant: the step-close's step back lands in one frame (Rigid 1's footLayer)
+	-- T-268 B1: the Receive one-shot started on the touch (BodyAnimator's keepReceive -> startOneShot), sampled under the
+	-- layers as stepCharacter does (the shot, its foot pin, then armReach's footwork / body / rigid layers on top).
+	-- "base": its @from and pin taken from the layer-free pose (ReceiveContact.shotFrom with the layers live, the fix);
+	-- "drawn": from last frame's drawn output, the layers already in it (the bug, the mutant). nil: no shot (the hold).
+	shot: ("base" | "drawn")?,
+	noDropCap: boolean?, -- T-268 B1 mutant: the shot's pin without Anim.FootPin.MaxDrop
 }
+
+-- T-268 B1: one Receive shot as sampleOneShot draws it with no hit-stop or recoil (keys, Delays / Ends, the foot pin
+-- with its ease to the "@hold" key's ankles). nil once it is over.
+local SHOT = Config.Anim.OneShots.Receive
+local SHOT_POSES: { [string]: Pose } = {}
+for name, def in Config.Anim.Poses :: any do
+	SHOT_POSES[name] = PoseMath.expand(def)
+end
+export type Shot = { start: number, from: Pose, pin: PoseMath.FeetReach }
+function RigidDrive.startShot(from: Pose, t: number, noDropCap: boolean?): Shot
+	local legs = RigidDrive.LEGS
+	local cap = if noDropCap then nil else Config.Anim.FootPin.MaxDrop
+	return {
+		start = t,
+		from = from,
+		pin = PoseMath.feetPin(
+			from,
+			Config.Anim.FootPin.Reach,
+			legs.hipHalfWidth,
+			legs.thigh,
+			legs.shin,
+			cap
+		),
+	}
+end
+function RigidDrive.sampleShot(shot: Shot, hold: Pose, t: number): Pose?
+	local keys = SHOT.Keys
+	local u = t - shot.start
+	if u >= keys[#keys].t then
+		return nil
+	end
+	local poseKeys = {}
+	for i, k in keys do
+		local pose = if k.pose == "@from"
+			then shot.from
+			elseif k.pose == "@hold" then hold
+			else SHOT_POSES[k.pose]
+		poseKeys[i] = { t = k.t, pose = pose, easing = k.Easing }
+	end
+	local pose = PoseMath.sampleKeys(poseKeys, u, SHOT.Delays, SHOT.Easing, SHOT.Ends)
+	return PoseMath.pinFeet(pose, shot.pin, PoseMath.pinWeight(keys, u, SHOT.Easing), hold)
+end
 
 -- One run of the layer on `traj` at `fps`. Returns every frame from T0 (frames with no layer at all still listed, w 0).
 function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): { Frame }
@@ -203,6 +251,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 	local touchT: number? = nil
 	local touchI: number? = nil -- A-220: the touch frame (the echo / release count from it)
 	local endAt: number? = nil
+	local shot: Shot? = nil -- T-268 B1
 	local function clearRc(keepBody: boolean?)
 		table.clear(st :: any)
 		rcTarget, rcTc, rcN, rcPc = nil, nil, nil, nil
@@ -242,6 +291,20 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 		end
 		if touchI and i == touchI + (o.echo or 0) then
 			hit = { at = t, w0 = reachW } -- the touch (BodyAnimator: keepReceive / startOneShot's reachHit)
+			if o.shot and shot == nil then
+				-- T-268 B1: BodyAnimator's st.output is last frame's drawn pose; its layer-free twin is the hold here
+				local drawn = if #frames > 0 then frames[#frames].pose else hold
+				local live = o.shot == "base" and (rcFeet ~= nil or rcBody ~= nil or rcHip ~= nil)
+				shot = RigidDrive.startShot(ReceiveContact.shotFrom(drawn, hold, live), t, o.noDropCap)
+			end
+		end
+		if shot then
+			local sampled = RigidDrive.sampleShot(shot :: Shot, hold, t)
+			if sampled then
+				pose = sampled
+			else
+				shot = nil
+			end
 		end
 		local released = if releaseI
 			then i >= releaseI
@@ -561,7 +624,14 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 			},
 			ms = ms,
 		})
-		if endAt and t >= (endAt :: number) and rcHip == nil and rcBody == nil and rcFeet == nil then
+		if
+			endAt
+			and t >= (endAt :: number)
+			and rcHip == nil
+			and rcBody == nil
+			and rcFeet == nil
+			and shot == nil
+		then
 			break
 		end
 	end

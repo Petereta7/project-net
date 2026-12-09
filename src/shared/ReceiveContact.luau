@@ -314,6 +314,19 @@ function ReceiveContact.entryWindow(who: EntryWho, armedLeft: number?, horizon: 
 	return nil -- remote humans (and anything else): no entry
 end
 
+-- T-268 B1 (PUBLISHED_ONLY_AUDIT): the pose a grounded one-shot starts from ("@from") and pins its feet to. `drawn` is
+-- last frame's drawn output; while this layer's footwork / body / rigid hips are live (`layersLive`) it already carries
+-- their shift, and stepCharacter draws them again on top of the shot, so the shot starts from `base` (the same frame
+-- before armReach, layer-free). Pinning the feet to the shifted ankles put them 1-2 studs off the shot's own hips and
+-- PoseMath.pinFeet dropped the Root by the hip height (Root -0.50 -> -1.88 in one frame, the ankles under the floor).
+-- No layer live, or no base yet: `drawn` (today's start for every other shot).
+function ReceiveContact.shotFrom<T>(drawn: T, base: T?, layersLive: boolean): T
+	if layersLive and base ~= nil then
+		return base
+	end
+	return drawn
+end
+
 -- T-202 part 2c item 6: the pre-started Receive shot's start (live time), or nil (see the header).
 function ReceiveContact.prestartAt(tc: number?, now: number, keyT: number, dt: number): number?
 	if

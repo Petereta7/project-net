@@ -10618,3 +10618,30 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (825e222e). **Checks:** no code in this commit.
 - **Next (A):** T-268 lane A **B1** (the Receive shot drops the Root into the floor; fix + a RigidDrive row sampling the shot), unless a C VFX
   slice lands first (then the film loop re-run).
+
+### T-268 lane A B1 — DONE: the Receive shot no longer drops the hips into the floor (Coder A)
+- **Pick:** no C VFX commit since film pass 3 that films on the old route (C's T-269 FxStage slice 1 da0a4f1 is the stage itself, not a
+  look); TASKS row A: "T-268 lane A: B1 FIRST". Claim 3c0be88.
+- **Cause (PUBLISHED_ONLY_AUDIT B1, confirmed offline):** `startOneShot` took the Receive shot's `@from` and its foot pin from `st.output`,
+  last frame's drawn pose, which already carries armReach's step-shuffle feet / body layer / rigid hips; those layers are drawn again on
+  top of the shot, so the pin's ankles sat 1-2 studs off the shot's own hips and `PoseMath.pinFeet` dropped the Root by up to the hip
+  height (mutant row: ankles to -1.07 under the floor, -1.67 without the cap; Root 19+ studs/s).
+- **Fix (client pose only):**
+  - `ReceiveContact.shotFrom(drawn, base, layersLive)`: while any receive layer is live (`rcFeet` / `rcBody` / `rcHip` / `rcHigh`) a shot
+    starts from `st.baseOutput`, the same frame's pose before armReach / highReach with the flight drift removed (new CharState field, set
+    right before armReach in `stepCharacter`, checkpointed). No layer live: `st.output` as before (every other shot unchanged).
+  - `PoseMath.feetPin(..., maxDrop)` / `pinFeet`: the pin's Root drop capped at new **`Anim.FootPin.MaxDrop` 0.5** (TuneList, 0-1.5).
+    The deepest legit drop over every PinFeet shot x every grounded hold is **0.322** (BackSet from Stance), so no legit shot is touched;
+    a pin out of reach now leaves the legs short instead of sinking the hips.
+- **Rows (`tests/ReceiveShotFloor.spec.luau`, new; `tests/RigidDrive` gains `opts.shot` = the Receive shot sampled under the layers in
+  BodyAnimator's order, `startShot` / `sampleShot`):**
+  1. shotFrom picks the layer-free pose only while a layer is live and one exists.
+  2. deepest legit pin drop 0.322 < MaxDrop - 0.1; a pin 2 studs out drops 0.500 capped vs 1.543 uncapped.
+  3. 1 s lead Studio balls 1.5 / 2 / 3 / 4 studs each side x low (-1.2) / waist (0.2) at 30 / 60 / 144: lowest ankle -0.031 / -0.018 /
+     -0.009 (bar -0.05), Root <= 5.61 / 5.80 / 7.36 studs/s (bar 9), lowest Root within 0.05 of the no-shot run. Mutants at 60 fps: drawn
+     `@from` 16/16 fail (ankle -1.067), drawn `@from` + no cap 16/16 fail (-1.674).
+  4. wiring pins: startOneShot through shotFrom, feetPin gets MaxDrop, baseOutput set right before armReach.
+- **Checks:** `lune run tools/check_all` PASS (all 7; 153 passed + 3931 cached); default hash **80b02373 measured unchanged** after the rebase onto
+  77f2ffd (`tools/default_hash`, inputs 8843e66db76a, 60 x set identical). Studio: **skipped** this iteration (offline fix; a live readout of the Root at a 2-4 stud side receive in Bots6 /
+  test spike is owed, batched with A's next Studio session).
+- **Next (A):** the film loop if a C look lands, else R-239 + item 0 (the published-conditions matrix), then B3.

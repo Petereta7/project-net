@@ -2262,7 +2262,10 @@ local Config = {
 		-- keys' Root offsets shift the weight over still feet instead of sliding both along; the pin eases out over the last
 		-- ("@hold") segment. Planted feet cap the rise: a leg reaches at most Reach x (thigh + shin) (0.99 = ~17 deg of knee
 		-- bend), and the Root drops for the rest (receive / set contact ~0.17-0.19 stud lower than the keys). Client pose only.
-		FootPin = { Reach = 0.99 },
+		-- T-268 B1 (PUBLISHED_ONLY_AUDIT): MaxDrop (studs) caps the Root drop a grounded one-shot's pin may add (pinFeet); the
+		-- deepest legit drop is 0.322 (BackSet from Stance; Set 0.285, Receive 0.260, tests/ReceiveShotFloor row 2), and a pin
+		-- taken from shifted ankles dropped 1.4+ (the hips into the floor). Client pose only.
+		FootPin = { Reach = 0.99, MaxDrop = 0.5 },
 		ReadyMaxSpeed = 8, -- T-044, studs/s: the ready stance fades out linearly between 0 and this ground speed
 		-- T-186 part C (ANIM_DEFENSE_ATHLETIC §2; set_block.md §6.2 rows 1 / 4 / 8; client pose only, BlockMotion, wiring part A):
 		-- BlockReadyArmFloor: inside Block.MaxNetDistance the BlockReady arms keep at least this weight at any ground speed,

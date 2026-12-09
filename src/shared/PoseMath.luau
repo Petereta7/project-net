@@ -1674,6 +1674,8 @@ end
 -- shot's start) and how far each leg may reach: reach x (thigh + shin), or the leg's own hip-to-ankle length at the
 -- start when that is longer (a hold standing straighter than `reach` keeps its legs at frame 0: no knee pop). The rig's
 -- hip half width and thigh / shin lengths go with it (pinFeet solves on the same rig).
+-- T-268 B1: `maxDrop` (optional, studs) caps the Root drop pinFeet may add for this pin (Anim.FootPin.MaxDrop); a pin
+-- further off than that leaves the legs reaching short (the feet off the floor) instead of the hips sinking into it.
 export type FeetReach = {
 	pin: FeetPin,
 	Left: number,
@@ -1681,18 +1683,21 @@ export type FeetReach = {
 	hipHalfWidth: number,
 	thigh: number,
 	shin: number,
+	maxDrop: number?,
 }
 function PoseMath.feetPin(
 	pose: Pose,
 	reach: number,
 	hipHalfWidth: number,
 	thigh: number,
-	shin: number
+	shin: number,
+	maxDrop: number?
 ): FeetReach
 	local pin = PoseMath.anklePoints(pose, hipHalfWidth, thigh, shin)
 	local rootCF = PoseMath.toCFrame("Root", pose.Root or EMPTY_JOINT)
 	local len = (thigh + shin) * math.clamp(reach, 0.5, 1)
-	local out = { pin = pin, hipHalfWidth = hipHalfWidth, thigh = thigh, shin = shin } :: any
+	local out =
+		{ pin = pin, hipHalfWidth = hipHalfWidth, thigh = thigh, shin = shin, maxDrop = maxDrop } :: any
 	for _, side in SIDES do
 		local hipPos = rootCF * Vector3.new(if side == "Left" then -hipHalfWidth else hipHalfWidth, 0, 0)
 		out[side] = math.max(len, ((pin :: any)[side] - hipPos).Magnitude)
@@ -1760,6 +1765,10 @@ function PoseMath.pinFeet(pose: Pose, feet: FeetReach, w: number, release: Pose?
 		local reachLen = (feet :: any)[side] :: number
 		local need = if flat < reachLen * reachLen then -v.Y - math.sqrt(reachLen * reachLen - flat) else -v.Y
 		drop = math.max(drop, need)
+	end
+	local maxDrop = feet.maxDrop
+	if maxDrop and maxDrop >= 0 and drop > maxDrop then
+		drop = maxDrop -- T-268 B1: never the hips into the floor for a pin out of the legs' reach
 	end
 	if drop > 1e-6 then
 		local offset = rootJ.offset or Vector3.zero

@@ -337,6 +337,7 @@ add("Animation", "Anim.LandScale.Min", 0.05, 0, 1, "Landing scale: min") -- T-18
 add("Animation", "Anim.LandScale.Max", 0.05, 1, 2, "Landing scale: max") -- T-181
 add("Animation", "Anim.LandScale.SpikeMul", 0.05, 1, 2, "Landing scale: spike x") -- T-181
 add("Animation", "Anim.FootPin.Reach", 0.01, 0.8, 1, "Foot pin: max leg reach") -- T-181
+add("Animation", "Anim.FootPin.MaxDrop", 0.05, 0, 1.5, "Foot pin: max hip drop") -- T-268 B1
 add("Animation", "Anim.ReceiveRecoil.Peak", 0.01, 0.02, 0.2, "Receive recoil: peak after contact (s)") -- T-198
 add("Animation", "Anim.ReceiveRecoil.Recover", 0.01, 0.05, 0.4, "Receive recoil: gone after contact (s)") -- T-198
 add("Animation", "Anim.ReceiveRecoil.Shoulders", 1, 0, 60, "Receive recoil: platform back (deg)") -- T-198
