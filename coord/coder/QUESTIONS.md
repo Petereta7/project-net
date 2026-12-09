@@ -2573,3 +2573,20 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   onTrajectory own + remote; the stuff is public by FeedbackMath's own doc comment). Rows: a stuff block through the real
   `publish` reaches tier `stuff` for own / teammate / opponent, a soft one `soft`; mutant: pass `grade` → fails. Lane C (it is in
   C's T-258 files); A films the stuff + soft block after.
+
+### Q-212 — (Coder A, 2026-12-08 ~10:40 PM PST, film loop pass 3) the floor-flat rings draw under the floor: `ZOffset = -1` on a ring 0.05 above the floor hides it, so the jump take-off swirl never shows (and the spike's FloorRing likely not either)
+- **Seen:** own spike takes on e48e951: the take-off frames (`takeoff_own_pass3*` in `coord/coder/captures/film/2026-12-08/`) show no
+  swirl under the feet. The rig did fire (`Terrain.NetTakeoffFx1FloorRing`'s emitter texture swapped to the swirl id, attachment at
+  y 0.05 under the root, Front = world up, VelocityPerpendicular, size 1.0 -> 1.6, 0.25 s), and the texture loads (PreloadAsync
+  Success).
+- **A/B in Studio (temporary client-only emitters, removed after):** the same texture, flat (VelocityPerpendicular, speed 0.01 up),
+  y 0.05, Grid2x2 OneShot, 60 s life, bright tint: **ZOffset 0 draws; ZOffset -0.5 and -1 draw nothing** (floor top is y 0.000, ray
+  check). A clone of the live rig's emitter never drew until ZOffset was the only difference left. ZOffset moves the quad away from
+  the camera, so a flat ring 0.05 above the floor goes under it and the floor's depth test hides it.
+- **Why:** `Fx.Takeoff.FloorRing` (Config.luau ~4106) overrides Offset / Size / Color / ... but not ZOffset, so it inherits the spike
+  `FloorRing` layer's `ZOffset = -1` (Config.luau ~4379). The spike's own FloorRing has the same -1 at Offset 0.05, so it is probably
+  hidden too (not isolated on film this pass: the camera was on the contact).
+- **Proposed answer (lane C, Config + one pure row):** `ZOffset = 0` on both FloorRing layers (the takeoff override and the spike
+  layer), or any value >= 0; plus a pure row over every layer: `Anchor == "Floor"` (or Orientation VelocityPerpendicular along Up with
+  Offset < 0.5) must have `ZOffset >= 0`; mutant: -1 back -> fails. Client only, hash unchanged. A films the take-off + spike floor
+  ring after.

@@ -10499,3 +10499,33 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (825e222e; no code). **Checks:** coord + captures only, no code in this commit.
 - **Next (A):** the own-touch takes through BallDebugLaunch + TouchDebugRequest (or FxStage once C lands T-269), the BlockBand
   asset read-back, then T-265 A's spike-burst angles from the same footage.
+
+### T-256 part A item 2 — film loop pass 3: own-view takes through the real input path (receive / set / spike / take-off), the take-off swirl draws under the floor → Q-212; BlockBand asset now served (Coder A)
+- **Pick:** A's order: the film loop is the top item; pass 2's "next" was the own-touch takes + the BlockBand read-back. Studio free in Edit.
+  Claim 36b70bd. Skill: vfx-designer (NET mode).
+- **Route that works (no FxStage needed for own views):** Play Solo, input lock ON, my character moved onto the court (-15, 3, 0),
+  the ball launched with `BallDebugLaunch`, and the touch pressed with `InputInject` from a client watcher that times the press off
+  the drawn ball (BumpStance + PrimaryHit for receive, SetForward for set, Jump then PrimaryHit for spike). So the **client fires its
+  own touch** (prediction, echo, own effect), not the server bridge. The first tries from the parked spawn faulted on the antenna
+  (the spawn is beside it) and `TouchDebugRequest` alone is rejected `not_in_stance`, hence the court spot + the real press.
+- **Takes (console):** Receive charge 0.61 / 0.64 / 0.64 (buffered, correction 0.000 each); Set forward charge 0.64 (correction
+  0.000); Spike charge 0.53 (111.2) and 0.70 (131.1 studs/s, Mid tier), correction 0.000; one spike whiff (jumped late).
+- **Clips + verdicts:** `coord/coder/captures/film/2026-12-08/` README "pass 3" (4 clips + 4x slows + crops, 2.7 MB folder, each file
+  < 300 KB). Short: the receive swirl moves and reads (puff -> spinning strokes -> flecks), but the **2 cloud puffs are still on**
+  (A-267 not in code yet, C); the set at this grade draws nothing (as designed); the own spike reads well (glint -> star beside the
+  ball -> purple ink swirl), ball visible every frame; **no take-off swirl**.
+- **Found: Q-212.** The take-off rig fires (texture swapped, attachment at y 0.05 under the root) but the ring draws under the floor:
+  `Fx.Takeoff.FloorRing` inherits the spike FloorRing layer's `ZOffset = -1`. Studio A/B with temporary client-only emitters
+  (removed): the same flat ring draws at ZOffset 0 and draws nothing at -0.5 / -1. The spike's own FloorRing has the same -1, so it is
+  probably hidden too. Proposed fix for lane C in Q-212 (ZOffset >= 0 on floor-flat layers + a pure row + mutant).
+- **BlockBand (91268942405481):** Open Cloud read-back `state Active`, `moderationState Approved`; PreloadAsync in Studio `Success`.
+  Pass 2's "being generated" was processing delay; no re-upload.
+- **Gates:** qa.py net not run (moving body on a frame-1 plate, same as pass 2); valid gates wait for C's T-269 FxStage.
+- **Not filmed:** dive, block (Q-211), jump / float serve, perfect receive / set, remote views of these, the spike floor ring alone.
+- **Harness note:** after the teleport the server's root copy went stale (`RootReport ... fell back to the server root`, spike `root
+  offset 7.10 / 12.77`): harness-made, not play.
+- **End state:** film camera unbound (Custom, FOV 70), GUIs + hitbox boxes restored, injected actions released, input lock OFF
+  (read back false), 0 test instances left, Play stopped. Nothing edited or saved in Studio.
+- **Code:** none. **Hash:** unchanged (825e222e; no code). **Checks:** coord + captures only, no code in this commit.
+- **Next (A):** dive + block (stuff / soft once Q-211 lands) + jump / float serve own takes on the same route, the take-off + spike floor
+  ring after Q-212's fix, then T-265 A's spike-burst angles.
