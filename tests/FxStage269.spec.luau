@@ -213,7 +213,10 @@ return function(test: any)
 		local at = string.find(cf, "function ContactFeedback:StageRemote", 1, true) :: number
 		expect.truthy(at ~= nil, "ContactFeedback:StageRemote exists")
 		local stage = string.sub(cf, at, string.find(cf, "\nend\n", at, true) :: number)
-		expect.truthy(string.find(stage, "publish(s.stage,", 1, true) ~= nil, "publishes the remote stage")
+		expect.truthy(
+			string.find(stage, "publish(\n\t\ts.stage,", 1, true) ~= nil,
+			"publishes the remote stage (A-268: one arg a line)"
+		)
 		expect.truthy(string.find(stage, '"own"', 1, true) == nil, "never as own")
 	end)
 end

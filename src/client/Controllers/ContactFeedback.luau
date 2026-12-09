@@ -427,7 +427,9 @@ function ContactFeedback:Predicted(
 	if not muted then
 		-- R-222: a jump serve shows the jump-serve rows (FeedbackMath.impactKind), not the spike's
 		local impact = FeedbackMath.impactKind(kind, serve)
-		publish("predict", impact, pos, vOut, nil, "own", FeedbackMath.confirmLayers("predict"))
+		-- A-268: a block publishes its own predicted outcome (stuff / soft); the echo's graded stage decides it
+		local layers = FeedbackMath.confirmLayers("predict")
+		publish("predict", impact, pos, vOut, FeedbackMath.blockGrade(kind, nil, stuff), "own", layers)
 	end
 end
 
@@ -452,7 +454,15 @@ function ContactFeedback:PracticeTouch(
 		return
 	end
 	for _, s in FeedbackMath.practiceStages(kind, grade, serve) do
-		publish(s.stage, impact or s.kind, pos, vOut, s.grade, "own", s.layers)
+		publish(
+			s.stage,
+			impact or s.kind,
+			pos,
+			vOut,
+			FeedbackMath.blockGrade(kind, s.grade, stuff),
+			"own",
+			s.layers
+		)
 	end
 end
 
@@ -472,7 +482,16 @@ function ContactFeedback:StageRemote(
 	if muted then
 		return
 	end
-	publish(s.stage, s.kind, pos, vOut, s.grade, viewer, s.layers, s.perfect)
+	publish(
+		s.stage,
+		s.kind,
+		pos,
+		vOut,
+		FeedbackMath.blockGrade(kind, s.grade, stuff),
+		viewer,
+		s.layers,
+		s.perfect
+	)
 end
 
 -- T-187 item 4: the soft press tick (PressAck: an armed touch press, acknowledged on its own frame) at `pos` (our
@@ -610,7 +629,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 				FeedbackMath.impactKind(payload.kind, serve), -- R-222
 				payload.p0,
 				payload.v0,
-				if own then payload.grade else nil,
+				FeedbackMath.blockGrade(payload.kind, if own then payload.grade else nil, stuff), -- A-268
 				viewer,
 				if own then FeedbackMath.wholeLayers() else FeedbackMath.confirmLayers("predict"), -- T-188 part A
 				payload.perfect
@@ -626,6 +645,8 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 		local requestTime = payload.requestTime :: number
 		local grade = FeedbackMath.mashEcho(payload.grade, mashed[requestTime] == true)
 		mashed[requestTime] = nil
+		-- A-268 (class K): the echo judges the stuff on the payload and wins on the graded stage
+		local stuff = stuffed(payload.kind, payload.toucher, payload.p0, payload.v0)
 		publish(
 			"echo",
 			FeedbackMath.impactKind(
@@ -634,7 +655,7 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			), -- R-222
 			payload.p0,
 			payload.v0,
-			grade,
+			FeedbackMath.blockGrade(payload.kind, grade, stuff),
 			"own",
 			FeedbackMath.confirmLayers("echo", GameClock.now() - requestTime) -- the clock touch requests are stamped on
 		)

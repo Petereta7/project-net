@@ -157,11 +157,11 @@ return function(test)
 		expect.truthy(
 			string.find(
 				pt,
-				'publish(s.stage, impact or s.kind, pos, vOut, s.grade, "own", s.layers)',
+				'publish(\n\t\t\ts.stage,\n\t\t\timpact or s.kind,\n\t\t\tpos,\n\t\t\tvOut,\n\t\t\tFeedbackMath.blockGrade(kind, s.grade, stuff),\n\t\t\t"own",\n\t\t\ts.layers\n\t\t)',
 				1,
 				true
 			) ~= nil,
-			"published as our own touch (T-269: FxStage's Dig may name the impact kind)"
+			"published as our own touch (T-269: FxStage's Dig may name the impact kind; A-268: a block's stuff / soft)"
 		)
 		expect.truthy(
 			string.find(pt, "RallyAudio.isServeTouch(kind, nil, prevKind)", 1, true) ~= nil,

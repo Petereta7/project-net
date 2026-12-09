@@ -522,6 +522,16 @@ function FeedbackMath.blockOutcome(vOut: Vector3, blockerLook: Vector3, joust: b
 	return "soft"
 end
 
+-- A-268 (Q-211): the grade a touch's Impact is published with. A Block's row is its public outcome, never a timing
+-- grade: "stuff" when `stuffed` (blockOutcome on the drawn ball), else "soft", for every viewer (own / teammate /
+-- opponent; the stuff is public). Any other kind keeps `grade` unchanged (own graded press / echo, nil for others).
+function FeedbackMath.blockGrade(kind: string, grade: string?, stuffed: boolean): string?
+	if kind == "Block" then
+		return if stuffed then "stuff" else "soft"
+	end
+	return grade
+end
+
 -- T-188 part C: anti-mash. A graded press at `at` less than Impact.MashWindow s after the previous graded press
 -- (`lastAt`, nil = none) shows at most "good": a "perfect" becomes "good", anything else is kept. Feedback only.
 function FeedbackMath.mashGrade(grade: string?, at: number, lastAt: number?): string?

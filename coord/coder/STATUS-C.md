@@ -3353,3 +3353,28 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   Stillpoint floor ring; if z-fighting flickers at 30–60 studs, ZOffset +0.3 per A-269 (C follow-up).
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2247 s; full: 345 of 345 specs, the Config change reaches > 60 %; 3914 passed + 176 cached + 3 pending = 4093; slow 1/3 2223 s with the other lanes on the machine). The first run failed stylua on the new row (formatted, re-run). Default hash 825e222e → 825e222e (play identical).
 - **Pick:** lane C order: T-269 slice 1 done → A-269. Next: A-268 (`FeedbackMath.blockGrade`), then A-267 + R-238 item 2.
+
+### A-268 — DONE: the stuff block reaches its row, `FeedbackMath.blockGrade` (Coder C)
+- **What (A-268, Q-211):** pure `FeedbackMath.blockGrade(kind, grade, stuffed)` = Block → `"stuff"` / `"soft"` by the
+  outcome alone (a timing grade never leaks in), any other kind → `grade` unchanged. All **5** `publish` call sites in
+  `ContactFeedback` pass it: `Predicted` (its own predicted `stuffed`), `PracticeTouch`'s stages, `StageRemote` (FxStage),
+  `onTrajectory`'s unpredicted echo / remote (own, teammate, opponent, spectator alike: the stuff is public), and the
+  predicted touch's echo, which now judges `stuffed()` on the payload (class K: the echo wins on the graded stage; the
+  predict stage keeps the confirm layers only).
+- **Readers that moved:** only `SpikeFx:Touch` (the one `ContactFeedback.Impact` subscriber): a stuff now draws
+  `Rows.Block.stuff` (star 12, band + net ring, ink, white core, its hold fields) for every viewer. Sound / camera / rally
+  audio already took the `stuff` boolean; unchanged.
+- **New `tests/BlockGrade268.spec`:** (1) blockGrade rows; (2) through publish's `impactTier` call: stuff → `stuff` and
+  soft → `soft` for own / teammate / remote / spectator, the stuff row has ink and the soft none, a non-block keeps its
+  grade (own perfect spike, own good set, another's spike = its speed row); (3) class K with `SpikeFxModel.touchView`:
+  predict soft + echo stuff → Ink and Sparks once, on the echo, none on predict; echo soft → no ink; (4) wiring: every
+  `publish(` call (balanced-paren arg scan) passes `FeedbackMath.blockGrade(` (5 / 5), publish's `impactTier` args
+  pinned, the predicted echo computes `stuffed` from the payload. Re-pointed pins: `PracticeImpact.spec` (the practice
+  publish, one arg a line) and `FxStage269.spec` row 9 (`publish(\n\t\ts.stage,`).
+- **Mutants:** 3 / 3 killed: blockGrade returns `grade` (rows 1 + 2); the predicted echo passes `grade` (row 4); Ink
+  gated on the burst layer (row 3).
+- **Hash:** client presentation only; `lune run tools/default_hash` = **80b02373** (main's since T-263), unchanged.
+- **Owed (lane A, Studio film):** stuff + soft block, own and remote (A-268's film).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2245 s; affected 51 of 346 specs; 3935 passed + 167 cached
+  + 1 unaffected + 3 pending = 4106). Studio: skipped (lane C), owed to lane A.
+- **Pick:** lane C order: A-269 done → A-268. Next: R-240 (FxStage refusal while a match ball is live).
