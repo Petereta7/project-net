@@ -76,6 +76,27 @@ function BallSim.landingFinal(landTime: number, now: number, grace: number?): bo
 	return now >= landTime + (grace or Config.Net.LandingGrace)
 end
 
+-- T-268 T2 (PUBLISHED_ONLY_AUDIT): which path is a touch at rewound time `t`, judged at server time `now`, played on?
+-- The server's live path is the newest of a chain: a net bounce, a tape deflection or an antenna drop replaces the path
+-- at its event time at once (clients draw it), but a lagged client can still have touched the ball before the event.
+-- `eventTimes[k]` is the event time that replaced path k + 1 by path k (newest first; path 1 = the live one, a touch or
+-- launch ends the chain). Returns k: path k + 1 is chosen over path k while t is before the event that ended it and
+-- `now` is still within `grace` (default Net.MaxRewind: a touch is rewound at most that far, so a later request can't
+-- reach before the event anyway) of that event. The chosen path ends at eventTimes[k - 1] (a touch at or after it is
+-- no_ball on that path).
+function BallSim.pathIndexAt(eventTimes: { number }, t: number, now: number, grace: number?): number
+	local g = grace or Config.Net.MaxRewind
+	local k = 1
+	while k <= #eventTimes do
+		local ev = eventTimes[k]
+		if not (t < ev and now - ev <= g) then
+			break
+		end
+		k += 1
+	end
+	return k
+end
+
 function BallSim.plan(traj: Trajectory): Plan
 	local landTime, landPos = Trajectory.landing(traj, BallSim.floorContactY())
 	local plan: Plan = { landTime = landTime, landPos = landPos }

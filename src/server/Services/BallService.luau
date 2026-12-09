@@ -10,7 +10,11 @@
 --                continuing over the net, slowed (BallSim.tapeDeflect), broadcast
 --   antenna   -> (crossing outside the crossing space, T-010) rally ends at the crossing time:
 --                "[NET] Ball fault Antenna ...", Landed:Fire(pos, false, side, "Antenna") where side is the side
---                the ball came from; the ball stops at the crossing point and drops (BallSim.dropAt), broadcast
+--                the ball came from; the ball stops at the crossing point and drops (BallSim.dropAt), broadcast.
+--                T-268 T2: Landed fires Config.Net.LandingGrace after the crossing (like a landing), not at once
+--   T-268 T2:    net / tape / antenna replace the path at once, but keep the old one for Net.MaxRewind: a touch request
+--                rewound to before the event is judged on it (ViewAt, BallSim.pathIndexAt) and, if accepted, undoes
+--                the event ("[NET] Touch at t ... event undone (T-268 T2)"); a held antenna fault then never fires
 --   floor     -> "[NET] Ball landed IN|OUT side A|B", BallService.Landed:Fire(pos, isIn, side, "In"|"Out");
 --                ball rests there (pos is the ball centre, Y = radius). R-003: clients draw the landing at the planned
 --                time, but the server only makes it final (log + Landed) Config.Net.LandingGrace later
@@ -65,6 +69,14 @@ type BallState = {
 	serverResolved: boolean?, -- T-089: a Block the server resolved on the hitter's rewound path (echoed in the payload)
 	spike: Types.ResolvedSpikePayload?, -- R-062: with serverResolved, the spike it stopped (echoed in the payload)
 	freezeDrop: boolean?, -- R-038 slice 5 (A-112): a Stillpoint freeze's own timeout / "left" drop (echoed in the payload)
+	-- T-268 T2: a net bounce / tape / antenna drop keeps the path it replaced (`prior`) and its event time; a touch
+	-- request rewound to before the event is judged on `prior` (BallSim.pathIndexAt, within Net.MaxRewind) and, if
+	-- accepted, undoes the event. A touch or launch starts a new chain (no prior).
+	prior: BallState?,
+	eventTime: number?,
+	-- T-268 T2: an antenna fault's rally end, held like a landing (BallSim.landingFinal from eventTime) so a touch
+	-- before the crossing can still undo it; fired by step() or when anything but that touch replaces the drop.
+	pendingLanded: { pos: Vector3, side: Court.Side, reason: LandedReason }?,
 }
 
 local BallService = {}
@@ -86,6 +98,36 @@ BallService.Broadcast = Signal.new() :: Signal.Signal<Types.BallTrajectoryPayloa
 
 local current: BallState? = nil
 local remote: RemoteEvent
+-- T-268 T2: while TouchService judges one request (BallService:ViewAt), the rewound time `t` it is judged at; the
+-- Get* readers then return the path that was live at t (viewed()). nil outside a request.
+local viewT: number? = nil
+
+-- T-268 T2: the chain from the live state back through every event-replaced path (newest first), and its event times
+-- (times[k] = the event that replaced chain[k + 1] by chain[k]).
+local function chainOf(state: BallState): ({ BallState }, { number })
+	local chain, times = { state }, {}
+	local s = state
+	while s.prior and s.eventTime do
+		table.insert(times, s.eventTime)
+		s = s.prior
+		table.insert(chain, s)
+	end
+	return chain, times
+end
+
+-- T-268 T2: the state the Get* readers see, and the time it ends at (nil = its own plan): the live state, or inside a
+-- viewed request the path that was live at the request's t (BallSim.pathIndexAt). A rally already over (landed with
+-- nothing pending) is never re-opened.
+local function viewed(): (BallState?, number?)
+	local state = current
+	local t = viewT
+	if not state or t == nil or (state.landed and not state.pendingLanded) then
+		return state, nil
+	end
+	local chain, times = chainOf(state)
+	local k = BallSim.pathIndexAt(times, t, GameClock.now())
+	return chain[k], if k > 1 then times[k - 1] else nil
+end
 -- T-203 item 3 (A-192): each player's last graded touch time (GameClock, the touch's own t), for the public bit's
 -- anti-mash only (FeedbackMath.publicMash). Cleared on leave.
 local mashBook: FeedbackMath.MashBook = {}
@@ -186,8 +228,48 @@ local function fault(state: BallState, pos: Vector3, reason: LandedReason, time:
 	local drop = BallSim.dropAt(state.traj, time)
 	setState(drop, state.kind, state.toucher, state.touchTime, drop.t0, nil, state.serve)
 	local dropped = current :: BallState
-	dropped.landed = true -- rally is over; the drop is visual only
-	BallService.Landed:Fire(pos, false, side, reason)
+	dropped.landed = true -- the drop is visual only
+	-- T-268 T2: the rally ends like a landing, LandingGrace after the crossing (step / settle), unless a touch from
+	-- before the crossing undoes it meanwhile.
+	dropped.prior = state
+	dropped.eventTime = time
+	dropped.pendingLanded = { pos = pos, side = side, reason = reason }
+end
+
+-- T-268 T2: fire a held antenna fault's Landed now (once).
+local function firePending(state: BallState)
+	local p = state.pendingLanded
+	if p then
+		state.pendingLanded = nil
+		BallService.Landed:Fire(p.pos, false, p.side, p.reason)
+	end
+end
+
+-- T-268 T2: the live state is about to be replaced. By a touch judged on an older path of the chain (viewed() isn't
+-- the live state): the events since are undone, with a log line, and a held fault never fires. By anything else: a
+-- held fault fires first (the rally was over).
+local function replacing()
+	local old = current
+	if not old then
+		return
+	end
+	local seen: BallState?, endTime: number? = old, nil
+	if viewT ~= nil then
+		seen, endTime = viewed()
+	end
+	if seen ~= old and seen ~= nil then
+		print(
+			string.format(
+				"[NET] Touch at t %.3f before the %s at %.3f: event undone (T-268 T2)",
+				viewT :: number,
+				if old.pendingLanded then "antenna fault" else "net / tape event",
+				endTime or 0
+			)
+		)
+		old.pendingLanded = nil
+		return
+	end
+	firePending(old)
 end
 
 function setState(
@@ -203,6 +285,7 @@ function setState(
 	freezeDrop: boolean?,
 	grade: TouchMath.TimingGrade?
 )
+	replacing()
 	current = {
 		traj = traj,
 		plan = BallSim.plan(traj),
@@ -272,6 +355,7 @@ function BallService:SetResolvedBlock(
 	blocker: number,
 	spikeRequestTime: number?
 )
+	replacing()
 	local issuedAt = GameClock.now()
 	current = {
 		traj = spikeTraj,
@@ -343,6 +427,7 @@ end
 
 -- Remove the ball (clients hide it).
 function BallService:Clear()
+	replacing()
 	current = nil
 	broadcast()
 end
@@ -364,17 +449,26 @@ end
 -- T-015: the current trajectory while the ball is still in play (nil when there is no ball or it has landed /
 -- faulted), plus its planned landing time and (R-004) the server time it became authoritative.
 function BallService:GetLiveTrajectory(): (Trajectory?, number?, number?)
-	local state = current
+	local state, endTime = viewed()
 	if not state or state.landed then
 		return nil, nil, nil
 	end
-	return state.traj, state.plan.landTime, state.issuedAt
+	-- T-268 T2: an older path of the chain ends at the event that replaced it
+	local landTime = if endTime then math.min(state.plan.landTime, endTime) else state.plan.landTime
+	return state.traj, landTime, state.issuedAt
+end
+
+-- T-268 T2: TouchService judges one request at rewound time `t` (nil = done): until cleared, the live readers
+-- (GetLiveTrajectory / GetLiveTouch / GetSpikeLost / IsServerResolved) return the path that was live at t, and a
+-- SetTrajectory from that request undoes the net / tape / antenna events after it.
+function BallService:ViewAt(t: number?)
+	viewT = t
 end
 
 -- T-023: the touch kind and toucher (UserId, nil for launches) of the live trajectory; nil when no ball is in play.
 -- Net bounces keep the kind of the touch that sent the ball (a spike off the net is still a Spike).
 function BallService:GetLiveTouch(): (Types.TouchKind?, number?)
-	local state = current
+	local state = viewed()
 	if not state or state.landed then
 		return nil, nil
 	end
@@ -383,7 +477,7 @@ end
 
 -- T-089: is the live trajectory a Block the server resolved on the hitter's rewound path (SetResolvedBlock)?
 function BallService:IsServerResolved(): boolean
-	local state = current
+	local state = viewed()
 	return state ~= nil and not state.landed and state.serverResolved == true
 end
 
@@ -398,7 +492,7 @@ end
 
 -- T-067: the UserId whose Stillpoint spike was lost on the live trajectory, nil otherwise.
 function BallService:GetSpikeLost(): number?
-	local state = current
+	local state = viewed()
 	return if state and not state.landed then state.spikeLostBy else nil
 end
 
@@ -425,8 +519,21 @@ function BallService:DebugLaunch(p0: Vector3, v0: Vector3, curves: { Types.Curve
 	BallService:SetTrajectory(traj, launchKind)
 end
 
+-- T-268 T2: link the state that just replaced `old` at an event (net bounce / tape) to it, for a late touch from
+-- before the event (viewed()).
+local function chainEvent(old: BallState, eventTime: number)
+	local live = current
+	if live and live ~= old then
+		live.prior = old
+		live.eventTime = eventTime
+	end
+end
+
 local function step()
 	local state = current
+	if state and state.pendingLanded and BallSim.landingFinal(state.eventTime :: number, GameClock.now()) then
+		firePending(state) -- T-268 T2: the antenna fault is final
+	end
 	if not state or state.landed then
 		return
 	end
@@ -454,6 +561,7 @@ local function step()
 			nil,
 			state.serve
 		)
+		chainEvent(state, netTime)
 		return
 	end
 
@@ -479,6 +587,7 @@ local function step()
 			nil,
 			state.serve
 		)
+		chainEvent(state, tapeTime)
 		local live = current
 		if live then
 			BallService.Taped:Fire(old, live.traj)

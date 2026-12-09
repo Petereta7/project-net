@@ -956,6 +956,174 @@ return function(test)
 		end
 	)
 
+	-- T-268 T2 (PUBLISHED_ONLY_AUDIT): net / tape / antenna events replace the path at once, but a touch rewound to
+	-- before the event is judged on the path it replaced (BallSim.pathIndexAt, within Net.MaxRewind) and undoes it.
+	test(
+		"T-268 T2: a dig 0.01 s before a net hit, arriving 0.24 s later, is judged on the pre-net path and accepted",
+		function()
+			local pre = Trajectory.new(Vector3.new(-10, 6, 0), Vector3.new(30, 6, 0), T0, nil, G)
+			local plan = BallSim.plan(pre)
+			local netTime = plan.netTime :: number
+			expect.truthy(netTime ~= nil, "the ball hits the net")
+			local bounce = BallSim.netBounce(pre, netTime)
+			local t = netTime - 0.01
+			local arrival = t + 0.24 -- inside MaxRewind 0.25
+			expect.near(TouchMath.rewindTime(t, arrival), t, 1e-9, "within MaxRewind, not clamped")
+			local k = BallSim.pathIndexAt({ netTime }, t, arrival)
+			expect.equal(k, 2, "judged on the pre-net path")
+			-- the pre-net path ends at the net hit (BallService.GetLiveTrajectory's landTime = min(landTime, event))
+			local endTime = math.min(plan.landTime, netTime)
+			expect.equal(
+				TouchMath.touchWindowReason(t, pre.t0, endTime, pre.t0),
+				nil,
+				"accepted on the pre-net path"
+			)
+			-- mutant: no chain (the old behaviour, the live bounce only) -> stale, the audit's refusal
+			expect.equal(
+				TouchMath.touchWindowReason(t, bounce.t0, BallSim.plan(bounce).landTime, bounce.t0),
+				"stale",
+				"mutant (bounce only): stale"
+			)
+			-- every delay a rewind can still honour reaches the pre-net path
+			for _, delay in { 0.02, 0.1, 0.2, 0.249 } do
+				expect.equal(
+					BallSim.pathIndexAt({ netTime }, netTime - 1e-3, netTime - 1e-3 + delay),
+					2,
+					`delay {delay}`
+				)
+			end
+			-- a touch at or after the net hit plays the bounce
+			expect.equal(
+				BallSim.pathIndexAt({ netTime }, netTime, netTime + 0.1),
+				1,
+				"t == event: the bounce"
+			)
+			expect.equal(
+				BallSim.pathIndexAt({ netTime }, netTime + 0.05, netTime + 0.1),
+				1,
+				"t after: the bounce"
+			)
+			-- past the grace the pre-net path is gone (a rewind can't reach before the event then anyway)
+			expect.equal(
+				BallSim.pathIndexAt({ netTime }, t, netTime + Config.Net.MaxRewind + 1e-3),
+				1,
+				"after MaxRewind: the bounce"
+			)
+			expect.truthy(
+				TouchMath.rewindTime(t, netTime + Config.Net.MaxRewind + 1e-3) >= netTime,
+				"and a request then is rewound to after the event"
+			)
+			-- mutant: grace 0 (final at once) -> the bounce, stale
+			expect.equal(BallSim.pathIndexAt({ netTime }, t, arrival, 0), 1, "mutant (grace 0): the bounce")
+			-- mutant: grace 0.15 misses the 0.24 s arrival
+			expect.equal(
+				BallSim.pathIndexAt({ netTime }, t, arrival, 0.15),
+				1,
+				"mutant (grace 0.15): the bounce"
+			)
+		end
+	)
+
+	test(
+		"T-268 T2: an antenna fault is final only LandingGrace after the crossing; a touch before it undoes it",
+		function()
+			local pre = Trajectory.new(Vector3.new(-20, 10, 30), Vector3.new(30, 25, 0), T0, nil, G)
+			local plan = BallSim.plan(pre)
+			expect.equal(plan.faultReason, "Antenna", "antenna fault")
+			local faultTime = plan.faultTime :: number
+			local t = faultTime - 0.01
+			local arrival = t + 0.24
+			expect.truthy(
+				not BallSim.landingFinal(faultTime, arrival),
+				"the fault is not final when the touch arrives"
+			)
+			expect.truthy(
+				BallSim.landingFinal(faultTime, faultTime + Config.Net.LandingGrace),
+				"final after the grace"
+			)
+			expect.equal(BallSim.pathIndexAt({ faultTime }, t, arrival), 2, "judged on the pre-crossing path")
+			local endTime = math.min(plan.landTime, faultTime)
+			expect.equal(TouchMath.touchWindowReason(t, pre.t0, endTime, pre.t0), nil, "accepted")
+			-- a touch at / after the crossing is on the drop (landed: no_ball), and the pre path refuses it too
+			expect.equal(
+				BallSim.pathIndexAt({ faultTime }, faultTime + 0.01, arrival),
+				1,
+				"after the crossing: the drop"
+			)
+			expect.equal(
+				TouchMath.touchWindowReason(faultTime, pre.t0, endTime, pre.t0),
+				"no_ball",
+				"the pre path ends at the crossing"
+			)
+			-- mutant: the old at-once fault (grace 0) has scored before the touch arrives
+			expect.truthy(
+				BallSim.landingFinal(faultTime, arrival, 0),
+				"mutant (grace 0): final before the touch"
+			)
+		end
+	)
+
+	test("T-268 T2: a chain of events walks back to the path live at t", function()
+		-- newest first: a tape at 10.2 replaced the path that a net hit at 10.1 made
+		local times = { 10.2, 10.1 }
+		expect.equal(BallSim.pathIndexAt(times, 10.25, 10.3), 1, "after both: the live path")
+		expect.equal(BallSim.pathIndexAt(times, 10.15, 10.3), 2, "between: the post-net path")
+		expect.equal(BallSim.pathIndexAt(times, 10.08, 10.3), 3, "before both: the first path")
+		expect.equal(BallSim.pathIndexAt(times, 10.08, 10.36), 2, "the older event's grace is over")
+		expect.equal(BallSim.pathIndexAt({}, 9, 10), 1, "no events: the live path")
+		-- mutant: one step only (no walk) would stop at 2
+		expect.truthy(BallSim.pathIndexAt(times, 10.08, 10.3) ~= 2, "mutant (one step): caught")
+	end)
+
+	test(
+		"T-268 T2 wiring: TouchService judges a request in BallService's view at t; the readers use the view",
+		function()
+			local fs = require("@lune/fs")
+			local touch = fs.readFile("src/server/Services/TouchService.luau")
+			local ball = fs.readFile("src/server/Services/BallService.luau")
+			expect.truthy(
+				string.find(
+					touch,
+					"BallService:ViewAt(t)\n\tlocal ok, result = pcall(judge, player, request, t)\n\tBallService:ViewAt(nil)",
+					1,
+					true
+				) ~= nil,
+				"onTouchRequest: view set, judged, cleared on every exit"
+			)
+			for _, reader in { "GetLiveTrajectory", "GetLiveTouch", "GetSpikeLost", "IsServerResolved" } do
+				local i = string.find(ball, "function BallService:" .. reader, 1, true) :: number
+				expect.truthy(i ~= nil, reader)
+				local body = string.sub(ball, i, string.find(ball, "\nend\n", i, true) :: number)
+				expect.truthy(string.find(body, "viewed()", 1, true) ~= nil, `{reader} reads viewed()`)
+			end
+			expect.truthy(
+				string.find(ball, "chainEvent(state, netTime)", 1, true) ~= nil,
+				"net bounce chained"
+			)
+			expect.truthy(string.find(ball, "chainEvent(state, tapeTime)", 1, true) ~= nil, "tape chained")
+			expect.truthy(
+				string.find(ball, "dropped.pendingLanded = {", 1, true) ~= nil
+					and string.find(ball, "BallService.Landed:Fire(pos, false, side, reason)", 1, true)
+						== nil,
+				"the antenna fault is held, not fired at the crossing"
+			)
+			for _, fn in
+				{
+					"function setState(",
+					"function BallService:SetResolvedBlock(",
+					"function BallService:Clear()",
+				}
+			do
+				local i = string.find(ball, fn, 1, true) :: number
+				local body = string.sub(ball, i, string.find(ball, "\nend\n", i, true) :: number)
+				expect.truthy(
+					string.find(body, "replacing()", 1, true) ~= nil,
+					`{fn} settles a held fault first`
+				)
+			end
+		end
+	)
+
 	test("R-003: touch window rejects t at/after landing and stale trajectories", function()
 		expect.equal(TouchMath.touchWindowReason(10, 9, 10, 9), "no_ball", "t == landTime")
 		expect.equal(TouchMath.touchWindowReason(10.05, 9, 10, 9), "no_ball", "t after landTime")

@@ -1479,23 +1479,8 @@ local function serve(player: Actor, request: Request, t: number): string
 end
 
 -- Net.TouchRequest handler. Returns a result string for the debug bridge.
-local function onTouchRequest(player: Actor, payload: unknown): string
-	local request = parse(payload)
-	if not request then
-		return "ignored"
-	end
-	-- T-118: a spectator (parked beside the court) touches nothing.
-	if RoleService:Refuse(Actors.asPlayer(player), "TouchRequest") then
-		return reject(player, request, "spectator")
-	end
-	-- R-121 (shared with CheckSpikeContact): T-086 a player with the replay menu open plays no ball; T-067 nothing is
-	-- touched while the world is frozen, nor at a time taken inside a freeze (a frozen clock's reading). Requests from
-	-- before a freeze that arrive after it are judged at their own game time as usual.
-	local pre = preReason(player, request.clientTime)
-	if pre then
-		return reject(player, request, pre)
-	end
-	local t = TouchMath.rewindTime(request.clientTime, now())
+-- The checks and the handler for one parsed, unfrozen request at rewound time t.
+local function judge(player: Actor, request: Request, t: number): string
 	local liveKind, liveToucher = BallService:GetLiveTouch()
 	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, Actors.userId(player), request.kind)
 	if tossReason then
@@ -1531,6 +1516,34 @@ local function onTouchRequest(player: Actor, payload: unknown): string
 		return dive(player, request, t)
 	end
 	return reject(player, request, "unsupported_kind")
+end
+
+local function onTouchRequest(player: Actor, payload: unknown): string
+	local request = parse(payload)
+	if not request then
+		return "ignored"
+	end
+	-- T-118: a spectator (parked beside the court) touches nothing.
+	if RoleService:Refuse(Actors.asPlayer(player), "TouchRequest") then
+		return reject(player, request, "spectator")
+	end
+	-- R-121 (shared with CheckSpikeContact): T-086 a player with the replay menu open plays no ball; T-067 nothing is
+	-- touched while the world is frozen, nor at a time taken inside a freeze (a frozen clock's reading). Requests from
+	-- before a freeze that arrive after it are judged at their own game time as usual.
+	local pre = preReason(player, request.clientTime)
+	if pre then
+		return reject(player, request, pre)
+	end
+	local t = TouchMath.rewindTime(request.clientTime, now())
+	-- T-268 T2: judge the request on the path that was live at t: a touch from before a net bounce / tape / antenna
+	-- crossing (within Net.MaxRewind) plays the ball before the event and undoes it. The view is cleared on every exit.
+	BallService:ViewAt(t)
+	local ok, result = pcall(judge, player, request, t)
+	BallService:ViewAt(nil)
+	if not ok then
+		error(result, 0)
+	end
+	return result
 end
 
 -- T-082: a bot's touch request, delivered by BotService after its virtual latency (R-044). Exactly the client path:

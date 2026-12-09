@@ -4559,3 +4559,38 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Client side:** no client reads LandingGrace; the client's landing bounce waiting the same grace is **F1 (lane C)**, not touched here.
 - **Owed:** A's item 0 re-check (a last-instant dig at lag 0.2 / 0.25: no `no_ball`). No Studio here.
 - **Checks:** `lune run tools/check_all` PASS (full: 345 / 345 specs, 4103 tests; WARN TASKS header size, Architect's). Next in B: **T2** (net / tape / antenna grace).
+
+### T-268 lane B item T2 — DONE (Coder B)
+- **Fix (audit T2, P1):** net / tape / antenna events no longer close the old path at once. Clients still get the new path
+  immediately, but a lagged touch from before the event is now judged on the path the ball was on at that time:
+  - **BallService:** a net bounce / tape / antenna drop keeps the path it replaced (`prior` + `eventTime`). A chain of
+    events links back until the last touch or launch.
+  - **`BallService:ViewAt(t)`:** TouchService's `onTouchRequest` now runs its checks + handler (`judge`) inside a view at
+    the request's rewound `t` (pcall; the view is cleared on every exit). While the view is set, `GetLiveTrajectory` /
+    `GetLiveTouch` / `GetSpikeLost` / `IsServerResolved` read the path that was live at `t`. The pure
+    `BallSim.pathIndexAt(eventTimes, t, now, grace?)` (grace = `Net.MaxRewind`) walks the chain. An older path ends at
+    the event that replaced it (landTime = min(landTime, event), so a touch at or after the event is `no_ball` there).
+  - **Undo:** an accepted touch on an older path replaces the live state, so the events after it are undone. The log
+    line is `[NET] Touch at t … before the <net / tape event | antenna fault> at …: event undone (T-268 T2)`.
+  - **Antenna:** the fault's `Landed` (the point) now fires `LandingGrace` (= MaxRewind) after the crossing, like a
+    landing (`step`), not at once. The drop is still broadcast at the crossing. An undoing touch cancels the held fault.
+    Any other replacement (`setState` / `SetResolvedBlock` / `Clear`) fires it first, so the rally still ends.
+- **Rows (`TouchMath.spec`, 4 new):**
+  - Real net hit: a dig at netTime − 0.01 arriving 0.24 s later is judged on the pre-net path and accepted; delays
+    0.02–0.249 all reach that path. At or after the event, or past MaxRewind, the touch plays the bounce. In-row mutants:
+    bounce only → `stale`; grace 0 and grace 0.15 both miss.
+  - Real antenna fault: not final at the touch's arrival, final after the grace; the touch is judged on the pre-crossing
+    path, and the pre path refuses a touch at the crossing. Mutant: grace 0 has already scored.
+  - Chain of two events walks back correctly; a one-step mutant is caught.
+  - Wiring pins (source): view set / pcall / cleared; the four readers read `viewed()`; net + tape chained; antenna held,
+    not fired; `replacing()` in `setState` / `SetResolvedBlock` / `Clear`.
+- **Not covered:** the Stillpoint entry points (`CheckSpikeContact` / `StillpointSpike`, TechniqueService) still read the
+  live path without a view. `Retime` (Stillpoint) starts a new chain. Net / tape states still drop `spikeLostBy` /
+  `serverResolved` (unchanged; the view returns the prior's own values).
+- **Owed:** lane A item 0 re-check at lag 0.2 / 0.25: a dig just before a net hit, and a touch just before an antenna
+  crossing. Expect the undo log line and no point scored. No Studio here.
+- **Hash:** default hash **80b02373 unchanged** (measured with `default_hash --record`, inputs f5f470fa6f5b; MatchSim has no lag and
+  doesn't use BallService, so no touch is ever rewound to before an event). No 60 × set sweep: no play change in the sim.
+  On a server, an antenna fault's point now scores 0.25 s later (the same wait as a landing).
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (full: 345 / 345 specs, 2222 s; WARN TASKS header 60.4 KB, Architect's). CI: on push.
+- **Studio:** none (lane B). Next in B: **K2** (serve clock; AFK / leaving server).
