@@ -152,6 +152,15 @@ local FACING = Vector3.new(1, 0, 0) -- side A faces +X
 -- centre: inside the box, under the 1-stud wipe band).
 local BLOCK_SOFT_ROOT_Y = 3
 local BLOCK_STUFF_ROOT_DROP = 1.2
+-- R-250: the Block grades raised by this much (studs): the contact and the incoming `from` go up together and the root
+-- follows (stuff: contact.Y - BLOCK_STUFF_ROOT_DROP; soft: BLOCK_SOFT_ROOT_Y + the raise), so A-274's geometry and the
+-- incoming velocity stay the same. At 0 the incoming spike passes x = 0 at 9.85 (through the tape: the bar is
+-- NetHeight + Ball.Diameter / 2 = 11.34) and the stuff is planned into the net at y 9.28. Each value = the first 0.1
+-- step where the incoming crosses x = 0 at >= the bar, the outgoing path has no net / tape / antenna event and lands on
+-- its side (stuff: the hitter's, soft: ours) and blockOutcome still reads the grade, + 0.3: stuff 2.1 + 0.3 (contact
+-- 12.0, root 10.8, inside the standing block jump; incoming crosses at 12.25), soft 1.5 + 0.3 (contact 11.4, root 4.8;
+-- incoming crosses at 11.65). The search table is in STATUS-C (R-250).
+local BLOCK_RAISE: { [string]: number } = { stuff = 2.4, soft = 1.8 }
 
 export type Opts = {
 	speed: number?, -- the outgoing speed (studs/s); nil = the builder's own
@@ -198,8 +207,11 @@ function FxStageMath.plan(kind: string, grade: string?, opts: Opts?): Plan
 	local g = FxStageMath.gradeFor(kind, grade)
 	local lay = LAYOUT[kind]
 	local m = o.mirror == true
-	local contact = mirrored(lay.contact, m)
-	local from = mirrored(o.from or lay.from, m)
+	-- R-250: a Block is raised per grade (the contact, the default `from` and the root together)
+	local raise = if kind == "Block" then BLOCK_RAISE[g :: string] or 0 else 0
+	local up = Vector3.new(0, raise, 0)
+	local contact = mirrored(lay.contact + up, m)
+	local from = mirrored(o.from or (lay.from + up), m)
 	local aim = mirrored((o.aim or lay.aim).Unit, m)
 	local facing = mirrored(FACING, m)
 	local standPos = mirrored(lay.stand, m)
@@ -226,7 +238,7 @@ function FxStageMath.plan(kind: string, grade: string?, opts: Opts?): Plan
 		-- ball). Soft: the standing root, the contact above the hands -> buildBlock's wipe (up, over to our side).
 		-- Stuff: the root at the top of the block jump, the contact mid-box below the wipe band -> blockVelocity sends
 		-- the ball down along the facing, onto the hitter's side.
-		local rootY = if g == "stuff" then contact.Y - BLOCK_STUFF_ROOT_DROP else BLOCK_SOFT_ROOT_Y
+		local rootY = if g == "stuff" then contact.Y - BLOCK_STUFF_ROOT_DROP else BLOCK_SOFT_ROOT_Y + raise
 		out = TouchMath.buildBlock(incoming, t, stand + Vector3.new(0, rootY, 0), 1, 1, "Spike")
 	else
 		out = TouchMath.buildFeint(incoming, t, facing, aim, nil)

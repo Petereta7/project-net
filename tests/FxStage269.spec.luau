@@ -37,6 +37,11 @@
 -- netWarning is nil on each, names the net / tape / antenna with the spot on forced overrides; pin: touch and remote both
 -- print it. (Hand-run 2026-12-09, .cache/r247-mut.py: (m12) the old Spike contact (-2.2, 9.5, 0) / from y 7 -> row 13
 -- fails; (m13) the old JumpServe layout (contact y 10, from y 5) -> row 13 fails.)
+-- R-250 (row 13's Block exemption narrowed): Block stuff and soft, own + mirror, also have no netPos / tapePos / faultPos
+-- and keep their side; the incoming spike of each Block plan passes x = 0 at >= NetHeight + Ball.Diameter / 2 (it went
+-- through the tape at 9.85); row 11's blockOutcome rows unchanged. (Hand-run 2026-12-09, .cache/r250-mut.py: (m14) the
+-- stuff raise 0 (today's contact 9.6) -> row 13's Block net row fails; (m15) the soft raise 0 -> row 13's incoming row
+-- fails.)
 
 local fs = require("@lune/fs")
 local BallSim = require("../src/shared/BallSim")
@@ -388,11 +393,12 @@ return function(test: any)
 	end)
 
 	test(
-		"13. R-247: no staged path is planned into the net; crossing kinds clear the bar and land in",
+		"13. R-247 / R-250: no staged path is planned into the net; crossing kinds clear the bar and land in",
 		function()
 			local bar = Court.netTopY() + BallSim.radius() + 0.5
+			local blockBar = Court.netTopY() + BallSim.radius()
 			local crossing = { Spike = true, JumpServe = true, FloatServe = true, Feint = true }
-			local n, nCross = 0, 0
+			local n, nCross, nBlock = 0, 0, 0
 			for _, kind in FxStageMath.ORDER do
 				for _, raw in FxStageMath.KINDS[kind].grades do
 					for _, mirror in { false, true } do
@@ -401,7 +407,12 @@ return function(test: any)
 						local where = `{kind} {raw} mirror {tostring(mirror)}`
 						local pl = BallSim.plan(p.outgoing)
 						n += 1
+						expect.equal(pl.netPos, nil, `{where} net`)
+						expect.equal(pl.tapePos, nil, `{where} tape`)
+						expect.equal(pl.faultPos, nil, `{where} antenna`)
+						expect.equal(FxStageMath.netWarning(kind, p.outgoing), nil, `{where} no warning`)
 						if kind == "Block" then
+							nBlock += 1
 							-- the hitter's side (+X for side A) on a stuff, our side on a soft (A-274's geometry)
 							local hitterSide = if mirror then -1 else 1
 							local want = if g == "stuff" then hitterSide else -hitterSide
@@ -410,12 +421,15 @@ return function(test: any)
 								Court.sideOf(Vector3.new(want, 0, 0)),
 								`{where} side`
 							)
-							continue
+							-- R-250: the incoming spike it blocks clears the tape (ball centre over the net top + radius)
+							local it = Trajectory.planeCrossTime(p.incoming, "X", 0, p.contactT)
+							expect.truthy(it ~= nil, `{where} the incoming crosses the net plane`)
+							local iy = Trajectory.positionAt(p.incoming, it :: number).Y
+							expect.truthy(
+								iy >= blockBar,
+								`{where} incoming over the tape ({iy} < {blockBar})`
+							)
 						end
-						expect.equal(pl.netPos, nil, `{where} net`)
-						expect.equal(pl.tapePos, nil, `{where} tape`)
-						expect.equal(pl.faultPos, nil, `{where} antenna`)
-						expect.equal(FxStageMath.netWarning(kind, p.outgoing), nil, `{where} no warning`)
 						if crossing[kind] then
 							nCross += 1
 							local ct = Trajectory.planeCrossTime(p.outgoing, "X", 0, pl.landTime)
@@ -431,6 +445,7 @@ return function(test: any)
 			end
 			expect.equal(n, 38, "19 kind x grade x 2 sides")
 			expect.equal(nCross, 16, "crossing plans")
+			expect.equal(nBlock, 4, "Block stuff / soft x 2 sides")
 			-- forced overrides into the net / an antenna: the warning names it and the spot
 			local into = FxStageMath.plan("Spike", "perfect", { aim = Vector3.new(1, -1.5, 0) })
 			local pl = BallSim.plan(into.outgoing)

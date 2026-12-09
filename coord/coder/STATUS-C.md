@@ -3884,3 +3884,45 @@ ball's own distance. This removes A's N14 slab on the floor (receiver) lens. Cli
     same time as the measurement.
   - Studio: skipped (lane C).
 - **Pick:** lane C order: A-281 (a8be0cb2) → R-253. Next: R-250 (the staged stuff clears the net), then T-270 slice 3.
+
+### R-250 — FIXED (Coder C)
+- **What:** FxStage's staged Block is raised per grade, so neither the stuff nor the spike it blocks goes through the net.
+  `FxStageMath.luau`: a local `BLOCK_RAISE = { stuff = 2.4, soft = 1.8 }`. For a Block, the contact and the default
+  `from` go up by the grade's raise, and the root follows. Stuff stays at `contact.Y - BLOCK_STUFF_ROOT_DROP`. Soft is
+  now `BLOCK_SOFT_ROOT_Y + raise`. A-274's geometry relative to the box and the incoming velocity are the same as
+  before, so `blockOutcome` reads the same grade and the outgoing velocity is unchanged.
+- **Deviation from the review text ("Soft is unchanged"):** the review's own row says the incoming spike of *each* Block
+  plan must pass x = 0 at >= 11.34. Soft shares the incoming layout and crossed at **9.85** (through the tape), so soft
+  needed a raise too. I ran the same search on it (no net event, lands on our side, still `soft`, incoming >= bar).
+  Its outgoing wipe is unchanged; it only starts 1.8 higher. If you want soft back at 9.6, the incoming row would
+  need a different `from` for soft (a steeper spike), which changes the wipe velocity. Say so and I'll do that.
+- **Search** (0.1 steps; bar = NetHeight 10.4 + D/2 0.9375 = 11.3375; own and mirror are identical):
+
+  | grade | Δ | incoming y at x = 0 | outgoing | lands x (own) | outcome |
+  |---|---|---|---|---|---|
+  | stuff | 0 | 9.85 | net at y 9.27 | 5.52 | stuff |
+  | stuff | 1.0 | 10.85 | net at y 10.27 | 5.93 | stuff |
+  | stuff | 1.5 | 11.35 | tape | 6.13 | stuff |
+  | stuff | 2.0 | 11.85 | tape | 6.33 | stuff |
+  | stuff | **2.1** (first) | 11.95 | clean | 6.36 | stuff |
+  | soft | 0 / 0.5 / 1.0 | 9.85 / 10.35 / 10.85 | clean | -13.48 / -13.76 / -14.03 | soft |
+  | soft | **1.5** (first) | 11.35 | clean | -14.30 | soft |
+
+  Shipped at first + 0.3. **Stuff 2.4:** contact 12.0, root 10.8 (7.8 above standing; the standing full apex is 13),
+  incoming crosses at 12.25. This matches the Architect's estimate of Δ ≈ 2.1. **Soft 1.8:** contact 11.4, root 4.8,
+  incoming crosses at 11.65.
+- **Rows (`FxStage269.spec` row 13, the Block exemption narrowed):**
+  - Block stuff and soft, own and mirror: no `netPos` / `tapePos` / `faultPos`, `netWarning` nil, and the side as
+    before.
+  - The incoming of each Block plan crosses x = 0 at >= `Court.netTopY() + BallSim.radius()`.
+  - The Block plan count is 4.
+  - Row 11 (A-274's `blockOutcome`) is unchanged and passes.
+- **Mutants** (`.cache/r250-mut.py`, both killed, source restored):
+  - m14, stuff raise 0 (today's contact 9.6) → row 13 fails: `Block stuff mirror false net: expected nil, got (0, 9.28, 0)`;
+  - m15, soft raise 0 → row 13 fails: `Block soft mirror false incoming over the tape (9.849 < 11.3375)`.
+- **Owed (lane A, next film pass with the block):** stuff + soft, own + remote, from `top`. Expect the stuffed ball to drop
+  on the hitter's side with no net bounce, and 0 `[NET] FxStage Block: … hits the net` lines.
+- **Checks:** `lune run tools/check_all` → PASS, all 7 checks (272 s; affected 38 of 353 specs; 378 passed + 3812 cached
+  + 1 unaffected + 3 pending = 4194). Studio: skipped (lane C).
+- **Hash:** none. FxStage is Studio-only client debug (DebugGate), and no gameplay file changed.
+- **Pick:** lane C order: R-253 (ed1ff82b) → R-250. Next: T-270 slice 3.
