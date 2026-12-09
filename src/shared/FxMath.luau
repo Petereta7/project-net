@@ -431,6 +431,33 @@ function FxMath.textureKey(layer: Layer, textures: { [string]: any }?): string?
 	return nil
 end
 
+-- T-256 part C item 3: the pass-5 sheet (a Textures key) that `layerName` draws on a touch of row table `rows`, row
+-- `tier` (Config.Anim.Fx.Sheets.Touch), once uploaded and laid out; nil = the layer's own sheet (none named, "" not
+-- uploaded yet, or no Layout entry). `sheets` / `textures` (rows only) stand in for Config's.
+function FxMath.touchSheet(
+	rows: string,
+	tier: string,
+	layerName: string,
+	sheets: { [string]: any }?,
+	textures: { [string]: any }?
+): string?
+	local s = sheets or fx().Sheets
+	local byRow = s.Touch[rows]
+	local byTier = if type(byRow) == "table" then byRow[tier] else nil
+	local key = if type(byTier) == "table" then byTier[layerName] else nil
+	if type(key) ~= "string" or s.Layout[key] == nil or not uploaded(textures or fx().Textures, key) then
+		return nil
+	end
+	return key
+end
+
+-- T-256 part C item 3: how a sheet is laid out (Config.Anim.Fx.Sheets.Layout); a sheet with no entry (the recipe's own
+-- sheets) = nil.
+export type SheetLayout = { Flipbook: string, Mode: string, Rotation: { number }? }
+function FxMath.sheetLayout(key: string, sheets: { [string]: any }?): SheetLayout?
+	return (sheets or fx().Sheets).Layout[key]
+end
+
 -- Every layer of the kind has a sheet to draw (its own or the fallback): until then the views keep today's puff.
 function FxMath.texturesReady(kind: string, textures: { [string]: any }?): boolean
 	local layers = FxMath.layers(kind)

@@ -20,6 +20,9 @@
 -- the perfect spike's 1-frame rim). Every white core and the flash ask FlashGate.tryStart() first (a refused flash is
 -- skipped, never late; a touch asks once for its core and body flash together, R-224) and scale their peak by
 -- FlashLimit.intensity (Reduce flashing).
+-- T-256 part C item 3: each touch draws its own pass-5 painted sheet where Config.Anim.Fx.Sheets.Touch names one (the
+-- spike's star 13, the jump serve / stuff star 12, the block band, the thump ring, the dive dust, the serve pop, the set
+-- glints; SpikeFxModel.sheetDraw, written on every emit), and the spike trail draws the pass-5 strip.
 -- T-251 slice 2 / T-256 item 2: the touch-only layers (Config.Anim.Fx.Layers.Touch) on the same impact rigs: the set's
 -- glints, the receive's puffs, the dive's floor dust and the lingering forward sparks, each at its own studs / lifetime.
 -- T-188 part A slice 2: the per-touch shapes on the same layers (SpikeFxModel.shapes: the block's band + net-plane
@@ -296,6 +299,12 @@ local function fire(slot: number, emit: FxMath.Emit)
 		then Enum.ParticleOrientation.FacingCameraWorldUp
 		else (Enum.ParticleOrientation :: any)[layer.Orientation]
 	local rotation = NumberRange.new(look.rotation[1], look.rotation[2])
+	-- T-256 part C item 3: the touch's pass-5 sheet for this layer, else the layer's own (set on every emit: pooled)
+	local draw = SpikeFxModel.sheetDraw(layer, shape)
+	local id = if draw.key then FX.Textures[draw.key] else nil
+	local tex = if type(id) == "string" then id else ""
+	local flipbook = (Enum.ParticleFlipbookLayout :: any)[draw.flipbook]
+	local mode = (Enum.ParticleFlipbookMode :: any)[draw.mode]
 	for i, e in em.emitters do
 		apply(e, p)
 		if alpha < 1 then
@@ -310,6 +319,9 @@ local function fire(slot: number, emit: FxMath.Emit)
 		e.Squash = squash
 		e.Orientation = orientation
 		e.Rotation = rotation
+		e.Texture = tex
+		e.FlipbookLayout = flipbook
+		e.FlipbookMode = mode
 		local c = counts[i] or 0
 		if c > 0 then
 			e:Emit(c)
@@ -709,6 +721,12 @@ function SpikeFx:Init()
 	trail.LightEmission = FX.Trail.LightEmission
 	trail.Lifetime = FX.Trail.Life
 	trail.WidthScale = NumberSequence.new(1, 0)
+	-- T-256 part C item 3: the pass-5 strip on the trail once uploaded (else the plain trail, as before)
+	local trailId = FX.Textures[FX.Sheets.Trail]
+	if type(trailId) == "string" and trailId ~= "" then
+		trail.Texture = trailId
+		trail.TextureMode = (Enum.TextureMode :: any)[FX.Sheets.TrailMode]
+	end
 	local colours, transparency = {}, {}
 	for _, k in FX.Trail.Color do
 		table.insert(colours, ColorSequenceKeypoint.new(k[1], Color3.fromRGB(k[2], k[3], k[4])))

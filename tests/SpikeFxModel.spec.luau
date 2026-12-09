@@ -73,6 +73,14 @@
 --   own absolute studs / lifetime (x the Remote Scale, never the burst's mul / life), Linger's 0.2-0.4 s spread and drag,
 --   LightEmission 0 on the bodies, the fan per row field, the gates (Puff / Dust on the input frame, Glint / Linger on
 --   the graded echo), the rig budget, and the view pins (Init builds them, Grid2x2, shape.mul / ownLife in fire).
+-- T-251 slice 3 + T-256 part C item 3 (Coder C, 2026-12-08): row 17 = the pass-5 sheets (Config.Anim.Fx.Sheets):
+--   well-formed (laid out, uploaded, rows / layers exist); pass5/README.md's table through the real touchView own +
+--   remote (spike star 13, jump serve / stuff star 12, the block band on the stuff / soft net ring, the serve pop, the
+--   set glints, the thump ring on receive / dig / dive, the dive dust; no other layer gets a sheet); the fallback ("" or
+--   no layout = the layer's own); sheetDraw; emitLook (a sheet drops the band squash, the band at Rotation 0); view pins.
+--   Mutants (9 / 9 killed, .cache/t251s3-mut.py, restored): no sheet on the shape; touchSheet without the uploaded /
+--   layout checks; the squash kept with a sheet; mode always OneShot; the band Rotation ignored; fire not writing the
+--   Texture per emit; the Dive dust / stuff band mappings removed.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   T-188 part A (hand-run 2026-12-06): (a1) touchView sparks on `layers.burst` instead of the graded stage; (a2) the core
 --   without the sparkle check; (a3) FloorRing on every burst; (a4) the marker spark ignored; (a5) spread putting the
@@ -1518,4 +1526,184 @@ return function(test)
 			"ownLife skips the touch's life"
 		)
 	end)
+
+	test(
+		"17. T-256 part C item 3: each touch draws its own pass-5 sheet (own + remote), the fallback, the look",
+		function()
+			local sheets = FX.Sheets
+			local rows = (Config.Feedback.Impact :: any).Rows
+			local layerNames: { [string]: FxMath.Layer } = {}
+			for _, kind in { "Spike", "Touch" } do
+				for _, l in FxMath.layers(kind) do
+					layerNames[l.Name] = l
+				end
+			end
+			-- well-formed: every named sheet is laid out and uploaded, every row / layer exists
+			for key, lay in sheets.Layout do
+				expect.truthy(
+					type(FX.Textures[key]) == "string"
+						and string.sub(FX.Textures[key], 1, 13) == "rbxassetid://",
+					`{key}: an uploaded Textures id`
+				)
+				expect.truthy(
+					lay.Flipbook == "Grid4x4" or lay.Flipbook == "Grid2x2" or lay.Flipbook == "None",
+					`{key} flipbook`
+				)
+				expect.truthy(lay.Mode == "OneShot" or lay.Mode == "Random", `{key} mode`)
+			end
+			for rowName, byTier in sheets.Touch do
+				for tierName, byLayer in byTier do
+					expect.truthy(
+						rows[rowName] ~= nil and rows[rowName][tierName] ~= nil,
+						`{rowName}.{tierName}: a row`
+					)
+					for layerName, key in byLayer do
+						expect.truthy(
+							layerNames[layerName] ~= nil,
+							`{rowName}.{tierName}.{layerName}: a layer`
+						)
+						expect.truthy(
+							sheets.Layout[key] ~= nil,
+							`{rowName}.{tierName}.{layerName}: {key} laid out`
+						)
+					end
+				end
+			end
+			expect.truthy(FX.Textures[sheets.Trail] ~= nil, "the trail strip is a Textures key")
+			expect.equal(sheets.TrailMode, "Stretch", "trail mode (TUNE in Studio)")
+
+			-- pass5/README.md's table through the real touchView, own and remote: the sheet per drawn layer, nothing else
+			local function tier(kind: string, speed: number, grade: string?, isLocal: boolean)
+				return FeedbackMath.impactTier(
+						kind,
+						speed,
+						grade,
+						isLocal,
+						10,
+						nil
+					) :: FeedbackMath.ImpactTier
+			end
+			local whole = FeedbackMath.wholeLayers()
+			local cases = {
+				{ "Spike", 200, "perfect", { ImpactBurst = "SpikeStar13" } },
+				{ "Spike", 200, "good", { ImpactBurst = "SpikeStar13" } },
+				{ "Spike", 200, "late", { ImpactBurst = "SpikeStar13" } },
+				{ "JumpServe", 200, "perfect", { ImpactBurst = "SpikeStar12" } },
+				{ "JumpServe", 200, "good", { ImpactBurst = "SpikeStar12" } },
+				{ "Serve", 50, nil, { ImpactBurst = "ServePop" } },
+				{ "Block", 200, "stuff", { ImpactBurst = "SpikeStar12", ShockRing = "BlockBand" } },
+				{ "Block", 200, "soft", { ShockRing = "BlockBand" } },
+				{ "Set", 50, "perfect", { Glint = "SetGlints" } },
+				{ "Receive", 50, "perfect", { ShockRing = "ThumpRing" } },
+				{ "Receive", 50, "late", { ShockRing = "ThumpRing" } },
+				{ "Dig", 120, "good", { ShockRing = "ThumpRing" } },
+				{ "Dive", 120, nil, { ShockRing = "ThumpRing", Dust = "DiveDust" } },
+				{ "Dive", 40, nil, { ShockRing = "ThumpRing", Dust = "DiveDust" } },
+			}
+			for _, c in cases do
+				for _, isLocal in { true, false } do
+					local t = tier(c[1], c[2], c[3], isLocal)
+					local v = SpikeFxModel.touchView(
+						"echo",
+						t,
+						whole,
+						nil,
+						1,
+						if t.kind == "Spike" then 1 else nil,
+						if isLocal then OWN else REMOTE
+					)
+					local label = `{c[1]}.{c[3] or t.tier} {if isLocal then "own" else "remote"}`
+					expect.truthy(
+						v ~= nil or (c[1] == "Set" and not isLocal),
+						`{label}: draws (a set: own only)`
+					)
+					if v then
+						for _, e in v.plan do
+							local name = e.layer.Name
+							local want = (c[4] :: any)[name]
+							local sh = v.shapes[name]
+							expect.equal(if sh then sh.sheet else nil, want, `{label}: {name}'s sheet`)
+						end
+					end
+				end
+			end
+			-- the set / receive never get a star (row 15) and the sheet never adds a layer: the spike perfect's plan is
+			-- the same layers with and without the pass-5 sheets
+			local sp = tier("Spike", 200, "perfect", true)
+			local v1 = SpikeFxModel.touchView("echo", sp, whole, nil, 1, 1, OWN) :: SpikeFxModel.TouchView
+			expect.equal(v1.shapes.Sparks, nil, "the sparks keep the recipe's shape")
+			expect.equal(v1.shapes.Linger.sheet, nil, "the lingering sparks keep their sheet")
+
+			-- the fallback: a pass-5 sheet not uploaded ("") or not laid out = the layer's own sheet
+			local tex = table.clone(FX.Textures)
+			expect.equal(
+				FxMath.touchSheet("Spike", "perfect", "ImpactBurst", nil, tex),
+				"SpikeStar13",
+				"uploaded"
+			)
+			tex.SpikeStar13 = ""
+			expect.equal(
+				FxMath.touchSheet("Spike", "perfect", "ImpactBurst", nil, tex),
+				nil,
+				"not uploaded -> nil"
+			)
+			local noLayout = { Touch = sheets.Touch, Layout = {} }
+			expect.equal(
+				FxMath.touchSheet("Spike", "perfect", "ImpactBurst", noLayout),
+				nil,
+				"no layout -> nil"
+			)
+			expect.equal(FxMath.touchSheet("Spike", "perfect", "Sparks"), nil, "a layer not named -> nil")
+			expect.equal(FxMath.touchSheet("Nope", "perfect", "ImpactBurst"), nil, "an unknown row -> nil")
+
+			-- sheetDraw: the sheet's layout, else the layer's own key + flipbook (pooled: every emit writes all three)
+			local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
+			local glint = layerNames.Glint
+			local d = SpikeFxModel.sheetDraw(glint, { sheet = "SetGlints" })
+			expect.equal(d.key, "SetGlints", "glint key")
+			expect.equal(d.flipbook, "Grid2x2", "glint flipbook")
+			expect.equal(d.mode, "Random", "glint mode")
+			d = SpikeFxModel.sheetDraw(glint, nil)
+			expect.equal(d.key, "CoreFlash", "own glint key")
+			expect.equal(d.flipbook, "None", "own glint flipbook")
+			expect.equal(d.mode, "OneShot", "own mode")
+			d = SpikeFxModel.sheetDraw(burst, { squash = -1.5 })
+			expect.equal(d.key, "ImpactNeedle", "own burst key")
+			expect.equal(d.flipbook, "Grid4x4", "own burst flipbook")
+			d = SpikeFxModel.sheetDraw(layerNames.Dust, { sheet = "DiveDust" })
+			expect.equal(d.flipbook, "Grid4x4", "dive dust 4x4")
+
+			-- emitLook: the painted sheet drops the band squash; the band lies along the net (Rotation 0); no sheet = as before
+			local stuff =
+				SpikeFxModel.touchView("echo", tier("Block", 200, "stuff", true), whole, nil, 1, nil, OWN)
+			local stuffShapes = (stuff :: SpikeFxModel.TouchView).shapes
+			local look = SpikeFxModel.emitLook(burst, stuffShapes.ImpactBurst, 30)
+			expect.equal(look.upright, false, "the star 12 is aimed, not upright")
+			expect.equal(look.squash[1][2], 0, "no squash on the painted star")
+			expect.equal(look.rotation[1], FxMath.burstRotation(burst, 30)[1], "aimed rotation")
+			local ring = FxMath.layer("Spike", "ShockRing") :: FxMath.Layer
+			look = SpikeFxModel.emitLook(ring, stuffShapes.ShockRing, 30)
+			expect.equal(look.rotation[1], 0, "band rotation min 0")
+			expect.equal(look.rotation[2], 0, "band rotation max 0")
+			expect.equal(stuffShapes.ShockRing.net, true, "the band stays in the net plane")
+			look = SpikeFxModel.emitLook(burst, { squash = -1.5 }, 30)
+			expect.equal(look.upright, true, "no sheet: the band squash, upright")
+			expect.equal(look.squash[1][2], -1.5, "no sheet: squash kept")
+
+			-- the view pins
+			local src = fs.readFile("src/client/Controllers/SpikeFx.luau")
+			for _, pin in
+				{
+					"local draw = SpikeFxModel.sheetDraw(layer, shape)",
+					"e.FlipbookLayout = flipbook",
+					"e.FlipbookMode = mode",
+					"local trailId = FX.Textures[FX.Sheets.Trail]",
+				}
+			do
+				expect.truthy(string.find(src, pin, 1, true) ~= nil, `SpikeFx: {pin}`)
+			end
+			-- every emit writes the sheet (not only makeEmitter's `e.Texture = texture(layer)`)
+			expect.truthy(string.find(src, "e%.Texture = tex%s") ~= nil, "SpikeFx: e.Texture = tex per emit")
+		end
+	)
 end

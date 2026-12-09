@@ -3961,6 +3961,67 @@ local Config = {
 				ImpactNeedle = "rbxassetid://128515099519472", -- pass3/impact_needle_4x4.png (Grid4x4)
 				ShockThin = "rbxassetid://97569373137612", -- pass3/shock_thin_4x4.png (Grid4x4)
 				Puff = "rbxassetid://118840307083805", -- pass3/puff_2x2.png (Grid2x2; T-251 slice 2's puffs / dust)
+				-- T-256 part C item 3: the pass-5 painted sheets (docs/art/vfx/pass5/README.md), uploaded 2026-12-08 by
+				-- lane A (e37bbd9, STATUS-A T-256 part A item 3: Active + Approved). One line each: a re-painted sheet
+				-- changes only its id ("" = the touch draws the layer's own sheet, FxMath.touchSheet). Which touch
+				-- draws which: Sheets.Touch below.
+				SpikeStar13 = "rbxassetid://106355688234188", -- pass5/spike_star_aimed_13_net_4x4.png
+				SpikeStar12 = "rbxassetid://88779394194321", -- pass5/spike_star_aimed_12_net_4x4.png
+				BlockBand = "rbxassetid://91769795472146", -- pass5/block_band_net_2x2.png
+				ThumpRing = "rbxassetid://97388475856783", -- pass5/thump_ring_net_2x2.png
+				DiveDust = "rbxassetid://96206451247123", -- pass5/dive_dust_net_4x4.png
+				ServePop = "rbxassetid://122249638779529", -- pass5/serve_pop_net_2x2.png
+				SetGlints = "rbxassetid://83671215106500", -- pass5/set_glints_net_2x2.png
+				-- not drawn yet: the ink layer waits on the spike perfect's live-sheet budget (T-256 Architect note)
+				InkFlecks = "rbxassetid://132394536626054", -- pass5/ink_flecks_net_2x2.png
+				BallTrail = "rbxassetid://87122881745691", -- pass5/ball_trail_net_strip.png (1024 x 256, the spike trail)
+			},
+			-- T-256 part C item 3: the pass-5 sheets per touch. Layout = each sheet's flipbook ("Grid4x4" | "Grid2x2" |
+			-- "None"), Mode ("OneShot" | "Random") and, where the drawing has a fixed direction, Rotation ({ min, max }
+			-- deg, replacing the layer's). Touch[row table][row name][layer name] = the Textures key that layer draws on
+			-- that touch (every viewer: a sheet tells nothing the burst doesn't); a layer not named, or a sheet not
+			-- uploaded, draws the layer's own sheet. A touch drawing a pass-5 sheet drops its shape's squash (the
+			-- painted band is the band). Trail = the spike / jump serve trail's Texture (TrailMode a Enum.TextureMode).
+			Sheets = {
+				Layout = {
+					SpikeStar13 = { Flipbook = "Grid4x4", Mode = "OneShot" }, -- aimed: +x = ball out (the burst's VOut)
+					SpikeStar12 = { Flipbook = "Grid4x4", Mode = "OneShot" },
+					BlockBand = { Flipbook = "Grid2x2", Mode = "Random", Rotation = { 0, 0 } }, -- along the net
+					ThumpRing = { Flipbook = "Grid2x2", Mode = "OneShot" }, -- one drawing x 4
+					DiveDust = { Flipbook = "Grid4x4", Mode = "OneShot" },
+					ServePop = { Flipbook = "Grid2x2", Mode = "OneShot" },
+					SetGlints = { Flipbook = "Grid2x2", Mode = "Random" },
+				},
+				Touch = {
+					Spike = {
+						perfect = { ImpactBurst = "SpikeStar13" },
+						good = { ImpactBurst = "SpikeStar13" },
+						late = { ImpactBurst = "SpikeStar13" },
+					},
+					-- the stuff: the fuller star 12 + the band in the net plane (its NetRing); the soft block: the band
+					Block = {
+						stuff = { ImpactBurst = "SpikeStar12", ShockRing = "BlockBand" },
+						soft = { ShockRing = "BlockBand" },
+					},
+					Serve = {
+						perfect = { ImpactBurst = "SpikeStar12" },
+						good = { ImpactBurst = "SpikeStar12" },
+						late = { ImpactBurst = "SpikeStar12" },
+						float = { ImpactBurst = "ServePop" },
+					},
+					Set = { perfect = { Glint = "SetGlints" } },
+					Receive = {
+						perfect = { ShockRing = "ThumpRing" },
+						good = { ShockRing = "ThumpRing" },
+						late = { ShockRing = "ThumpRing" },
+					},
+					Dive = {
+						hard = { ShockRing = "ThumpRing", Dust = "DiveDust" },
+						soft = { ShockRing = "ThumpRing", Dust = "DiveDust" },
+					},
+				},
+				Trail = "BallTrail",
+				TrailMode = "Stretch", -- TUNE in Studio (which way the strip runs: README "still to do")
 			},
 			-- T-250: a pass-3 sheet not uploaded yet plays this uploaded pass-2 sheet (FxMath.textureKey)
 			TextureFallback = { ImpactNeedle = "ImpactBurst", ShockThin = "ShockRing", Puff = "CoreFlash" }, -- T-251 slice 2: Puff

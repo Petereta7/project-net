@@ -44,6 +44,8 @@ local function isPoseData(path: string): boolean
 		or string.sub(path, 1, 17) == "Anim.Fx.Textures."
 		-- T-250: the pass-3 sheets' fallback Textures keys (strings; FxMath.spec row 14 checks them)
 		or string.sub(path, 1, 24) == "Anim.Fx.TextureFallback."
+		-- T-256 part C item 3: the pass-5 sheets' layouts / per-touch Textures keys (SpikeFxModel.spec row 17 checks them)
+		or (string.sub(path, 1, 15) == "Anim.Fx.Sheets." and not string.find(path, ".Rotation.", 1, true))
 end
 
 return function(test)

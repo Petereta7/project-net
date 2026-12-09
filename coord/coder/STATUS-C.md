@@ -3022,3 +3022,49 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   + 4 pending, then a cached re-run after the hash record: 292 passed + 3702 cached + 4 pending).
 - **Owed (lane A, Studio):** the strip of a set perfect (glints), a receive (puffs), a dive (dust) and a spike / stuff (the
   lingering sparks) beside slice 1's; the Grid2x2 puff flipbook reads as a puff; the Linger drag / speed.
+
+### T-251 slice 3 (part) + T-256 part C item 3 — DONE: the pass-5 painted sheets drawn per touch (Coder C)
+- **Ids:** A's 9 pass-5 uploads (e37bbd9) are in `Config.Anim.Fx.Textures`, one line each (a re-painted sheet changes only its id):
+  SpikeStar13, SpikeStar12, BlockBand, ThumpRing, DiveDust, ServePop, SetGlints, InkFlecks, BallTrail.
+- **Which touch draws which** (`Config.Anim.Fx.Sheets.Touch[row table][row][layer]`, per `pass5/README.md`; every viewer the same:
+  a sheet shows nothing the burst doesn't, R5):
+  - spike perfect / good / late: the burst = star 13;
+  - jump serve perfect / good / late: the burst = star 12; the floater's pop burst = serve pop;
+  - stuff: the burst = star 12 and its net-plane ring = the block band; soft block: its net-plane ring = the block band;
+  - set perfect: the glints = set glints;
+  - receive / dig (every row) and dive (hard / soft): the ring = thump ring; the dive's floor dust = dive dust.
+  The sparks, floor ring, core, lingering sparks and receive puffs keep their own sheets.
+- **How:** pure `FxMath.touchSheet` (the row's sheet once uploaded and laid out, else nil = the layer's own sheet, never blank) and
+  `FxMath.sheetLayout`; `SpikeFxModel.touchView` puts the sheet on the layer's shape (`Shape.sheet`); `SpikeFxModel.sheetDraw`
+  gives the key / flipbook / mode; `SpikeFx.fire` writes `Texture` / `FlipbookLayout` / `FlipbookMode` on **every** emit (the rigs
+  are pooled, so the next touch may draw another sheet). `Sheets.Layout`: the two stars and the dust Grid4x4 OneShot, the band and
+  glints Grid2x2 Random, the thump ring and serve pop Grid2x2 OneShot. `emitLook`: a painted sheet drops the band squash (the
+  painted band is the band; the stuff's star 12 is aimed like the spike's), and the band draws at Rotation 0 (along the net).
+- **Trail:** the spike / jump-serve trail draws the BallTrail strip (`Sheets.Trail`, `TrailMode` "Stretch" [TUNE: which way the
+  strip runs is on the README's Studio list]); still tinted by `Fx.Trail.Color`.
+- **Not done (named, each waits on something):** the **ink flecks** layer (id in Config, not drawn: spike perfect is at the
+  12-particle budget and the Architect's "≤ 2 live sheets on a spike perfect" question is open); the **set ribbon** (the pass-5
+  reviews' R5 leak on the ribbon waits for the human's go) and the **dig streaks** (need v_in plumbed to the Impact); dust on a
+  dive landing with no touch (ruling 5); mirroring the dust sheet for the other side; the block band's "cells 1–3 stuff / cell 4
+  soft" (a Random 2x2 emitter can't pick cells per emit: both blocks draw any of the 4 bands; a split needs two sheets);
+  the thump ring's heavier side along v_out (its Rotation is still random).
+- **Rows:** SpikeFxModel.spec row 17 (well-formed Layout / Touch / Trail; README's table through the real `touchView` own +
+  remote for 14 cases, no other layer gets a sheet; the fallback with "" / no layout; `sheetDraw`; `emitLook` with and without a
+  sheet; view pins incl. the per-emit `e.Texture = tex`). Config.spec: `Anim.Fx.Sheets.*` strings allowed (the band's Rotation
+  numbers still checked as numbers).
+- **Mutants:** 9 / 9 killed (`.cache/t251s3-mut.py`, restored): no sheet on the shape; touchSheet without the uploaded check /
+  without the layout check; the squash kept with a sheet; mode always OneShot; the band Rotation ignored; fire not writing the
+  Texture per emit (the first pin matched makeEmitter's line and let it survive: now a pattern pin); the dive dust / stuff band
+  mappings removed.
+- **Owed (lane A, Studio):** A's PreloadAsync re-check of the 9 ids first (Failure ~10 min after upload); then each touch's strip
+  beside slice 2's (README list: size at 10 / 30 / 60 studs, quality 1, the stars' Rotation sign (+x = ball out), the band along
+  the net, the trail strip's direction, the thump ring's heavy side).
+- **R-236 FIXED in this commit** (blocker, red main from aafa30f): check_all failed at `skill_sync` here too, so I ran
+  `lune run tools/skill_sync --fix` (the vfx-flipbook copy: SKILL.md + check_motion / motion_preview / selftest_motion, copied
+  verbatim) before I saw the R; the copy is the only non-C file in the commit. A claimed R-236 (e7674427) while this sat in the
+  rebase: **Coder A, nothing left to do** (your `--fix` will find the copy matching).
+- **Hash:** 243eb678 measured unchanged on my tree (`tools/default_hash`, 60 x set); after the rebase onto B's 68658251 (hash
+  825e222e) re-measured on the merged tree: **825e222e** = B's, unchanged by this commit (client presentation only);
+  `tools/default_hash.txt` re-recorded at e7674427.
+- **Pass-5 v2 (53e705c5, T-258):** this wires the v1 ids A uploaded. v2 is one id per line in `Fx.Textures` once A uploads it;
+  the per-touch mapping stays.

@@ -262,9 +262,19 @@ end
 -- (the flat / band burst) draws upright (FacingCameraWorldUp, Rotation 0); else the layer's own Squash keys (pass 3's
 -- needle sparks; none = 0) in its own orientation, and Rotation from FxMath.burstRotation (the burst aimed along
 -- v_out's screen angle for this viewer; `angle` nil = not aimed).
+-- T-256 part C item 3: a shape drawing a pass-5 sheet (shape.sheet) drops its squash (the painted band is the band) and
+-- takes the sheet's Rotation where its Layout fixes one (the block band along the net).
 export type EmitLook = { squash: { FxMath.Key }, upright: boolean, rotation: { number } }
 function SpikeFxModel.emitLook(layer: FxMath.Layer, shape: Shape?, angle: number?): EmitLook
-	if shape and shape.squash and shape.squash ~= 0 then
+	local sheet = if shape and shape.sheet then FxMath.sheetLayout(shape.sheet) else nil
+	if sheet and sheet.Rotation then
+		return {
+			squash = layer.Squash or { { 0, 0 }, { 1, 0 } },
+			upright = false,
+			rotation = { sheet.Rotation[1], sheet.Rotation[2] },
+		}
+	end
+	if shape and shape.squash and shape.squash ~= 0 and not sheet then
 		return { squash = { { 0, shape.squash }, { 1, shape.squash } }, upright = true, rotation = { 0, 0 } }
 	end
 	return {
@@ -302,7 +312,23 @@ export type Shape = {
 	-- multiplier instead of the touch's (the Remote Scale x the rally scale), `ownLife` = its own lifetime unscaled
 	mul: number?,
 	ownLife: boolean?,
+	-- T-256 part C item 3: the pass-5 sheet (a Textures key) this layer draws on this touch (FxMath.touchSheet; nil =
+	-- the layer's own sheet)
+	sheet: string?,
 }
+
+-- T-256 part C item 3: what a pooled emitter draws for one emit (every emit sets all three: the rigs are pooled and
+-- the next touch may draw another sheet): `key` = the Textures key (nil = nothing uploaded: the caller writes ""),
+-- `flipbook` / `mode` = ParticleFlipbookLayout / ParticleFlipbookMode names.
+export type SheetDraw = { key: string?, flipbook: string, mode: string }
+function SpikeFxModel.sheetDraw(layer: FxMath.Layer, shape: Shape?): SheetDraw
+	local key = if shape then shape.sheet else nil
+	local lay = if key then FxMath.sheetLayout(key) else nil
+	if key and lay then
+		return { key = key, flipbook = lay.Flipbook, mode = lay.Mode }
+	end
+	return { key = FxMath.textureKey(layer), flipbook = layer.Flipbook, mode = "OneShot" }
+end
 
 export type TouchView = {
 	plan: { FxMath.Emit },
@@ -402,6 +428,16 @@ function SpikeFxModel.touchView(
 	end
 	if #plan == 0 then
 		return nil
+	end
+	-- T-256 part C item 3: each drawn layer's pass-5 sheet for this row (every viewer the same)
+	for _, e in plan do
+		local name = e.layer.Name
+		local sheet = FxMath.touchSheet(tier.kind, tier.tier, name)
+		if sheet then
+			local sh: Shape = shapes[name] or {}
+			sh.sheet = sheet
+			shapes[name] = sh
+		end
 	end
 	local main = SpikeFxModel.mainLayer(tier)
 	local mul = tier.size / SpikeFxModel.peak(main) * s
