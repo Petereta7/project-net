@@ -10675,3 +10675,25 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (80b02373; no code). **Checks:** coord + captures only, no code in this commit.
 - **Next (A):** re-film the take-off + Stillpoint floor after Q-213's fix, and stuff + soft (own + remote, `top` camera) after
   Q-214's; then T-268 lane A: R-239 + item 0.
+
+### R-239 — FIXED (pin) + live apex row owed: `Workspace.PhysicsSteppingMethod = Fixed` in the project files (Coder A)
+- **Pick:** A's order after B1: R-239 (+ item 0's live apex row). No C VFX commit since film pass 4 (97a09c39), so no film re-run owed. Claim cc03a8e.
+- **(1) Read the place's value: not possible from code.** `execute_luau` (Edit, plugin security): `workspace.PhysicsSteppingMethod` →
+  "is not a valid member of Workspace"; `inspect_instance Workspace` lists no properties. The place is cloud-saved (no local file to read).
+  → HUMAN.md line: set it to Fixed in Properties and save (never publish), note what it was.
+- **(2) Pinned:** `default.project.json` Workspace `$properties` gets `"PhysicsSteppingMethod": "Fixed"` (next to Gravity 196.2), and
+  `engine-test.project.json` the same (EngineCloud's "same tree otherwise" row requires the mirror; the full suite caught it). `rojo build`
+  accepts it, and a Lune read of the built place prints `PhysicsSteppingMethod true Enum.PhysicsSteppingMethod.Fixed` (Gravity 196.2), so
+  any place built from the repo (and the engine-test place) carries Fixed. Live `rojo serve` can't apply it to the open place (the plugin
+  writes through the same non-scriptable API; no Rojo warning showed in the Output either way), hence the HUMAN line.
+- **Rows (`tests/JumpMath.spec`):**
+  1. `default.project.json` Workspace pins `PhysicsSteppingMethod = "Fixed"` and `Config.Jump.PhysicsStep` = 1/240. Mutant: the property
+     removed → the row fails (ran).
+  2. Why it matters: `simulateStepped` takes an optional physics step; the standing full jump with the 1/240 boost at 30 / 60 / 144 fps:
+     240 Hz 12.9999 / 13.0000 / 13.0000, 120 Hz 12.8988 / 12.8953 / 12.8935, 60 Hz 12.6964 / 12.6858 / 11.8239 (= R-239's 0.10 / 0.31
+     short; the 144 fps / 60 Hz case also loses frames to the accumulator). Asserts 240 Hz within 0.005, 120 Hz short > 0.05, 60 Hz > 0.2.
+- **(3) Live apex row (item 0):** owed, needs the published place or Team Test after the human sets Fixed: one standing full jump, apex
+  13.000 ± 0.005. Goes into the item 0 matrix session.
+- **Checks:** `lune run tools/check_all` PASS (all 7; full plan since the project file changed: 115 passed + 3996 cached; the first full run caught the engine-test mirror). **Hash:** none (project setting + tests;
+  the server sim plans the continuous apex), 80b02373 untouched.
+- **Next (A):** T-268 item 0 (the published-conditions matrix, incl. the live apex row) / B3, unless a C VFX commit lands first (film loop).

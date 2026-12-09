@@ -708,8 +708,10 @@ return function(test)
 		vPress: number,
 		fps: number,
 		excess: number,
-		step: number?
+		step: number?,
+		physicsStep: number?
 	): (number, number)
+		local PH = physicsStep or PH
 		local j = Config.Jump
 		local target = JumpMath.heightFor(1, vPress, j :: any)
 		local w, c = JumpMath.floatForBonus(
@@ -837,6 +839,45 @@ return function(test)
 						end
 					end
 				end
+			end
+		end
+	)
+
+	-- R-239: Config.Jump.PhysicsStep assumes the engine steps the character at 240 Hz. Adaptive timestepping
+	-- (create.roblox.com "Adaptive timestepping") may step an assembly at 120 or 60 Hz, so the place pins
+	-- Workspace.PhysicsSteppingMethod = Fixed through default.project.json (the rojo-built place carries it).
+	test(
+		"R-239 default.project.json pins Workspace PhysicsSteppingMethod Fixed (the 240 Hz step PhysicsStep assumes)",
+		function()
+			local fs = require("@lune/fs")
+			local serde = require("@lune/serde")
+			local project = serde.decode("json", fs.readFile("default.project.json"))
+			local ws = project.tree.Workspace
+			expect.truthy(ws and ws["$properties"], "Workspace $properties")
+			expect.equal(ws["$properties"].PhysicsSteppingMethod, "Fixed")
+			expect.near(Config.Jump.PhysicsStep, 1 / 240, 1e-12, "PhysicsStep = the Fixed step")
+		end
+	)
+
+	test(
+		"R-239 why: an Adaptive 120 / 60 Hz step leaves the 1/240-boosted standing apex short (0.10 / 0.31)",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				local a240 = simulateStepped(0, fps, 0, Config.Jump.PhysicsStep, 1 / 240)
+				local a120 = simulateStepped(0, fps, 0, Config.Jump.PhysicsStep, 1 / 120)
+				local a60 = simulateStepped(0, fps, 0, Config.Jump.PhysicsStep, 1 / 60)
+				print(
+					string.format(
+						"[R-239] %3d fps standing apex: 240 Hz %.4f  120 Hz %.4f  60 Hz %.4f",
+						fps,
+						a240,
+						a120,
+						a60
+					)
+				)
+				expect.near(a240, 13.000, 0.005, `240 Hz @ {fps}`)
+				expect.truthy(a120 < 13.0 - 0.05, `120 Hz short @ {fps}: {a120}`)
+				expect.truthy(a60 < 13.0 - 0.2, `60 Hz short @ {fps}: {a60}`)
 			end
 		end
 	)

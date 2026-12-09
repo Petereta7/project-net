@@ -15,7 +15,7 @@
       }
     },
     "Workspace": {
-      "$properties": { "Gravity": 196.2 }
+      "$properties": { "Gravity": 196.2, "PhysicsSteppingMethod": "Fixed" }
     }
   }
 }
