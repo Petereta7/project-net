@@ -3378,3 +3378,29 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2245 s; affected 51 of 346 specs; 3935 passed + 167 cached
   + 1 unaffected + 3 pending = 4106). Studio: skipped (lane C), owed to lane A.
 - **Pick:** lane C order: A-269 done → A-268. Next: R-240 (FxStage refusal while a match ball is live).
+
+### R-240 — FIXED: FxStage refuses on a live match ball / serve hold; the toss charge ends with its ball (Coder C)
+- **Item 1:** pure `FxStageMath.refusal({ ballLive, holdingServe }) -> string?` ("match ball live" wins, then "holding
+  the serve ball", else nil). `FxStageController.refused()` reads `BallRenderer:IsMatchBallLive()` and the character's
+  `NetServeHold` (ActionController's `holdingServe` source). `serveIncoming` checks it **before** `GivePracticeBall` and
+  now returns `(error?, t0)`; `touch` / `remote` also refuse **before** `place()` / the stand-in move, so a refused call
+  moves nothing and returns `{ error = "match ball live" | "holding the serve ball" }` (`sequence` passes it up with `at`).
+- **Item 2:** the header now says nothing goes through remotes, but `place()` moves our character, which replicates
+  (others see the teleport; don't expect a still character in a 2-client capture); hash can't move.
+- **Item 3 (class D, T-134 pre-existing):** pure `InputLogic.practiceChargeLost(s, env)` = charging and not
+  `practiceHold`; `InputLogic.step` clears `practiceCharging` on that frame (fx `PracticeChargeCancel`, no handler
+  needed: no toss, the release was already a no-op). `ActionController:GetCharge` returns `"Toss"` only while
+  `BallRenderer:IsPracticeHold()`.
+- **Rows:** `FxStage269` row 10: the refusal table (live / hold / both → live / neither → nil) + pins (serveIncoming's
+  `refused()` before `GivePracticeBall`; `refused` reads `IsMatchBallLive` + `NetServeHold` through `FxStageMath.refusal`;
+  touch / remote refuse before `place(`). `SelfToss.spec` "R-240 item 3": at 30 / 60 / 144 fps, press at 1, release at
+  1.5, the ball ending a frame after the release (control: one `PracticeToss`), never (control), or 0 / 1 frames before
+  it → charging false and `practiceChargeAt` 0 on that very frame, exactly one `PracticeChargeCancel`, no toss, no touch
+  fx; held frames keep the charge and the bar; plus the GetCharge gate pin.
+- **Mutants:** in-spec: step without the clear → item 3 rows fail. Hand-run (`.cache/r240-mut.py`): serveIncoming without
+  the check → row 10 fails; GetCharge ungated → pin fails; the clear dropped from InputLogic's source → item 3 fails. 4 / 4.
+- **Hash:** client input-state / Studio stage only (InputLogic is not in the sim path); `lune run tools/default_hash` = **80b02373** (measured on this tree), unchanged.
+- **Owed (lane A, Studio):** none new (A's film loop sees `{ error = "match ball live" }` if it stages during a bot rally:
+  wait for the rally's end or reset first).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2263 s; affected 75 of 346 specs; 3185 passed + 921 cached + 1 unaffected + 3 pending = 4110). Studio: skipped (lane C).
+- **Pick:** lane C order: A-268 done → R-240. Next: A-267 (receive `Puffs` 2 → 0) + R-238 item 2 (ink `RotSpeed`).

@@ -232,6 +232,13 @@ function InputLogic.practiceChargeAt(s: State, now: number): number
 	return SelfToss.charge(now - s.practiceChargeStart)
 end
 
+-- R-240 item 3 (class D, the practice mode change exit): a running toss charge whose practice ball went away (a server
+-- path ended the practice, a respawn, our serve given) is dropped on that frame: no toss (the release is a no-op anyway)
+-- and the HUD's charge bar goes off at once instead of filling until the release. Read by `step` every frame.
+function InputLogic.practiceChargeLost(s: State, env: Env): boolean
+	return s.practiceCharging and env.practiceHold ~= true
+end
+
 -- T-096 part 2: the running set charge at os.clock `now` (TouchMath.setCharge of the held time; 0 when none runs).
 function InputLogic.setChargeAt(s: State, now: number): number
 	return if s.setCharging then TouchMath.setCharge(now - s.setChargeStart) else 0
@@ -593,6 +600,10 @@ function InputLogic.step(s: State, env: Env): { string }
 		s.setCharging = false
 		s.armedSet = nil
 		table.insert(fx, "SetCancel")
+	end
+	if InputLogic.practiceChargeLost(s, env) then -- R-240 item 3
+		s.practiceCharging = false
+		table.insert(fx, "PracticeChargeCancel")
 	end
 	refreshLatch(s, env)
 	local pend = s.pendingToss

@@ -10,8 +10,11 @@
 --   * ownership: the ball exists only on the owner's client (nothing in src/server reads it; a touch on it is never
 --     sent, the one FireServer goes through sendTouch); a new match path ends it at once;
 --   * the binding: PracticeBall = B, a Controls row, bindable; TuneList rows + the Min / Max pair.
--- Mutations: an end rule that ignores the rally start, and a gate without the live-ball refusal, are caught (checked
--- here on copies).
+--   * R-240 item 3: the toss charge ends with its ball: held -> charging kept; the ball ending -1 / 0 / +1 frames before
+--     the release (30 / 60 / 144 fps) -> charging false and the charge bar at 0 on that frame, no PracticeToss; the HUD's
+--     GetCharge reads the Toss charge only while the ball is held.
+-- Mutations: an end rule that ignores the rally start, a gate without the live-ball refusal, and a step without
+-- R-240's charge clear, are caught (checked here on copies).
 
 local fs = require("@lune/fs")
 
@@ -83,6 +86,52 @@ local function noTouchFx(fx: { string }, label: string)
 end
 
 type EndFn = (SelfToss.EndWorld) -> SelfToss.EndReason?
+type StepFn = (InputLogic.State, InputLogic.Env) -> { string }
+
+-- R-240 item 3 rows; true when every row holds for `step`. Press at t 1 holding the ball, release at 1.5 (frame-aligned),
+-- the ball gone from frame (release - back) on; each frame runs step, then the release event on the release frame.
+local function chargeRowsHold(step: StepFn): boolean
+	for _, fps in RATES do
+		local dt = 1 / fps
+		local releaseFrame = math.floor(0.5 * fps + 0.5)
+		for _, back in { -1, 0, 1, 99 } do -- -1 = the ball ends a frame AFTER the release (control); 99 = never
+			local endFrame = if back == 99 then math.huge else releaseFrame - back
+			local s = InputLogic.new()
+			InputLogic.onInput(s, "PrimaryHit", true, env(1, true))
+			local cancelled, tossed = 0, false
+			for i = 1, releaseFrame do
+				local t = 1 + i * dt
+				local hold = i < endFrame
+				local fx = step(s, env(t, hold))
+				if has(fx, "PracticeChargeCancel") then
+					cancelled += 1
+				end
+				local barOn = InputLogic.practiceChargeAt(s, t) > 0
+				if hold then
+					if not s.practiceCharging or not barOn then
+						return false -- held: charging kept, the bar on
+					end
+				elseif s.practiceCharging or barOn then
+					return false -- gone: cleared on that very frame, the bar off
+				end
+				if i == releaseFrame then
+					local rel = InputLogic.onInput(s, "PrimaryHit", false, env(t, hold))
+					tossed = has(rel, "PracticeToss")
+					for _, name in TOUCH_FX do
+						if has(rel, name) then
+							return false
+						end
+					end
+				end
+			end
+			local gone = back >= 0 and back ~= 99
+			if tossed == gone or cancelled ~= (if gone then 1 else 0) then
+				return false
+			end
+		end
+	end
+	return true
+end
 type PressFn = (SelfToss.PressWorld) -> SelfToss.PressResult
 
 -- The end-rule rows; true when every row holds for `ending`.
@@ -307,6 +356,31 @@ return function(test)
 			InputLogic.onInput(s, "PrimaryHit", true, env(1, true))
 			InputLogic.reset(s)
 			expect.equal(s.practiceCharging, false, "reset clears it")
+		end
+	)
+
+	test(
+		"R-240 item 3: the toss charge ends with its ball (-1 / 0 / +1 frames before the release, 30 / 60 / 144 fps)",
+		function()
+			expect.truthy(chargeRowsHold(InputLogic.step), "charge rows")
+			local mutant: StepFn = function(st: InputLogic.State, e: InputLogic.Env): { string }
+				local was = st.practiceCharging
+				local fx = InputLogic.step(st, e)
+				st.practiceCharging = was -- the clear dropped
+				local i = table.find(fx, "PracticeChargeCancel")
+				if i then
+					table.remove(fx, i)
+				end
+				return fx
+			end
+			expect.equal(chargeRowsHold(mutant), false, "mutation (no clear) caught")
+			-- the HUD: GetCharge reads the Toss charge only while the ball is in the hand
+			local ac = fs.readFile("src/client/Controllers/ActionController.luau"):gsub("\r", "")
+			expect.truthy(
+				string.find(ac, "if st.practiceCharging and BallRenderer:IsPracticeHold() then", 1, true)
+					~= nil,
+				"GetCharge gated on IsPracticeHold"
+			)
 		end
 	)
 

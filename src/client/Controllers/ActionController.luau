@@ -1574,7 +1574,7 @@ function ActionController:GetCharge(): (string?, number)
 	if st.setCharging then
 		return "Set", InputLogic.setChargeAt(st, GameClock.localNow()) -- T-096 part 2
 	end
-	if st.practiceCharging then
+	if st.practiceCharging and BallRenderer:IsPracticeHold() then -- R-240 item 3: only while the ball is in the hand
 		return "Toss", InputLogic.practiceChargeAt(st, GameClock.localNow()) -- T-134: the practice ball toss
 	end
 	return nil, 0

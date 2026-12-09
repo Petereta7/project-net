@@ -294,4 +294,18 @@ function FxStageMath.allowed(isStudio: boolean, engineAttribute: unknown): boole
 	return isStudio == true or engineAttribute == true
 end
 
+-- R-240 item 1: the stage gives itself the practice ball without SelfToss.press's gate, so it refuses the same world
+-- states that would draw a ball in two places: the match ball's server path in flight (TossPractice would replace the
+-- drawn match ball) and our character holding the serve ball (checkPractice ends the practice the next frame). nil = go.
+export type StageWorld = { ballLive: boolean, holdingServe: boolean }
+
+function FxStageMath.refusal(w: StageWorld): string?
+	if w.ballLive then
+		return "match ball live"
+	elseif w.holdingServe then
+		return "holding the serve ball"
+	end
+	return nil
+end
+
 return FxStageMath

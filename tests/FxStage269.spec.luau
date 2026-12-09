@@ -19,6 +19,9 @@
 --   (m4) a plain Spike's incoming "Toss" (every spike drawn as the jump serve): row 3 fails.
 --   (m5) the bridge built without the gate: row 9 fails.
 --   (m6) schedule's next start at the previous START + gap: row 6 fails.
+-- R-240 row 10: the refusal table (match ball live / holding the serve ball / neither) + pins: serveIncoming refuses
+-- before GivePracticeBall, touch and remote refuse before place(). (m7, hand-run 2026-12-09, .cache/r240-mut.py: the
+-- check dropped from serveIncoming -> row 10 fails.)
 
 local fs = require("@lune/fs")
 local Court = require("../src/shared/Court")
@@ -218,5 +221,40 @@ return function(test: any)
 			"publishes the remote stage (A-268: one arg a line)"
 		)
 		expect.truthy(string.find(stage, '"own"', 1, true) == nil, "never as own")
+	end)
+
+	test("10. R-240: refusal while the match ball is live / the serve ball is held", function()
+		expect.equal(FxStageMath.refusal({ ballLive = true, holdingServe = false }), "match ball live")
+		expect.equal(FxStageMath.refusal({ ballLive = false, holdingServe = true }), "holding the serve ball")
+		expect.equal(
+			FxStageMath.refusal({ ballLive = true, holdingServe = true }),
+			"match ball live",
+			"live wins"
+		)
+		expect.equal(FxStageMath.refusal({ ballLive = false, holdingServe = false }), nil, "neither: go")
+		local src = fs.readFile("src/client/Controllers/FxStageController.luau"):gsub("\r", "")
+		local at = string.find(src, "local function serveIncoming", 1, true) :: number
+		local body = string.sub(src, at, string.find(src, "\nend\n", at, true) :: number)
+		local checkAt = string.find(body, "refused()", 1, true)
+		local giveAt = string.find(body, "BallRenderer:GivePracticeBall()", 1, true)
+		expect.truthy(
+			checkAt ~= nil and giveAt ~= nil and checkAt < giveAt,
+			"serveIncoming refuses before GivePracticeBall"
+		)
+		local refusedAt = string.find(src, "local function refused", 1, true) :: number
+		local refusedFn = string.sub(src, refusedAt, string.find(src, "\nend\n", refusedAt, true) :: number)
+		expect.truthy(
+			string.find(refusedFn, "FxStageMath.refusal(", 1, true) ~= nil
+				and string.find(refusedFn, "BallRenderer:IsMatchBallLive()", 1, true) ~= nil
+				and string.find(refusedFn, '"NetServeHold"', 1, true) ~= nil,
+			"refused reads the live ball and the serve hold"
+		)
+		for _, name in { "touch", "remote" } do
+			local fa = string.find(src, `local function {name}(args: Args)`, 1, true) :: number
+			local fb = string.sub(src, fa, string.find(src, "\nend\n", fa, true) :: number)
+			local r = string.find(fb, "refused()", 1, true)
+			local pl = string.find(fb, "place(", 1, true)
+			expect.truthy(r ~= nil and pl ~= nil and r < pl, `{name} refuses before place()`)
+		end
 	end)
 end

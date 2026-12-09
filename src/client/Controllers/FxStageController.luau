@@ -20,7 +20,11 @@
 --     FxStageMath.ORDER), gap s after each contact (default 1.2). Yields until done; returns { contacts = { s from the
 --     start, as scheduled }, measured = { s from the start, GameClock } } for qa.py net --touches.
 --   * "reset": removes the practice ball, clears the effects, gives the camera back, puts the stand-in back.
--- Nothing is sent to the server (the practice ball is client-only); the default hash can't move.
+-- Refusals (R-240, FxStageMath.refusal): touch / remote return { error = "match ball live" } while the match ball's
+-- server path is in flight (a bot rally) and { error = "holding the serve ball" } while we hold it; nothing moves then.
+-- Nothing is sent to the server through remotes (the practice ball is client-only); place() moves our character, which
+-- replicates (the server and other clients see us teleport to the stage spot: don't expect a still character in a
+-- 2-client capture); the default hash can't move.
 -- Log: "[NET] FxStage <op> ..." per op.
 
 local Players = game:GetService("Players")
@@ -87,16 +91,30 @@ local function findStandIn(): Model?
 	return nil
 end
 
--- Serve the plan's incoming ball on the practice ball (game clock) and wait for its contact. False = no practice ball.
-local function serveIncoming(p: FxStageMath.Plan): (boolean, number)
+-- R-240 item 1: why the stage may not serve now (the match ball live / our serve hold), else nil.
+local function refused(): string?
+	local character = Players.LocalPlayer.Character
+	return FxStageMath.refusal({
+		ballLive = BallRenderer:IsMatchBallLive(),
+		holdingServe = character ~= nil and character:GetAttribute("NetServeHold") == true, -- ActionController's holdingServe
+	})
+end
+
+-- Serve the plan's incoming ball on the practice ball (game clock) and wait for its contact. Returns (error?, t0): the
+-- refusal, or "no practice ball" when the practice ended before the contact; nil = the ball reached the contact.
+local function serveIncoming(p: FxStageMath.Plan): (string?, number)
+	local why = refused() -- R-240: before GivePracticeBall, so a live match ball is never replaced
+	if why then
+		return why, 0
+	end
 	BallRenderer:GivePracticeBall()
 	local t0 = GameClock.now()
 	BallRenderer:TossPractice(FxStageMath.retime(p.incoming, t0), p.incomingKind)
 	if not BallRenderer:IsPractice() then
-		return false, t0
+		return "no practice ball", t0
 	end
 	task.wait(p.contactT)
-	return BallRenderer:IsPractice(), t0
+	return if BallRenderer:IsPractice() then nil else "no practice ball", t0
 end
 
 -- FxStage's Dig: a Receive drawn on the Dig rows (nil = the touch's own impact kind).
@@ -121,11 +139,15 @@ end
 
 local function touch(args: Args): { [string]: any }
 	local p = planOf(args, false)
+	local why = refused() -- R-240: refuse before moving our character
+	if why then
+		return { error = why }
+	end
 	place(p.stand)
 	cameraLook(p.outgoing.v0)
-	local ok, t0 = serveIncoming(p)
-	if not ok then
-		return { error = "no practice ball" }
+	local err, t0 = serveIncoming(p)
+	if err then
+		return { error = err }
 	end
 	BallRenderer:PracticeTouch(FxStageMath.retime(p.outgoing, t0 + p.contactT), p.touch, p.grade, impactOf(p))
 	lastContact, lastOut = p.outgoing.p0, p.outgoing.v0
@@ -136,6 +158,10 @@ end
 local function remote(args: Args): { [string]: any }
 	local view = if args.view == "teammate" then "teammate" else "remote"
 	local p = planOf(args, view == "remote")
+	local why = refused() -- R-240: refuse before moving our character or the stand-in
+	if why then
+		return { error = why }
+	end
 	place(CFrame.lookAt(VIEW_SPOT, p.outgoing.p0 * Vector3.new(1, 0, 1)))
 	local rig = standIn or findStandIn()
 	if rig then
@@ -144,9 +170,9 @@ local function remote(args: Args): { [string]: any }
 		end
 		rig:PivotTo(p.stand + Vector3.new(0, 3, 0)) -- local only: a server rig's CFrame doesn't replicate back
 	end
-	local ok, t0 = serveIncoming(p)
-	if not ok then
-		return { error = "no practice ball" }
+	local err, t0 = serveIncoming(p)
+	if err then
+		return { error = err }
 	end
 	local s = FxStageMath.remoteStage(p.kind, p.grade)
 	BallRenderer:StageRemoteTouch(
