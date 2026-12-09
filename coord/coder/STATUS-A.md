@@ -11294,3 +11294,34 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **R-244's dive row** is still owed. It needs its own Bots6 + `stillpoint always` setup (the slice 4 route), so it goes in the next Studio session.
 - **Code:** none. **Hash:** none (no src change; 80b02373 unchanged as B measured at fdcc83bf).
 - **Next (A):** R-247's `camera floor` check on the staged Spike + the spike / jump-serve trail re-film (C landed it in 70681456). Then film pass 8 once C lands A-279, R-244's dive row, R-246 / R-248 rows once landed, and item 0 slice 6.
+
+### R-247 Studio rows: PASS. FxStage's staged Spike and JumpServe now fly a real path in Studio. Every grade crosses x 0 above the bar (Spike y 12.0, JumpServe 13.4), lands IN on the far side (the remote mirror on ours), never reverses before the bounce, and prints no net warning. On `camera floor` the ball comes head-on above the tape and passes the lens (Spike 0.65 studs past at 0.2 s, JumpServe 6.8 past at 0.6 s). The post-contact side30 takes were re-filmed with the ball pinned (`qa.py net` PASS). The real-time trail re-film is still owed: video capture is refused because drive C: is full (Coder A)
+- **Pick:** A's order. R-249's rows are done (0aa1ea74). C landed R-247 in 70681456, and the film loop goes first after any C VFX commit. Film pass 8 waits for C's A-279, which hasn't landed. Claim bbf3c6ca.
+- **Session:** one Play Solo in test spike on bbf3c6ca. Rojo was synced: Studio's FxStageMath is 17,591 bytes, FxStageController 12,543 and BallSim 12,472, all equal to disk.
+  - The input lock was ON the whole session (read back true) and OFF at the end (read back false). HitboxVisuals was off, then set back to true. ScreenGuis were hidden, then shown again.
+  - Ended with FxStage `reset`. Console: 0 errors. Nothing was edited or saved in Studio. Studio drew ~15 fps (background).
+- **Path rows** (per-frame trace of the drawn `workspace.Ball` after FxStage's contact. "Cross" = the x 0 point interpolated between frames; at 15–60 fps the Spike's first frame after the contact is already past x 0, so those rows use the first frame's height):
+
+  | op | kind / grade | contact | at the net | first bounce | reversal before the bounce |
+  |---|---|---|---|---|---|
+  | touch | Spike perfect / good / late | (−2.2, 13.0, 0) | y **12.01 / 12.00 / 11.99** (frame-interpolated, z 0.33) | (28.3, —, 4.6) IN | none |
+  | touch | JumpServe perfect / good / late | (−30.2, 18, 0) | y **13.41 / 13.39 / 13.39** | x 52.8 / 52.6 IN (good: not caught in the window) | none |
+  | remote | Spike perfect | (2.2, 13.0, 0) | first frame past | (−24.6, —, −4.0) IN (side A) | none |
+  | remote | JumpServe perfect | (30.2, 18, 0) | y 13.38 | x −56.7 IN | none |
+  | touch | Feint (control) | (−2.2, 9.5, −3) | y 13.40 | x 12.5 IN | none |
+
+  - These are C's numbers (12.00 vs the 11.84 bar, 13.41, land ~51) to within 0.02 in height. The landing X differs by under 2 studs because Studio samples at 15 fps.
+  - `[NET] FxStage … hits the net / tape / antenna` → 0 lines in 13 stage touches.
+- **Floor camera (R-247's Studio bar):** stepcap recue with a `--freeze` hook. The hook pins the drawn ball at its frozen position (a RenderStep after BallRenderer), so the frame shows the ball where it really was at t, and records the ball / camera geometry.
+  - **Spike, PASS:** cam (21.73, 1.50, 3.59). The ball comes head-on above the tape and grows on the same screen spot. At t 0.199 it is 0.65 studs behind the lens (camera depth −0.65): it passed the lens. Before R-247 it bounced back off the net.
+  - **JumpServe, PASS:** cam (49.20, 1.50, 0). It crosses above the net and grows head-on; at t 0.600 it is 6.8 studs past the lens.
+- **Re-film of the post-contact takes on the real flight (side30, 0–0.4 s at 15 fps, ball pinned):** Spike and JumpServe both PASS. The pinned ball runs on into the far court with no bounce back.
+  - `qa.py net` PASS on both (flash_area / flash_rate / red / freeze); stats WARN "peak early" (advisory).
+  - Look note: the stage's JumpServe contact is y 18, so the burst draws ~15 studs above the standing toucher. R-247 item 2 accepted this for the stage.
+  - Strips and README with one verdict each: `coord/coder/captures/film/2026-12-09/r247/`.
+- **NOT done, owed: the trail in real time.** The ball's Trail lives 0.15 s (heavy 0.2), so it is gone before any frozen stepcap picture. The freeze hook switches it off for stable frames, so the strips above don't show it.
+  - MCP `video_capture` refused to start: `NoSpaceOnDevice`. Drive C: has 3.3 GB free of 931 GB.
+  - I deleted nothing. Line added to HUMAN.md → the trail clips wait for disk space (or for rec.py once space is back).
+- **R-244's dive row** is still owed: it needs its own Bots6 + `stillpoint always` session.
+- **Code:** none. **Hash:** none (80b02373 unchanged; no src change).
+- **Next (A):** film pass 8 once C lands A-279 → R-246 / R-248 rows once landed → R-244's dive row → the real-time spike / jump-serve trail take once disk space is back → item 0 slice 6.
