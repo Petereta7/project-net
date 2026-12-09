@@ -228,6 +228,9 @@ export type Props = {
 	zOffset: number,
 	lifetime: number, -- the longest particle's (T-250: LifetimeRange's max)
 	lifetimeMin: number, -- T-250: the shortest particle's (= lifetime without a LifetimeRange)
+	-- A-281: ParticleEmitter.Acceleration { x, y, z } (world studs/s^2); always three numbers, zero for a layer without
+	-- one, so the pooled emitter is reset when the next emit draws another layer
+	acceleration: { number },
 }
 
 -- One layer's per-viewer emitter values: Size keys x FxMath.sizeScale, the aligned variant's transparency and
@@ -255,7 +258,17 @@ function SpikeFxModel.props(
 		zOffset = FxMath.zOffset(layer, v.aligned),
 		lifetime = hi,
 		lifetimeMin = lo,
+		acceleration = SpikeFxModel.acceleration(layer),
 	}
+end
+
+-- A-281: a layer's world acceleration { x, y, z } (N13.luau's flecks fall at 16 studs/s^2); none = { 0, 0, 0 }.
+function SpikeFxModel.acceleration(layer: FxMath.Layer): { number }
+	local a = layer.Acceleration
+	if type(a) ~= "table" then
+		return { 0, 0, 0 }
+	end
+	return { a[1] or 0, a[2] or 0, a[3] or 0 }
 end
 
 -- T-250: how one emit draws on the pooled emitter (every emit sets all three: the rigs are pooled). A shape's squash

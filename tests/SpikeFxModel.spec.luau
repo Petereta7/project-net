@@ -120,6 +120,9 @@
 --   (m4) windup() rewriting the remote size: row 3 fails.
 --   (m5) path() restarting the trail clock on the echo: row 5 fails.
 --   (m6) clearAll() not giving the wind-up rigs back to the pool: row 6 fails.
+--   A-281 (hand-run 2026-12-09): (k1) Look.Spike.InkFleck's size back to the tongues' third; (k2) SpikeFx.apply
+--   writing Acceleration only when non-zero (a pooled Ink keeps the fleck's fall); (k3) SpikeFxModel.acceleration
+--   not zero for a layer without one: row 19 fails each.
 
 local Config = require("../src/shared/Config")
 local FeedbackMath = require("../src/shared/FeedbackMath")
@@ -2211,7 +2214,7 @@ return function(test)
 				"one static splat each"
 			)
 			-- T-270 N13 (spec.md layer 13): on the contact, thrown BACK against the ball in a 0..60 deg cone at 9-16
-			-- studs/s, 4.02 -> 6.9 -> 2.88 studs, 0.24-0.4 s, dark #1F0B18 (no palette role: kept), ZOffset -0.8,
+			-- studs/s, 4.02 -> 6.9 -> 2.88 studs, 0.26-0.36 s (A-281: N13.luau's tongues), dark #1F0B18 (no palette role: kept), ZOffset -0.8,
 			-- turned to -v_out's screen angle +-60, spinning +-90 deg/s, radial head-on
 			local il = si.layer
 			expect.near(il.Offset, 0, 1e-9, "spike ink: on the contact")
@@ -2226,7 +2229,12 @@ return function(test)
 			expect.near(il.ZOffset, -0.8, 1e-9, "spike ink: ZOffset -0.8")
 			expect.near(SpikeFxModel.peak(il) * sview.shapes.Ink.mul, 6.9, 1e-9, "spike ink: 6.9 studs peak")
 			local ilo, ihi = FxMath.lifetimeRange(il)
-			expect.truthy(math.abs(ilo - 0.24) < 1e-9 and math.abs(ihi - 0.4) < 1e-9, "ink 0.24-0.4 s")
+			expect.truthy(
+				math.abs(ilo - 0.26) < 1e-9 and math.abs(ihi - 0.36) < 1e-9,
+				"ink 0.26-0.36 s (A-281)"
+			)
+			local iacc = SpikeFxModel.props(il, { own = true, aligned = false }).acceleration
+			expect.truthy(iacc[1] == 0 and iacc[2] == 0 and iacc[3] == 0, "the tongues: no acceleration")
 			local irot = FxMath.burstRotation(il, 30, 1)
 			expect.near(irot[1], FX.RotationSense * (30 + 180) - 60, 1e-9, "ink turned to -v_out - 60")
 			expect.near(irot[2], FX.RotationSense * (30 + 180) + 60, 1e-9, "... + 60")
@@ -2241,32 +2249,89 @@ return function(test)
 				spikeInk[1][2] == 31 and spikeInk[1][3] == 11 and spikeInk[1][4] == 24,
 				"spike ink #1F0B18 (kept by the palette)"
 			)
-			-- A-279 (spec.md layer 13 "7 big tongues + 9 flecks"): the 9 flecks are the tongues' look at a third of the
-			-- size (peak 2.3 vs 6.9), on the same InkFlecks sheet, thrown back along -v_out, spinning +-90, radial head-on
+			-- A-281 (N13.luau section 7's `flecks`, exactly; A-279's third-size guess replaced): 9 on the same InkFlecks
+			-- sheet, thrown back along -v_out in a 0..100 cone at 16.1-29.9 studs/s, Drag 4, falling (0, -16, 0),
+			-- 2.07 -> 0.69 studs, transparency 0.05 / 0.2 @0.7 / 1, a random world spin 0..360 (no RotSpeed, no v_out
+			-- frame, no head-on radial), ZOffset -0.4, 0.24-0.4 s
 			local sf = layerIn(sv, "InkFleck") :: FxMath.Emit
 			expect.equal(sf.count, 9, "spike perfect: 9 flecks")
 			expect.equal(sview.shapes.InkFleck.sheet, "InkFlecks", "the flecks: the same ink sheet")
 			local fl = sf.layer
 			expect.near(
 				SpikeFxModel.peak(fl) * sview.shapes.InkFleck.mul,
-				2.3,
+				2.07,
 				1e-9,
-				"spike flecks: 2.3 studs peak (a third of the tongues)"
+				"spike flecks: 2.07 studs peak"
+			)
+			local fp = SpikeFxModel.props(fl, { own = true, aligned = false })
+			expect.equal(#fp.size, 2, "flecks: two size keys (no bloom key)")
+			expect.truthy(
+				fp.size[1][1] == 0
+					and math.abs(fp.size[1][2] - 2.07) < 1e-9
+					and fp.size[2][1] == 1
+					and math.abs(fp.size[2][2] - 0.69) < 1e-9,
+				"flecks: 2.07 -> 0.69 studs (1.8 / 0.6 x 1.15)"
+			)
+			local ft = fp.transparency
+			expect.truthy(
+				#ft == 3
+					and ft[1][1] == 0
+					and math.abs(ft[1][2] - 0.05) < 1e-9
+					and math.abs(ft[2][1] - 0.7) < 1e-9
+					and math.abs(ft[2][2] - 0.2) < 1e-9
+					and ft[3][1] == 1
+					and ft[3][2] == 1,
+				"flecks: transparency 0.05 / 0.2 @ 0.7 / 1"
+			)
+			expect.near(fp.zOffset, -0.4, 1e-9, "flecks: ZOffset -0.4")
+			expect.truthy(
+				fl.Speed ~= nil
+					and math.abs(fl.Speed[1] - 16.1) < 1e-9
+					and math.abs(fl.Speed[2] - 29.9) < 1e-9,
+				"flecks: 16.1-29.9 studs/s (14-26 x 1.15)"
 			)
 			expect.truthy(
-				SpikeFxModel.peak(fl) * 2.9 < SpikeFxModel.peak(il),
-				"the flecks are about a third of the tongues, never tongue size"
+				fl.SpreadDeg ~= nil and fl.SpreadDeg[1] == 0 and fl.SpreadDeg[2] == 100,
+				"flecks: 0..100 deg cone"
 			)
+			expect.equal(fl.Drag, 4, "flecks: Drag 4")
+			local fa = fp.acceleration
+			expect.truthy(fa[1] == 0 and fa[2] == -16 and fa[3] == 0, "flecks: Acceleration (0, -16, 0)")
 			expect.equal(fl.Back, true, "spike flecks: thrown back")
 			expect.near((FxMath.emitDir(fl, vo, false) + vo).Magnitude, 0, 1e-9, "flecks: emitDir = -v_out")
 			expect.truthy(
-				fl.RotSpeed ~= nil and fl.RotSpeed[1] == -90 and fl.RotSpeed[2] == 90,
-				"flecks spin +-90"
+				fl.RotSpeed == nil or (fl.RotSpeed[1] == 0 and fl.RotSpeed[2] == 0),
+				"flecks: no spin (RotSpeed 0)"
 			)
-			local fr0 = FxMath.burstRotation(fl, 30, 0.1)
-			expect.truthy(fr0[1] == 0 and fr0[2] == 360, "flecks radial head-on")
+			for _, across in { 1, 0.1 } do
+				local fr = FxMath.burstRotation(fl, 30, across)
+				expect.truthy(
+					fr[1] == 0 and fr[2] == 360,
+					`flecks: a world 0..360 at across {across}, never aimed`
+				)
+			end
 			local flo, fhi = FxMath.lifetimeRange(fl)
 			expect.truthy(math.abs(flo - 0.24) < 1e-9 and math.abs(fhi - 0.4) < 1e-9, "flecks 0.24-0.4 s")
+			-- pool reuse (A-281): the same pooled emitter draws an InkFleck, then an Ink: the Ink's props reset the fall
+			local reuse = {}
+			for _, l in { fl, il, fl } do
+				local a = SpikeFxModel.props(l, { own = true, aligned = false }).acceleration
+				table.insert(reuse, `{a[1]},{a[2]},{a[3]}`)
+			end
+			expect.equal(
+				table.concat(reuse, " "),
+				"0,-16,0 0,0,0 0,-16,0",
+				"pool: fleck, ink, fleck accelerations"
+			)
+			expect.truthy(
+				string.find(
+					fs.readFile("src/client/Controllers/SpikeFx.luau"),
+					"e.Acceleration = Vector3.new(p.acceleration[1], p.acceleration[2], p.acceleration[3])",
+					1,
+					true
+				) ~= nil,
+				"SpikeFx.apply writes the acceleration on every emit"
+			)
 			local spikeFleck = FeedbackMath.impactColors(fl.Color :: any, "Spike", true)
 			expect.truthy(
 				spikeFleck[1][2] == 31 and spikeFleck[1][3] == 11 and spikeFleck[1][4] == 24,

@@ -1351,7 +1351,7 @@ local Config = {
 						Size = 12.65, -- T-270: N13 ImpactBurst peak (was 6.0, T-258 v2)
 						Sparks = 4, -- T-258 (was 5 + Linger 3, T-256 item 2); N13's sparks land in T-270 slice 3
 						Ink = 7, -- A-279: N13's "7 big tongues" (spec.md layer 13; was 16 = the export's merged row, T-270)
-						InkFleck = 9, -- A-279: N13's "+ 9 flecks" at a third of the tongue size (Sheets.Look.Spike.InkFleck)
+						InkFleck = 9, -- A-279: N13's "+ 9 flecks" (A-281: N13.luau's own fleck look, Sheets.Look.Spike.InkFleck)
 						Life = 0.22, -- T-251 (was 0.25)
 						Alpha = 1,
 						White = true,
@@ -4111,8 +4111,8 @@ local Config = {
 							SpreadDeg = { 0, 60 },
 							Speed = { 9, 16 },
 							Drag = 4,
-							Lifetime = 0.4,
-							LifetimeRange = { 0.24, 0.4 },
+							Lifetime = 0.36, -- A-281: N13.luau's tongues 0.26-0.36 (was the merged row's 0.24-0.4)
+							LifetimeRange = { 0.26, 0.36 },
 							Rotation = { -60, 60 },
 							AxisSign = -1,
 							Radial = true,
@@ -4123,23 +4123,26 @@ local Config = {
 							ZOffset = -0.8,
 							LightEmission = 0,
 						},
-						-- A-279 (spec.md layer 13 "+ 9 flecks"): the tongues' look at a third of the size
+						-- A-281: N13.luau section 7's `flecks` emitter exactly (A-279's third-size guess replaced): thrown BACK
+						-- along -v_out in a 0..100 deg cone at 14-26 x 1.15 studs/s, falling at 16 studs/s^2, 1.8 -> 0.6 x 1.15
+						-- studs, a random world spin 0..360 (no v_out screen frame, no head-on radial, no RotSpeed)
 						InkFleck = {
 							Offset = 0,
 							Back = true,
-							SpreadDeg = { 0, 60 },
-							Speed = { 9, 16 },
+							SpreadDeg = { 0, 100 },
+							Speed = { 16.1, 29.9 },
 							Drag = 4,
+							Acceleration = { 0, -16, 0 },
 							Lifetime = 0.4,
 							LifetimeRange = { 0.24, 0.4 },
-							Rotation = { -60, 60 },
-							AxisSign = -1,
-							Radial = true,
-							RotSpeed = { -90, 90 },
-							Size = { { 0, 1.34 }, { 0.15, 2.3 }, { 1, 0.96 } }, -- TUNE A-279: provisional until the prototype's cues\N13.luau gives the fleck size
+							Rotation = { 0, 360 },
+							RotationFrame = "World",
+							Radial = false,
+							RotSpeed = { 0, 0 },
+							Size = { { 0, 2.07 }, { 1, 0.69 } },
 							Color = { { 0, 31, 11, 24 }, { 1, 31, 11, 24 } },
-							Transparency = { { 0, 0 }, { 0.45, 0.1 }, { 1, 1 } },
-							ZOffset = -0.8,
+							Transparency = { { 0, 0.05 }, { 0.7, 0.2 }, { 1, 1 } },
+							ZOffset = -0.4,
 							LightEmission = 0,
 						},
 					},

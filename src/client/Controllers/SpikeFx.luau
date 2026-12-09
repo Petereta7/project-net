@@ -191,6 +191,8 @@ local function apply(e: ParticleEmitter, p: SpikeFxModel.Props)
 	e.Transparency = numberSeq(p.transparency)
 	e.ZOffset = p.zOffset
 	e.Lifetime = NumberRange.new(p.lifetimeMin, p.lifetime)
+	-- A-281: every emit (pooled: an InkFleck's fall must not carry into the next layer drawn on this emitter)
+	e.Acceleration = Vector3.new(p.acceleration[1], p.acceleration[2], p.acceleration[3])
 end
 
 local function quality(): number

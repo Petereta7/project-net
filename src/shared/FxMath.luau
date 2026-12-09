@@ -58,6 +58,8 @@ export type Layer = {
 	-- T-270 part C slice 2 (N13)
 	Radial: boolean?, -- an aimed quad goes random 0..360 head-on (v_out across the screen < Fx.HeadOnAcross)
 	Back: boolean?, -- emitted along -v_out (the N13 ink thrown back against the ball) instead of v_out
+	-- A-281 (N13.luau section 7's flecks): { x, y, z } studs/s^2, world (ParticleEmitter.Acceleration; nil = zero)
+	Acceleration: { number }?,
 }
 
 -- Who is looking and what is switched on. `own` = the local player made this effect (its spike / its Stillpoint);
@@ -499,7 +501,7 @@ end
 
 -- T-258 part C slice 1 (pass5/motion_v2.json): a layer as one touch draws it. Config.Anim.Fx.Sheets.Look[rows][layer
 -- name] lists the fields that touch replaces (Size, Rotation, Offset, ZOffset, Aligned, SpreadDeg, Speed, Drag,
--- LifetimeRange, Lifetime, Squash, Transparency, LightEmission, Orientation); its Remote sub-table replaces them again for
+-- LifetimeRange, Lifetime, Squash, Transparency, LightEmission, Orientation, A-281's Acceleration); its Remote sub-table replaces them again for
 -- every other viewer (`own` false). No look = the layer itself. The merged layer is cached per (rows, name, own) and
 -- keeps the layer's Name (the rig's emitters are found by it). `sheets` (rows only) stands in for Config's.
 local lookCache: { [string]: Layer } = {}

@@ -3802,3 +3802,39 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   hash **80b02373 unchanged (measured**, `default_hash --record` at 29fe55a9 + this tree; `tools/default_hash.txt` only re-stamps
   the inputs). Studio: skipped (lane C).
 - **Pick:** lane C order: A-279 (done) → R-246 (major). Next: A-281 (the ink from `N13.luau` §7), then R-250.
+
+### A-281 — DONE (Coder C)
+The spike's ink is now ported exactly from `docs/art/vfx/spike_v2/prototype/N13.luau` §7. A-279's third-size fleck guess is gone.
+- **`Look.Spike.InkFleck` = the prototype's `flecks` emitter** (Config, `Sheets.Look.Spike`):
+  - Speed 16.1–29.9 (14–26 × SCALE 1.15), SpreadDeg 0..100, Drag 4, **Acceleration (0, −16, 0)**;
+  - Size {0, 2.07} → {1, 0.69} (1.8 / 0.6 × 1.15, no bloom key); Transparency 0.05 / 0.2 @ 0.7 / 1; ZOffset −0.4;
+  - Rotation 0..360 in the world: `RotationFrame = "World"` (any frame but "VOut" makes `FxMath.burstRotation` return the
+    plain range), `Radial = false`, `RotSpeed = {0, 0}`. The look has to set these explicitly: `touchLook` only overrides, and
+    the recipe's InkFleck layer keeps VOut / ±90 spin (the stuff block never draws flecks).
+  - Unchanged: Count 9, 0.24–0.4 s, #1F0B18, LightEmission 0, the InkFlecks Grid2x2 Random sheet, `Back = true` (the
+    prototype's `at(c, -d)`), the Same row (own = remote).
+- **`Look.Spike.Ink` (the 7 tongues):** LifetimeRange 0.24–0.4 → **0.26–0.36**, Lifetime 0.4 → 0.36. Nothing else changed.
+- **`Acceleration`, a new optional layer field** (`FxMath.Layer.Acceleration: {x, y, z}?`, world studs/s²):
+  - pure `SpikeFxModel.acceleration(layer)` always returns three numbers ({0, 0, 0} when the layer has none);
+  - `SpikeFxModel.props` carries it as `acceleration`;
+  - `SpikeFx.apply` writes `e.Acceleration` on every emit, so a pooled emitter that drew a fleck is reset by the next layer.
+  - StillpointFx is untouched: its emitters never draw a layer with an acceleration and default to zero.
+- **Rows (`SpikeFxModel.spec` row 19):**
+  - the fleck sub-rows re-pinned to the table: peak 2.07, two size keys 2.07 → 0.69, the transparency keys, ZOffset −0.4,
+    Speed 16.1–29.9, spread 0..100, Drag 4, Acceleration (0, −16, 0), no spin, world 0..360 at `across` 1 and 0.1 (never aimed);
+  - tongues: 0.26–0.36 s, no acceleration;
+  - pool row: fleck → ink → fleck on one emitter gives `0,-16,0 0,0,0 0,-16,0`, plus a pin that `SpikeFx.apply` writes the
+    acceleration unconditionally.
+  - Still 23 particles per spike perfect (row 15's counts unchanged).
+- **Mutants** (hand-run, all 3 killed, source restored):
+  - the fleck size back to the tongues' third → row 19;
+  - `apply` writing Acceleration only when non-zero (a pooled Ink keeps the fall) → row 19 (pin);
+  - `acceleration()` not zero for a layer without one → row 19 (pool row).
+- **Owed (lane A):** the fleck re-check rides film pass 8 if it hasn't been shot yet, else the next pass (slice 3). Bar: own +
+  side30 near-black share on f1–f3 (A-279: own ≤ 2.2 %), the star readable on f1. The flecks are now smaller at the end and
+  fall away, so the own near-black share should drop.
+- **Checks:** `lune run tools/check_all` → PASS, all 7 checks. The first run went through the full suite because Config changed
+  (4015 passed + 170 cached, 0 failed, 2333 s). The `default_hash --record` written during that run touched a guarded file, so
+  the pass was re-run: 203 passed + 3982 cached, PASS in 140 s. Default hash **80b02373 unchanged (measured**,
+  `default_hash --record` on this tree: client FX Config only, as A-281 said). Studio: skipped (lane C).
+- **Pick:** lane C order: R-246 (done 38dc474) → A-281. Next: R-250 (staged stuff clears the net), then T-270 slice 3.
