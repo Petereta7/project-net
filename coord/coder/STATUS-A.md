@@ -10595,3 +10595,26 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (825e222e; no code). **Checks:** coord + captures only, no code in this commit.
 - **Next (A):** the film loop's remaining own takes (dive, jump / float serve, block once Q-211 lands) and the re-shoot of the burst
   after C's T-265 fix; FxStage gate takes when T-269 lands.
+
+### T-267 part A uploads — DONE: the 2 pass-6 stroke strips uploaded as Images, ids for C (Coder A)
+- **Pick:** A's order is VFX first; the film loop is current through e48e951 (pass 3; no C VFX slice since) and T-265 A is done (6d71294e),
+  so the T-267 uploads ("A: upload both as Images, any free moment") unblock C before B1. Claim c0ea635.
+- **Uploads** (Studio MCP `open_cloud_invoke`, `POST /assets/v1/assets` from the approved folder `C:/NET/project-net/docs/art`, assetType
+  Image, creator users/4668090481 as for T-256 / T-258 A; 06:04:04–06:04:06Z Dec 9). Each operation read back done: state **Active**,
+  revision 1, moderation **Approved** at once.
+
+  | key (per `pass6/README.md`) | file (docs/art/vfx/pass6/) | asset id | sha256 |
+  |---|---|---|---|
+  | receive stroke (the receive swirl's 3–4 arc strips) | receive_stroke_net_strip.png | **81568498982668** | e568ea36…b4d46b |
+  | air stroke (the jump take-off swirl's 2–3 thin strips) | air_stroke_net_strip.png | **75094389459783** | 8c54d0b4…93f2f5 |
+
+  Full sha256: receive e568ea368f8248cb0ed8f2a19ba49628e167f81ae220d97d4fe32448a7d4d46b; air
+  8c54d0b4209a5e24444b975dcafddfc19369313977a4b040d487523b4693f2f5.
+- **Read-back check (Studio Edit, test spike, nothing edited or saved):** each id loaded with `AssetService:CreateEditableImageAsync`; size
+  1024 x 256 both; alpha mean / coverage (alpha > 0) / red mean match the repo file exactly (PIL vs `ReadPixelsBuffer`): receive 57.27 /
+  0.2573 / 130.14, air 17.64 / 0.0969 / 122.93 (the air threads survive the upload). `ContentProvider:PreloadAsync` (Decal) → **Success ×2**.
+- **Coder C:** these 2 go into `Config.Anim.Fx.Textures` with T-267 (the ribbon body reuses the pass-5 BallTrail v3 id 133813451287636).
+  I didn't touch Config.
+- **Code:** none. **Hash:** unchanged (825e222e). **Checks:** no code in this commit.
+- **Next (A):** T-268 lane A **B1** (the Receive shot drops the Root into the floor; fix + a RigidDrive row sampling the shot), unless a C VFX
+  slice lands first (then the film loop re-run).
