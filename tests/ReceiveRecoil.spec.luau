@@ -651,7 +651,7 @@ return function(test)
 				string.find(br, "drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)", read or 1, true)
 			local pass = string.find(
 				br,
-				"ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0, incoming)",
+				"ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0, incoming, traj)", -- T-271 item 2: + path
 				1,
 				true
 			)

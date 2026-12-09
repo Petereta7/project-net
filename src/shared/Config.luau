@@ -4266,13 +4266,486 @@ local Config = {
 			Deterministic = false,
 			Kit = {
 				MaxLife = 3, -- T-271, s: the latest e FxStage `step` / `snapshot` may pin (a Look ends at its own N.Done)
+				Prewarm = 2, -- T-271 item 2: Looks/Spike sets built at Init (README §5: two overlapping spikes make nothing)
 				-- A-283: a Look's texture key (`Tex = "star"` in its N) -> uploaded content id; "" or missing = not
-				-- uploaded (the kit skips that layer and lists it in the snapshot's missingTextures). Filled by item 2.
-				Textures = {},
+				-- uploaded (the kit skips that layer and lists it in the snapshot's missingTextures). T-271 item 2: the
+				-- keys of Looks/Spike (README §5), each the sheet the handoff's spec.md names for that layer.
+				Textures = {
+					star = "rbxassetid://117998474222616", -- the aimed star = Textures.SpikeStar13 (spec.md layer 3)
+					ink = "rbxassetid://115084560047562", -- ink tongues + flecks = Textures.InkFlecks (spec.md layer 13)
+					beamstrip2 = "rbxassetid://83157539761817", -- Ribbon v2 P2 body, spike_beam_strip (STATUS-A T-270)
+					stroke = "rbxassetid://81568498982668", -- the sweep strokes, receive_stroke (T-267, STATUS-A)
+					-- the 6 library-derived sheets: "" until lane A uploads them (the human approves the folder; T-270)
+					backstar = "", -- impact_stars_net_2x2 (BackStar)
+					streaks = "", -- wind_streaks_up_net_2x2 (CoolStreaks)
+					rings = "", -- shock_rings_net_2x2 (ThornRing)
+					floor = "", -- shockwave_net_4x4 (FloorRing)
+					dots = "", -- dots_net_2x2 (Droplets, GlowPuffs, Glints)
+					sparks = "", -- spark_streaks_net_4x4 (Sparks)
+				},
 			},
-			-- T-271: each Look's numbers (src/client/Fx/Looks/<Name>.luau reads Config.Anim.Fx.Looks.<Name>); the Look file
-			-- and this block come from the skill's export byte for byte (sha256 rows). Empty until item 2 (Looks/Spike).
-			Looks = {},
+			-- T-271: each Look's numbers (src/client/Fx/Looks/<Name>.luau reads Config.Anim.Fx.Looks.<Name>, assigned
+			-- to Look.N at Init by SpikeFx). The Look file and this block come from the skill's export (docs/art/vfx/fxkit/),
+			-- verbatim: tests/FxKitSpike.spec checks sha256(canonical(Spike)) = the README's N sha256. Change a look in
+			-- look-dev and copy the new handoff; never hand-edit a value here (it would break the 1:1 row).
+			Looks = {
+				-- T-271 item 2: docs/art/vfx/fxkit/looks/Spike.luau's N block (N:BEGIN .. N:END), verbatim
+				Spike = {
+					Seed = 7, -- N13:677
+					Done = 0.95, -- N13:1286 s: the play ends, every instance returns to the pool
+					Scale = 1.15, -- N13:655 x every size marked "x Scale"
+					RotSign = 1, -- N13:829 +1: Rotation is counter-clockwise on screen
+					HeadOn = 0.35, -- N13:869 below this share of d across the screen, aimed sprites go radial
+					Fwd = 1.8, -- N13:872 the burst blooms forward along the path, off the hitter's lens
+					AxisGuard = 0.1, -- N13:855, 1098 a cross product shorter than this picks the other reference axis
+					Palette = { -- N13:701-708
+						White = { 255, 255, 255 },
+						Pale = { 255, 224, 244 },
+						Pink = { 255, 95, 200 },
+						Hot = { 255, 60, 175 },
+						Violet = { 155, 77, 255 },
+						Deep = { 80, 36, 150 },
+						Ink = { 31, 11, 24 },
+						Cool = { 150, 205, 255 },
+					},
+					Ramp = { -- N13:709
+						{ At = 0, Color = "White" },
+						{ At = 0.08, Color = "Pale" },
+						{ At = 0.25, Color = "Pink" },
+						{ At = 0.7, Color = "Violet" },
+						{ At = 1, Color = "Deep" },
+					},
+					Curves = {
+						OutPow = 3, -- N13:686 the out-cubic
+						LifeKeys = 7, -- N13:723-724 lifeColors: keypoints 0..7
+						BodyWhite = 0.025, -- N13:732 s a body stays white
+						BodyK1 = { 0.02, 0.3 }, -- N13:732
+						BodyViolet = { 0.6, 0.5 }, -- N13:736 min(0.6, k1 + 0.5)
+						ColSteps = 40, -- N13:740-746 the colour table's steps
+						AlphaSteps = 20, -- N13:749-756 the alpha tables' steps
+						Round = 0.5, -- N13:746, 756 round to the nearest step
+						Tip = { 0.65, 0.85 }, -- N13:751 TIP: at 0.65 the alpha is x 0.85
+						Mid = { 0.2, 0.8 }, -- N13:753 MID: clear at both ends, full between
+					},
+					Beam = { MinWidth = 0.002, MinLength = 0.01, MinRadius = 0.01, MinArc = 0.01 }, -- N13:788, 801, 816
+					Star = { -- N13:875-894
+						Tex = "star",
+						Life = 0.22,
+						At = 1.5, -- x Fwd studs along d
+						Size = { { 0, 7.5 }, { 0.15, 9 }, { 1, 11 } }, -- x Scale
+						Transparency = { { 0, 0 }, { 0.55, 0 }, { 0.82, 0.45 }, { 1, 1 } },
+						LightEmission = 0.15,
+						Brightness = 1,
+						ZOffset = 0.2,
+						RotHeadOn = { 0, 360 },
+						RotSpread = 14,
+						Beat = 0,
+						Count = 2,
+					},
+					Back = { -- N13:895-911
+						Tex = "backstar",
+						At = 3.5,
+						Life = 0.2,
+						Size = { { 0, 6 }, { 0.25, 12 }, { 1, 13 } },
+						Transparency = { { 0, 0.62 }, { 0.35, 0.66 }, { 0.75, 0.92 }, { 1, 1 } },
+						LightEmission = 0.1,
+						ZOffset = -0.5,
+						RotHeadOn = { 0, 360 },
+						RotOffset = 25,
+						Beat = 0.017,
+						Count = 1,
+					},
+					Spears = { -- N13:912-920 (made), 1336-1354 (every frame)
+						Count = 6,
+						ConeDeg = { 7, 22 },
+						Len = { 10, 18 }, -- x Scale
+						Width = { 0.3, 0.5 }, -- x Scale
+						Life = { 0.18, 0.3 },
+						LightEmission = 0.3,
+						ZOffset = 0.1,
+						InkLightEmission = 0,
+						InkZOffset = -0.1,
+						TipBase = 0.9,
+						TipSnap = 0.1,
+						SnapTime = 0.033,
+						TipTravel = 0.6,
+						TravelTau = 0.09,
+						RootMul = 1.1,
+						RootDelay = 0.05,
+						RootTau = 0.06,
+						RootCap = 0.97,
+						WidthPow = 1.2,
+						ColorSpan = 0.3,
+						Fade = { 0.6, 0.4 },
+						HotUntil = 0.034,
+						HotBrightness = 2.5,
+						Brightness = 1,
+						InkTip = 0.95,
+						InkWidth = 1.9,
+						InkAlpha = 0.5,
+					},
+					Ribbon = { -- N13:922-973 (made), 1356-1373 (every frame); the block: N13:1-647
+						Tex = "beamstrip2",
+						Segments = 6,
+						Length = 0.3, -- N13:656
+						HeadGap = 1.9,
+						MaxLag = 0.03,
+						LeadTime = 0.045,
+						LeadOver = 0.10,
+						ErodeTime = 0.12,
+						CoolTime = 0.12,
+						CoolFloor = 0.35,
+						TextureSpeed = 0.6,
+						Width = 3.1, -- x Scale
+						WidthNoArt = 1.4,
+						Profile = { { 0, 0.45 }, { 0.1667, 1 }, { 0.5, 0.7 }, { 1, 0.05 } },
+						Fade = { { 0, 0.85 }, { 0.1667, 1 }, { 0.6, 0.75 }, { 1, 0 } },
+						ZOffset = 0,
+						BeamSegments = 6,
+						CoolWidth = 0.6,
+						TexturedLayers = 2, -- N13:955, 967, 1365 the first two layers wear the strip
+						CoreWidthNoArt = 0.2,
+						Layers = {
+							{
+								Name = "Backing",
+								Width = 1.35,
+								Alpha = 0.6,
+								Color = { { 0, 31, 11, 24 }, { 1, 19, 9, 31 } },
+								LightEmission = 0,
+								ZOffset = -0.2,
+								Hot = false,
+							},
+							{
+								Name = "Body",
+								Width = 1,
+								Alpha = 1,
+								Color = {
+									{ 0, 255, 255, 255 },
+									{ 0.1, 255, 224, 244 },
+									{ 0.35, 255, 95, 200 },
+									{ 1, 155, 77, 255 },
+								},
+								LightEmission = 0.55,
+								ZOffset = 0,
+								Hot = false,
+							},
+							{
+								Name = "Solid",
+								Width = 0.26,
+								Alpha = 0.9,
+								Color = {
+									{ 0, 255, 255, 255 },
+									{ 0.08, 255, 224, 244 },
+									{ 0.3, 255, 95, 200 },
+									{ 1, 155, 77, 255 },
+								},
+								LightEmission = 0.6,
+								ZOffset = 0.05,
+								Hot = false,
+							},
+							{
+								Name = "Core",
+								Width = 0.07,
+								Alpha = 1,
+								Color = { { 0, 255, 255, 255 }, { 1, 255, 224, 244 } },
+								LightEmission = 1,
+								ZOffset = 0.1,
+								Hot = true,
+							},
+						},
+						Class = { Width = 1, Alpha = 1 }, -- N13:950 one viewer class: everyone sees the same ribbon
+						TileMul = { 1 }, -- N13:964 one tile per segment
+						SpeedMul = { 1 }, -- N13:965
+						Release = 0.45, -- N13:973
+						WriteScale = 1, -- N13:1363
+						Eps = 1e-4, -- N13:93
+						FrameUp = 0.9, -- N13:350
+						TextureLength = 1, -- N13:517 until the first frame writes the tile
+						LightInfluence = 0, -- N13:522
+						Brightness = 1, -- N13:523
+					},
+					Head = { -- N13:974-984 (made), 1374-1391 (every frame)
+						End = 0.3,
+						Size = 2.9, -- x Scale
+						FadeFrom = 0.12,
+						NearStart = 3, -- studs from the camera: fully faded
+						NearSpan = 6, -- full again 6 studs further
+						Alpha = 0.6,
+						InTime = 0.02,
+						PuffFrom = 0.015,
+						PuffMinCam = 10, -- no puffs within 10 studs of the camera
+						PuffCount = 2,
+					},
+					Puffs = { -- N13:985-1007
+						Tex = "dots",
+						Speed = 0,
+						Life = { 0.12, 0.22 },
+						Size = { { 0, 1.7 }, { 1, 0.3 } }, -- x Scale
+						Transparency = { { 0, 0.1 }, { 0.6, 0.35 }, { 1, 1 } },
+						LightEmission = 0.5,
+						Rot = { 0, 360 },
+						ZOffset = 0.1,
+					},
+					Streaks = { -- N13:1010-1030
+						Tex = "streaks",
+						PathT = 0.03,
+						Life = { 0.16, 0.26 },
+						Speed = { 0.45, 0.7 }, -- x the ball's speed
+						Spread = { 7, 7 },
+						Drag = 6,
+						Size = { { 0, 1.3 }, { 1, 0.6 } }, -- x Scale
+						Squash = { { 0, 1.6 }, { 1, 1 } },
+						Transparency = { { 0, 0.15 }, { 0.5, 0.3 }, { 1, 1 } },
+						LightEmission = 0.4,
+						ZOffset = 0.05,
+						Beat = 0.017,
+						Count = 3,
+					},
+					Thorn = { -- N13:1032-1068 (made), 1411-1432 (the shock cones, every frame)
+						Tex = "rings",
+						Lines = 12,
+						LineJitter = 0.12,
+						LineLightEmission = 0.3,
+						LineZOffset = 0.02,
+						Speed = 2,
+						Drag = 10,
+						SizeMid = { 0.35, 0.9 }, -- at 0.35 of the life the ring is 0.9 of its end size
+						FadeFrom = 0.55,
+						LightEmission = 0.2,
+						Rot = { 0, 360 },
+						RotSpeed = { -60, 60 },
+						Count = 1,
+						Rings = { -- T s, At x Fwd studs along d, S0 -> S1 studs across (x Scale), Life s, Alpha, ZOffset
+							{
+								T = 0.017,
+								At = 3,
+								S0 = 4.8,
+								S1 = 11.2,
+								Life = 0.26,
+								Alpha = 1,
+								ZOffset = 0.05,
+							},
+							{ T = 0.033, At = 5, S0 = 5.6, S1 = 15, Life = 0.3, Alpha = 0.8, ZOffset = 0 },
+						},
+						ConeEnd = { 0.1, 0.65 }, -- N13:1420 the last 0.1 of the size over the last 0.65 of the life
+						ConeRadius = { 0.5, 0.9 }, -- N13:1421
+						ConeFade = { 0.5, 0.5 }, -- N13:1422
+						ConeColor = { 0.25, 0.7 }, -- N13:1423
+						ConeWidth = 0.24, -- x Scale
+						ConeWidthPow = 1.2,
+						ConeBack = 1.2, -- x Scale studs behind the ring
+						ConeFwd = 2.2, -- x Scale studs ahead of it
+						ConeInner = 0.4,
+						ConeTail = 0.5,
+					},
+					Floor = { -- N13:1069-1085
+						Tex = "floor",
+						Back = 2, -- studs behind the contact along d (flat)
+						Y = 0.15,
+						Life = 0.3,
+						Speed = 0.5,
+						Size = { { 0, 5 }, { 1, 13 } }, -- x Scale
+						Transparency = { { 0, 0 }, { 0.7, 0.1 }, { 1, 1 } },
+						LightEmission = 0.1,
+						Beat = 0.017,
+						Count = 1,
+					},
+					Crown = { -- N13:1086-1091 (made), 1393-1409 (every frame)
+						Count = 16,
+						AngleJitter = 0.1,
+						Height = { 0.7, 1.2 },
+						LightEmission = 0.3,
+						ZOffset = 0.02,
+						T0 = 0.017,
+						Life = 0.3,
+						Radius = { 0.5, 5, 8, 0.82 }, -- 0.5 x (5 + 8 x) x Scale x 0.82
+						HeightMul = 2.6, -- x Scale
+						HeightPow = 1.1,
+						Rise = 0.12,
+						Lean = 0.35,
+						Width = 0.34, -- x Scale
+						TipWidth = 0.02,
+						Color = { 0.25, 0.7 },
+						Fade = { 0.5, 0.5 },
+					},
+					Sonic = { -- N13:1092-1124 (made), 1434-1468 (every frame)
+						Gap = 0.22, -- the share of segments left out
+						StartJitter = 0.12,
+						EndJitter = { 0.08, 0.3 },
+						LightEmission = 0.3,
+						ZOffset = 0.05,
+						Segments = 6,
+						Die = { 0.45, 0.85 },
+						Thorns = 9,
+						ThornLen = { 0.6, 1.4 }, -- x Scale
+						TangentDt = 0.007,
+						Rings = { -- T s (also the path time it sits at), R0 -> R1 studs radius (x Scale), Width (x Scale), Life, N
+							{ T = 0.033, R0 = 1.8, R1 = 4.6, Width = 0.42, Life = 0.24, N = 10 },
+							{ T = 0.067, R0 = 1.4, R1 = 3.6, Width = 0.36, Life = 0.22, N = 9 },
+							{ T = 0.1, R0 = 1.1, R1 = 2.8, Width = 0.3, Life = 0.2, N = 8 },
+						},
+						GrowTau = 0.06,
+						WidthPow = 1.4,
+						Color = { 0.25, 0.7 },
+						Shrink = 0.25,
+						TailWidth = 0.4,
+						Alpha = 1,
+						ThornOut = 0.15,
+						ThornGrow = { 0.4, 0.9 },
+						ThornRake = 1.6,
+						ThornWidth = 0.9,
+					},
+					Sweep = { -- N13:1126-1155 (made), 1470-1496 (every frame)
+						Tex = "stroke",
+						LightEmission = 0.25,
+						ZOffset = 0.02,
+						Segments = 10,
+						InkLightEmission = 0,
+						InkZOffset = -0.15,
+						TextureLength = 1,
+						Pitch = 4.2, -- x Scale studs forward per turn
+						SpanDeg = 165,
+						Grow = 0.06,
+						Strokes = { -- T s; centre c + d x (At[1] + At[2] x Fwd) x Scale; R, Width x Scale; Turn deg; Life; Phase rad
+							{
+								T = 0.017,
+								At = { 1.5, 2.5 },
+								R = 4.6,
+								Width = 3.4,
+								TurnDeg = 300,
+								Life = 0.3,
+								Phase = 0,
+							},
+							{
+								T = 0.05,
+								At = { 3, 3 },
+								R = 3.6,
+								Width = 2.4,
+								TurnDeg = -260,
+								Life = 0.26,
+								Phase = 2.2,
+							},
+						},
+						HeadPow = 2.2,
+						SpanFade = { 0.55, 0.45 },
+						WidthLoss = 0.6,
+						TailWidth = 0.35,
+						Color = { 0.25, 0.65 },
+						Fade = { 0.6, 0.4 },
+						InkRadius = 1.02,
+						InkWidth = 1.5,
+						InkAlpha = 0.4,
+					},
+					Drops = { -- N13:1157-1180
+						Tex = "dots",
+						At = 1.5,
+						Life = { 0.22, 0.38 },
+						Speed = { 10, 20 }, -- x Scale
+						Spread = { 80, 80 },
+						Drag = 5,
+						Acceleration = { 0, -12, 0 },
+						Size = { { 0, 0.9 }, { 1, 0.1 } }, -- the first x Scale, the last as written
+						Transparency = { { 0, 0 }, { 0.7, 0.2 }, { 1, 1 } },
+						LightEmission = 0.3,
+						Beats = { { 0.05, 5 }, { 0.1, 4 } }, -- { s, count }
+					},
+					Ink = { -- N13:1182-1218
+						Tex = "ink",
+						Beat = 0,
+						Tongues = {
+							Life = { 0.26, 0.36 },
+							Speed = { 9, 16 }, -- as written (not x Scale)
+							Spread = { 60, 60 },
+							Drag = 4,
+							Size = { { 0, 3.5 }, { 0.15, 6 }, { 1, 2.5 } }, -- x Scale
+							Transparency = { { 0, 0 }, { 0.45, 0.1 }, { 1, 1 } },
+							RotSpeed = { -90, 90 },
+							LightEmission = 0,
+							ZOffset = -0.8,
+							RotSpread = 60,
+							Count = 7,
+						},
+						Flecks = {
+							Life = { 0.24, 0.4 },
+							Speed = { 14, 26 }, -- x Scale
+							Spread = { 100, 100 },
+							Drag = 4,
+							Acceleration = { 0, -16, 0 },
+							Size = { { 0, 1.8 }, { 1, 0.6 } }, -- x Scale
+							Transparency = { { 0, 0.05 }, { 0.7, 0.2 }, { 1, 1 } },
+							LightEmission = 0,
+							ZOffset = -0.4,
+							Rot = { 0, 360 },
+							Count = 9,
+						},
+					},
+					Sparks = { -- N13:1220-1241
+						Tex = "sparks",
+						Life = { 0.2, 0.5 },
+						Speed = { 32, 72 }, -- x Scale
+						Spread = { 35, 35 },
+						Drag = 6,
+						Acceleration = { 0, -15, 0 },
+						Size = { { 0, 2.2 }, { 1, 0.4 } }, -- the first x Scale, the last as written
+						Squash = { { 0, 1.5 }, { 1, 0.5 } },
+						Transparency = { { 0, 0 }, { 0.7, 0.1 }, { 1, 1 } },
+						ColorLife = { 0.5, 0.5 }, -- lifeColors(life, span)
+						LightEmission = 0.5,
+						ZOffset = 0.3,
+						Beat = 0,
+						Count = 10,
+					},
+					Glints = { -- N13:1242-1268
+						Tex = "dots",
+						Life = { 0.2, 0.45 },
+						Speed = { 30, 70 }, -- x Scale
+						Spread = { 35, 35 },
+						Drag = 6,
+						Acceleration = { 0, -15, 0 },
+						Size = { { 0, 0.9 }, { 1, 0.15 } }, -- the first x Scale, the last as written
+						Transparency = { { 0, 0 }, { 0.7, 0.15 }, { 1, 1 } },
+						ColorLife = { 0.45, 0.5, 0.1 }, -- lifeColors(life, span, start)
+						LightEmission = 0.6,
+						ZOffset = 0.3,
+						Beats = { { 0, 8 }, { 0.017, 4 } },
+					},
+					Core = { -- N13:1270-1278 (made), 1298-1307 (every frame)
+						InitSize = 0.1,
+						Time = 0.05,
+						Size = 2.4, -- x Scale
+						SizeCurve = { 0.55, 0.45 },
+						AlphaPow = 0.5,
+					},
+					Cross = { -- N13:1279-1282 (made), 1309-1334 (every frame)
+						Arms = 4,
+						HotLightEmission = 1,
+						HotZOffset = 0.4,
+						InkLightEmission = 0,
+						InkZOffset = 0.15,
+						AxisMin = 0.35,
+						Grow = 0.05,
+						Die = { 0.1, 0.1 },
+						PulseSpan = { 0.03, 0.07 },
+						Pulse = 1.6,
+						LenF = { 5, 13 }, -- x Scale
+						LenP = { 3, 7 }, -- x Scale
+						LenPGrow = 0.035,
+						LenPDie = { 0.07, 0.09 },
+						Width = 0.42, -- x Scale
+						ColorSpan = 0.3,
+						BackArm = 0.55,
+						SideBack = 0.8,
+						Radial = 0.75,
+						HotAlpha = 1,
+						HotUntil = 0.034,
+						HotBrightness = 3,
+						Brightness = 1.5,
+						InkLen = 0.9,
+						InkWidth = 2.4,
+						InkAlpha = 0.45,
+					},
+				},
+			},
 			Trail = {
 				Width = 0.9, -- T-194 TUNE, studs at the ball (-> 0 at the tail); the ball is 1.875
 				Life = 0.15, -- T-194 TUNE, s: Trail.Lifetime

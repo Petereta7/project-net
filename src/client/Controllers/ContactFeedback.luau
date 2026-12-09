@@ -42,6 +42,7 @@ local FxStageMath = require(ReplicatedStorage.Shared.FxStageMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local SfxMath = require(ReplicatedStorage.Shared.SfxMath)
+local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local CameraController = require(script.Parent.CameraController)
@@ -67,6 +68,8 @@ local ContactFeedback = {}
 -- else's touch (speed tier only, R5). `marker` = the public perfect sparkle's scale for this viewer
 -- (FeedbackMath.publicMarker), nil = none. Not fired while muted (the replay). ContactFeedback itself draws nothing new.
 -- T-199: `scale` = the rally's feedback size (RallyAudio.sizeScale, 1 .. 1.15) for the views to size by.
+-- T-271 item 2: `path` = the trajectory the touch launched (the one the ball is drawn from; nil = unknown): the spike's
+-- FxKit Look flies its ribbon / rings on it (FxKitOpts.pathAt).
 export type Impact = {
 	stage: "predict" | "echo" | "remote",
 	kind: string,
@@ -76,6 +79,7 @@ export type Impact = {
 	layers: FeedbackMath.Layers,
 	marker: number?,
 	scale: number,
+	path: Trajectory.Trajectory?,
 }
 ContactFeedback.Impact = Signal.new() :: Signal.Signal<Impact>
 
@@ -104,7 +108,8 @@ local function publish(
 	grade: string?,
 	viewer: FeedbackMath.Viewer,
 	layers: FeedbackMath.Layers,
-	perfect: boolean?
+	perfect: boolean?,
+	path: Trajectory.Trajectory?
 )
 	local speed = if vOut then vOut.Magnitude else 0
 	local tier = FeedbackMath.impactTier(
@@ -127,6 +132,7 @@ local function publish(
 		layers = layers,
 		marker = FeedbackMath.publicMarker(kind, if perfect == true then "perfect" else nil, viewer),
 		scale = rallyScale,
+		path = path,
 	})
 end
 
@@ -416,7 +422,8 @@ function ContactFeedback:Predicted(
 	pos: Vector3,
 	clientTime: number,
 	vOut: Vector3?,
-	incoming: number?
+	incoming: number?,
+	path: Trajectory.Trajectory? -- T-271 item 2: the predicted path (BallRenderer:Predict's traj)
 )
 	FeedbackMath.remember(played, clientTime)
 	local stuff = stuffed(kind, Players.LocalPlayer.UserId, pos, vOut)
@@ -429,7 +436,17 @@ function ContactFeedback:Predicted(
 		local impact = FeedbackMath.impactKind(kind, serve)
 		-- A-268: a block publishes its own predicted outcome (stuff / soft); the echo's graded stage decides it
 		local layers = FeedbackMath.confirmLayers("predict")
-		publish("predict", impact, pos, vOut, FeedbackMath.blockGrade(kind, nil, stuff), "own", layers)
+		publish(
+			"predict",
+			impact,
+			pos,
+			vOut,
+			FeedbackMath.blockGrade(kind, nil, stuff),
+			"own",
+			layers,
+			nil,
+			path
+		)
 	end
 end
 
@@ -445,7 +462,8 @@ function ContactFeedback:PracticeTouch(
 	grade: string?,
 	prevKind: string?,
 	incoming: number?,
-	impact: string? -- T-269: FxStage's Impact kind when it isn't the touch's own (a Dig); nil = impactKind's
+	impact: string?, -- T-269: FxStage's Impact kind when it isn't the touch's own (a Dig); nil = impactKind's
+	path: Trajectory.Trajectory? -- T-271 item 2: the practice path launched (BallRenderer:PracticeTouch's traj)
 )
 	local stuff = stuffed(kind, Players.LocalPlayer.UserId, pos, vOut)
 	local serve = RallyAudio.isServeTouch(kind, nil, prevKind)
@@ -461,7 +479,9 @@ function ContactFeedback:PracticeTouch(
 			vOut,
 			FeedbackMath.blockGrade(kind, s.grade, stuff),
 			"own",
-			s.layers
+			s.layers,
+			nil,
+			path
 		)
 	end
 end
@@ -475,7 +495,8 @@ function ContactFeedback:StageRemote(
 	vOut: Vector3?,
 	s: FxStageMath.RemoteStage,
 	viewer: FeedbackMath.Viewer,
-	incoming: number?
+	incoming: number?,
+	path: Trajectory.Trajectory? -- T-271 item 2: the stand-in's launched path (BallRenderer:StageRemoteTouch's traj)
 )
 	local stuff = stuffed(kind, nil, pos, vOut)
 	touchLive(kind, pos, vOut, false, incoming, nil, stuff, s.kind == "JumpServe" or kind == "Serve", true)
@@ -490,7 +511,8 @@ function ContactFeedback:StageRemote(
 		FeedbackMath.blockGrade(kind, s.grade, stuff),
 		viewer,
 		s.layers,
-		s.perfect
+		s.perfect,
+		path
 	)
 end
 
@@ -632,7 +654,8 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 				FeedbackMath.blockGrade(payload.kind, if own then payload.grade else nil, stuff), -- A-268
 				viewer,
 				if own then FeedbackMath.wholeLayers() else FeedbackMath.confirmLayers("predict"), -- T-188 part A
-				payload.perfect
+				payload.perfect,
+				payload -- T-271 item 2: the broadcast path is the one drawn
 			)
 		end
 	elseif
@@ -657,7 +680,9 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 			payload.v0,
 			FeedbackMath.blockGrade(payload.kind, grade, stuff),
 			"own",
-			FeedbackMath.confirmLayers("echo", GameClock.now() - requestTime) -- the clock touch requests are stamped on
+			FeedbackMath.confirmLayers("echo", GameClock.now() - requestTime), -- the clock touch requests are stamped on
+			nil,
+			payload -- T-271 item 2
 		)
 	end
 end

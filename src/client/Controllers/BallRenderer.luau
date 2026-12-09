@@ -1267,7 +1267,8 @@ function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind, gra
 		grade,
 		if before then before.kind else nil,
 		incoming,
-		impact
+		impact,
+		traj -- T-271 item 2: the spike Look flies on the drawn path
 	)
 	print(string.format("[NET] %s (practice) at (%.2f, %.2f, %.2f)", kind, traj.p0.X, traj.p0.Y, traj.p0.Z))
 end
@@ -1289,7 +1290,7 @@ function BallRenderer:StageRemoteTouch(
 	local before = drawn
 	local incoming = ReceiveRecoil.incomingSpeed(if before then before.traj else nil, traj.t0)
 	drawn = newTrack(traj, kind, toucher)
-	ContactFeedback:StageRemote(kind, traj.p0, traj.v0, s, viewer, incoming)
+	ContactFeedback:StageRemote(kind, traj.p0, traj.v0, s, viewer, incoming, traj) -- T-271 item 2: + the drawn path
 	print(
 		string.format("[NET] %s (stage remote) at (%.2f, %.2f, %.2f)", kind, traj.p0.X, traj.p0.Y, traj.p0.Z)
 	)
@@ -1314,7 +1315,7 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 	local incoming = ReceiveRecoil.incomingSpeed(if before then before.traj else nil, startAt or clientTime)
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
 	pending = { clientTime = clientTime, startAt = startAt or clientTime, kind = kind, sentAt = os.clock() }
-	ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0, incoming) -- T-043: thump + puff at the contact, now
+	ContactFeedback:Predicted(kind, traj.p0, clientTime, traj.v0, incoming, traj) -- T-043: thump + puff at the contact, now
 	print(
 		string.format(
 			"[NET] Predicted %s at clientTime %.3f (frame clock %.4f)",

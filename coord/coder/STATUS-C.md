@@ -4057,3 +4057,56 @@ ball's own distance. This removes A's N14 slab on the floor (receiver) lens. Cli
   a Look: an empty `instances` is the expected result today); `NetFxDeterministic` set in Studio -> the Ack appears at
   the next play. **Next (C):** item 2 (`Looks/Spike.luau` byte for byte + `Config.Anim.Fx.Looks.Spike` + canonical sha
   row + registration at the spike contact + "SpikeRows" fallback).
+
+### T-271 item 2 (Looks/Spike on the game's kit, A-283) — DONE (Coder C)
+- **`src/client/Fx/Looks/Spike.luau` = `docs/art/vfx/fxkit/looks/Spike.luau` byte for byte** (sha256 `b0ced9f2…`, the
+  README's). Like the kit, it passes our stylua / selene / luau-lsp strict / compile gate as is: **no line changed.**
+- **`Config.Anim.Fx.Looks.Spike` = the Look's N block (N:BEGIN .. N:END) verbatim**, comments included, re-indented
+  only (stylua kept every value). Canonical sha256 = README's `b1af0ec5…` (row 1), and the same text as the Look
+  file's own `N`.
+- **Textures, `Config.Anim.Fx.Kit.Textures`** (the Look's 10 keys, each the sheet `handoff/spec.md`'s layer table names):
+  `star` = SpikeStar13 (117998474222616), `ink` = InkFlecks (115084560047562), `beamstrip2` = A's spike_beam_strip
+  (83157539761817), `stroke` = receive_stroke (81568498982668). The 6 library-derived sheets (`backstar`, `streaks`,
+  `rings`, `floor`, `dots`, `sparks`) are `""`: the kit skips those layers and the snapshot lists them in
+  `missingTextures` until lane A uploads them (the human's folder approval, T-270). **Architect / A:** if `star` in
+  look-dev was not the pass-5 SpikeStar13 v2 sheet, say which id; it is one Config line.
+- **Registration (README §5), in SpikeFx:Init:** `SpikeLook.N = FX.Looks.Spike`; `FxKitHost.setFallback("SpikeRows", …)`;
+  `FxKitHost.get().prewarm(SpikeLook, FX.Kit.Prewarm)` (new cosmetic key, 2).
+- **Play, `SpikeFx:Touch` (every published touch):** pure `FxKitOpts.route(kind, visible, stage, pending, now,
+  PredictionTimeout)`: a `Spike` impact (every grade; own predict / own echo without a prediction / remote) →
+  `kit.play(Spike, { contact, velocity = vOut, pathAt, own, kind = "Spike", grade = tier })`; **the echo of our own
+  predicted spike is skipped** when the Look drew the predict (one play per touch); when that predict fell back, the echo
+  plays the graded rows as before. Non-spike kinds (JumpServe included: not in item 2) and culled tiers keep the rows.
+  - **Fallback = today's rows:** the "SpikeRows" handler marks the touch, and SpikeFx plays its spike rows for it
+    (Reduce Motion / quality ≤ LowQuality). `impact-off` draws nothing, as the rows did.
+  - **The plain trail is off while the Look draws the latest spike** (its ribbon replaces it, T-270); a fallen-back
+    spike gets the trail as before. `ClearAll` also calls `kit.stop()`.
+  - **Not rows, kept on every spike:** the wind-up end at the contact and our own body's Highlight flash on the echo.
+    The flash asks FlashGate itself, so a perfect own spike asks the gate twice (kit at predict, body flash at the
+    echo); the gate may refuse the second. **Architect:** say if the body flash should go with the Look.
+- **`ctx.pathAt` = the drawn path:** `ContactFeedback.Impact` gets an optional `path` (the launched Trajectory):
+  BallRenderer's Predict / PracticeTouch / StageRemoteTouch pass their `traj`, onTrajectory passes the payload.
+  `FxKitOpts.pathAt(traj)` = `Trajectory.positionAt(traj, traj.t0 + t)`. Known limit: the Look sees the launch path,
+  not a later net / tape deflection (the Look builds its rings on future times at contact, so a recorded path can't
+  work); a remote viewer's draw delay is the same as for every row today (the play starts at publish).
+- **Rows, `tests/FxKitSpike.spec.luau` (new, 7):** 0 Look sha + byte-equal; 1 N canonical sha + = the file's N;
+  2 texture map (every Tex key, the 4 ids, the 6 owed, exactly 10); 3 the real Look on the real kit under Lune at
+  30 / 60 / 144 fps with Config's N and textures: prewarm 2 → two plays create nothing, snapshot look / missing keys /
+  instances, ends on the first frame past Done, everything back in the pool; reduce motion / low quality → SpikeRows
+  fallback, nothing built; 4 route table + −3..+3 frames around PredictionTimeout at 30 / 60 / 144; 5 pathAt (curves,
+  drag); 6 wiring pins. Updated pins for the new argument: LateReceivePredict row 2, ReceiveRecoil row 15,
+  PracticeImpact row 3; Config.spec exempts `Anim.Fx.Looks.*` / `Anim.Fx.Kit.Textures.*` (strings / signed values
+  that are the export verbatim, checked by the sha row).
+- **Mutants** (`.cache/t271i2-mut.py`, 6/6 killed, sources restored): m1 route without the timeout → 4; m2 fallen-back
+  echo → skip → 4; m3 one N value in Config → 1; m4 `Kit.Textures.star = ""` → 2; m5 trail gate dropped → 6; m6 pathAt
+  from 0 not t0 → 5.
+- **Checks:** `lune run tools/check_all` → **PASS** (stylua, selene, compile_gate, luau-lsp analyze, rojo build, test_all
+  4238 = the plain count). Fixed on the way: SpikeFx's own `TouchImpact` type needed `path` (analyze); the 5 test
+  failures above (Config.spec ×2, three wiring pins).
+- **Hash:** 80b02373, **measured** (`tools/default_hash`, inputs 2b0f977c8c25): Config changed only in cosmetic
+  `Anim.Fx` keys.
+- **Studio (owed, lane A):** a spike (own perfect, own good, remote side30) plays the Look: FxStage `snapshot` shows
+  look "Spike" with `missingTextures` = the 6 library keys and no surprising `skipped`; the echo of an own spike
+  draws no second burst; no plain trail behind a Look spike; Reduce Motion (when T-257 lands) / quality ≤ 4 → today's
+  rows + trail. Then the 1:1 property / parity checks (README §5) once the library sheets are uploaded. **Next (C):**
+  T-271 item 4 (`tools/fx_schema`), then the order line.

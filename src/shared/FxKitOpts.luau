@@ -11,6 +11,16 @@
 --     dropped, "" is kept (the kit then skips that layer and lists it in missingTextures).
 --   * canonical(v): README §5's canonical text of a Look's N (the 1:1 code check: sha256(canonical(N)) = the
 --     handoff's n_sha256). Same output as the skill's Python, by the README's definition.
+--   * route(kind, visible, stage, pending, now, timeout) (T-271 item 2): which effect a published touch
+--     (ContactFeedback.Impact) gets: "play" = kit.play(Looks/Spike) (README §5: a spike, every grade), "skip" = the
+--     Look already drew this touch (the echo of our own predicted spike), "rows" = today's rows (every other kind, a
+--     culled tier, or the echo of a predict that fell back: the rows then play the graded echo as before). `pending`
+--     = what our last predicted spike did ({ at = its local time, look = the Look drew it }), honoured for `timeout`
+--     seconds (Config.Ball.PredictionTimeout: a prediction the server never answered leaves no stale skip).
+--   * pathAt(traj) (T-271 item 2): ctx.pathAt for kit.play: the touch's launched path (the trajectory the ball is
+--     drawn from) at t seconds after its contact; nil traj = nil (the kit's straight line along the velocity).
+
+local Trajectory = require("./Trajectory")
 
 local FxKitOpts = {}
 
@@ -49,6 +59,37 @@ function FxKitOpts.textures(map: { [string]: any }?): { [string]: string }
 		end
 	end
 	return out
+end
+
+export type Pending = { at: number, look: boolean }
+export type Route = "play" | "skip" | "rows"
+
+function FxKitOpts.route(
+	kind: string,
+	visible: boolean,
+	stage: string,
+	pending: Pending?,
+	now: number,
+	timeout: number
+): Route
+	if kind ~= "Spike" or not visible then
+		return "rows"
+	end
+	if stage == "echo" and pending ~= nil and now - pending.at <= timeout then
+		return if pending.look then "skip" else "rows"
+	end
+	return "play"
+end
+
+function FxKitOpts.pathAt(traj: Trajectory.Trajectory?): ((t: number) -> Vector3)?
+	if traj == nil then
+		return nil
+	end
+	local path: Trajectory.Trajectory = traj
+	local t0 = path.t0
+	return function(t: number): Vector3
+		return Trajectory.positionAt(path, t0 + t)
+	end
 end
 
 function FxKitOpts.canonical(v: any): string

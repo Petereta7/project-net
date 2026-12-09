@@ -49,6 +49,10 @@ local function isPoseData(path: string): boolean
 		-- T-258 part C slice 3: the take-off swirl's layer name and Sheets.Layout key (SpikeFxModel.spec row 20 checks them)
 		or path == "Anim.Fx.Takeoff.Layer"
 		or path == "Anim.Fx.Takeoff.Sheet"
+		-- T-271 item 2: a Look's N block (texture keys, palette names, signed offsets) and the kit's texture ids are the
+		-- skill's export verbatim; FxKitSpike.spec rows 1-2 check them (the 1:1 sha row)
+		or string.sub(path, 1, 14) == "Anim.Fx.Looks."
+		or string.sub(path, 1, 21) == "Anim.Fx.Kit.Textures."
 end
 
 return function(test)

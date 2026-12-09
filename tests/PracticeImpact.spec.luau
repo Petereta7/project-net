@@ -157,7 +157,7 @@ return function(test)
 		expect.truthy(
 			string.find(
 				pt,
-				'publish(\n\t\t\ts.stage,\n\t\t\timpact or s.kind,\n\t\t\tpos,\n\t\t\tvOut,\n\t\t\tFeedbackMath.blockGrade(kind, s.grade, stuff),\n\t\t\t"own",\n\t\t\ts.layers\n\t\t)',
+				'publish(\n\t\t\ts.stage,\n\t\t\timpact or s.kind,\n\t\t\tpos,\n\t\t\tvOut,\n\t\t\tFeedbackMath.blockGrade(kind, s.grade, stuff),\n\t\t\t"own",\n\t\t\ts.layers,\n\t\t\tnil,\n\t\t\tpath\n\t\t)', -- T-271 item 2: + the drawn path
 				1,
 				true
 			) ~= nil,
