@@ -925,6 +925,37 @@ return function(test)
 		)
 	end)
 
+	test(
+		"T-268 T3: a dig 0.01 s before the landing, arriving at a 0.24 s one-way delay, is still live and accepted",
+		function()
+			local old, landTime = receive(0, 0)
+			local t = landTime - 0.01
+			local arrival = t + 0.24 -- inside MaxRewind 0.25
+			expect.truthy(
+				not BallSim.landingFinal(landTime, arrival),
+				"the landing is not final when the dig arrives"
+			)
+			expect.near(TouchMath.rewindTime(t, arrival), t, 1e-9, "within MaxRewind, not clamped")
+			expect.equal(TouchMath.touchWindowReason(t, old.t0, landTime, old.t0), nil, "accepted")
+			-- any arrival a rewind can still honour (t >= arrival - MaxRewind, t < landTime) is before the landing is final
+			for _, delay in { 0.05, 0.15, 0.2, 0.249 } do
+				expect.truthy(
+					not BallSim.landingFinal(landTime, landTime - 1e-3 + delay),
+					`delay {delay}: not final while a rewind can still reach before the landing`
+				)
+			end
+			expect.truthy(
+				BallSim.landingFinal(landTime, landTime + Config.Net.MaxRewind),
+				"final at landTime + MaxRewind"
+			)
+			-- mutant: the old R-003 grace 0.15 has already landed the ball (the audit's no_ball at ~0.25 s ping)
+			expect.truthy(
+				BallSim.landingFinal(landTime, arrival, 0.15),
+				"mutant (grace 0.15): final before the dig arrives"
+			)
+		end
+	)
+
 	test("R-003: touch window rejects t at/after landing and stale trajectories", function()
 		expect.equal(TouchMath.touchWindowReason(10, 9, 10, 9), "no_ball", "t == landTime")
 		expect.equal(TouchMath.touchWindowReason(10.05, 9, 10, 9), "no_ball", "t after landTime")

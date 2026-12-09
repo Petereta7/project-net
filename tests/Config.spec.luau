@@ -168,6 +168,13 @@ return function(test)
 		expect.truthy(Config.Net.LandingGrace <= Config.Net.MaxRewind, "LandingGrace <= MaxRewind")
 	end)
 
+	test(
+		"T-268 T3: the landing grace equals the rewind window (a last-instant dig at the full rewind still lands)",
+		function()
+			expect.equal(Config.Net.LandingGrace, Config.Net.MaxRewind, "LandingGrace == MaxRewind")
+		end
+	)
+
 	test("multipliers are in (0, 3]", function()
 		local count = 0
 		walk(Config, "", function(path, key, value)

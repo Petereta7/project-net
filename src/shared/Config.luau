@@ -1059,7 +1059,7 @@ local Config = {
 		LateGraceStep = 1 / 240, -- T-133, s: the server's scan step back through [t - Receive.LateGrace, t] for a late receive (< 2 x HitSweepTime: the sweeps overlap)
 		RootTrustDistance = 14, -- T-057: 14 for the SPIKED jump (was 12; A-035 8 -> 12). T-019 TUNE, studs: a spiker's reported root may be this far from every server history sample
 		AirborneHeightMargin = 0.5, -- T-019 TUNE, studs: a reported root this far above standing height counts as airborne
-		LandingGrace = 0.15, -- R-003 TUNE, seconds the server waits after a planned landing before the rally ends (<= MaxRewind)
+		LandingGrace = 0.25, -- T-268 T3 (PUBLISHED_ONLY_AUDIT, B 9 Dec): = MaxRewind, so a dig rewound to just before the landing still lands at a 0.25 s one-way delay (was 0.15 R-003 TUNE: a last-instant dig above ~0.15 s was no_ball). Seconds the server waits after a planned landing before the rally ends
 		-- R-064 (A-055): the client's own root stream, Net.RootReport { clientTime, root } (HistoryStamp).
 		RootReportRate = 60, -- R-064 (2:40 PM human: matches the server's 60 Hz Heartbeat), reports / s the client sends at most (plus take-off / touchdown edges)
 		RootReportRateMargin = 1.25, -- R-064, the server accepts up to RootReportRate x this per 1 s window (the edges, jitter)

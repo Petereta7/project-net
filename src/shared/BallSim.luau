@@ -70,9 +70,10 @@ end
 
 -- R-003: has the landing planned at `landTime` become final at server time `now`? The ball is drawn resting at
 -- landTime as before, but the rally only ends Config.Net.LandingGrace later, so a lag-compensated touch whose rewound
--- time is before landTime can still arrive and win.
-function BallSim.landingFinal(landTime: number, now: number): boolean
-	return now >= landTime + Config.Net.LandingGrace
+-- time is before landTime can still arrive and win. T-268 T3: LandingGrace = MaxRewind (a touch is rewound at most
+-- that far, so any request that can still be accepted arrives inside the grace). `grace` overrides it (rows / mutants).
+function BallSim.landingFinal(landTime: number, now: number, grace: number?): boolean
+	return now >= landTime + (grace or Config.Net.LandingGrace)
 end
 
 function BallSim.plan(traj: Trajectory): Plan

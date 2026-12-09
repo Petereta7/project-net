@@ -37,7 +37,7 @@ local PLAYER_KEYS: { [string]: number } = {
 	["Net.HitSweepTime"] = 1 / 60,
 	["Net.LateGraceStep"] = 1 / 240, -- T-133
 	["Net.HitTolerance"] = 1,
-	["Net.LandingGrace"] = 0.15,
+	["Net.LandingGrace"] = 0.25, -- T-268 T3 (= MaxRewind; was 0.15)
 	["Net.MaxRewind"] = 0.25,
 	["Net.MaxRootStep"] = 6,
 	["Net.OwnRetouchGuard"] = 0.15,

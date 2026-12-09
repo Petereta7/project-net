@@ -4545,3 +4545,17 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Owed:** lane A / human real-client check: hold each key, and spike / set / receive should be full in 0.45 s.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (305 s, full plan 344 specs; default hash 80b02373 -> 80b02373). WARN: TASKS header 54.0 KB. CI: on push.
 - **Studio:** none (lane B).
+
+### T-268 lane B item T3 — DONE (Coder B)
+- **Fix (audit T3, P1):** `Config.Net.LandingGrace` 0.15 → **0.25** (= `Net.MaxRewind`). A dig rewound to just before the planned landing
+  now stays live up to the full rewind window, so it is no longer `no_ball` at ~0.15–0.25 s one-way delay. `BallSim.landingFinal(landTime, now, grace?)`
+  takes an optional grace (rows / mutants only; every caller passes none and reads Config as before).
+- **Rows:** `TouchMath.spec` "T-268 T3": a dig at landTime − 0.01 arriving 0.24 s later is not final, not clamped and accepted; delays 0.05 / 0.15 /
+  0.2 / 0.249 are not final; final at landTime + MaxRewind; **mutant** grace 0.15 → final before the dig arrives (killed in-row). `Config.spec`:
+  LandingGrace == MaxRewind (the old 0.15 fails it). `BotLimits.spec` T-116 pin of the player-side key re-pointed 0.15 → 0.25 (the key is player-side net
+  timing; bots don't read it).
+- **Hash:** default hash **80b02373 unchanged** (measured: `default_hash` → 80b02373 on the changed inputs; MatchSim has no lag, so the landing
+  ends the rally at its planned time). Record refreshed (`--record`, new input key / manifest). No 60 × set sweep: no play change.
+- **Client side:** no client reads LandingGrace; the client's landing bounce waiting the same grace is **F1 (lane C)**, not touched here.
+- **Owed:** A's item 0 re-check (a last-instant dig at lag 0.2 / 0.25: no `no_ball`). No Studio here.
+- **Checks:** `lune run tools/check_all` PASS (full: 345 / 345 specs, 4103 tests; WARN TASKS header size, Architect's). Next in B: **T2** (net / tape / antenna grace).

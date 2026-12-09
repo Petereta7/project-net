@@ -1,13 +1,13 @@
 # T-160 item 1 (O2): the recorded default hash (tests/DefaultHash). Written by `lune run tools/default_hash --record`;
 # update it in the commit that moves the default hash. check_all compares it with the sim cache's current answer.
 hash 80b02373
-sha 5ef3a2fe
+sha e3968241
 phases 1
-key 986d180c08deaa244535380c5922f16fc4bcbfbd2089689d55436bf2dd0cf14e
+key c539cc445ca2ee5cdea2c3b747046f0b9a9d9256cdb186c62dbcaef124de8235
 f rokit.toml a260ff1a527f7507d35789f040f93d87c1784fb56c3444d4b2ad504ccaa113ee
 f src/shared/AttackProbe.luau 46117ee26772190017d41815b98466b6d878f06f872623bab96d8c4abe657bae
 f src/shared/AttackValue.luau 01dd865229ee26dff8ab5c43cd7b602ef394600f0fa9ba90805f7602317983da
-f src/shared/BallSim.luau 06cb2bf79e3a2f3f066beed90c26ba12e4e51468109180e39dc0db42247d6916
+f src/shared/BallSim.luau 857709217381ca6adf423fbae981c7b134486ecc91fb742b46606db82e0c8ed6
 f src/shared/BlockResolve.luau f01843e2ed0d5286be55501f4677d938552a5220fcc1d73bc09f0dadeeb23745
 f src/shared/BotBrain.luau b635c59e8e9bcbefcb53582e1c833fd73348e2131a60b69d89df1e7d864e8852
 f src/shared/BotDriver.luau b4f6d6e426ae85626d30f28016baac59b74a95ba25aec049b77f97f7675c0dcc
@@ -15,7 +15,7 @@ f src/shared/BotLimits.luau e956c6d2986b9c20056f54649b3866f229f1caeb8e0783f7614e
 f src/shared/BotServe.luau a39232e7a462164e9a1cf9fb902e7e1b62e003a8d97405fba9ea15282641b974
 f src/shared/BotTeam.luau 05970f7bc51cf0f467924b4122be6f940aa8b194d160e8d49548cb1727306906
 f src/shared/BotViewOf.luau 34c3317a96c3b30984a980fc2edaf76fadd885f36df8dabb7308080642ee28aa
-f src/shared/Config.luau 98f9208c55f9de8fe6bdab4b6763dac6bcad3cc532ad5ec9dfe4d3ce5c7495cf
+f src/shared/Config.luau c68a3cf7be946327aae82ce30ac599188739373afb77cc254c436e821d40cf91
 f src/shared/Court.luau e5bb94f1f780a690d01ebe6786d51464b0f2512a7edc9041271da361b576cbb6
 f src/shared/DiveMath.luau c51d849bb8ad8214e030cd8438137a5714bed3c0514373dc7437c96145ea4a57
 f src/shared/FreezeClock.luau b2403d0179496923c0395f3345bf38c4d32492a32870c8df21cf1c749629951e
