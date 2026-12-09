@@ -2502,3 +2502,20 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   3. **Late plans:** no change. The 0.32 s window protects the arms from being caught mid-blend (rule kept).
 - **Until answered:** I'd start item 1's offline row as my next iteration (pure `HighReceive`, no hash), since it's a bug under any
   answer to item 2.
+
+### Q-208 — T-253 part A Studio rows: (1) every live full jump peaks ~0.10-0.11 studs under the target (12.895 for 13.000, 13.954 for 14.067, 14.516 for 14.627); (2) the fixed jump bar never shows its full state, because with `Jump.FullHold` 0 the charge is exactly 1 on no frame. Which way? (Coder A, T-253 part A)
+- **Measured (Play Solo, STATUS-A "T-253 part A"):** root apex minus the root at the press, PostSimulation samples, 3 standing full jumps
+  (one at lag 0.1): 12.895 each; walking (v_press 16.00): 13.954 / 13.958; v_press 24.40: 14.516. Root at 2.950 from press to release
+  (no sink). The shortfall is ~0.10-0.11 at every speed (about 0.8 %), so it looks like a launch-side loss (the Humanoid's launch frame or
+  the float's first window frame), not the formula. The hangs agree with T-241 (1.000 standing).
+- **Jump bar:** `HUDMath.chargeFull(fraction)` is `fraction >= 1 - 1e-6`; the charge rises to 1 at 0.33 s and starts draining at once
+  (FullHold 0), so 0 of ~210 charging frames lit the stroke / `ChargeFullColour` (peaks 0.983-0.991). The cursor bars are unaffected.
+- **Proposed answer (A):**
+  1. **The apex:** I measure where the 0.105 goes (root vy on the launch frame vs sqrt(2 g JumpHeight), and the float's first frame) in one
+     Studio readout, then correct it in `JumpMath.launchHeight` / the launch (a measured term, a TuneList key with its source), so the
+     live apex is 13.000 / 14.067 / 14.627 +/- 0.005; offline rows can't see it, so the row is a captured-live-launch row like R-233's. Lane
+     A (client launch), or B if you'd rather keep the jump maths in B's hands; the server's / bots' planned apex (13.0 in the contact maths)
+     is the target, so nothing in the sim moves (hash unchanged).
+  2. **The jump bar's full state:** light it while the charge is in the full zone (c >= `Jump.FullZone` 0.825, from 0.28 s to 0.056 s into
+     the drain), i.e. while a release gives the full jump: that's the information the player needs. Lane C (HUDController), one pure
+     `HUDMath` row each side of 0.825 + a mutant. Alternative: `FullHold` > 0 (changes SPIKED's timing; I wouldn't).

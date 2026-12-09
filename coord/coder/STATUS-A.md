@@ -10311,3 +10311,58 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none (the probe isn't in this commit). **Hash:** unchanged (825e222e). **Checks:** no code in this commit.
 - **Next (A):** Q-207 item 1's offline row + fix (pure `HighReceive`, client pose only), unless the Architect answers otherwise. Then the
   parked Studio rows; the T-258 Studio strip after C's part C lands.
+
+### T-253 part A + T-254 A look + T-246 bar check — Studio rows: fill / drain / cancel / lockouts / slowdown / recharge / cursor bars PASS; live full-jump apex ~0.10-0.11 short of target, and the jump bar's full state never lights -> Q-208 (Coder A)
+- **Pick:** A's order (3:3x PM line): "the T-244 / T-246 / T-249 Studio checks ... the T-253 / T-254 / T-255 part A Studio checks once B / C
+  land them". T-253 B (drain, cancel, press-speed bonus, slowdown, jump lockout) and C (V 60/s, dive lockout) and T-254 are in code
+  (claim c95ade9). Q-207 item 1's offline row (named as next last iteration) waits one iteration: the owed Studio rows came first (rule 7).
+- **Set-up:** Play Solo, code = c95ade9 (CharacterController / HUDController / JumpMath source lengths in Studio = disk: 44,745 / 16,181 /
+  21,858; one `FxMath`). Input lock ON (read back true before each driving call), driven by InputInject / `MoveTo` only, ShiftLock off
+  except the shift-lock bar row. Samples: `PostSimulation` (heights, speeds) and `RenderStepped` (GUI), `os.clock`.
+- **T-246 / T-253 item 1 (the jump bar):** held 0.80 s standing: the fixed jump bar up from the first frame (0.03 s), 0.26 / 0.57 / 0.87 /
+  0.98 at 0.12 / 0.22 / 0.32 / 0.37 s (fill 0.33 s), then drains 0.82 / 0.64 / 0.45 / 0.23 at 0.41 / 0.46 / 0.51 / 0.57 s, hidden at
+  0.60 s (0.33 + 0.25 + the press frame) with **rise 0.000** and `[NET] Jump cancelled: the charge drained to empty` once per cancel
+  (3 cancels, 3 lines). Held 0.36 s: bar hidden the frame after release (0.37 s), the jump happens. **PASS.**
+- **Heights (target = 7 + 6 + v_press / 15, full zone):**
+  | jump | v_press | target | live rise (root apex - root at press) | diff | hang (release -> back at y0) |
+  |---|---|---|---|---|---|
+  | standing full (hold 0.34) x3, one at lag 0.1 | 0.00 | 13.000 | **12.895 / 12.895 / 12.895** | -0.105 | ~1.00 |
+  | walking full | 16.00 | 14.067 | **13.954 / 13.958** | -0.113 / -0.109 | 1.067 |
+  | full at 24.4 (see note) | 24.40 | 14.627 | **14.516** | -0.111 | 1.084 |
+  | standing tap (0.02 s) | 0 | 7 + 6.667 c | 7.607 | (c ~0.09) | 0.767 |
+  The root is at 2.950 at the press, the release and through the charge (no sink), HipHeight 2.000. **The apex is ~0.10-0.11 studs
+  (0.8 %) under the target on every full jump, standing to 24.4.** The hangs agree with T-241's knots (1.000 standing, ~1.06 / ~1.09 at
+  bonus 1.07 / 1.63 on the 1.000 -> 1.100 line). -> **Q-208** item 1 (human measurements are exact targets).
+  Note: `MoveTo` leaves `Humanoid.MoveDirection` 0 under the lock, so CharacterController's sprint gate (`moving`) never opens from the
+  harness; the 24.4 row ran with the server's `Movement.WalkSpeed` override 24.4 (TuneDebug, read back 24.4 on the client, reset after:
+  16). The height reads only the press speed, so it is the same formula; the sprint flag itself isn't exercised here.
+- **Slowdown (T-253 item 3):** horizontal speed while charging a walking jump 16.0 / 14.2 / 11.1 / 8.6 / 6.8 / 5.3 / 4.6 at 0.02 / 0.05 /
+  0.12 / 0.18 / 0.25 / 0.32 / 0.35 s (0.94^(60 t) from the press frame: 16 x 0.94^20 = 4.65 at 0.35); at 24.4: 24.4 -> 12.3 at 0.20 s
+  (formula 12.4). `Humanoid.WalkSpeed` follows the same curve (5.3 / 5.3). **PASS.**
+- **Jump lockout (item 4):** a tap jump, then a press at +0.92 s after its release (grounded): bar never up, rise 0.02 (nothing);
+  a press at +1.10 s: bar up, rise 8.26. A cancelled 0.7 s hold then an immediate press: jumps (rise 8.25): a cancel doesn't lock. At lag
+  0.1 a full jump pressed again 1.02 s after the release jumped, and the server refused nothing (no refusal line). **PASS.**
+- **Dive lockout (T-253 C, 2 s):** dive presses at 0 / 1.50 / 2.10 s: the 0 and 2.10 presses dive (server `Dive start by ...` once each,
+  peak speed 117.0 / 117.8 studs/s in a single PostSimulation sample), the 1.50 press does nothing on either side. **PASS.**
+- **V recharge (T-253 C, 60/s):** after 4 full jumps stamina 69; holding Recharge: 69 / 75 / 82 / 88 / 95 / 100 at 0 / 0.12 / 0.23 / 0.33 /
+  0.45 / 0.57 s = **58-60 /s** (0 -> 100 in ~1.67 s). **PASS.**
+- **T-254 cursor bars:** Set (F, R) and Receive (RMB stance + LMB; LMB alone on the ground has no receive charge, as designed): the bar's
+  bottom edge 26 px above the mouse point (pos 738,257 vs mouse 738,283 = `HUD.CursorBarOffset`), fill green rgb(30,225,0) -> red
+  (255,0,0) through 0.12 / 0.41 / 0.70 / 0.85 / 1.00 at 0.09 / 0.25 / 0.42 / 0.50 / 0.59 s (set 0.57-ish; receive full at 0.58 = its
+  ChargeTime 0.57), the white stroke at full, **hidden the frame after release** (0.75 / 0.83 s, no linger). Capture: `coord/coder/
+  captures/t254-set-bar-full.jpg` (the set bar full red above the crosshair). **Not separable in MCP:** the mouse reads the viewport centre
+  (738,283 of 1477x566) in both shift-lock modes and `MouseBehavior` stays Default under the T-107 lock, so "at the crosshair in shift lock"
+  and "at the cursor with a free mouse" give the same pixels here: **the real-client look (shift lock on / off, cursor moved) is owed to the
+  human** (REAL-CLIENT INPUT CHECK rule). The 30 fps strip: not taken (MCP stills only; the per-frame numbers above stand in).
+- **The jump bar's full state (T-254 item 5 / T-027):** `FullOutline` enabled on **0 of ~210** charging frames across 5 full holds, and the
+  fill never turns `ChargeFullColour`: `HUDMath.chargeFull` is `>= 1 - 1e-6`, and with `Jump.FullHold` 0 the charge is exactly 1 only at
+  one instant (0.33 s), which no frame lands on (seen peaks 0.983-0.991). The jump is still full height for 0.056 s (c >= FullZone 0.825).
+  The cursor bars do light (their charges hold at 1). -> **Q-208** item 2.
+- **Owed / not done here:** the 2-player rows (another player's jump height and lockout; MCP runs Play Solo only) -> the human / a
+  Clients-and-Servers session; the sprint flag path (above); the T-254 real-client look; T-255 part A (dive poses etc., not built yet).
+- **Console:** the known `rbxassetid://203785492` / DataStore lines; one `RootReport ... fell back to the server root after 6 bad reports`
+  right after my harness teleported the root to the dive lane (harness-made, not play). No errors.
+- **End state:** inputs released, ShiftLock back on, `IncomingReplicationLag` 0 on both sides (read back), `Movement.WalkSpeed` override
+  reset (16), input lock OFF (read back false), Play stopped. Nothing edited or saved in Studio.
+- **Code:** none. **Hash:** unchanged (825e222e). **Checks:** no code in this commit.
+- **Next (A):** Q-207 item 1's offline row + fix (pure `HighReceive`, client pose only); Q-208 when answered.
