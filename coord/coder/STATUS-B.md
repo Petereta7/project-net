@@ -4468,3 +4468,31 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **T-253 part B left:** item 5's report counts (plans changed, full-charge share, timing misses, the block-out table) vs 1cb2ec23.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (260 s, after a first run caught the AnimSource union parse; 276
   passed + 3774 cached + 3 pending = 4053). WARNs: the default-hash notice (measured above), TASKS header 45.6 KB (Architect).
+
+### T-260 — BLOCKED on Q-210 (built at flag 0; the flag-1 sweep fails both declared margins) (Coder B)
+- **Built (flag `Bot.ReceiveAtSweet` BUILT at 0). Default hash measured on this tree: `lune run tools/default_hash` -> **825e222e** (inputs 9804346392db), unchanged.**
+  - `BotBrain.receiveSweet(root, facing)`: the platform's sweet point from `Config.Bot.ReceiveSweet = { fwd 1.811, up −0.294 }`,
+    the ReceiveContact pose's forearm-mid (ArmReach.platformPoint, T062 rig, feet planted) printed by the new
+    `lune run tools/receive_sweet` (A: please confirm against A-249's live forearm numbers).
+  - `BotBrain.receiveWindowEnd`: the last INTERCEPT_STEP sample from the intercept's `t` whose ball the root's box still holds
+    (`receiveHolds` at `Bot.ReceiveBoxMargin`, the intercept's own test), minus one step; stops at the floor / first exit.
+  - `BotBrain.receivePressT`: the step scan (ties → earlier) plus a golden-section refine, clamped to `[tFrom, tTo]`.
+  - `BotBrain.receivePressAt`: flag 0 = `t − 0.05 + jitter` (bit for bit); flag 1 = the sweet press + jitter clamped to the
+    window. `receiveTask` uses it, and with the flag on aims the pass from the press point. Root choice unchanged (item 1).
+  - TuneList entry; `Config.spec`'s non-negative row exempts the signed `Bot.ReceiveSweet.up`.
+- **Rows:** new `tests/ReceiveSweet.spec` (6): the FK key; receivePressT on steep / 30° / 10° × 30 / 70 / 120 × scan 1/30,
+  1/60, 1/144 within 1/240 s of the analytic nearest point; entry-nearest → tFrom, leaves early → tTo; receiveWindowEnd on a
+  real box; receivePressAt flag 0 / 1; end to end at 30 / 60 / 144 (one press per ball, ball in the box at the press, nearer
+  the platform than at entry).
+- **Mutants (by hand, restored, no diff): 3 / 3 killed:** receivePressT → `return tFrom` (rows 2, 3, 5, 6); receiveWindowEnd
+  without `− step` (row 4); receivePressAt ignoring the flag (row 5).
+- **Sweep (declared in T-260; 60 × set, seeds 8500–8559, same tree, flag 0 825e222e vs flag 1 6bc1e559; `tools/t260_report`,
+  `sim_sweep --phases 1 --against`):**
+  - contact above the root: median 3.95 → **3.67** (p10 3.73 → 2.11, p90 4.28 → 4.05): barely lower.
+  - pass error to the setter target: +0.495, CI [+0.452, **+0.538**] vs margin ≤ +0.25 → **FAIL**.
+  - side-out 68.3 → 73.3, **+5.1 pts [2.9, 7.2]** vs ± 3 → **FAIL**. Rally length 7.90 → 6.70 touches; attacks −15.4 % (N4 warn);
+    backup saves 99 → 0.
+  - Flag stays 0. Diagnosis and the proposed fix (choose the flag-1 root for the sweet press, which changes spec item 1) in **Q-210**.
+- **Studio:** none (lane B); A's A-249 re-measure waits for the flag.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (190 s; a first run caught Config.spec's non-negative row on
+  `ReceiveSweet.up`, fixed: 273 passed + 3794 cached + 3 pending = 4070). WARNs: default hash (measured above), TASKS header 46.7 KB.

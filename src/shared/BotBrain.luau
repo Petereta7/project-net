@@ -1366,6 +1366,27 @@ local function aimNoise(w: World, deg: number): number
 	return BotBrain.range(w.rng, -deg, deg) * (1 - difficulty(w))
 end
 
+-- The receive press for an intercept in the box at `t` (BotBrain.receiveIntercept's sample) by a root at `root` facing
+-- `facing`; `jitter` = the frame noise (0 at difficulty 1). Bot.ReceiveAtSweet 0 (or no box root: the old exact point):
+-- t - 0.05 + jitter, a buffered press whose touch is the box entry. T-260 (A-262) 1: the ball centre's nearest moment
+-- to the platform's sweet point inside the same box window (receiveWindowEnd at Bot.ReceiveBoxMargin, receivePressT),
+-- + jitter, clamped to that window: the ball is in the box at the press, so the touch is at the press (one press per
+-- ball: the task carries one pressAt, the driver clears it when it fires).
+function BotBrain.receivePressAt(
+	traj: Trajectory.Trajectory?,
+	t: number,
+	root: Vector3?,
+	facing: Vector3,
+	jitter: number
+): number
+	if root == nil or traj == nil or Tune.get("Bot.ReceiveAtSweet") < 0.5 then
+		return t - 0.05 + jitter
+	end
+	local tTo = BotBrain.receiveWindowEnd(traj, root, facing, t, Tune.get("Bot.ReceiveBoxMargin"))
+	local at = BotBrain.receivePressT(traj, root, facing, t, tTo, BotBrain.receiveSweet(root, facing))
+	return math.clamp(at + jitter, t, tTo)
+end
+
 -- A receive at ball contact `p` (time `t`) passed toward `target`. `root` (R-063 fix 1) = where the root stands (the
 -- box-aware intercept's root); nil = under the ball (the old exact point).
 local function receiveTask(
@@ -1378,7 +1399,14 @@ local function receiveTask(
 	root: Vector3?
 ): Task
 	local dir = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(b.side)
-	local d = flatDist(target, p)
+	-- T-260: the pass is aimed from where the touch happens (the sweet press's ball, Bot.ReceiveAtSweet 1; the box entry
+	-- `p` at 0). The facing (the box) stays the entry's: the window was found for that box. No rng draw here.
+	local pp = p
+	if root and Tune.get("Bot.ReceiveAtSweet") >= 0.5 then
+		pp = Trajectory.positionAt(w.traj, BotBrain.receivePressAt(w.traj, t, root, dir, 0))
+	end
+	local aimDir = TouchMath.flatUnit(flat(target) - flat(pp)) or dir
+	local d = flatDist(target, pp)
 	local pitch, charge = pitchFor(
 		d,
 		Tune.get("Receive.ShortDistance"),
@@ -1386,14 +1414,14 @@ local function receiveTask(
 		Tune.get("Receive.DistanceAtZeroCharge")
 	)
 	pitch = math.clamp(pitch + aimNoise(w, 3), 0, 90)
-	local aim = TouchMath.rotateYaw(BotBrain.pitched(dir, pitch), aimNoise(w, 3))
+	local aim = TouchMath.rotateYaw(BotBrain.pitched(aimDir, pitch), aimNoise(w, 3))
 	return {
 		kind = kind,
 		goal = Vector3.new((root or p).X, BotBrain.STANDING_Y, (root or p).Z),
 		goalAt = t - 0.1,
 		facing = dir,
 		pressKind = "Receive",
-		pressAt = t - 0.05 + noise(w),
+		pressAt = BotBrain.receivePressAt(w.traj, t, root, dir, noise(w)),
 		aim = aim,
 		charge = charge,
 		stanceFrom = t - BotBrain.STANCE_LEAD,
@@ -1573,6 +1601,100 @@ function BotBrain.receiveIntercept(
 		end
 	end
 	return fallback
+end
+
+-- T-260 (A-262): the receive platform's sweet point (Bot.ReceiveSweet: the forearm-mid in the root frame, from the
+-- ReceiveContact pose's FK, tools/receive_sweet) for a root at `root` (any Y: the planner's roots stand at STANDING_Y)
+-- facing `facing` (flat).
+function BotBrain.receiveSweet(root: Vector3, facing: Vector3): Vector3
+	local f = TouchMath.flatUnit(facing) or Vector3.xAxis
+	local s = Config.Bot.ReceiveSweet
+	return Vector3.new(root.X, BotBrain.STANDING_Y, root.Z) + f * s.fwd + Vector3.yAxis * s.up
+end
+
+-- T-260: the end of the receive box window that starts at `tFrom` (the intercept's in-box sample): the last
+-- INTERCEPT_STEP sample from `tFrom` on whose ball centre the box of `root` facing `facing` still holds with `margin`
+-- (BotBrain.receiveHolds, the intercept's own test), minus one INTERCEPT_STEP (never before `tFrom`). The scan stops at
+-- the first sample out of the box (the window is the one the ball is in at `tFrom`), at the floor contact or after
+-- `maxSpan` s (default 2).
+function BotBrain.receiveWindowEnd(
+	traj: Trajectory.Trajectory,
+	root: Vector3,
+	facing: Vector3,
+	tFrom: number,
+	margin: number,
+	maxSpan: number?
+): number
+	local step = BotBrain.INTERCEPT_STEP
+	local floorY = BallSim.floorContactY()
+	local last = tFrom
+	local n = math.floor((maxSpan or 2) / step + 0.5)
+	for i = 1, n do
+		local t = tFrom + i * step
+		local p = Trajectory.positionAt(traj, t)
+		if p.Y < floorY or not BotBrain.receiveHolds(p, root, facing, margin) then
+			break
+		end
+		last = t
+	end
+	return math.max(tFrom, last - step)
+end
+
+-- T-260 (A-262): the press time in [tFrom, tTo] (the receive box window of `root` facing `facing`) whose ball centre is
+-- nearest `sweet` (BotBrain.receiveSweet): the INTERCEPT_STEP scan (ties → the earlier sample), then a golden-section
+-- refine on the bracket one step either side of the best sample, clamped to the window (well inside 1/240 s of the
+-- nearest point; the distance along one ball arc is unimodal over two steps). `root` / `facing` are the window's (the
+-- caller's box); only `sweet` is measured here.
+function BotBrain.receivePressT(
+	traj: Trajectory.Trajectory,
+	_root: Vector3,
+	_facing: Vector3,
+	tFrom: number,
+	tTo: number,
+	sweet: Vector3
+): number
+	if tTo <= tFrom then
+		return tFrom
+	end
+	local function d2(t: number): number
+		local p = Trajectory.positionAt(traj, t)
+		local dx, dy, dz = p.X - sweet.X, p.Y - sweet.Y, p.Z - sweet.Z
+		return dx * dx + dy * dy + dz * dz
+	end
+	local step = BotBrain.INTERCEPT_STEP
+	local best, bestD = tFrom, d2(tFrom)
+	local n = math.ceil((tTo - tFrom) / step - 1e-9)
+	for i = 1, n do
+		local t = math.min(tFrom + i * step, tTo)
+		local d = d2(t)
+		if d < bestD - 1e-12 then
+			best, bestD = t, d
+		end
+	end
+	local lo, hi = math.max(tFrom, best - step), math.min(tTo, best + step)
+	local phi = (math.sqrt(5) - 1) / 2
+	local a, b = hi - phi * (hi - lo), lo + phi * (hi - lo)
+	local da, db = d2(a), d2(b)
+	for _ = 1, 40 do
+		if hi - lo < 1e-6 then
+			break
+		end
+		if da <= db then
+			hi, b, db = b, a, da
+			a = hi - phi * (hi - lo)
+			da = d2(a)
+		else
+			lo, a, da = a, b, db
+			b = lo + phi * (hi - lo)
+			db = d2(b)
+		end
+	end
+	local t = (lo + hi) / 2
+	-- the refine never moves off a sample it can't beat (a tie keeps the earlier sample)
+	if d2(t) < bestD - 1e-12 then
+		return t
+	end
+	return best
 end
 
 -- T-082 (found in Studio): a set never travels less than Set.ShortDistance, so a setter close to the net aiming at a

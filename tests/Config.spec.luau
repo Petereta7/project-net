@@ -120,6 +120,8 @@ return function(test)
 				or path == "Anim.HeldLand.Knee"
 				-- T-242: the 45° set knot's lift is a signed pitch offset (< 0 = flatter than the look)
 				or path == "Set.LiftMid"
+				-- T-260: the receive platform's sweet point is a signed offset in the root frame (up < 0 = below the root)
+				or path == "Bot.ReceiveSweet.up"
 				-- T-083: formation spots are signed side-relative coordinates (r < 0 = the team's left)
 				or string.sub(path, 1, 15) == "Bot.Formations."
 				-- T-132: the auto-position spots' r is signed the same way (fractions of the half width)

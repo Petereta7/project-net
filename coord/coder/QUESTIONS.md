@@ -2531,3 +2531,31 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
 - **Proposed answer:** keep this. If the human wants every air move at walk speed (W too), it's one line (`return walkSpeed` when airborne),
   but that slows every running spike approach in the air and moves B's bot carry plans (Q for the human, not me).
 - **Until answered:** the sideways-only cap.
+
+### Q-210 — T-260's flag-1 sweep fails both declared margins (side-out +5.1 pts, CI [2.9, 7.2] vs ± 3; pass error +0.495, CI upper +0.538 vs + 0.25), and the contact only drops 3.95 → 3.67 above the root. Spec item 1 keeps the entry's root, so the window is mostly a short clip of the box's top. Let the flag-1 root be chosen for the sweet press? (Coder B, T-260)
+- **Data** (60 × set, seeds 8500–8559, flag 0 = 825e222e vs flag 1 = 6bc1e559, same tree; `tools/t260_report`, `sim_sweep --against`):
+  - receive contact above the root: median **3.95 → 3.67** (p10 3.73 → 2.11, p90 4.28 → 4.05; n 4110 → 3647). Most presses
+    stay within ~0.3 of the top face: with the root picked for the earliest makeable sample, the ball goes through the
+    box's top-front corner, and the window ends (last in-box sample − one step) long before the ball reaches the platform height.
+  - pass error to the setter target (median): all 2.515 → 3.010, **+0.495 [+0.452, +0.538]**; serve passes +0.386
+    [+0.370, +0.413]; digs +1.155 [−0.001, +1.289]. Declared margin: CI upper ≤ +0.25 → **FAIL**.
+  - side-out 68.3 → 73.3, **+5.1 pts [2.9, 7.2]** → **FAIL** (± 3); first-ball side-out +8.0 [5.4, 10.5]; dig −2.9
+    [−4.7, −1.1]; kill +9.3 [7.2, 11.5]; pass quality 0.803 → 0.754.
+  - N4 warning: attacks 6082 → 5148 (**−15.4 %**); touches / rally 7.90 → 6.70; points Out 252 → 317; receive backup
+    presses 1350 → 898, backup saves 99 → 0. Likely (not yet measured per touch): the late press removes the backup's second chance (the first press is at
+    the window's end, so a miss has no time left) and the worse pass costs attacks.
+  - A first build that aimed the pass from the entry point instead of the press point was worse (side-out +9.5,
+    pass quality −0.080); the committed build aims from the press point.
+- **What I committed:** the pure helpers (`receivePressT`, `receiveWindowEnd`, `receiveSweet`, `receivePressAt`), the
+  `Bot.ReceiveSweet` FK key (fwd 1.811, up −0.294, `tools/receive_sweet`), the flag `Bot.ReceiveAtSweet` **BUILT at 0**
+  (default hash 825e222e unchanged), `tests/ReceiveSweet.spec` (6 rows) and `tools/t260_report`.
+- **Proposed answer:** (a) with the flag on, `receiveIntercept` picks the root for the press, not the entry: for each
+  makeable sample `t`, the root that puts the ball's centre at `t` on the sweet point (ball − R · sweet, flat, the same
+  facing rule and front bias, the box must hold at `t` with the margin), and the press at `t` itself (the ball is in the
+  box there by construction; the entry is earlier, so no rule a human lacks). The contact then lands at ~ −0.3 above the
+  root by construction, and the window has the time from the entry to `t` for the backup. Same rows plus a "contact ≤ 1.0
+  above the sweet height on ≥ 80 % of planned receives" row, then the same sweep and margins.
+  (b) keep the entry root but press at `min(receivePressT, entry + Δ)` with a Tune Δ: cheaper, but it can't reach the
+  platform on the short windows, so it would not pass A-249's surface bar.
+  I'd build (a). It changes spec item 1, so it's your call.
+- **Until answered:** flag stays 0; I move to T-259 part B / the next B task.
