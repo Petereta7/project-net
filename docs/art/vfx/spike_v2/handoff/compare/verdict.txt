@@ -1,0 +1,22 @@
+net_compare: spike, view own, f0 = frame 6 of each cut
+  A = work/spike2/film16/N12_own.mp4 (contact 2.500 s, given)
+  B = work/spike2/film17/N13_own.mp4 (contact 1.550 s, given)
+VERDICT: N13 wins (the measured differences below).
+The two differences that decided it:
+  1. N13 is more layered (4 of 4 tonal layers vs 2: dark ink / rim, colour body, light body, white-hot core)
+  2. N13 has more impact (its peak takes 10.1% of the frame vs 9.5%)
+Against the winner: N12 (kept) has more dark ink / rim to read on the bright court (9% vs 6% of the effect)
+Gates (no intensity limits set (size, ball cover and duration are reported, not failed)):
+  N12 (kept): every gate passes (reported, no limit set: ball cover, duration, size)
+      ball cover (reported): the effect covers the ball's core 100% for 7 frames from 0.150 s (reported; a limit only with --limits ball)
+      duration (reported): 0.10s spike: visible 0.417 s round the contact (whole frame 0.417 s, incl. any trail); the sheet starts from 0.30 s (reported, not a limit)
+      size (reported): 0.10s spike (own): bbox long side 9.95 x the ball = 18.65 studs or more (it reaches the measuring zone's edge); the sheet starts from 3.3-5.5 studs (a starting point, not a cap; reported, not a limit)
+  N13: every gate passes (reported, no limit set: ball cover, duration, size)
+      ball cover (reported): the effect covers the ball's core 100% for 7 frames from 0.150 s (reported; a limit only with --limits ball)
+      duration (reported): 0.10s spike: visible 0.500 s round the contact (whole frame 0.500 s, incl. any trail); the sheet starts from 0.30 s (reported, not a limit)
+      size (reported): 0.10s spike (own): bbox long side 11.14 x the ball = 20.89 studs or more (it reaches the measuring zone's edge); the sheet starts from 3.3-5.5 studs (a starting point, not a cap; reported, not a limit)
+(Times in the gate lines are seconds into the aligned cut; f0 is where the header says.)
+Measured, not judged: a number can fail a take; only the number and the look together pass one.
+LOOK: work/spike2/compare/N12_vs_N13_own\contact_sheet.jpg
+      work/spike2/compare/N12_vs_N13_own\side_by_side.mp4
+      work/spike2/compare/N12_vs_N13_own (verdict.json, a_net.json, b_net.json, qa_compare.jpg)

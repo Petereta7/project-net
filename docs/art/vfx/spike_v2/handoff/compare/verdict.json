@@ -1,0 +1,161 @@
+{
+ "tool": "net_compare",
+ "kind": "spike",
+ "view": "own",
+ "labels": [
+  "N12 (kept)",
+  "N13"
+ ],
+ "sources": {
+  "a": "work/spike2/film16/N12_own.mp4",
+  "b": "work/spike2/film17/N13_own.mp4",
+  "ref": null
+ },
+ "limits": {},
+ "contact": {
+  "a": {
+   "t": 2.5,
+   "how": "given",
+   "confidence": 1.0,
+   "length": 4.967
+  },
+  "b": {
+   "t": 1.55,
+   "how": "given",
+   "confidence": 1.0,
+   "length": 4.183
+  }
+ },
+ "window": {
+  "pre_frames": 6,
+  "post_frames": 30,
+  "fps": 60,
+  "beats": [
+   -2,
+   0,
+   1,
+   2,
+   4,
+   6,
+   9,
+   12,
+   18,
+   24
+  ]
+ },
+ "measures": {
+  "a": {
+   "fails": [],
+   "warns": [],
+   "skips": [],
+   "info": [
+    "ball",
+    "duration",
+    "size"
+   ],
+   "msgs": {
+    "ball": [
+     "the effect covers the ball's core 100% for 7 frames from 0.150 s (reported; a limit only with --limits ball)"
+    ],
+    "duration": [
+     "0.10s spike: visible 0.417 s round the contact (whole frame 0.417 s, incl. any trail); the sheet starts from 0.30 s (reported, not a limit)"
+    ],
+    "size": [
+     "0.10s spike (own): bbox long side 9.95 x the ball = 18.65 studs or more (it reaches the measuring zone's edge); the sheet starts from 3.3-5.5 studs (a starting point, not a cap; reported, not a limit)"
+    ]
+   },
+   "aim": null,
+   "layers": 2,
+   "layer_names": [
+    "dark ink / rim",
+    "colour body"
+   ],
+   "white_core": 0.001,
+   "size_studs": 18.65,
+   "ball_cover": 1.0,
+   "flash": 0.07902,
+   "visible_s": 0.417,
+   "size_x_ball": 9.95,
+   "size_off": null,
+   "time_to_peak": 0.24,
+   "light_body": 0.033,
+   "dark_rim": 0.093,
+   "sat": 0.32,
+   "peak_area": 0.09459
+  },
+  "b": {
+   "fails": [],
+   "warns": [],
+   "skips": [],
+   "info": [
+    "ball",
+    "duration",
+    "size"
+   ],
+   "msgs": {
+    "ball": [
+     "the effect covers the ball's core 100% for 7 frames from 0.150 s (reported; a limit only with --limits ball)"
+    ],
+    "duration": [
+     "0.10s spike: visible 0.500 s round the contact (whole frame 0.500 s, incl. any trail); the sheet starts from 0.30 s (reported, not a limit)"
+    ],
+    "size": [
+     "0.10s spike (own): bbox long side 11.14 x the ball = 20.89 studs or more (it reaches the measuring zone's edge); the sheet starts from 3.3-5.5 studs (a starting point, not a cap; reported, not a limit)"
+    ]
+   },
+   "aim": null,
+   "layers": 4,
+   "layer_names": [
+    "dark ink / rim",
+    "colour body",
+    "light body",
+    "white-hot core"
+   ],
+   "white_core": 0.01,
+   "size_studs": 20.89,
+   "ball_cover": 1.0,
+   "flash": 0.0813,
+   "visible_s": 0.5,
+   "size_x_ball": 11.14,
+   "size_off": null,
+   "time_to_peak": 0.17,
+   "light_body": 0.052,
+   "dark_rim": 0.058,
+   "sat": 0.33,
+   "peak_area": 0.10089
+  },
+  "ref": null
+ },
+ "verdict": {
+  "winner": "B",
+  "winner_label": "N13",
+  "close": false,
+  "score": -0.811,
+  "why": "the measured differences below",
+  "differences": [
+   "N13 is more layered (4 of 4 tonal layers vs 2: dark ink / rim, colour body, light body, white-hot core)",
+   "N13 has more impact (its peak takes 10.1% of the frame vs 9.5%)"
+  ],
+  "all_differences": [
+   "N13 is more layered (4 of 4 tonal layers vs 2: dark ink / rim, colour body, light body, white-hot core)",
+   "N12 (kept) has more dark ink / rim to read on the bright court (9% vs 6% of the effect)",
+   "N13 has more impact (its peak takes 10.1% of the frame vs 9.5%)"
+  ],
+  "failures": {
+   "N12 (kept)": [],
+   "N13": []
+  },
+  "reference_scored": false,
+  "limits": {}
+ },
+ "files": {
+  "sheet": "contact_sheet.jpg",
+  "qa_compare": "qa_compare.jpg",
+  "a_net": "a_net.json",
+  "b_net": "b_net.json",
+  "a_aligned": "a_aligned.mp4",
+  "b_aligned": "b_aligned.mp4",
+  "video": "side_by_side.mp4",
+  "video_slow": "side_by_side_slow.mp4"
+ }
+}

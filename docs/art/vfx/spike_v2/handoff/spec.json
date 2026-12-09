@@ -1,0 +1,4547 @@
+{
+ "spec_version": 1,
+ "tool": "net_export.py",
+ "date": "2026-12-09",
+ "touch": "spike",
+ "tiers": [
+  "perfect"
+ ],
+ "status": "new",
+ "summary": "a white-hot crack that blooms forward along the ball: an aimed pink star, thorny rings, a shock cone and a forward swirl all square to the hit, a painted beam ribbon with a glowing head that leads the ball, ink thrown back behind it; every part reads from every angle",
+ "human_words": "2026-12-09 01:41: 'This one (N13) is the keeper.' Rules the same night: 01:22 'make it a rule that the effects are always squared with the direction the ball is hit in and the angles are perfect i shouldnt have had to tell you it was off'; 01:30 'make it anothe rule all parts of the vfx should be visible from all angles'. Brief 2026-12-08: maximum effort, beam ribbon, thorny rings, ink, a white-hot first frame.",
+ "interview": {
+  "size": "max",
+  "ball": "dont_care",
+  "energy": "aggressive",
+  "reference": "clip",
+  "others": "same"
+ },
+ "limits": {},
+ "cost": {
+  "advisory": true,
+  "particles_own": 94,
+  "grid_sheets": 8,
+  "beam_layers": 54,
+  "lingering_layers": 0,
+  "phone_target": {
+   "particles": 12,
+   "grid_sheets": 2,
+   "cpu_ms_p95": 0.3
+  },
+  "note": "reported, not capped: measure in Studio with PerfProbe on a phone or the device emulator"
+ },
+ "ball_studs": 1.875,
+ "fps": 60,
+ "config_source": "not read (key names from the 2026-12-09 snapshot: pass --config .../src/shared/Config.luau)",
+ "row_table": "Spike",
+ "palette": "Spike",
+ "layers": [
+  {
+   "name": "ImpactCore",
+   "type": "core",
+   "type_means": "a white-hot core flash (every viewer by default; flash-gated: 3 a second, under 20 % of the screen)",
+   "what": "white-hot core on f0: a Neon sphere on the stage, white f0-f1, gone by f3 (flash-gated)",
+   "texture": {
+    "key": "CoreFlash",
+    "file": null,
+    "new": false,
+    "layout": null,
+    "mode": null,
+    "origin": null,
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0,
+      2.76
+     ],
+     [
+      1,
+      2.76
+     ]
+    ],
+    "peak_studs": 2.76,
+    "peak_x_ball": 1.472,
+    "keys_x_ball": [
+     [
+      0,
+      1.472
+     ],
+     [
+      1,
+      1.472
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.0,
+    "lifetime_s": [
+     0.05,
+     0.05
+    ],
+    "ends_s": 0.05,
+    "emit_frame": 0.0,
+    "life_frames": [
+     3.0,
+     3.0
+    ],
+    "end_frame": 3.0,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 1,
+   "colors": [
+    [
+     0.0,
+     "#FFFFFF"
+    ],
+    [
+     1.0,
+     "#FFE0F4"
+    ]
+   ],
+   "colors_on_palette": true,
+   "transparency": null,
+   "zoffset": 0.3,
+   "light_emission": 1,
+   "placement": {},
+   "own": {
+    "shown": true,
+    "peak_studs": 2.76,
+    "count": 1,
+    "lifetime_s": 0.05,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 2.76,
+    "peak_x_ball": 1.472,
+    "count": 1,
+    "lifetime_s": 0.05,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "ImpactCore",
+    "guessed": false,
+    "group": "Spike"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactCore.Size",
+     "value": [
+      [
+       0,
+       2.76
+      ],
+      [
+       1,
+       2.76
+      ]
+     ],
+     "luau": "{ { 0, 2.76 }, { 1, 2.76 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactCore.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactCore.Color",
+     "value": [
+      [
+       0.0,
+       255,
+       255,
+       255
+      ],
+      [
+       1.0,
+       255,
+       224,
+       244
+      ]
+     ],
+     "luau": "{ { 0, 255, 255, 255 }, { 1, 255, 224, 244 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactCore.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactCore.ZOffset",
+     "value": 0.3,
+     "luau": "0.3",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactCore.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactCore.LightEmission",
+     "value": 1,
+     "luau": "1",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactCore.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactCore.Lifetime",
+     "value": 0.05,
+     "luau": "0.05",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactCore.Lifetime on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.White",
+     "value": true,
+     "luau": "true",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "LensCross",
+   "type": "beam",
+   "type_means": "a beam ribbon (pooled Beams along a path; scripts/luau/net/Ribbon.luau)",
+   "what": "4 camera-facing hairline arms with ink twins; long arm along the ball's screen direction 5->18 studs, pulse x1.6 at 0.03-0.07 s, dies 0.1-0.2 s; head-on the 4 arms go equal (a radial cross, 0.75 x the long arm)",
+   "texture": {
+    "key": null,
+    "file": null,
+    "new": false,
+    "layout": null,
+    "mode": null,
+    "origin": null,
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      5.0
+     ],
+     [
+      0.3,
+      18.0
+     ],
+     [
+      1.0,
+      18.0
+     ]
+    ],
+    "peak_studs": 18.0,
+    "peak_x_ball": 9.6,
+    "keys_x_ball": [
+     [
+      0.0,
+      2.667
+     ],
+     [
+      0.3,
+      9.6
+     ],
+     [
+      1.0,
+      9.6
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.0,
+    "lifetime_s": [
+     0.1,
+     0.2
+    ],
+    "ends_s": 0.2,
+    "emit_frame": 0.0,
+    "life_frames": [
+     6.0,
+     12.0
+    ],
+    "end_frame": 12.0,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 4,
+   "colors": [
+    [
+     0.0,
+     "#FFFFFF"
+    ],
+    [
+     0.3,
+     "#FF5FC8"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": true,
+   "transparency": null,
+   "zoffset": 0.4,
+   "light_emission": 1,
+   "placement": {},
+   "own": {
+    "shown": true,
+    "peak_studs": 18.0,
+    "count": 4,
+    "lifetime_s": 0.2,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 18.0,
+    "peak_x_ball": 9.6,
+    "count": 4,
+    "lifetime_s": 0.2,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "new",
+    "guessed": false,
+    "group": null
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Ribbon.Spike",
+     "value": {
+      "Name": "LensCross",
+      "Texture": "",
+      "Flipbook": "None",
+      "Orientation": "FacingCamera",
+      "Anchor": "Contact",
+      "Along": "None",
+      "Offset": 0,
+      "EmitAt": 0.0,
+      "Lifetime": 0.2,
+      "Count": 4,
+      "Size": [
+       [
+        0.0,
+        5.0
+       ],
+       [
+        0.3,
+        18.0
+       ],
+       [
+        1.0,
+        18.0
+       ]
+      ],
+      "Color": [
+       [
+        0.0,
+        255,
+        255,
+        255
+       ],
+       [
+        0.3,
+        255,
+        95,
+        200
+       ],
+       [
+        1.0,
+        155,
+        77,
+        255
+       ]
+      ],
+      "ZOffset": 0.4,
+      "LightEmission": 1,
+      "LifetimeRange": [
+       0.1,
+       0.2
+      ],
+      "Rotation": [
+       0,
+       0
+      ],
+      "Comp": true
+     },
+     "luau": "{ Name = \"LensCross\", Texture = \"\", Flipbook = \"None\", Orientation = \"FacingCamera\", Anchor = \"Contact\", Along = \"None\", Offset = 0, EmitAt = 0, Lifetime = 0.2, Count = 4, Size = { { 0, 5 }, { 0.3, 18 }, { 1, 18 } }, Color = { { 0, 255, 255, 255 }, { 0.3, 255, 95, 200 }, { 1, 155, 77, 255 } }, ZOffset = 0.4, LightEmission = 1, LifetimeRange = { 0.1, 0.2 }, Rotation = { 0, 0 }, Comp = true }",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW table: no ribbon key exists in Config yet; shape it as scripts/luau/net/Ribbon.luau's spec and add the type"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "ImpactBurst",
+   "type": "flipbook",
+   "type_means": "a flipbook particle (a 1024-squared grid sheet, OneShot or Random)",
+   "what": "the aimed needle star (your spike_star_aimed_13 v2), two drawings rotated +-14 deg apart, 2.7 studs ahead of the contact along the ball's path; RADIAL (random 0-360 rotation) when the hit comes at the camera (screen-direction length < 0.35)",
+   "texture": {
+    "key": "SpikeStar13",
+    "file": null,
+    "new": false,
+    "layout": null,
+    "mode": null,
+    "origin": null,
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      8.62
+     ],
+     [
+      0.15,
+      10.35
+     ],
+     [
+      1.0,
+      12.65
+     ]
+    ],
+    "peak_studs": 12.65,
+    "peak_x_ball": 6.747,
+    "keys_x_ball": [
+     [
+      0.0,
+      4.597
+     ],
+     [
+      0.15,
+      5.52
+     ],
+     [
+      1.0,
+      6.747
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.0,
+    "lifetime_s": [
+     0.22,
+     0.22
+    ],
+    "ends_s": 0.22,
+    "emit_frame": 0.0,
+    "life_frames": [
+     13.2,
+     13.2
+    ],
+    "end_frame": 13.2,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 2,
+   "colors": [
+    [
+     0.0,
+     "#FFFFFF"
+    ],
+    [
+     0.11,
+     "#FF3CAF"
+    ],
+    [
+     0.6,
+     "#9B4DFF"
+    ],
+    [
+     1.0,
+     "#502496"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.55,
+     0.0
+    ],
+    [
+     0.82,
+     0.45
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "zoffset": 0.2,
+   "light_emission": 0.15,
+   "placement": {
+    "offset_studs": 2.7,
+    "orientation": "FacingCamera",
+    "rotation_deg": [
+     -14,
+     14
+    ]
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 12.65,
+    "count": 2,
+    "lifetime_s": 0.22,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 12.65,
+    "peak_x_ball": 6.747,
+    "count": 2,
+    "lifetime_s": 0.22,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "ImpactBurst",
+    "guessed": false,
+    "group": "Spike"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Size",
+     "value": [
+      [
+       0.0,
+       8.62
+      ],
+      [
+       0.15,
+       10.35
+      ],
+      [
+       1.0,
+       12.65
+      ]
+     ],
+     "luau": "{ { 0, 8.62 }, { 0.15, 10.35 }, { 1, 12.65 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Color",
+     "value": [
+      [
+       0.0,
+       255,
+       255,
+       255
+      ],
+      [
+       0.11,
+       255,
+       60,
+       175
+      ],
+      [
+       0.6,
+       155,
+       77,
+       255
+      ],
+      [
+       1.0,
+       80,
+       36,
+       150
+      ]
+     ],
+     "luau": "{ { 0, 255, 255, 255 }, { 0.11, 255, 60, 175 }, { 0.6, 155, 77, 255 }, { 1, 80, 36, 150 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.ZOffset",
+     "value": 0.2,
+     "luau": "0.2",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.LightEmission",
+     "value": 0.15,
+     "luau": "0.15",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Transparency",
+     "value": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.55,
+       0.0
+      ],
+      [
+       0.82,
+       0.45
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ],
+     "luau": "{ { 0, 0 }, { 0.55, 0 }, { 0.82, 0.45 }, { 1, 1 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Transparency on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Lifetime",
+     "value": 0.22,
+     "luau": "0.22",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Lifetime on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Offset",
+     "value": 2.7,
+     "luau": "2.7",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Offset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Rotation",
+     "value": [
+      -14,
+      14
+     ],
+     "luau": "{ -14, 14 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Rotation on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Orientation",
+     "value": "FacingCamera",
+     "luau": "\"FacingCamera\"",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Orientation on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Burst",
+     "value": true,
+     "luau": "true",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Size",
+     "value": 12.65,
+     "luau": "12.65",
+     "current": null,
+     "state": "unverified",
+     "note": "absolute peak studs of the row's main layer"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Life",
+     "value": 0.22,
+     "luau": "0.22",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Remote.Scale",
+     "value": 1,
+     "luau": "1",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Touch.Spike.perfect.ImpactBurst",
+     "value": "SpikeStar13",
+     "luau": "\"SpikeStar13\"",
+     "current": null,
+     "state": "unverified",
+     "note": "which sheet this layer draws on this touch"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "BackStar",
+   "type": "flipbook",
+   "type_means": "a flipbook particle (a 1024-squared grid sheet, OneShot or Random)",
+   "what": "a wider faint star behind the main one, rotated +25 deg, 0.017 s late, 6.3 studs ahead; radial head-on like the main star",
+   "texture": {
+    "key": "SpikeBackStar",
+    "file": "textures/impact_stars_net_2x2.png",
+    "new": true,
+    "layout": "Grid2x2",
+    "mode": "Random",
+    "origin": "library",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      6.9
+     ],
+     [
+      0.25,
+      13.8
+     ],
+     [
+      1.0,
+      14.95
+     ]
+    ],
+    "peak_studs": 14.95,
+    "peak_x_ball": 7.973,
+    "keys_x_ball": [
+     [
+      0.0,
+      3.68
+     ],
+     [
+      0.25,
+      7.36
+     ],
+     [
+      1.0,
+      7.973
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.017,
+    "lifetime_s": [
+     0.2,
+     0.2
+    ],
+    "ends_s": 0.217,
+    "emit_frame": 1.02,
+    "life_frames": [
+     12.0,
+     12.0
+    ],
+    "end_frame": 13.02,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 1,
+   "colors": [
+    [
+     0.0,
+     "#FF5FC8"
+    ],
+    [
+     1.0,
+     "#502496"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": [
+    [
+     0.0,
+     0.62
+    ],
+    [
+     0.35,
+     0.66
+    ],
+    [
+     0.75,
+     0.92
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "zoffset": -0.5,
+   "light_emission": 0.1,
+   "placement": {
+    "offset_studs": 6.3
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 14.95,
+    "count": 1,
+    "lifetime_s": 0.2,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 14.95,
+    "peak_x_ball": 7.973,
+    "count": 1,
+    "lifetime_s": 0.2,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "ImpactBurst",
+    "guessed": true,
+    "group": "Spike"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Size",
+     "value": [
+      [
+       0.0,
+       6.9
+      ],
+      [
+       0.25,
+       13.8
+      ],
+      [
+       1.0,
+       14.95
+      ]
+     ],
+     "luau": "{ { 0, 6.9 }, { 0.25, 13.8 }, { 1, 14.95 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Color",
+     "value": [
+      [
+       0.0,
+       255,
+       95,
+       200
+      ],
+      [
+       1.0,
+       80,
+       36,
+       150
+      ]
+     ],
+     "luau": "{ { 0, 255, 95, 200 }, { 1, 80, 36, 150 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.ZOffset",
+     "value": -0.5,
+     "luau": "-0.5",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.LightEmission",
+     "value": 0.1,
+     "luau": "0.1",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Transparency",
+     "value": [
+      [
+       0.0,
+       0.62
+      ],
+      [
+       0.35,
+       0.66
+      ],
+      [
+       0.75,
+       0.92
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ],
+     "luau": "{ { 0, 0.62 }, { 0.35, 0.66 }, { 0.75, 0.92 }, { 1, 1 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Transparency on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Lifetime",
+     "value": 0.2,
+     "luau": "0.2",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Lifetime on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.Offset",
+     "value": 6.3,
+     "luau": "6.3",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ImpactBurst.Offset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ImpactBurst.EmitAt",
+     "value": 0.017,
+     "luau": "0.017",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Burst",
+     "value": true,
+     "luau": "true",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeBackStar",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload impact_stars_net_2x2.png as an Image (the human / lane A), then the rbxassetid here"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Layout.SpikeBackStar",
+     "value": {
+      "Flipbook": "Grid2x2",
+      "Mode": "Random"
+     },
+     "luau": "{ Flipbook = \"Grid2x2\", Mode = \"Random\" }",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Touch.Spike.perfect.ImpactBurst",
+     "value": "SpikeBackStar",
+     "luau": "\"SpikeBackStar\"",
+     "current": null,
+     "state": "unverified",
+     "note": "which sheet this layer draws on this touch"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Spears",
+   "type": "beam",
+   "type_means": "a beam ribbon (pooled Beams along a path; scripts/luau/net/Ribbon.luau)",
+   "what": "6 code spears in a 7-22 deg cone centred on the ball's out direction d (N13: was 2-18 deg, which shrank to dots end-on), 10-18 studs, with ink twins; snap on f0, detach after f3, travel out thinning",
+   "texture": {
+    "key": null,
+    "file": null,
+    "new": false,
+    "layout": null,
+    "mode": null,
+    "origin": null,
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0,
+      20.7
+     ],
+     [
+      1,
+      20.7
+     ]
+    ],
+    "peak_studs": 20.7,
+    "peak_x_ball": 11.04,
+    "keys_x_ball": [
+     [
+      0,
+      11.04
+     ],
+     [
+      1,
+      11.04
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.0,
+    "lifetime_s": [
+     0.18,
+     0.3
+    ],
+    "ends_s": 0.3,
+    "emit_frame": 0.0,
+    "life_frames": [
+     10.8,
+     18.0
+    ],
+    "end_frame": 18.0,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 6,
+   "colors": [
+    [
+     0.0,
+     "#FFFFFF"
+    ],
+    [
+     0.2,
+     "#FF5FC8"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": true,
+   "transparency": null,
+   "zoffset": 0.1,
+   "light_emission": 0.3,
+   "placement": {},
+   "own": {
+    "shown": true,
+    "peak_studs": 20.7,
+    "count": 6,
+    "lifetime_s": 0.3,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 20.7,
+    "peak_x_ball": 11.04,
+    "count": 6,
+    "lifetime_s": 0.3,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "new",
+    "guessed": false,
+    "group": null
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Ribbon.Spike",
+     "value": {
+      "Name": "Spears",
+      "Texture": "",
+      "Flipbook": "None",
+      "Orientation": "FacingCamera",
+      "Anchor": "Contact",
+      "Along": "None",
+      "Offset": 0,
+      "EmitAt": 0.0,
+      "Lifetime": 0.3,
+      "Count": 6,
+      "Size": [
+       [
+        0,
+        20.7
+       ],
+       [
+        1,
+        20.7
+       ]
+      ],
+      "Color": [
+       [
+        0.0,
+        255,
+        255,
+        255
+       ],
+       [
+        0.2,
+        255,
+        95,
+        200
+       ],
+       [
+        1.0,
+        155,
+        77,
+        255
+       ]
+      ],
+      "ZOffset": 0.1,
+      "LightEmission": 0.3,
+      "LifetimeRange": [
+       0.18,
+       0.3
+      ],
+      "Rotation": [
+       0,
+       0
+      ],
+      "Comp": true
+     },
+     "luau": "{ Name = \"Spears\", Texture = \"\", Flipbook = \"None\", Orientation = \"FacingCamera\", Anchor = \"Contact\", Along = \"None\", Offset = 0, EmitAt = 0, Lifetime = 0.3, Count = 6, Size = { { 0, 20.7 }, { 1, 20.7 } }, Color = { { 0, 255, 255, 255 }, { 0.2, 255, 95, 200 }, { 1, 155, 77, 255 } }, ZOffset = 0.1, LightEmission = 0.3, LifetimeRange = { 0.18, 0.3 }, Rotation = { 0, 0 }, Comp = true }",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW table: no ribbon key exists in Config yet; shape it as scripts/luau/net/Ribbon.luau's spec and add the type"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Ribbon",
+   "type": "beam",
+   "type_means": "a beam ribbon (pooled Beams along a path; scripts/luau/net/Ribbon.luau)",
+   "what": "the beam ribbon (Ribbon v2): Backing ink x1.35, textured Body (your painting P2 spike_beam_strip, second conversion: holes kept, white spine only; one tile per segment, even tiling), untextured Solid spine 0.26, Core 0.07; leads the ball, erodes and cools. Segments 6, Length 0.3, HeadGap 1.9, MaxLag 0.03, LeadTime 0.045, LeadOver 0.10, ErodeTime 0.12, CoolTime 0.12, CoolFloor 0.35; textureSpeed 0.6; release 0.45 s",
+   "texture": {
+    "key": "SpikeBeamStrip",
+    "file": "textures/spike_beam_strip_net_strip.png",
+    "new": true,
+    "layout": "None",
+    "mode": null,
+    "origin": "image-ai",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0,
+      3.56
+     ],
+     [
+      1,
+      3.56
+     ]
+    ],
+    "peak_studs": 3.56,
+    "peak_x_ball": 1.899,
+    "keys_x_ball": [
+     [
+      0,
+      1.899
+     ],
+     [
+      1,
+      1.899
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.0,
+    "lifetime_s": [
+     0.45,
+     0.45
+    ],
+    "ends_s": 0.45,
+    "emit_frame": 0.0,
+    "life_frames": [
+     27.0,
+     27.0
+    ],
+    "end_frame": 27.0,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 1,
+   "colors": [
+    [
+     0.0,
+     "#FFFFFF"
+    ],
+    [
+     0.1,
+     "#FFE0F4"
+    ],
+    [
+     0.35,
+     "#FF5FC8"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": true,
+   "transparency": null,
+   "zoffset": 0,
+   "light_emission": 0.55,
+   "placement": {},
+   "own": {
+    "shown": true,
+    "peak_studs": 3.56,
+    "count": 1,
+    "lifetime_s": 0.45,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 3.56,
+    "peak_x_ball": 1.899,
+    "count": 1,
+    "lifetime_s": 0.45,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "new",
+    "guessed": false,
+    "group": null
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Ribbon.Spike",
+     "value": {
+      "Name": "Ribbon",
+      "Texture": "SpikeBeamStrip",
+      "Flipbook": "None",
+      "Orientation": "FacingCamera",
+      "Anchor": "Contact",
+      "Along": "None",
+      "Offset": 0,
+      "EmitAt": 0.0,
+      "Lifetime": 0.45,
+      "Count": 1,
+      "Size": [
+       [
+        0,
+        3.56
+       ],
+       [
+        1,
+        3.56
+       ]
+      ],
+      "Color": [
+       [
+        0.0,
+        255,
+        255,
+        255
+       ],
+       [
+        0.1,
+        255,
+        224,
+        244
+       ],
+       [
+        0.35,
+        255,
+        95,
+        200
+       ],
+       [
+        1.0,
+        155,
+        77,
+        255
+       ]
+      ],
+      "ZOffset": 0,
+      "LightEmission": 0.55,
+      "Rotation": [
+       0,
+       0
+      ],
+      "Comp": true
+     },
+     "luau": "{ Name = \"Ribbon\", Texture = \"SpikeBeamStrip\", Flipbook = \"None\", Orientation = \"FacingCamera\", Anchor = \"Contact\", Along = \"None\", Offset = 0, EmitAt = 0, Lifetime = 0.45, Count = 1, Size = { { 0, 3.56 }, { 1, 3.56 } }, Color = { { 0, 255, 255, 255 }, { 0.1, 255, 224, 244 }, { 0.35, 255, 95, 200 }, { 1, 155, 77, 255 } }, ZOffset = 0, LightEmission = 0.55, Rotation = { 0, 0 }, Comp = true }",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW table: no ribbon key exists in Config yet; shape it as scripts/luau/net/Ribbon.luau's spec and add the type"
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeBeamStrip",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload spike_beam_strip_net_strip.png as an Image (the human / lane A), then the rbxassetid here"
+    }
+   ],
+   "notes": "N10-N13 wear the P2 painting (spike_beam_strip.png, converted to spike_beam_strip_net_strip.png). N9 tried a different tile length per segment and got hard square joins: keep one tile per segment."
+  },
+  {
+   "name": "CoolStreaks",
+   "type": "sparks",
+   "type_means": "sparks: small streaks on a single image (VelocityParallel)",
+   "what": "3 short cool-blue streaks along the path at 0.03 s, VelocityParallel",
+   "texture": {
+    "key": "SpikeCoolStreak",
+    "file": "textures/wind_streaks_up_net_2x2.png",
+    "new": true,
+    "layout": "Grid2x2",
+    "mode": "Random",
+    "origin": "library",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      1.49
+     ],
+     [
+      1.0,
+      0.69
+     ]
+    ],
+    "peak_studs": 1.49,
+    "peak_x_ball": 0.795,
+    "keys_x_ball": [
+     [
+      0.0,
+      0.795
+     ],
+     [
+      1.0,
+      0.368
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.017,
+    "lifetime_s": [
+     0.16,
+     0.26
+    ],
+    "ends_s": 0.277,
+    "emit_frame": 1.02,
+    "life_frames": [
+     9.6,
+     15.6
+    ],
+    "end_frame": 16.62,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 3,
+   "colors": [
+    [
+     0.0,
+     "#FFFFFF"
+    ],
+    [
+     1.0,
+     "#96CDFF"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": null,
+   "zoffset": 0.05,
+   "light_emission": 0.4,
+   "placement": {
+    "orientation": "VelocityParallel"
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 1.49,
+    "count": 3,
+    "lifetime_s": 0.26,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 1.49,
+    "peak_x_ball": 0.795,
+    "count": 3,
+    "lifetime_s": 0.26,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "Sparks",
+    "guessed": true,
+    "group": "Spike"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Size",
+     "value": [
+      [
+       0.0,
+       1.49
+      ],
+      [
+       1.0,
+       0.69
+      ]
+     ],
+     "luau": "{ { 0, 1.49 }, { 1, 0.69 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Color",
+     "value": [
+      [
+       0.0,
+       255,
+       255,
+       255
+      ],
+      [
+       1.0,
+       150,
+       205,
+       255
+      ]
+     ],
+     "luau": "{ { 0, 255, 255, 255 }, { 1, 150, 205, 255 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.ZOffset",
+     "value": 0.05,
+     "luau": "0.05",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.LightEmission",
+     "value": 0.4,
+     "luau": "0.4",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.LifetimeRange",
+     "value": [
+      0.16,
+      0.26
+     ],
+     "luau": "{ 0.16, 0.26 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.LifetimeRange on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Orientation",
+     "value": "VelocityParallel",
+     "luau": "\"VelocityParallel\"",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Orientation on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.EmitAt",
+     "value": 0.017,
+     "luau": "0.017",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Sparks",
+     "value": 3,
+     "luau": "3",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Remote.Sparks",
+     "value": 3,
+     "luau": "3",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeCoolStreak",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload wind_streaks_up_net_2x2.png as an Image (the human / lane A), then the rbxassetid here"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Layout.SpikeCoolStreak",
+     "value": {
+      "Flipbook": "Grid2x2",
+      "Mode": "Random"
+     },
+     "luau": "{ Flipbook = \"Grid2x2\", Mode = \"Random\" }",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Touch.Spike.perfect.Sparks",
+     "value": "SpikeCoolStreak",
+     "luau": "\"SpikeCoolStreak\"",
+     "current": null,
+     "state": "unverified",
+     "note": "which sheet this layer draws on this touch"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "ThornRing",
+   "type": "ring",
+   "type_means": "a ring (flipbook or single image, usually VelocityPerpendicular)",
+   "what": "two thorny shock rings SQUARE to the ball's path (axis = d exactly; N2-N10 had them yawed 35 deg), 3*FWD and 5*FWD studs ahead (FWD 1.8), RotSpeed +-60",
+   "texture": {
+    "key": "SpikeThornRing",
+    "file": "textures/shock_rings_net_2x2.png",
+    "new": true,
+    "layout": "Grid2x2",
+    "mode": "Random",
+    "origin": "library",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      6.44
+     ],
+     [
+      0.35,
+      15.52
+     ],
+     [
+      1.0,
+      17.25
+     ]
+    ],
+    "peak_studs": 17.25,
+    "peak_x_ball": 9.2,
+    "keys_x_ball": [
+     [
+      0.0,
+      3.435
+     ],
+     [
+      0.35,
+      8.277
+     ],
+     [
+      1.0,
+      9.2
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.017,
+    "lifetime_s": [
+     0.26,
+     0.3
+    ],
+    "ends_s": 0.317,
+    "emit_frame": 1.02,
+    "life_frames": [
+     15.6,
+     18.0
+    ],
+    "end_frame": 19.02,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 2,
+   "colors": [
+    [
+     0.0,
+     "#FFFFFF"
+    ],
+    [
+     0.11,
+     "#FF3CAF"
+    ],
+    [
+     0.6,
+     "#9B4DFF"
+    ],
+    [
+     1.0,
+     "#502496"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": null,
+   "zoffset": 0.05,
+   "light_emission": 0.2,
+   "placement": {
+    "offset_studs": [
+     3.5,
+     5.8
+    ],
+    "orientation": "VelocityPerpendicular"
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 17.25,
+    "count": 2,
+    "lifetime_s": 0.3,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 17.25,
+    "peak_x_ball": 9.2,
+    "count": 2,
+    "lifetime_s": 0.3,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "ShockRing",
+    "guessed": true,
+    "group": "Spike"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ShockRing.Size",
+     "value": [
+      [
+       0.0,
+       6.44
+      ],
+      [
+       0.35,
+       15.52
+      ],
+      [
+       1.0,
+       17.25
+      ]
+     ],
+     "luau": "{ { 0, 6.44 }, { 0.35, 15.52 }, { 1, 17.25 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ShockRing.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ShockRing.Color",
+     "value": [
+      [
+       0.0,
+       255,
+       255,
+       255
+      ],
+      [
+       0.11,
+       255,
+       60,
+       175
+      ],
+      [
+       0.6,
+       155,
+       77,
+       255
+      ],
+      [
+       1.0,
+       80,
+       36,
+       150
+      ]
+     ],
+     "luau": "{ { 0, 255, 255, 255 }, { 0.11, 255, 60, 175 }, { 0.6, 155, 77, 255 }, { 1, 80, 36, 150 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ShockRing.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ShockRing.ZOffset",
+     "value": 0.05,
+     "luau": "0.05",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ShockRing.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ShockRing.LightEmission",
+     "value": 0.2,
+     "luau": "0.2",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ShockRing.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ShockRing.LifetimeRange",
+     "value": [
+      0.26,
+      0.3
+     ],
+     "luau": "{ 0.26, 0.3 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ShockRing.LifetimeRange on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ShockRing.Offset",
+     "value": [
+      3.5,
+      5.8
+     ],
+     "luau": "{ 3.5, 5.8 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ShockRing.Offset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ShockRing.Orientation",
+     "value": "VelocityPerpendicular",
+     "luau": "\"VelocityPerpendicular\"",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.ShockRing.Orientation on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.ShockRing.EmitAt",
+     "value": 0.017,
+     "luau": "0.017",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Ring",
+     "value": true,
+     "luau": "true",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeThornRing",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload shock_rings_net_2x2.png as an Image (the human / lane A), then the rbxassetid here"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Layout.SpikeThornRing",
+     "value": {
+      "Flipbook": "Grid2x2",
+      "Mode": "Random"
+     },
+     "luau": "{ Flipbook = \"Grid2x2\", Mode = \"Random\" }",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Touch.Spike.perfect.ShockRing",
+     "value": "SpikeThornRing",
+     "luau": "\"SpikeThornRing\"",
+     "current": null,
+     "state": "unverified",
+     "note": "which sheet this layer draws on this touch"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "SonicRings",
+   "type": "beam",
+   "type_means": "a beam ribbon (pooled Beams along a path; scripts/luau/net/Ribbon.luau)",
+   "what": "3 thin code rings strung along the path at 0.033 / 0.067 / 0.1 s, each square to the path's tangent there (no yaw); 9 thorns each, raked back along the flight (N13), grow, tear, erode",
+   "texture": {
+    "key": null,
+    "file": null,
+    "new": false,
+    "layout": null,
+    "mode": null,
+    "origin": null,
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0,
+      6.0
+     ],
+     [
+      1,
+      6.0
+     ]
+    ],
+    "peak_studs": 6.0,
+    "peak_x_ball": 3.2,
+    "keys_x_ball": [
+     [
+      0,
+      3.2
+     ],
+     [
+      1,
+      3.2
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.033,
+    "lifetime_s": [
+     0.25,
+     0.25
+    ],
+    "ends_s": 0.283,
+    "emit_frame": 1.98,
+    "life_frames": [
+     15.0,
+     15.0
+    ],
+    "end_frame": 16.98,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 3,
+   "colors": [
+    [
+     0.0,
+     "#FF5FC8"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": true,
+   "transparency": null,
+   "zoffset": 0,
+   "light_emission": 0.3,
+   "placement": {},
+   "own": {
+    "shown": true,
+    "peak_studs": 6.0,
+    "count": 3,
+    "lifetime_s": 0.25,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 6.0,
+    "peak_x_ball": 3.2,
+    "count": 3,
+    "lifetime_s": 0.25,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "new",
+    "guessed": false,
+    "group": null
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Ribbon.Spike",
+     "value": {
+      "Name": "SonicRings",
+      "Texture": "",
+      "Flipbook": "None",
+      "Orientation": "FacingCamera",
+      "Anchor": "Contact",
+      "Along": "None",
+      "Offset": 0,
+      "EmitAt": 0.033,
+      "Lifetime": 0.25,
+      "Count": 3,
+      "Size": [
+       [
+        0,
+        6.0
+       ],
+       [
+        1,
+        6.0
+       ]
+      ],
+      "Color": [
+       [
+        0.0,
+        255,
+        95,
+        200
+       ],
+       [
+        1.0,
+        155,
+        77,
+        255
+       ]
+      ],
+      "ZOffset": 0,
+      "LightEmission": 0.3,
+      "Rotation": [
+       0,
+       0
+      ],
+      "Comp": true
+     },
+     "luau": "{ Name = \"SonicRings\", Texture = \"\", Flipbook = \"None\", Orientation = \"FacingCamera\", Anchor = \"Contact\", Along = \"None\", Offset = 0, EmitAt = 0.033, Lifetime = 0.25, Count = 3, Size = { { 0, 6 }, { 1, 6 } }, Color = { { 0, 255, 95, 200 }, { 1, 155, 77, 255 } }, ZOffset = 0, LightEmission = 0.3, Rotation = { 0, 0 }, Comp = true }",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW table: no ribbon key exists in Config yet; shape it as scripts/luau/net/Ribbon.luau's spec and add the type"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "FloorRing",
+   "type": "ring",
+   "type_means": "a ring (flipbook or single image, usually VelocityPerpendicular)",
+   "what": "a shockwave on the floor under the contact (2 studs back), aimed straight up; carries a crown of standing strokes (FloorCrown) so it reads from a low camera",
+   "texture": {
+    "key": "SpikeFloorShock",
+    "file": "textures/shockwave_net_4x4.png",
+    "new": true,
+    "layout": "Grid4x4",
+    "mode": "OneShot",
+    "origin": "library",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      5.75
+     ],
+     [
+      1.0,
+      14.95
+     ]
+    ],
+    "peak_studs": 14.95,
+    "peak_x_ball": 7.973,
+    "keys_x_ball": [
+     [
+      0.0,
+      3.067
+     ],
+     [
+      1.0,
+      7.973
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.017,
+    "lifetime_s": [
+     0.3,
+     0.3
+    ],
+    "ends_s": 0.317,
+    "emit_frame": 1.02,
+    "life_frames": [
+     18.0,
+     18.0
+    ],
+    "end_frame": 19.02,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 1,
+   "colors": [
+    [
+     0.0,
+     "#FF5FC8"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": true,
+   "transparency": null,
+   "zoffset": 0,
+   "light_emission": 0.1,
+   "placement": {
+    "orientation": "VelocityPerpendicular"
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 14.95,
+    "count": 1,
+    "lifetime_s": 0.3,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 14.95,
+    "peak_x_ball": 7.973,
+    "count": 1,
+    "lifetime_s": 0.3,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "FloorRing",
+    "guessed": false,
+    "group": "Spike"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.FloorRing.Size",
+     "value": [
+      [
+       0.0,
+       5.75
+      ],
+      [
+       1.0,
+       14.95
+      ]
+     ],
+     "luau": "{ { 0, 5.75 }, { 1, 14.95 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.FloorRing.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.FloorRing.Color",
+     "value": [
+      [
+       0.0,
+       255,
+       95,
+       200
+      ],
+      [
+       1.0,
+       155,
+       77,
+       255
+      ]
+     ],
+     "luau": "{ { 0, 255, 95, 200 }, { 1, 155, 77, 255 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.FloorRing.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.FloorRing.ZOffset",
+     "value": 0,
+     "luau": "0",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.FloorRing.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.FloorRing.LightEmission",
+     "value": 0.1,
+     "luau": "0.1",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.FloorRing.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.FloorRing.Lifetime",
+     "value": 0.3,
+     "luau": "0.3",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.FloorRing.Lifetime on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.FloorRing.Orientation",
+     "value": "VelocityPerpendicular",
+     "luau": "\"VelocityPerpendicular\"",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.FloorRing.Orientation on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.FloorRing.EmitAt",
+     "value": 0.017,
+     "luau": "0.017",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Floor",
+     "value": true,
+     "luau": "true",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeFloorShock",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload shockwave_net_4x4.png as an Image (the human / lane A), then the rbxassetid here"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Layout.SpikeFloorShock",
+     "value": {
+      "Flipbook": "Grid4x4",
+      "Mode": "OneShot"
+     },
+     "luau": "{ Flipbook = \"Grid4x4\", Mode = \"OneShot\" }",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Touch.Spike.perfect.FloorRing",
+     "value": "SpikeFloorShock",
+     "luau": "\"SpikeFloorShock\"",
+     "current": null,
+     "state": "unverified",
+     "note": "which sheet this layer draws on this touch"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Sweep",
+   "type": "stroke",
+   "type_means": "a stroke: one drawn line / band / glint quad",
+   "what": "two swirl strokes around d (one Beam per stroke, <=165 deg each), 300 and -260 deg turns, widths 3.4 / 2.4, radius 4.6 / 3.6 (x1.15); N12: square to the hit (was tilted 25 deg up / 20 deg sideways); N13: each spirals FORWARD along d, 4.83 studs a turn, so it has depth from the side",
+   "texture": {
+    "key": "SpikeSweepStroke",
+    "file": "textures/receive_stroke_net_strip.png",
+    "new": true,
+    "layout": "None",
+    "mode": null,
+    "origin": "image-ai",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0,
+      3.4
+     ],
+     [
+      1,
+      3.4
+     ]
+    ],
+    "peak_studs": 3.4,
+    "peak_x_ball": 1.813,
+    "keys_x_ball": [
+     [
+      0,
+      1.813
+     ],
+     [
+      1,
+      1.813
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.017,
+    "lifetime_s": [
+     0.26,
+     0.3
+    ],
+    "ends_s": 0.317,
+    "emit_frame": 1.02,
+    "life_frames": [
+     15.6,
+     18.0
+    ],
+    "end_frame": 19.02,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 2,
+   "colors": [
+    [
+     0.0,
+     "#FF3CAF"
+    ],
+    [
+     0.65,
+     "#9B4DFF"
+    ],
+    [
+     1.0,
+     "#502496"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": null,
+   "zoffset": 0,
+   "light_emission": 0.3,
+   "placement": {},
+   "own": {
+    "shown": true,
+    "peak_studs": 3.4,
+    "count": 2,
+    "lifetime_s": 0.3,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 3.4,
+    "peak_x_ball": 1.813,
+    "count": 2,
+    "lifetime_s": 0.3,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "Glint",
+    "guessed": true,
+    "group": "Touch"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Glint.Size",
+     "value": [
+      [
+       0,
+       3.4
+      ],
+      [
+       1,
+       3.4
+      ]
+     ],
+     "luau": "{ { 0, 3.4 }, { 1, 3.4 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Glint.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Glint.Color",
+     "value": [
+      [
+       0.0,
+       255,
+       60,
+       175
+      ],
+      [
+       0.65,
+       155,
+       77,
+       255
+      ],
+      [
+       1.0,
+       80,
+       36,
+       150
+      ]
+     ],
+     "luau": "{ { 0, 255, 60, 175 }, { 0.65, 155, 77, 255 }, { 1, 80, 36, 150 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Glint.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Glint.ZOffset",
+     "value": 0,
+     "luau": "0",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Glint.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Glint.LightEmission",
+     "value": 0.3,
+     "luau": "0.3",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Glint.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Glint.LifetimeRange",
+     "value": [
+      0.26,
+      0.3
+     ],
+     "luau": "{ 0.26, 0.3 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Glint.LifetimeRange on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Glint.EmitAt",
+     "value": 0.017,
+     "luau": "0.017",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Glints",
+     "value": 2,
+     "luau": "2",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Remote.Glints",
+     "value": 2,
+     "luau": "2",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeSweepStroke",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload receive_stroke_net_strip.png as an Image (the human / lane A), then the rbxassetid here"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Touch.Spike.perfect.Glint",
+     "value": "SpikeSweepStroke",
+     "luau": "\"SpikeSweepStroke\"",
+     "current": null,
+     "state": "unverified",
+     "note": "which sheet this layer draws on this touch"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Droplets",
+   "type": "sparks",
+   "type_means": "sparks: small streaks on a single image (VelocityParallel)",
+   "what": "pink droplets thrown along the ball, 5 at 0.05 s and 4 at 0.1 s",
+   "texture": {
+    "key": "SpikeDroplet",
+    "file": "textures/dots_net_2x2.png",
+    "new": true,
+    "layout": "Grid2x2",
+    "mode": "Random",
+    "origin": "library",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      1.03
+     ],
+     [
+      1.0,
+      0.1
+     ]
+    ],
+    "peak_studs": 1.03,
+    "peak_x_ball": 0.549,
+    "keys_x_ball": [
+     [
+      0.0,
+      0.549
+     ],
+     [
+      1.0,
+      0.053
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.05,
+    "lifetime_s": [
+     0.22,
+     0.38
+    ],
+    "ends_s": 0.43,
+    "emit_frame": 3.0,
+    "life_frames": [
+     13.2,
+     22.8
+    ],
+    "end_frame": 25.8,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 9,
+   "colors": [
+    [
+     0.0,
+     "#FF5FC8"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": true,
+   "transparency": null,
+   "zoffset": 0,
+   "light_emission": 0.3,
+   "placement": {
+    "speed": [
+     11.5,
+     23.0
+    ]
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 1.03,
+    "count": 9,
+    "lifetime_s": 0.38,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 1.03,
+    "peak_x_ball": 0.549,
+    "count": 9,
+    "lifetime_s": 0.38,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "Sparks",
+    "guessed": true,
+    "group": "Spike"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Size",
+     "value": [
+      [
+       0.0,
+       1.03
+      ],
+      [
+       1.0,
+       0.1
+      ]
+     ],
+     "luau": "{ { 0, 1.03 }, { 1, 0.1 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Color",
+     "value": [
+      [
+       0.0,
+       255,
+       95,
+       200
+      ],
+      [
+       1.0,
+       155,
+       77,
+       255
+      ]
+     ],
+     "luau": "{ { 0, 255, 95, 200 }, { 1, 155, 77, 255 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.ZOffset",
+     "value": 0,
+     "luau": "0",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.LightEmission",
+     "value": 0.3,
+     "luau": "0.3",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.LifetimeRange",
+     "value": [
+      0.22,
+      0.38
+     ],
+     "luau": "{ 0.22, 0.38 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.LifetimeRange on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Speed",
+     "value": [
+      11.5,
+      23.0
+     ],
+     "luau": "{ 11.5, 23 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Speed on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.EmitAt",
+     "value": 0.05,
+     "luau": "0.05",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Sparks",
+     "value": 9,
+     "luau": "9",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Remote.Sparks",
+     "value": 9,
+     "luau": "9",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeDroplet",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload dots_net_2x2.png as an Image (the human / lane A), then the rbxassetid here"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Layout.SpikeDroplet",
+     "value": {
+      "Flipbook": "Grid2x2",
+      "Mode": "Random"
+     },
+     "luau": "{ Flipbook = \"Grid2x2\", Mode = \"Random\" }",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Touch.Spike.perfect.Sparks",
+     "value": "SpikeDroplet",
+     "luau": "\"SpikeDroplet\"",
+     "current": null,
+     "state": "unverified",
+     "note": "which sheet this layer draws on this touch"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Ink",
+   "type": "ink",
+   "type_means": "ink: dark alpha-blended flecks behind a hard hit",
+   "what": "dark ink: 7 big tongues (drift 9-16 studs/s, RotSpeed +-90) + 9 flecks thrown back against the ball",
+   "texture": {
+    "key": "InkFlecks",
+    "file": null,
+    "new": false,
+    "layout": null,
+    "mode": null,
+    "origin": null,
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      4.02
+     ],
+     [
+      0.15,
+      6.9
+     ],
+     [
+      1.0,
+      2.88
+     ]
+    ],
+    "peak_studs": 6.9,
+    "peak_x_ball": 3.68,
+    "keys_x_ball": [
+     [
+      0.0,
+      2.144
+     ],
+     [
+      0.15,
+      3.68
+     ],
+     [
+      1.0,
+      1.536
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.0,
+    "lifetime_s": [
+     0.24,
+     0.4
+    ],
+    "ends_s": 0.4,
+    "emit_frame": 0.0,
+    "life_frames": [
+     14.4,
+     24.0
+    ],
+    "end_frame": 24.0,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 16,
+   "colors": [
+    [
+     0.0,
+     "#1F0B18"
+    ],
+    [
+     1.0,
+     "#1F0B18"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.45,
+     0.1
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "zoffset": -0.8,
+   "light_emission": 0,
+   "placement": {
+    "speed": [
+     9,
+     16
+    ]
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 6.9,
+    "count": 16,
+    "lifetime_s": 0.4,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 6.9,
+    "peak_x_ball": 3.68,
+    "count": 16,
+    "lifetime_s": 0.4,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "Ink",
+    "guessed": false,
+    "group": "Touch"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Ink.Size",
+     "value": [
+      [
+       0.0,
+       4.02
+      ],
+      [
+       0.15,
+       6.9
+      ],
+      [
+       1.0,
+       2.88
+      ]
+     ],
+     "luau": "{ { 0, 4.02 }, { 0.15, 6.9 }, { 1, 2.88 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Ink.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Ink.Color",
+     "value": [
+      [
+       0.0,
+       31,
+       11,
+       24
+      ],
+      [
+       1.0,
+       31,
+       11,
+       24
+      ]
+     ],
+     "luau": "{ { 0, 31, 11, 24 }, { 1, 31, 11, 24 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Ink.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Ink.ZOffset",
+     "value": -0.8,
+     "luau": "-0.8",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Ink.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Ink.LightEmission",
+     "value": 0,
+     "luau": "0",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Ink.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Ink.Transparency",
+     "value": [
+      [
+       0.0,
+       0.0
+      ],
+      [
+       0.45,
+       0.1
+      ],
+      [
+       1.0,
+       1.0
+      ]
+     ],
+     "luau": "{ { 0, 0 }, { 0.45, 0.1 }, { 1, 1 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Ink.Transparency on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Ink.LifetimeRange",
+     "value": [
+      0.24,
+      0.4
+     ],
+     "luau": "{ 0.24, 0.4 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Ink.LifetimeRange on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Ink.Speed",
+     "value": [
+      9,
+      16
+     ],
+     "luau": "{ 9, 16 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Touch.Ink.Speed on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Ink",
+     "value": 16,
+     "luau": "16",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Remote.Ink",
+     "value": 16,
+     "luau": "16",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Touch.Spike.perfect.Ink",
+     "value": "InkFlecks",
+     "luau": "\"InkFlecks\"",
+     "current": null,
+     "state": "unverified",
+     "note": "which sheet this layer draws on this touch"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Sparks",
+   "type": "sparks",
+   "type_means": "sparks: small streaks on a single image (VelocityParallel)",
+   "what": "10 hot sparks along the ball, VelocityParallel; end-on they shrink, so Glints fly the same cone",
+   "texture": {
+    "key": "SpikeSparkStreak",
+    "file": "textures/spark_streaks_net_4x4.png",
+    "new": true,
+    "layout": "Grid4x4",
+    "mode": "Random",
+    "origin": "library",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      2.53
+     ],
+     [
+      1.0,
+      0.4
+     ]
+    ],
+    "peak_studs": 2.53,
+    "peak_x_ball": 1.349,
+    "keys_x_ball": [
+     [
+      0.0,
+      1.349
+     ],
+     [
+      1.0,
+      0.213
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.0,
+    "lifetime_s": [
+     0.2,
+     0.5
+    ],
+    "ends_s": 0.5,
+    "emit_frame": 0.0,
+    "life_frames": [
+     12.0,
+     30.0
+    ],
+    "end_frame": 30.0,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 10,
+   "colors": [
+    [
+     0.0,
+     "#FFFFFF"
+    ],
+    [
+     0.3,
+     "#FF5FC8"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": true,
+   "transparency": null,
+   "zoffset": 0.3,
+   "light_emission": 0.5,
+   "placement": {
+    "orientation": "VelocityParallel",
+    "speed": [
+     36.8,
+     82.8
+    ]
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 2.53,
+    "count": 10,
+    "lifetime_s": 0.5,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 2.53,
+    "peak_x_ball": 1.349,
+    "count": 10,
+    "lifetime_s": 0.5,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "Sparks",
+    "guessed": false,
+    "group": "Spike"
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Size",
+     "value": [
+      [
+       0.0,
+       2.53
+      ],
+      [
+       1.0,
+       0.4
+      ]
+     ],
+     "luau": "{ { 0, 2.53 }, { 1, 0.4 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Size on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Color",
+     "value": [
+      [
+       0.0,
+       255,
+       255,
+       255
+      ],
+      [
+       0.3,
+       255,
+       95,
+       200
+      ],
+      [
+       1.0,
+       155,
+       77,
+       255
+      ]
+     ],
+     "luau": "{ { 0, 255, 255, 255 }, { 0.3, 255, 95, 200 }, { 1, 155, 77, 255 } }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Color on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.ZOffset",
+     "value": 0.3,
+     "luau": "0.3",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.ZOffset on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.LightEmission",
+     "value": 0.5,
+     "luau": "0.5",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.LightEmission on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.LifetimeRange",
+     "value": [
+      0.2,
+      0.5
+     ],
+     "luau": "{ 0.2, 0.5 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.LifetimeRange on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Speed",
+     "value": [
+      36.8,
+      82.8
+     ],
+     "luau": "{ 36.8, 82.8 }",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Speed on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Look.Spike.Sparks.Orientation",
+     "value": "VelocityParallel",
+     "luau": "\"VelocityParallel\"",
+     "current": null,
+     "state": "unverified",
+     "note": "replaces Config.Anim.Fx.Layers.Spike.Sparks.Orientation on this touch (FxMath.touchLook)"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Sparks",
+     "value": 10,
+     "luau": "10",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Remote.Sparks",
+     "value": 10,
+     "luau": "10",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeSparkStreak",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload spark_streaks_net_4x4.png as an Image (the human / lane A), then the rbxassetid here"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Layout.SpikeSparkStreak",
+     "value": {
+      "Flipbook": "Grid4x4",
+      "Mode": "Random"
+     },
+     "luau": "{ Flipbook = \"Grid4x4\", Mode = \"Random\" }",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Touch.Spike.perfect.Sparks",
+     "value": "SpikeSparkStreak",
+     "luau": "\"SpikeSparkStreak\"",
+     "current": null,
+     "state": "unverified",
+     "note": "which sheet this layer draws on this touch"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "HeadGlow",
+   "type": "core",
+   "type_means": "a white-hot core flash (every viewer by default; flash-gated: 3 a second, under 20 % of the screen)",
+   "what": "(N13) a camera-facing pink glow riding the ball for 0.3 s (a Neon sphere on the stage): the ribbon's head, so the trail reads end-on from own and head-on from the floor. Fades over its last 9 studs to any camera (flash safety: unfaded it washed 38.8 % of the floor view). On the stage it was an untextured Neon sphere; CoreFlash (the existing core key) is the proposed sprite in game",
+   "texture": {
+    "key": "CoreFlash",
+    "file": null,
+    "new": false,
+    "layout": null,
+    "mode": null,
+    "origin": null,
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0,
+      3.33
+     ],
+     [
+      1,
+      3.33
+     ]
+    ],
+    "peak_studs": 3.33,
+    "peak_x_ball": 1.776,
+    "keys_x_ball": [
+     [
+      0,
+      1.776
+     ],
+     [
+      1,
+      1.776
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.0,
+    "lifetime_s": [
+     0.3,
+     0.3
+    ],
+    "ends_s": 0.3,
+    "emit_frame": 0.0,
+    "life_frames": [
+     18.0,
+     18.0
+    ],
+    "end_frame": 18.0,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 1,
+   "colors": [
+    [
+     0.0,
+     "#FF3CAF"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": [
+    [
+     0.0,
+     0.4
+    ],
+    [
+     0.4,
+     0.4
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "zoffset": 0.1,
+   "light_emission": 1,
+   "placement": {},
+   "own": {
+    "shown": true,
+    "peak_studs": 3.33,
+    "count": 1,
+    "lifetime_s": 0.3,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 3.33,
+    "peak_x_ball": 1.776,
+    "count": 1,
+    "lifetime_s": 0.3,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "new",
+    "guessed": false,
+    "group": null
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Layers.Touch.HeadGlow",
+     "value": {
+      "Name": "HeadGlow",
+      "Texture": "CoreFlash",
+      "Flipbook": "None",
+      "Orientation": "FacingCamera",
+      "Anchor": "Contact",
+      "Along": "None",
+      "Offset": 0,
+      "EmitAt": 0.0,
+      "Lifetime": 0.3,
+      "Count": 1,
+      "Size": [
+       [
+        0,
+        3.33
+       ],
+       [
+        1,
+        3.33
+       ]
+      ],
+      "Color": [
+       [
+        0.0,
+        255,
+        60,
+        175
+       ],
+       [
+        1.0,
+        155,
+        77,
+        255
+       ]
+      ],
+      "ZOffset": 0.1,
+      "LightEmission": 1,
+      "Transparency": [
+       [
+        0.0,
+        0.4
+       ],
+       [
+        0.4,
+        0.4
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ],
+      "Rotation": [
+       0,
+       0
+      ],
+      "Comp": true
+     },
+     "luau": "{ Name = \"HeadGlow\", Texture = \"CoreFlash\", Flipbook = \"None\", Orientation = \"FacingCamera\", Anchor = \"Contact\", Along = \"None\", Offset = 0, EmitAt = 0, Lifetime = 0.3, Count = 1, Size = { { 0, 3.33 }, { 1, 3.33 } }, Color = { { 0, 255, 60, 175 }, { 1, 155, 77, 255 } }, ZOffset = 0.1, LightEmission = 1, Transparency = { { 0, 0.4 }, { 0.4, 0.4 }, { 1, 1 } }, Rotation = { 0, 0 }, Comp = true }",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW layer row (FxMath.Layer) appended to Layers.Touch; it also needs a count key in the row (Config.Feedback.Impact.Rows.Spike.<row>.HeadGlows) and SpikeFxModel.touchView reading it"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.HeadGlows",
+     "value": 1,
+     "luau": "1",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW count key"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Remote.HeadGlows",
+     "value": 1,
+     "luau": "1",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "GlowPuffs",
+   "type": "sparks",
+   "type_means": "sparks: small streaks on a single image (VelocityParallel)",
+   "what": "(N13) 2 glow puffs a frame left on the path from 0.015 s to 0.3 s (none within 10 studs of a camera): the trail's dotted body, camera-facing",
+   "texture": {
+    "key": "SpikeDroplet",
+    "file": "textures/dots_net_2x2.png",
+    "new": true,
+    "layout": "Grid2x2",
+    "mode": "Random",
+    "origin": "library",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      1.95
+     ],
+     [
+      1.0,
+      0.34
+     ]
+    ],
+    "peak_studs": 1.95,
+    "peak_x_ball": 1.04,
+    "keys_x_ball": [
+     [
+      0.0,
+      1.04
+     ],
+     [
+      1.0,
+      0.181
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.017,
+    "lifetime_s": [
+     0.12,
+     0.22
+    ],
+    "ends_s": 0.237,
+    "emit_frame": 1.02,
+    "life_frames": [
+     7.2,
+     13.2
+    ],
+    "end_frame": 14.22,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 34,
+   "colors": [
+    [
+     0.0,
+     "#FF3CAF"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": [
+    [
+     0.0,
+     0.1
+    ],
+    [
+     0.6,
+     0.35
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "zoffset": 0.1,
+   "light_emission": 0.5,
+   "placement": {
+    "orientation": "FacingCamera",
+    "speed": [
+     0,
+     0
+    ]
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 1.95,
+    "count": 34,
+    "lifetime_s": 0.22,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 1.95,
+    "peak_x_ball": 1.04,
+    "count": 34,
+    "lifetime_s": 0.22,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "new",
+    "guessed": false,
+    "group": null
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Layers.Touch.GlowPuffs",
+     "value": {
+      "Name": "GlowPuffs",
+      "Texture": "SpikeDroplet",
+      "Flipbook": "Grid2x2",
+      "Orientation": "FacingCamera",
+      "Anchor": "Contact",
+      "Along": "None",
+      "Offset": 0,
+      "EmitAt": 0.017,
+      "Lifetime": 0.22,
+      "Count": 34,
+      "Size": [
+       [
+        0.0,
+        1.95
+       ],
+       [
+        1.0,
+        0.34
+       ]
+      ],
+      "Color": [
+       [
+        0.0,
+        255,
+        60,
+        175
+       ],
+       [
+        1.0,
+        155,
+        77,
+        255
+       ]
+      ],
+      "ZOffset": 0.1,
+      "LightEmission": 0.5,
+      "Transparency": [
+       [
+        0.0,
+        0.1
+       ],
+       [
+        0.6,
+        0.35
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ],
+      "LifetimeRange": [
+       0.12,
+       0.22
+      ],
+      "Speed": [
+       0,
+       0
+      ],
+      "Rotation": [
+       0,
+       0
+      ],
+      "Comp": true
+     },
+     "luau": "{ Name = \"GlowPuffs\", Texture = \"SpikeDroplet\", Flipbook = \"Grid2x2\", Orientation = \"FacingCamera\", Anchor = \"Contact\", Along = \"None\", Offset = 0, EmitAt = 0.017, Lifetime = 0.22, Count = 34, Size = { { 0, 1.95 }, { 1, 0.34 } }, Color = { { 0, 255, 60, 175 }, { 1, 155, 77, 255 } }, ZOffset = 0.1, LightEmission = 0.5, Transparency = { { 0, 0.1 }, { 0.6, 0.35 }, { 1, 1 } }, LifetimeRange = { 0.12, 0.22 }, Speed = { 0, 0 }, Rotation = { 0, 0 }, Comp = true }",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW layer row (FxMath.Layer) appended to Layers.Touch; it also needs a count key in the row (Config.Feedback.Impact.Rows.Spike.<row>.GlowPuffss) and SpikeFxModel.touchView reading it"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.GlowPuffss",
+     "value": 34,
+     "luau": "34",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW count key"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Remote.GlowPuffss",
+     "value": 34,
+     "luau": "34",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeDroplet",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload dots_net_2x2.png as an Image (the human / lane A), then the rbxassetid here"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Layout.SpikeDroplet",
+     "value": {
+      "Flipbook": "Grid2x2",
+      "Mode": "Random"
+     },
+     "luau": "{ Flipbook = \"Grid2x2\", Mode = \"Random\" }",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "ShockCone",
+   "type": "beam",
+   "type_means": "a beam ribbon (pooled Beams along a path; scripts/luau/net/Ribbon.luau)",
+   "what": "(N13) per thorny ring, 12 shock lines evenly around d, from 1.2 studs behind the ring to 2.2 ahead (x1.15), flaring from 0.4 R to R: spokes from the front, a cone with depth from the side, where the flat ring is a line",
+   "texture": {
+    "key": null,
+    "file": null,
+    "new": false,
+    "layout": null,
+    "mode": null,
+    "origin": null,
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0,
+      15.52
+     ],
+     [
+      1,
+      15.52
+     ]
+    ],
+    "peak_studs": 15.52,
+    "peak_x_ball": 8.277,
+    "keys_x_ball": [
+     [
+      0,
+      8.277
+     ],
+     [
+      1,
+      8.277
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.017,
+    "lifetime_s": [
+     0.26,
+     0.3
+    ],
+    "ends_s": 0.317,
+    "emit_frame": 1.02,
+    "life_frames": [
+     15.6,
+     18.0
+    ],
+    "end_frame": 19.02,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 24,
+   "colors": [
+    [
+     0.0,
+     "#FF3CAF"
+    ],
+    [
+     0.6,
+     "#9B4DFF"
+    ],
+    [
+     1.0,
+     "#502496"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": null,
+   "zoffset": 0,
+   "light_emission": 0.3,
+   "placement": {},
+   "own": {
+    "shown": true,
+    "peak_studs": 15.52,
+    "count": 24,
+    "lifetime_s": 0.3,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 15.52,
+    "peak_x_ball": 8.277,
+    "count": 24,
+    "lifetime_s": 0.3,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "new",
+    "guessed": false,
+    "group": null
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Ribbon.Spike",
+     "value": {
+      "Name": "ShockCone",
+      "Texture": "",
+      "Flipbook": "None",
+      "Orientation": "FacingCamera",
+      "Anchor": "Contact",
+      "Along": "None",
+      "Offset": 0,
+      "EmitAt": 0.017,
+      "Lifetime": 0.3,
+      "Count": 24,
+      "Size": [
+       [
+        0,
+        15.52
+       ],
+       [
+        1,
+        15.52
+       ]
+      ],
+      "Color": [
+       [
+        0.0,
+        255,
+        60,
+        175
+       ],
+       [
+        0.6,
+        155,
+        77,
+        255
+       ],
+       [
+        1.0,
+        80,
+        36,
+        150
+       ]
+      ],
+      "ZOffset": 0,
+      "LightEmission": 0.3,
+      "LifetimeRange": [
+       0.26,
+       0.3
+      ],
+      "Rotation": [
+       0,
+       0
+      ],
+      "Comp": true
+     },
+     "luau": "{ Name = \"ShockCone\", Texture = \"\", Flipbook = \"None\", Orientation = \"FacingCamera\", Anchor = \"Contact\", Along = \"None\", Offset = 0, EmitAt = 0.017, Lifetime = 0.3, Count = 24, Size = { { 0, 15.52 }, { 1, 15.52 } }, Color = { { 0, 255, 60, 175 }, { 0.6, 155, 77, 255 }, { 1, 80, 36, 150 } }, ZOffset = 0, LightEmission = 0.3, LifetimeRange = { 0.26, 0.3 }, Rotation = { 0, 0 }, Comp = true }",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW table: no ribbon key exists in Config yet; shape it as scripts/luau/net/Ribbon.luau's spec and add the type"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "FloorCrown",
+   "type": "beam",
+   "type_means": "a beam ribbon (pooled Beams along a path; scripts/luau/net/Ribbon.luau)",
+   "what": "(N13) 16 strokes standing on the floor ring's radius (2.4 -> 6.1 studs), up to ~3.6 studs tall leaning out, shrinking with the ring: the floor ring has height from a low camera",
+   "texture": {
+    "key": null,
+    "file": null,
+    "new": false,
+    "layout": null,
+    "mode": null,
+    "origin": null,
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0,
+      3.59
+     ],
+     [
+      1,
+      3.59
+     ]
+    ],
+    "peak_studs": 3.59,
+    "peak_x_ball": 1.915,
+    "keys_x_ball": [
+     [
+      0,
+      1.915
+     ],
+     [
+      1,
+      1.915
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.017,
+    "lifetime_s": [
+     0.3,
+     0.3
+    ],
+    "ends_s": 0.317,
+    "emit_frame": 1.02,
+    "life_frames": [
+     18.0,
+     18.0
+    ],
+    "end_frame": 19.02,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 16,
+   "colors": [
+    [
+     0.0,
+     "#FF3CAF"
+    ],
+    [
+     0.6,
+     "#9B4DFF"
+    ],
+    [
+     1.0,
+     "#502496"
+    ]
+   ],
+   "colors_on_palette": false,
+   "transparency": null,
+   "zoffset": 0,
+   "light_emission": 0.3,
+   "placement": {},
+   "own": {
+    "shown": true,
+    "peak_studs": 3.59,
+    "count": 16,
+    "lifetime_s": 0.3,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 3.59,
+    "peak_x_ball": 1.915,
+    "count": 16,
+    "lifetime_s": 0.3,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "new",
+    "guessed": false,
+    "group": null
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Ribbon.Spike",
+     "value": {
+      "Name": "FloorCrown",
+      "Texture": "",
+      "Flipbook": "None",
+      "Orientation": "FacingCamera",
+      "Anchor": "Contact",
+      "Along": "None",
+      "Offset": 0,
+      "EmitAt": 0.017,
+      "Lifetime": 0.3,
+      "Count": 16,
+      "Size": [
+       [
+        0,
+        3.59
+       ],
+       [
+        1,
+        3.59
+       ]
+      ],
+      "Color": [
+       [
+        0.0,
+        255,
+        60,
+        175
+       ],
+       [
+        0.6,
+        155,
+        77,
+        255
+       ],
+       [
+        1.0,
+        80,
+        36,
+        150
+       ]
+      ],
+      "ZOffset": 0,
+      "LightEmission": 0.3,
+      "Rotation": [
+       0,
+       0
+      ],
+      "Comp": true
+     },
+     "luau": "{ Name = \"FloorCrown\", Texture = \"\", Flipbook = \"None\", Orientation = \"FacingCamera\", Anchor = \"Contact\", Along = \"None\", Offset = 0, EmitAt = 0.017, Lifetime = 0.3, Count = 16, Size = { { 0, 3.59 }, { 1, 3.59 } }, Color = { { 0, 255, 60, 175 }, { 0.6, 155, 77, 255 }, { 1, 80, 36, 150 } }, ZOffset = 0, LightEmission = 0.3, Rotation = { 0, 0 }, Comp = true }",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW table: no ribbon key exists in Config yet; shape it as scripts/luau/net/Ribbon.luau's spec and add the type"
+    }
+   ],
+   "notes": ""
+  },
+  {
+   "name": "Glints",
+   "type": "sparks",
+   "type_means": "sparks: small streaks on a single image (VelocityParallel)",
+   "what": "(N13) 12 round camera-facing glints flying the sparks' cone (35 deg spread, 8 on f0 + 4 on f1), falling: the sparks/streaks read end-on",
+   "texture": {
+    "key": "SpikeDroplet",
+    "file": "textures/dots_net_2x2.png",
+    "new": true,
+    "layout": "Grid2x2",
+    "mode": "Random",
+    "origin": "library",
+    "replaces": false
+   },
+   "size": {
+    "keys_studs": [
+     [
+      0.0,
+      1.03
+     ],
+     [
+      1.0,
+      0.15
+     ]
+    ],
+    "peak_studs": 1.03,
+    "peak_x_ball": 0.549,
+    "keys_x_ball": [
+     [
+      0.0,
+      0.549
+     ],
+     [
+      1.0,
+      0.08
+     ]
+    ]
+   },
+   "timing": {
+    "emit_at_s": 0.0,
+    "lifetime_s": [
+     0.2,
+     0.45
+    ],
+    "ends_s": 0.45,
+    "emit_frame": 0.0,
+    "life_frames": [
+     12.0,
+     27.0
+    ],
+    "end_frame": 27.0,
+    "fps": 60,
+    "linger": false,
+    "windup": false
+   },
+   "count": 12,
+   "colors": [
+    [
+     0.0,
+     "#FFFFFF"
+    ],
+    [
+     0.1,
+     "#FF5FC8"
+    ],
+    [
+     1.0,
+     "#9B4DFF"
+    ]
+   ],
+   "colors_on_palette": true,
+   "transparency": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.7,
+     0.15
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "zoffset": 0.3,
+   "light_emission": 0.6,
+   "placement": {
+    "orientation": "FacingCamera",
+    "speed": [
+     34.5,
+     80.5
+    ],
+    "spread_deg": 35,
+    "drag": 6
+   },
+   "own": {
+    "shown": true,
+    "peak_studs": 1.03,
+    "count": 12,
+    "lifetime_s": 0.45,
+    "tiers": [
+     "perfect"
+    ]
+   },
+   "others": {
+    "shown": true,
+    "scale": 1,
+    "peak_studs": 1.03,
+    "peak_x_ball": 0.549,
+    "count": 12,
+    "lifetime_s": 0.45,
+    "colors": null,
+    "note": ""
+   },
+   "maps_to": {
+    "layer": "new",
+    "guessed": false,
+    "group": null
+   },
+   "config": [
+    {
+     "key": "Config.Anim.Fx.Layers.Touch.Glints",
+     "value": {
+      "Name": "Glints",
+      "Texture": "SpikeDroplet",
+      "Flipbook": "Grid2x2",
+      "Orientation": "FacingCamera",
+      "Anchor": "Contact",
+      "Along": "None",
+      "Offset": 0,
+      "EmitAt": 0.0,
+      "Lifetime": 0.45,
+      "Count": 12,
+      "Size": [
+       [
+        0.0,
+        1.03
+       ],
+       [
+        1.0,
+        0.15
+       ]
+      ],
+      "Color": [
+       [
+        0.0,
+        255,
+        255,
+        255
+       ],
+       [
+        0.1,
+        255,
+        95,
+        200
+       ],
+       [
+        1.0,
+        155,
+        77,
+        255
+       ]
+      ],
+      "ZOffset": 0.3,
+      "LightEmission": 0.6,
+      "Transparency": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        0.7,
+        0.15
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ],
+      "LifetimeRange": [
+       0.2,
+       0.45
+      ],
+      "Speed": [
+       34.5,
+       80.5
+      ],
+      "SpreadDeg": 35,
+      "Drag": 6,
+      "Rotation": [
+       0,
+       0
+      ],
+      "Comp": true
+     },
+     "luau": "{ Name = \"Glints\", Texture = \"SpikeDroplet\", Flipbook = \"Grid2x2\", Orientation = \"FacingCamera\", Anchor = \"Contact\", Along = \"None\", Offset = 0, EmitAt = 0, Lifetime = 0.45, Count = 12, Size = { { 0, 1.03 }, { 1, 0.15 } }, Color = { { 0, 255, 255, 255 }, { 0.1, 255, 95, 200 }, { 1, 155, 77, 255 } }, ZOffset = 0.3, LightEmission = 0.6, Transparency = { { 0, 0 }, { 0.7, 0.15 }, { 1, 1 } }, LifetimeRange = { 0.2, 0.45 }, Speed = { 34.5, 80.5 }, SpreadDeg = 35, Drag = 6, Rotation = { 0, 0 }, Comp = true }",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW layer row (FxMath.Layer) appended to Layers.Touch; it also needs a count key in the row (Config.Feedback.Impact.Rows.Spike.<row>.Glintss) and SpikeFxModel.touchView reading it"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Glintss",
+     "value": 12,
+     "luau": "12",
+     "current": null,
+     "state": "unverified",
+     "note": "NEW count key"
+    },
+    {
+     "key": "Config.Feedback.Impact.Rows.Spike.perfect.Remote.Glintss",
+     "value": 12,
+     "luau": "12",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    },
+    {
+     "key": "Config.Anim.Fx.Textures.SpikeDroplet",
+     "value": "",
+     "luau": "\"\"",
+     "current": null,
+     "state": "unverified",
+     "note": "upload dots_net_2x2.png as an Image (the human / lane A), then the rbxassetid here"
+    },
+    {
+     "key": "Config.Anim.Fx.Sheets.Layout.SpikeDroplet",
+     "value": {
+      "Flipbook": "Grid2x2",
+      "Mode": "Random"
+     },
+     "luau": "{ Flipbook = \"Grid2x2\", Mode = \"Random\" }",
+     "current": null,
+     "state": "unverified",
+     "note": ""
+    }
+   ],
+   "notes": ""
+  }
+ ],
+ "gates": [
+  {
+   "verdict": "PASS",
+   "view": "own",
+   "plate": "single",
+   "gates": {
+    "ball": {
+     "verdict": "INFO",
+     "limit": "advisory: no ball limit set",
+     "msg": "the effect covers the ball's core 100% for 7 frames from 0.450 s (reported; a limit only with --limits ball)"
+    },
+    "flash_area": {
+     "verdict": "PASS",
+     "limit": "XAG 118 / WCAG 2.3.1",
+     "msg": "largest flash 8.37% of the screen"
+    },
+    "flash_rate": {
+     "verdict": "PASS",
+     "limit": "WCAG 2.3.1, Config.FlashLimit.MaxPerSecond",
+     "msg": "1 flash starts, at most 1 in any 1 s (limit 3): 0.40"
+    },
+    "red": {
+     "verdict": "PASS",
+     "limit": "R8, XAG 118 red flash",
+     "msg": "no saturated-red effect"
+    },
+    "duration": {
+     "verdict": "INFO",
+     "limit": "advisory: no duration limit set (the sheets start from 0.30 s)",
+     "msg": "0.40s spike: visible 0.400 s round the contact (whole frame 0.400 s, incl. any trail); the sheet starts from 0.30 s (reported, not a limit)"
+    },
+    "size": {
+     "verdict": "INFO",
+     "limit": "advisory: no size limit set (sheet sizes are starting points)",
+     "msg": "0.40s spike (own): bbox long side 11.14 x the ball = 20.89 studs or more (it reaches the measuring zone's edge); the sheet starts from 3.3-5.5 studs (a starting point, not a cap; reported, not a limit)"
+    },
+    "freeze": {
+     "verdict": "PASS",
+     "limit": "HS 4 frames [tune]",
+     "msg": "the effect moves every frame it shows"
+    },
+    "stats": {
+     "verdict": "PASS",
+     "limit": "R7",
+     "msg": "peaks in its first quarter"
+    }
+   },
+   "touch": {
+    "t": 0.4,
+    "kind": "spike",
+    "visible": 0.4,
+    "peak_t": 0.517,
+    "size_ratio": 11.14,
+    "size_studs": 20.89,
+    "ball_px": 19.2,
+    "direction": null
+   },
+   "limits": {},
+   "clip": "clips/spike_N13_own.mp4",
+   "file": "gates/spike_N13_own_net.json"
+  },
+  {
+   "verdict": "PASS",
+   "view": "others",
+   "plate": "single",
+   "gates": {
+    "ball": {
+     "verdict": "INFO",
+     "limit": "advisory: no ball limit set",
+     "msg": "the effect covers the ball's core 15% for 2 frames from 0.733 s (reported; a limit only with --limits ball)"
+    },
+    "flash_area": {
+     "verdict": "PASS",
+     "limit": "XAG 118 / WCAG 2.3.1",
+     "msg": "largest flash 2.79% of the screen"
+    },
+    "flash_rate": {
+     "verdict": "PASS",
+     "limit": "WCAG 2.3.1, Config.FlashLimit.MaxPerSecond",
+     "msg": "2 flash starts, at most 2 in any 1 s (limit 3): 0.38, 0.52"
+    },
+    "red": {
+     "verdict": "PASS",
+     "limit": "R8, XAG 118 red flash",
+     "msg": "no saturated-red effect"
+    },
+    "duration": {
+     "verdict": "INFO",
+     "limit": "advisory: no duration limit set (the sheets start from 0.30 s)",
+     "msg": "0.40s spike: visible 0.283 s round the contact (whole frame 0.550 s, incl. any trail); the sheet starts from 0.30 s (reported, not a limit)"
+    },
+    "size": {
+     "verdict": "INFO",
+     "limit": "advisory: no size limit set (sheet sizes are starting points)",
+     "msg": "0.40s spike: not gated, the ball is 5 px (under 8)"
+    },
+    "freeze": {
+     "verdict": "PASS",
+     "limit": "HS 4 frames [tune]",
+     "msg": "the effect moves every frame it shows"
+    },
+    "stats": {
+     "verdict": "PASS",
+     "limit": "R7",
+     "msg": "peaks in its first quarter"
+    }
+   },
+   "touch": {
+    "t": 0.4,
+    "kind": "spike",
+    "visible": 0.283,
+    "peak_t": 0.467,
+    "size_ratio": null,
+    "size_studs": null,
+    "ball_px": 5.4,
+    "direction": null
+   },
+   "limits": {},
+   "clip": "clips/spike_N13_side30.mp4",
+   "file": "gates/spike_N13_side30_net.json"
+  },
+  {
+   "verdict": "PASS",
+   "view": "others",
+   "plate": "single",
+   "gates": {
+    "ball": {
+     "verdict": "INFO",
+     "limit": "advisory: no ball limit set",
+     "msg": "max cover 8% over 5 frames with the ball found"
+    },
+    "flash_area": {
+     "verdict": "PASS",
+     "limit": "XAG 118 / WCAG 2.3.1",
+     "msg": "largest flash 6.89% of the screen"
+    },
+    "flash_rate": {
+     "verdict": "PASS",
+     "limit": "WCAG 2.3.1, Config.FlashLimit.MaxPerSecond",
+     "msg": "1 flash starts, at most 1 in any 1 s (limit 3): 0.38"
+    },
+    "red": {
+     "verdict": "PASS",
+     "limit": "R8, XAG 118 red flash",
+     "msg": "no saturated-red effect"
+    },
+    "duration": {
+     "verdict": "INFO",
+     "limit": "advisory: no duration limit set (the sheets start from 0.30 s)",
+     "msg": "0.40s spike: visible 0.567 s round the contact (whole frame 0.567 s, incl. any trail); the sheet starts from 0.30 s (reported, not a limit)"
+    },
+    "size": {
+     "verdict": "INFO",
+     "limit": "advisory: no size limit set (sheet sizes are starting points)",
+     "msg": "0.40s spike: not gated, the ball is 4 px (under 8)"
+    },
+    "freeze": {
+     "verdict": "PASS",
+     "limit": "HS 4 frames [tune]",
+     "msg": "the effect moves every frame it shows"
+    },
+    "stats": {
+     "verdict": "WARN",
+     "limit": "craft: peak early; R4 others readable (advisory)",
+     "msg": "0.40s: peaks at 41% of its life (peak early: the first quarter)"
+    }
+   },
+   "touch": {
+    "t": 0.4,
+    "kind": "spike",
+    "visible": 0.567,
+    "peak_t": 0.633,
+    "size_ratio": null,
+    "size_studs": null,
+    "ball_px": 4.2,
+    "direction": null
+   },
+   "limits": {},
+   "clip": "clips/spike_N13_floor.mp4",
+   "file": "gates/spike_N13_floor_net.json"
+  },
+  {
+   "verdict": "PASS",
+   "view": "others",
+   "plate": "single",
+   "gates": {
+    "ball": {
+     "verdict": "SKIP",
+     "limit": "advisory: no ball limit set",
+     "msg": "the ball was not found (hue 40-60, sat >= 0.5): out of shot or under 3 px"
+    },
+    "flash_area": {
+     "verdict": "PASS",
+     "limit": "XAG 118 / WCAG 2.3.1",
+     "msg": "largest flash 2.02% of the screen"
+    },
+    "flash_rate": {
+     "verdict": "PASS",
+     "limit": "WCAG 2.3.1, Config.FlashLimit.MaxPerSecond",
+     "msg": "1 flash starts, at most 1 in any 1 s (limit 3): 0.40"
+    },
+    "red": {
+     "verdict": "PASS",
+     "limit": "R8, XAG 118 red flash",
+     "msg": "no saturated-red effect"
+    },
+    "duration": {
+     "verdict": "INFO",
+     "limit": "advisory: no duration limit set (the sheets start from 0.30 s)",
+     "msg": "0.40s spike: visible 0.567 s round the contact; the sheet starts from 0.30 s (reported, not a limit)"
+    },
+    "size": {
+     "verdict": "INFO",
+     "limit": "advisory: no size limit set (sheet sizes are starting points)",
+     "msg": "0.40s spike: not gated, the ball is 0 px (under 8)"
+    },
+    "freeze": {
+     "verdict": "PASS",
+     "limit": "HS 4 frames [tune]",
+     "msg": "the effect moves every frame it shows"
+    },
+    "stats": {
+     "verdict": "WARN",
+     "limit": "craft: peak early; R4 others readable (advisory)",
+     "msg": "0.40s: peaks at 41% of its life (peak early: the first quarter)"
+    }
+   },
+   "touch": {
+    "t": 0.4,
+    "kind": "spike",
+    "visible": 0.567,
+    "peak_t": 0.633,
+    "size_ratio": null,
+    "size_studs": null,
+    "ball_px": null,
+    "direction": null
+   },
+   "limits": {},
+   "clip": "clips/spike_N13_floor_noball.mp4",
+   "file": "gates/spike_N13_floor_noball_net.json"
+  }
+ ],
+ "gates_overall": "PASS",
+ "compare": {
+  "winner": "B",
+  "winner_label": "N13",
+  "close": false,
+  "score": -0.811,
+  "why": "the measured differences below",
+  "differences": [
+   "N13 is more layered (4 of 4 tonal layers vs 2: dark ink / rim, colour body, light body, white-hot core)",
+   "N13 has more impact (its peak takes 10.1% of the frame vs 9.5%)"
+  ],
+  "all_differences": [
+   "N13 is more layered (4 of 4 tonal layers vs 2: dark ink / rim, colour body, light body, white-hot core)",
+   "N12 (kept) has more dark ink / rim to read on the bright court (9% vs 6% of the effect)",
+   "N13 has more impact (its peak takes 10.1% of the frame vs 9.5%)"
+  ],
+  "failures": {
+   "N12 (kept)": [],
+   "N13": []
+  },
+  "reference_scored": false,
+  "limits": {},
+  "kind": "spike",
+  "labels": [
+   "N12 (kept)",
+   "N13"
+  ],
+  "files": [
+   "contact_sheet.jpg",
+   "qa_compare.jpg",
+   "side_by_side.mp4",
+   "side_by_side_slow.mp4",
+   "verdict.json",
+   "verdict.txt"
+  ]
+ },
+ "validation": {
+  "errors": [],
+  "warnings": [
+   "layers[1] LensCross: light_emission 1 on a beam of 18 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[2] ImpactBurst: only 82% of its peak size in the first quarter of its life: snap to ~95 % on f0, peak early (craft)",
+   "layers[2] ImpactBurst: light_emission 0.15 on a flipbook of 12.65 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[3] BackStar: light_emission 0.1 on a flipbook of 14.95 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[4] Spears: light_emission 0.3 on a beam of 20.7 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[5] Ribbon: ends at 0.450 s = f27 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers[5] Ribbon: light_emission 0.55 on a beam of 3.56 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[7] ThornRing: ends at 0.317 s = f19 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers[7] ThornRing: light_emission 0.2 on a ring of 17.25 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[8] SonicRings: light_emission 0.3 on a beam of 6 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[9] FloorRing: ends at 0.317 s = f19 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers[9] FloorRing: light_emission 0.1 on a ring of 14.95 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[10] Sweep: ends at 0.317 s = f19 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers[10] Sweep: light_emission 0.3 on a stroke of 3.4 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[11] Droplets: ends at 0.430 s = f26 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers[12] Ink: ends at 0.400 s = f24 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers[13] Sparks: ends at 0.500 s = f30 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers[16] ShockCone: ends at 0.317 s = f19 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers[16] ShockCone: light_emission 0.3 on a beam of 15.52 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[17] FloorCrown: ends at 0.317 s = f19 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers[17] FloorCrown: light_emission 0.3 on a beam of 3.59 studs: additive bodies sum toward white where they overlap; fine as a choice, the flash gate on the clip decides",
+   "layers[18] Glints: ends at 0.450 s = f27 (the sheets start from 0.30 s; reported, no duration limit set)",
+   "layers: cost: 94 particles a touch on the own view (phone target 12; advisory: measure it on a phone)",
+   "layers: cost: 8 live flipbook grid sheets (SpikeStar13, SpikeBackStar, SpikeCoolStreak, SpikeThornRing, SpikeFloorShock, SpikeDroplet, InkFlecks, SpikeSparkStreak) (phone target 2; advisory: a low-memory phone may drop flipbooks, the first frame must read)",
+   "gates spike_N13_floor_noball.mp4: not measured: ball"
+  ]
+ },
+ "owed_to_studio": [
+  "upload the new texture(s) as Image assets; ids into Config.Anim.Fx.Textures",
+  "the Rotation zero and sign (+x along v_out; ParticleEmitter.Rotation positive turns COUNTER-clockwise on screen: a clockwise assumption mirrors the burst)",
+  "the Squash sign with VelocityParallel",
+  "a ring / shockwave emitter aimed exactly straight up drew nothing in one Studio test (2 deg of tilt fixed it): check every flat ring",
+  "sizes at 10 / 30 / 60 studs",
+  "graphics quality 1",
+  "a 30 fps phone strip (cell skipping)",
+  "the hitter's own camera (it looks along v_out)",
+  "the flash gate on a rally (3 spikes in a second)",
+  "the player opt-outs: Reduce Motion, FlashEffects, ImpactEffects, ScreenEffects",
+  "two clients: every viewer sees the same effect (unless the interview said others smaller)",
+  "cost on a phone (PerfProbe: particles, beams, CPU p95), reported, not capped"
+ ],
+ "open_points": [
+  "A STAGE take (vfx-compare look-dev court, its own sky and light), not a game film: the game film and its gates are still owed to lane A.",
+  "Two rules from the human (2026-12-09), now in the vfx-designer skill (SKILL.md 2.10, 2.11), apply to the game build: (1) every ring, swirl, cone and spiral is built around d = the ball's out direction (the path tangent at later beats) with NO tilt; (2) every part must read from every camera (own, side, floor head-on): flat parts get depth or a camera-facing twin, long parts a camera-facing head, aimed sprites go radial head-on.",
+  "Flash: the burst sits forward along the ball (1.7-6 studs ahead of the contact) because centred on the contact it covered 35-42 % of the own screen. Keep that offset. N13 worst flash 8.4 % (own); HeadGlow must keep its near-camera fade (a receiver the ball flies at).",
+  "New layers (HeadGlow, GlowPuffs, ShockCone, FloorCrown, Glints, plus LensCross, Spears, SonicRings, Ribbon from N7) are code work: SpikeFxModel needs a view for each (net-runtime.md).",
+  "Textures on the stage: SpikeStar13 = ours spike_star_aimed_13_net_4x4_v2, InkFlecks = ours ink_flecks_net_2x2_v3, Ribbon body = the P2 painting (SpikeBeamStrip, new). If the repo's keys still hold older art, they need a re-upload.",
+  "The flat ThornRing seen exactly side-on is still a line (a ring square to the hit must be); from the side the ShockCone carries it. If the human wants the ring itself to show side-on, swap it for a ring with depth (a short tube).",
+  "Rotation sign unverified (ROT_SIGN=+1 assumed counter-clockwise).",
+  "Config keys come from the exporter's snapshot (2026-12-09), not the live Config.luau: the human said never to touch the game repo, so --config was not passed. Check each key.",
+  "Cost is far over the phone target (about 120 beams incl. ribbon / lens / spears / sonic rings / shock cones / crown / sweeps, ~16 emitters, 94 particles a touch on the own view (the exporter's count), 8 grid sheets). Fallback for phones / quality <= 4: drop BackStar, SonicRings, Sweep 2, CoolStreaks, the lens-cross ink twins and GlowPuffs; ShockCone 6 lines, FloorCrown 8; halve Spears and Droplets. Keep HeadGlow (it is what makes the trail read from the hitter's view)."
+ ],
+ "files": [
+  {
+   "path": "clips/spike_N13_own.mp4",
+   "what": "final clip, view own: NET stage (vfx-compare), own preset, quality 10, sync flash cut off",
+   "sha256": "078ac5d0dc2e9d6736bfb849b8f56367492d5351c9cc9d67f59c2103f3978cff",
+   "bytes": 648221
+  },
+  {
+   "path": "clips/spike_N13_side30.mp4",
+   "what": "final clip, view others: NET stage, side30 preset (what other players see)",
+   "sha256": "d3a5b1e4aa7b5ec74d1b536c94d5a6f537d7b4ee0d44c0b869013cbf134eb408",
+   "bytes": 432039
+  },
+  {
+   "path": "clips/spike_N13_floor.mp4",
+   "what": "final clip, view others: look-dev only: floor camera ON the ball's path at eye height, ball head-on (squareness + visibility check)",
+   "sha256": "a03fd83046e5ece819e8f760c4208917376aed45a5b92cdd5a915ac39bdd2c01",
+   "bytes": 278523
+  },
+  {
+   "path": "clips/spike_N13_floor_noball.mp4",
+   "what": "final clip, view others: look-dev only: the floor camera with the ball hidden (the effect alone, head-on)",
+   "sha256": "dd966f831601d5ec55cae9f573740ca41aa415f5f5d9ea73f406f87ab0867379",
+   "bytes": 270236
+  },
+  {
+   "path": "textures/impact_stars_net_2x2.png",
+   "what": "NEW texture for BackStar (library), upload owed",
+   "sha256": "e1d6c1f9405ae2ebad9ad57b209e8302adfc71cd631e30add5652c4584e7d43d",
+   "bytes": 368296
+  },
+  {
+   "path": "textures/spike_beam_strip_net_strip.png",
+   "what": "NEW texture for Ribbon (image-ai), upload owed",
+   "sha256": "be613d9a117fc96aa5502b0133917499b876ce23ff8fdb34880dcb414fe875c2",
+   "bytes": 126852
+  },
+  {
+   "path": "textures/wind_streaks_up_net_2x2.png",
+   "what": "NEW texture for CoolStreaks (library), upload owed",
+   "sha256": "de7ae42bfed8863f24f344ad58f4c1a7b05016d5325693156d736db5b0ba784c",
+   "bytes": 91680
+  },
+  {
+   "path": "textures/shock_rings_net_2x2.png",
+   "what": "NEW texture for ThornRing (library), upload owed",
+   "sha256": "cc80797042358c23303cac7887834bd1fb126d7d030284be59b9fd211122cc60",
+   "bytes": 180602
+  },
+  {
+   "path": "textures/shockwave_net_4x4.png",
+   "what": "NEW texture for FloorRing (library), upload owed",
+   "sha256": "6e584dcc051f8b6be8b893849a39b850a6043884394caffebcdf5283ac663e96",
+   "bytes": 165600
+  },
+  {
+   "path": "textures/receive_stroke_net_strip.png",
+   "what": "NEW texture for Sweep (image-ai), upload owed",
+   "sha256": "e568ea368f8248cb0ed8f2a19ba49628e167f81ae220d97d4fe32448a7d4d46b",
+   "bytes": 108902
+  },
+  {
+   "path": "textures/dots_net_2x2.png",
+   "what": "NEW texture for Droplets (library), upload owed",
+   "sha256": "925469704b35c4f34ae973e465596dedb3b68b09cba7cf2f9b9a80097a1dd12d",
+   "bytes": 136020
+  },
+  {
+   "path": "textures/spark_streaks_net_4x4.png",
+   "what": "NEW texture for Sparks (library), upload owed",
+   "sha256": "2a3e068ec0cd4eefe362349a054b4a33ee5c27e3935e6489bfc2fcf40fac46bd",
+   "bytes": 142778
+  },
+  {
+   "path": "textures/dots_net_2x2.png",
+   "what": "NEW texture for GlowPuffs (library), upload owed",
+   "sha256": "925469704b35c4f34ae973e465596dedb3b68b09cba7cf2f9b9a80097a1dd12d",
+   "bytes": 136020
+  },
+  {
+   "path": "textures/dots_net_2x2.png",
+   "what": "NEW texture for Glints (library), upload owed",
+   "sha256": "925469704b35c4f34ae973e465596dedb3b68b09cba7cf2f9b9a80097a1dd12d",
+   "bytes": 136020
+  },
+  {
+   "path": "gates/spike_N13_own_net.json",
+   "what": "qa.py net result",
+   "sha256": "1406060e6e2b3cf6aad67484634cd1d0cec121bf1c6a7d8a1f246ad2bb309fe0",
+   "bytes": 7228
+  },
+  {
+   "path": "gates/spike_N13_side30_net.json",
+   "what": "qa.py net result",
+   "sha256": "aa53384e618982a52f80a1b248cf7a3df077a5e8a7e41f22c747f2692f8cc13b",
+   "bytes": 7199
+  },
+  {
+   "path": "gates/spike_N13_floor_net.json",
+   "what": "qa.py net result",
+   "sha256": "a831c223f9b8c13cdf58b9c8e4b4fb5a6a4cbe91c440eb203104b30a5c4a3ca0",
+   "bytes": 7146
+  },
+  {
+   "path": "gates/spike_N13_floor_noball_net.json",
+   "what": "qa.py net result",
+   "sha256": "cc42700ea73066c31f2218372425d4661bb30788937d8ee7b10a783d58766e65",
+   "bytes": 7050
+  },
+  {
+   "path": "compare/contact_sheet.jpg",
+   "what": "net_compare.py output",
+   "sha256": "456af0923b9b7ccff7833ae65585a30542dec5ae60a506a260b711f8068866fc",
+   "bytes": 348300
+  },
+  {
+   "path": "compare/qa_compare.jpg",
+   "what": "net_compare.py output",
+   "sha256": "3192c206b24526cd835a1e02ae946de4662f0dd48c399af639d1f3511cbbd2d7",
+   "bytes": 195356
+  },
+  {
+   "path": "compare/side_by_side.mp4",
+   "what": "net_compare.py output",
+   "sha256": "b0e038f22705263b53e83f150d12e4c6cffa7258cb1868fc7cc5fd1fad9ca76f",
+   "bytes": 1072087
+  },
+  {
+   "path": "compare/side_by_side_slow.mp4",
+   "what": "net_compare.py output",
+   "sha256": "1c61c6ea2031fb550f5d75d6e78825b648369b2596306c22ea7a2a87a3e95f43",
+   "bytes": 1356333
+  },
+  {
+   "path": "compare/verdict.json",
+   "what": "net_compare.py output",
+   "sha256": "bb8726dc6ccdcbcd2ee8705f6c7b21bf9b6032b9b110a9aa3d0d8ff5687c97f9",
+   "bytes": 3901
+  },
+  {
+   "path": "compare/verdict.txt",
+   "what": "net_compare.py output",
+   "sha256": "32db24045eae7ca1ed7ab26565c1e227ee5eb045fa03a6aaf90fd74a96f812fb",
+   "bytes": 2286
+  }
+ ]
+}
