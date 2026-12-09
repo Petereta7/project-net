@@ -3926,3 +3926,44 @@ ball's own distance. This removes A's N14 slab on the floor (receiver) lens. Cli
   + 1 unaffected + 3 pending = 4194). Studio: skipped (lane C).
 - **Hash:** none. FxStage is Studio-only client debug (DebugGate), and no gameplay file changed.
 - **Pick:** lane C order: R-253 (ed1ff82b) → R-250. Next: T-270 slice 3.
+
+### T-271 item 1 — DONE (Coder C)
+- **What:** FxKit, the game-owned runtime every Look runs on (SKILL_V23_PLAN.md "Game side" 1). `docs/art/vfx/fxkit/`
+  (the skill's reference FxKit) has not landed yet, so this is the skeleton from the plan; when the reference arrives
+  its API wins and this follows it (item 2's commit).
+  - `src/shared/FxKitCore.luau` (pure, Lune): pools by class; the **property bag** (a pooled instance remembers every
+    property the kit wrote; on acquire each one the new bag doesn't set goes back to the engine default, read once per
+    class from a pristine instance; Parent written last and reset to the class home; parking (Enabled false, a Part
+    hidden + anchored) goes through the same tracking, so the next Look gets the true defaults — the plan's
+    `LightInfluence` leak can't happen); **one effect clock** (`ctx.clock`, seconds since play; `freeze(e)` pins every
+    live effect, `freeze(nil)` resumes from e with no jump); `kit.onBeat(e, fn)` (once, never early, in e order, ties
+    in insertion order, a beat added inside a beat fires on the same step; 1 µs slack for a real-time clock);
+    **deterministic switch** (read once per effect: `kit.rand` / `kit.range` midpoints, bag Lifetime / Speed /
+    Rotation / RotSpeed → midpoint, SpreadAngle → 0, FlipbookStartRandom → false, on the first write and on `kit.set`);
+    `kit.tex` (missing keys → "" and listed); `kit.flash` (FlashGate asked once per effect, R-224); `kit.emit` (counted);
+    `kit.release`; `mode(impact, quality, reduceMotion, LowQuality)` → none / fallback / look; MaxLife safety stop;
+    **recorder** `snapshot`: every live instance (effect id, clock, class, name, effective bag, emit count, describe),
+    missing textures, per-class pool counts.
+  - `src/client/Fx/FxKit.luau`: the engine Host (Instance.new, `:Emit` / `:Clear`, NumberRange, `Config.Anim.Fx.Textures`
+    ids, FlashGate, an encoder for Vector3 / Color3 / sequences / CFrame for the dump, describe = attachment axis / part
+    extents / beam ends), `play` / `stop` / `stopAll` / `freeze` / `snapshot` / `mode`; ImpactEffects / ReduceMotion
+    (T-257's key; nil today = off) / `SavedQualityLevel <= LowQuality` gates; `Config.Anim.Fx.Deterministic` or Workspace
+    `NetFxDeterministic` → `NetFxDeterministicAck`; RenderStepped connected only while an effect is live; GameClock time.
+    Not wired to any touch yet: nothing plays it until item 2 registers `Looks/Spike`.
+  - Config: `Anim.Fx.Deterministic = false`, `Anim.Fx.Kit.MaxLife = 3` (a safety cap, not a gameplay timing: no
+    TuneList knob), `Anim.Fx.Looks = {}`.
+- **Rows (`tests/FxKit.spec.luau`, 8):** 1 property bag (defaults after a re-acquire, park undone, Parent home, the bag
+  = only what the Look wrote, a new Part reads defaults, Parent last); 2 clock + beats at 30 / 60 / 144 fps + MaxLife;
+  3 freeze / resume / start while frozen; 4 deterministic on / off; 5 pooling (reuse, early release, foreign
+  instances ignored, stopAll); 6 mode + one flash ask; 7 recorder; 8 Config + client wiring pins (no `os.clock` /
+  `math.random` in the kit).
+- **Mutants** (all killed, source restored): m1 no reset loop → row 1; m2 collapse a no-op → row 4; m3 no beat slack →
+  row 2 (60 fps beat at 0.1 a frame late); m4 flash not cached → row 6; m5 resume without the t0 shift → row 3.
+- **Checks:** `lune run tools/check_all` → PASS, all 7 checks (2212 s, ran the full set because Config changed: 4029
+  passed + 170 cached + 3 pending = 4202). Two fixes on the way: selene `if_same_then_else` in the Host's clear, and two
+  luau-lsp nil-narrowing types. Studio: skipped (lane C).
+- **Hash:** 80b02373 unchanged (measured, `tools/default_hash` on this Config, inputs a7796a24ac23). The new Config keys
+  are cosmetic.
+- **Owed:** nothing for lane A yet, because nothing plays FxKit until item 2. **Next (C):** item 2, `Looks/Spike` = N13 on
+  FxKit. It needs `docs/art/vfx/fxkit/` (the reference FxKit and the N13 Look) from the Architect; if that isn't there,
+  item 3 comes first (FxStage `step { e }` / `snapshot` on `FxKit.freeze` / `FxKit.snapshot`).

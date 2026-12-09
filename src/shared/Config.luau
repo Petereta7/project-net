@@ -4253,6 +4253,17 @@ local Config = {
 			-- its nearest drawn segment (FxMath.trailNearFade): hidden within Near studs, full past Near + Span (N13.luau's
 			-- head-glow numbers); the faded transparency is rebuilt only when the factor moves by more than Step.
 			NearFade = { Near = 3, Span = 6, Step = 0.02 }, -- R-253 TUNE (Near, Span)
+			-- T-271 (FxKit, src/client/Fx/FxKit.luau + shared/FxKitCore): Studio test use only. true (or Workspace attribute
+			-- NetFxDeterministic = true) collapses every random range of an FxKit effect to its midpoint (kit.rand / kit.range,
+			-- Lifetime / Speed / Rotation / RotSpeed, SpreadAngle 0, FlipbookStartRandom off) and sets Workspace
+			-- NetFxDeterministicAck = true, so the skill's parity diff knows the game honours it. Never true in a build.
+			Deterministic = false,
+			Kit = {
+				MaxLife = 3, -- T-271, s: an FxKit effect whose Look never says it is over is stopped at this clock (safety)
+			},
+			-- T-271: each Look's numbers (src/client/Fx/Looks/<Name>.luau reads Config.Anim.Fx.Looks.<Name>); the Look file
+			-- and this block come from the skill's export byte for byte (sha256 rows). Empty until item 2 (Looks/Spike).
+			Looks = {},
 			Trail = {
 				Width = 0.9, -- T-194 TUNE, studs at the ball (-> 0 at the tail); the ball is 1.875
 				Life = 0.15, -- T-194 TUNE, s: Trail.Lifetime
