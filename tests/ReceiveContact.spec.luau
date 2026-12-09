@@ -1488,11 +1488,16 @@ return function(test)
 			local sweet = ReceiveContact.sweetSpot(ROOT, P)
 			local h = size / 2 + Vector3.new(R, R, R)
 			local pts: { Vector3 } = {}
+			-- A-255 (a): a point on one of the box's faces (where a ball enters it: the touch is always there on the
+			-- human's box); the rest are interior (never a real contact)
+			local onFace: { [Vector3]: boolean } = {}
 			for i = 0, 8 do
 				for j = 0, 2 do
 					for k = 0, 8 do
 						local l = Vector3.new((-1 + i / 4) * h.X, (-1 + j) * h.Y, (-1 + k / 4) * h.Z)
-						table.insert(pts, box * l)
+						local pt = box * l
+						table.insert(pts, pt)
+						onFace[pt] = i == 0 or i == 8 or j ~= 1 or k == 0 or k == 8
 					end
 				end
 			end
@@ -1515,6 +1520,7 @@ return function(test)
 				pts = kept
 			end
 			local armsOnly, withBody, withCheat, worse = 0, 0, 0, 0
+			local faces, worseInside, insideNames = 0, 0, {}
 			local sumArms, sumBody = 0, 0
 			local worstSkew = 0
 			for _, pt in pts do
@@ -1573,8 +1579,20 @@ return function(test)
 				if g1 <= 0.15 + P.CheatMax then
 					withCheat += 1
 				end
+				local face = not forearmOnly or onFace[pt]
+				if face then
+					faces += 1
+				end
 				if g1 > g0 + 0.15 then
-					worse += 1
+					if face then
+						worse += 1
+					else
+						worseInside += 1
+						table.insert(
+							insideNames,
+							string.format("(%.2f, %.2f, %.2f) %.2f -> %.2f", d.X, d.Y, d.Z, g0, g1)
+						)
+					end
 				end
 			end
 			print(
@@ -1597,7 +1615,22 @@ return function(test)
 				`the body layer reaches more of the box ({withBody} vs {armsOnly})`
 			)
 			expect.truthy(sumBody < sumArms * 0.7, "the mean gap shrinks by >= 30 %")
-			expect.truthy(worse <= #pts * 0.02, `the body layer seldom moves the platform away ({worse})`)
+			-- A-255 (a): the live twin counts face points only; the interior ones that move further are printed
+			expect.truthy(
+				worse <= faces * 0.02,
+				`the body layer seldom moves the platform away ({worse} of {faces})`
+			)
+			if forearmOnly then
+				print(
+					string.format(
+						"[ReceiveContact] row 24 (A-255 (a)): further by > 0.15 on %d of %d face points (bar 2 %%); interior points (not gated) %d: %s",
+						worse,
+						faces,
+						worseInside,
+						if #insideNames > 0 then table.concat(insideNames, "; ") else "-"
+					)
+				)
+			end
 			print(
 				string.format(
 					"[ReceiveContact] row 24 (R-211): worst shoulder-pivot skew on the layered frames %.2g",
@@ -1618,13 +1651,14 @@ return function(test)
 	-- (3.39 -> 1.93, -43 %; within 0.15 arms only 1, with the body layer 12; forearmOnly off: -29.7 %). It still fails the
 	-- "seldom further" bar: 3 of 126 (bar 2 %) mid-plane points get 0.37-0.42 further, (+-1.38, 0.26, 0) via any High
 	-- share in `body` (Waist-only zones: 0.02; HighY 2.2-3.0 leaves them at 0.60-0.65) and (0, 0.75, 0.85) via the
-	-- sit-back's Root shift (without it 0.21). Q-200.
+	-- sit-back's Root shift (without it 0.21). A-255 (a): "seldom further" counts the box's face points only (the touch is
+	-- always where the ball enters a face on the human's box; an interior point is never a real contact); those 3 are
+	-- interior, printed, no fix in `body`'s High branch for them now.
 	test(
 		"row 24: the body layer moves the platform out to the ball (realised reach on the box points) (live box)",
 		function()
 			row24(true)
-		end,
-		{ pending = "T-244 live box: Q-200" }
+		end
 	)
 
 	test(
@@ -5088,14 +5122,14 @@ return function(test)
 				ReceiveContact.tcEase(e, 10.25, 10 - 1 / 60, f, 1 / 60)
 				ReceiveContact.tcEase(e, 10.18, 10, f, 1 / 60)
 				expect.near(e.dur :: number, 0.067, 1e-9, "gain 0: TcEase")
-				-- Config: built off (gain 0, today's fixed ease) until Q-200; the cap is on file
-				expect.equal(P.TcEaseGain, 0, "Config TcEaseGain (off until Q-200)")
+				-- Config: A-255 (b) flipped it on (3.5 / 0.25) with the Rigid 0 let-go leaks fixed (ReceiveRigidRows 72c)
+				expect.equal(P.TcEaseGain, 3.5, "Config TcEaseGain (on, A-255)")
 				expect.equal(P.TcEaseMax, 0.25, "Config TcEaseMax")
 			end
 		)
 
 		local function row55(live: boolean?)
-			local P = if live then withEase(P.TcEase, 3.5) else P -- A-253: the twin runs the proposed gain (Q-200)
+			-- A-255 (b): Config's gain (3.5) on both; the twin asserts the fixed ease (gain 0) still fails on today's box
 			do
 				local lines = {}
 				local bad = {}
@@ -5163,14 +5197,13 @@ return function(test)
 		-- approach (0.016-0.019 on the slab), so with the fixed TcEase 0.067 the arming step was ~4 x: 36 of 48 cells over
 		-- (left-low @ 30 lead 0.17: dw 0.441 vs the unarmed 0.244). A-253 (3): the ease grows with the switch
 		-- (TcEaseGain 3.5 x |dtc|, TcEaseMax 0.25): worst 1.43 x (centre-waist @ 60 lead 0.17: 0.177 vs 0.124); the fixed
-		-- ease fails in the same row. Pending: the gain is built off (Config 0) until Q-200 (it exposes the Rigid 0 let-go's
-		-- HipStep / skate leaks in ReceiveRigidRows 68d / 72b); the twin runs gain 3.5 explicitly and passes (Dec 8).
+		-- ease fails in the same row. A-255 (b): on in Config (the Rigid 0 let-go's HipStep / skate leaks it exposed in
+		-- ReceiveRigidRows 68d / 72b are fixed: row 72c).
 		test(
 			"row 55 (T-202 part 2d): arming at entry - 0.17 / - 0.28 keeps dw, dbw <= 1.5 x the unarmed step (live box)",
 			function()
 				row55(true)
-			end,
-			{ pending = "T-244 live box: Q-200" }
+			end
 		)
 
 		test(

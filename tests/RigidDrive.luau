@@ -163,6 +163,7 @@ export type Opts = {
 	noAppliedCap: boolean?,
 	noLegCap: boolean?, -- A-219 mutant: the rigid hips don't hold the legs (only the Root cap)
 	noBodyRate: boolean?, -- A-219 mutant: the body layer gets no last weight (its leg-rate bisection off, an old caller)
+	noAsk: boolean?, -- A-255 mutant: the body layer gets no last asked weight (a released ask over a lagging drawn weight keeps HipSpeed)
 	-- A-220 (the live hand-off, Q-169): the press is let go `release` frames after the touch frame (no plan from then:
 	-- BodyAnimator's hold change, clearRc keeping the body) and the touch arrives `echo` frames after it (one RTT; with
 	-- the press gone it holds no platform). nil: both at the touch frame (the offline rows' touch). R-225: `release` may
@@ -400,6 +401,7 @@ function RigidDrive.run(traj: Trajectory.Trajectory, fps: number, opts: Opts?): 
 					step = info.step,
 					w = if o.noBodyRate then nil else info.w,
 					input = info.input,
+					ask = if o.noAsk then nil else info.ask,
 				}
 				else nil
 			pose = out

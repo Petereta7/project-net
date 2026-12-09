@@ -622,6 +622,125 @@ return function(test)
 				mm.Magnitude > room + 1e-3,
 				`the unclamped mutant moves past the room ({mm.Magnitude})`
 			)
+			-- A-255: with the frame's move so far (`used`), the clamp is on the sum. The layer carried the Root (and the
+			-- planted feet) 0.07 the other way this frame: pulling back the whole drift (0.224) ends 0.154 from last
+			-- frame's Root, inside 0.20, so it all lands; the old budget (0.20 - 0.07 = 0.13 left) dropped 0.094 of it
+			local away = -d.Unit * 0.07
+			local cap = 0.2
+			local back, mb = ReceiveContact.replant(stance, targets, nil, cap, L, away)
+			expect.near((mb - d).Magnitude, 0, 1e-6, "pulling back against the move so far: the whole drift")
+			expect.near((ankles(back).Left - targets.Left).Magnitude, 0, 1e-6)
+			-- along the move so far: the sum ends exactly on the cap, along the drift
+			local along = d.Unit * 0.07
+			local _, ma = ReceiveContact.replant(stance, targets, nil, cap, L, along)
+			expect.near((along + ma).Magnitude, cap, 1e-6, "along it: |used + move| = the cap")
+			expect.near((ma.Unit - d.Unit).Magnitude, 0, 1e-6)
+			-- already over the cap: it may not grow the move (only pull it back)
+			local over = d.Unit * 0.3
+			local _, mo = ReceiveContact.replant(stance, targets, nil, cap, L, over)
+			expect.near(mo.Magnitude, 0, 1e-6, "over the cap along the drift: no move")
+			local _, mo2 = ReceiveContact.replant(stance, targets, nil, cap, L, -over)
+			expect.truthy(
+				(mo2 - over).Magnitude <= 0.3 + 1e-6,
+				"over the cap the other way: never past where it was"
+			)
+			-- with a share (Config ReplantShare): the pull-back itself <= share x the cap, along the drift (the layer
+			-- re-solves without it next frame); the replantWhole mutant drops that cap
+			local share = 0.5
+			local _, msh = ReceiveContact.replant(stance, targets, nil, cap, L, away, share)
+			expect.near(msh.Magnitude, share * cap, 1e-6, "the share caps the pull-back")
+			expect.near((msh.Unit - d.Unit).Magnitude, 0, 1e-6)
+			ReceiveContact._mutateForTests("replantWhole", true)
+			local _, mw = ReceiveContact.replant(stance, targets, nil, cap, L, away, share)
+			ReceiveContact._mutateForTests("replantWhole", false)
+			expect.near((mw - d).Magnitude, 0, 1e-6, "the replantWhole mutant: the whole drift")
+			-- mutant: the old scalar budget starves the pull-back
+			ReceiveContact._mutateForTests("replantScalar", true)
+			local _, ms2 = ReceiveContact.replant(stance, targets, nil, cap, L, away)
+			ReceiveContact._mutateForTests("replantScalar", false)
+			expect.truthy(
+				ms2.Magnitude < d.Magnitude - 0.05,
+				`the scalar-budget mutant drops part of the pull-back ({ms2.Magnitude})`
+			)
+		end
+	)
+
+	-- A-255 (b): the two Rigid 0 let-go leaks the scaled arming ease (TcEaseGain 3.5) exposed, each on its worst case
+	-- (rows 72b / 68d run them in full): (1) flat-left armed 0.28 early, the press let go 2 frames before the touch, echo
+	-- +1, 30 fps: the legs' rate held the drawn weight under the ask, so the release's first frames asked for more than
+	-- was drawn and the layer took HipSpeed on a let-go frame (hips 0.2025 vs HipStep x dt 0.200): a falling ask is a
+	-- let-go (BodyInfo.ask). (2) wide-right-waist armed 0.4 early, 144 fps: the no-progress fallback's re-plant had only
+	-- what was left of HipSpeed x dt after the layer's own move, though it pulls the Root back against that move, so
+	-- the far foot skated 0.0586 (bar 0.05): the clamp is on the sum, and the pull-back itself <= ReplantShare (0.5) x
+	-- the room (a whole one came back as next frame's own move: 68d's hips 0.0856 vs 0.0833). Mutants: no ask (1), the
+	-- scalar budget (2, skate), no share (2, hips).
+	test(
+		"row 72c (A-255): the let-go's hips <= HipStep with the ask lagging, and the fallback's re-plant on the sum (Rigid 0)",
+		function()
+			local P = Config.Anim.ReceiveContact
+			expect.equal(P.TcEaseGain, 3.5, "the scaled arming ease is on (the leaks show under it)")
+			local sweet = ReceiveContact.sweetSpot(ROOT, P)
+			local flatLeft =
+				RigidDrive.pathThrough(sweet + Vector3.new(0, -0.6, -1.5), Vector3.new(-20, -3, 2))
+			local e1 = ReceiveContact.entryTime(flatLeft, T0, ROOT, 1, 2, P.ScanStep) :: number
+			local function hips(noAsk: boolean?): (number, string)
+				local o = {
+					armAt = e1 - 0.28,
+					perHand = true,
+					release = -2, -- 72b's release -3 (at 60) at 30 fps
+					echo = 1,
+					span = 2.2,
+					noAsk = noAsk,
+				} :: any
+				local wd = letGoHips(RigidDrive.run(flatLeft, 30, o), 30, "flat-left arm -0.28", 0)
+				return wd.hip, wd.hipName
+			end
+			local hipBar = P.HipStep / 30 + 1e-4
+			local h, hn = hips()
+			local hm = hips(true)
+			expect.truthy(h <= hipBar, `(1) hips {h} ({hn}) <= {hipBar}`)
+			expect.truthy(hm > hipBar, `(1) the no-ask mutant leaks ({hm})`)
+			local wide = RigidDrive.studioPath(3.8, 0.2)
+			local e2 = ReceiveContact.entryTime(wide, T0, ROOT, 1, 2, P.ScanStep) :: number
+			local function skate(): Skate
+				local o = { armAt = e2 - 0.4, perHand = true } :: any
+				return skateOf(RigidDrive.run(wide, 144, o), "wide-right-waist armed", newSkate())
+			end
+			local sk = skate()
+			ReceiveContact._mutateForTests("replantScalar", true)
+			local ok, mk = pcall(skate)
+			ReceiveContact._mutateForTests("replantScalar", false)
+			assert(ok, mk)
+			ReceiveContact._mutateForTests("replantWhole", true)
+			local okW, mw = pcall(skate)
+			ReceiveContact._mutateForTests("replantWhole", false)
+			assert(okW, mw)
+			local ownBar = P.HipSpeed / 144 + 1e-6
+			expect.truthy(sk.skate <= SKATE_BAR, `(2) skate {sk.skate} ({sk.skateName})`)
+			expect.truthy(
+				sk.hip <= ownBar,
+				`(2) the layer's own hip move {sk.hip} ({sk.hipName}) <= {ownBar}`
+			)
+			expect.truthy(mk.skate > SKATE_BAR, `(2) the scalar-budget mutant skates ({mk.skate})`)
+			expect.truthy(mw.hip > ownBar, `(2) the whole-pull-back mutant's hips pop ({mw.hip})`)
+			print(
+				string.format(
+					"[A-255] row 72c: (1) 30 fps let-go hips %.4f (%s; bar %.4f), no-ask mutant %.4f; (2) 144 fps skate %.4f (%s; bar %.2f), own hips %.4f (bar %.4f), scalar-budget mutant skate %.4f (%s), whole-pull-back mutant hips %.4f (%s)",
+					h,
+					hn,
+					hipBar,
+					hm,
+					sk.skate,
+					sk.skateName,
+					SKATE_BAR,
+					sk.hip,
+					ownBar,
+					mk.skate,
+					mk.skateName,
+					mw.hip,
+					mw.hipName
+				)
+			)
 		end
 	)
 
@@ -1828,6 +1947,29 @@ return function(test)
 			print(`[A-229] row 73 mutant (per-frame FrameCap): {#mFails} failures, first: {mFails[1]}`)
 		end,
 		{ slow = true }
+	)
+	-- A-255 (c): row 73's live twin on today's box (T-244) with the scaled arming ease on (TcEaseGain 3.5) and the
+	-- Rigid 0 let-go fixes (row 72c). Fails as at A-253 (gain 0), unchanged by (a) / (b): Rigid 1 left-high 720 @ 30 vs
+	-- 610 @ 60 / 639 @ 144, right-high 720 vs 659 / 635 (peak 720 everywhere). A sampling effect of the mean: on the box
+	-- the arm arrives ~0.02-0.03 s before tc at every fps; tc falls 0.030 after the last 30 fps frame, so the 30 fps
+	-- window holds 2 frames, both still in the 720 travel, while the 60 fps window also holds the arrival frame (-0.014:
+	-- 168 deg/s). Pending on Q-204 (the bar's measure, not the arms).
+	test(
+		"row 73 (A-229): FrameCap as 720 deg/s: the high balls' arms turn at the same deg/s at 30 / 60 / 144 (live box)",
+		function()
+			local fails, lines = row73(false)
+			print(
+				"[A-255] row 73 live (arm angles' mean deg/s in the last LastWindow, sh pitch/roll/yaw/elbow L then R):"
+					.. NL
+					.. table.concat(lines, NL)
+					.. NL
+					.. `  fails: {#fails}{if #fails > 0 then " - " .. table.concat(fails, "; ") else ""}`
+			)
+			expect.equal(#fails, 0, table.concat(fails, "; "))
+			local mFails = row73(true)
+			expect.truthy(#mFails > 0, "the per-frame cap (360 deg/s at 30 fps) fails the row")
+		end,
+		{ slow = true, pending = "T-244 live box: Q-204" }
 	)
 
 	local function row73b(mutant: boolean): ({ string }, string)

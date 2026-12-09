@@ -2045,6 +2045,10 @@ local Config = {
 			LungeReach = 2.5,
 			HipShift = 1.0,
 			HipSpeed = 12,
+			-- A-255 (b): the leg-rate fallback's re-plant pulls the Root back onto the planted feet by <= ReplantShare x the
+			-- frame's hip room (the layer re-solves without it next frame, so a whole pull-back pops back on top of the
+			-- next step: row 68d's hips 1.03 x HipSpeed at 1; 0.5 keeps the hips and the skate (72c) inside their bars)
+			ReplantShare = 0.5,
 			SpineHeight = 1.6,
 			MaxLean = 15,
 			LeanLead = 0.4,
@@ -2077,10 +2081,10 @@ local Config = {
 			TcEase = 0.067,
 			TcJump = 0.01,
 			-- A-253 (3) TUNE: the ease grows with the switch: min(TcEaseGain x |the tc's move|, TcEaseMax) s, never under
-			-- TcEase (a slab-sized switch, <= 0.019 s, keeps TcEase); the cap new tc - now still holds. Built OFF (gain 0 =
-			-- today's fixed TcEase) until Q-200: 3.5 / 0.25 holds row 55 on the T-244 box (worst 1.43 x) but exposes the
-			-- Rigid 0 let-go's HipStep / skate leaks (ReceiveRigidRows 68d / 72b)
-			TcEaseGain = 0,
+			-- TcEase (a slab-sized switch, <= 0.019 s, keeps TcEase); the cap new tc - now still holds. A-255 (b): on (was 0 =
+			-- the fixed TcEase): 3.5 / 0.25 holds row 55 on the T-244 box (worst 1.43 x); the Rigid 0 let-go leaks it exposed
+			-- (ReceiveRigidRows 68d / 72b) are fixed in the body layer (row 72c)
+			TcEaseGain = 3.5,
 			TcEaseMax = 0.25,
 			-- T-202 part 2a: the platform layer drives ArmReach's Receive mode: the forearm point (not the hands) is solved onto
 			-- the ball's surface along the platform normal, weighted by the IK envelope and the reach gate (1 within the whole

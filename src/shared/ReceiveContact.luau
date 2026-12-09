@@ -133,6 +133,7 @@ export type Params = {
 	LungeReach: number, -- studs the lunge (side zone pose) reaches
 	HipShift: number, -- studs the root / hips shift toward pc
 	HipSpeed: number, -- studs/s cap on the hip shift
+	ReplantShare: number?, -- A-255: the fallback re-plant's pull-back <= this x the frame's hip room (nil: no cap)
 	SpineHeight: number, -- studs from the hips to the shoulder line (the lean's lever)
 	MaxLean: number, -- deg the spine leans toward the ball
 	LeanLead: number, -- s before tc the lean starts
@@ -1082,6 +1083,9 @@ export type BodyInfo = {
 	w: number,
 	-- R-223 item 2: this frame's input pose's Root offset (the next frame measures the layer's own Root move from it)
 	input: Vector3?,
+	-- A-255: the weight the caller asked for this frame (before the legs' rate held it back): a falling ask is a let-go
+	-- even while the drawn weight `w` still lags under it (the HipStep cap)
+	ask: number?,
 }
 -- last frame's BodyInfo (shift, R-220 want, output pose; A-214: the near foot's step, for the hip cap; A-219: the
 -- weight drawn, nil = an old caller: the leg-rate bisection is off)
@@ -1094,6 +1098,7 @@ export type BodyPrev = {
 	step: number?,
 	w: number?,
 	input: Vector3?,
+	ask: number?, -- A-255: last frame's asked weight (BodyInfo.ask)
 }
 
 local LEG_JOINTS = table.freeze({ "LeftHip", "RightHip", "LeftKnee", "RightKnee", "LeftAnkle", "RightAnkle" })
@@ -1128,10 +1133,19 @@ function ReceiveContact._bodyStatsForTests(): { layers: number, noProgress: numb
 	return table.clone(bodyStats)
 end
 -- R-223 item 2 mutants (tests only; both false in play): `depthJump` = the near foot's old target (the far foot's
--- depth at once), `replantFree` = the fallbacks' re-plant without its hip-room clamp.
+-- depth at once), `replantFree` = the fallbacks' re-plant without its hip-room clamp. A-255: `replantScalar` = the
+-- re-plant's old budget (the cap minus the move so far, not the clamp on the sum); `replantWhole` = no ReplantShare cap
+-- on the pull-back (the layer undoes it next frame: the hips pop).
 -- A-216 item 3: `liftOnBw` = the body layer's step lift on the gated weight (the hovering near foot).
 -- A-229: `frameCapPerFrame` = frameBar back to FrameCap a drawn frame (stepLimit's old cap).
-local mutants = { depthJump = false, replantFree = false, liftOnBw = false, frameCapPerFrame = false }
+local mutants = {
+	depthJump = false,
+	replantFree = false,
+	replantScalar = false,
+	replantWhole = false,
+	liftOnBw = false,
+	frameCapPerFrame = false,
+}
 function ReceiveContact._mutateForTests(name: string, on: boolean)
 	assert((mutants :: any)[name] ~= nil, `no mutant {name}`)
 	local m: any = mutants
@@ -1144,12 +1158,19 @@ end
 -- the Root flat by minus their mean drift, clamped to `room` (the frame's hip room net of the layer's own Root move
 -- this frame; a flat move turns no sole, so no footPlant: it would undo capLegs' ankle lag). The rest is dropped, not carried (a carried correction would move the foot a
 -- second time next frame). Leg angles unchanged, so the leg rate holds. Returns the pose and the Root move applied.
+-- A-255: `used` = the capped Root move this frame already holds (a vector); then `room` is the frame's whole cap and the
+-- re-plant is clamped on the sum (|used + move| <= room, or <= |used| when the frame is already over it), not on what
+-- is left of the cap: the re-plant mostly pulls the Root back against the layer's own move (the planted feet were
+-- carried off by it), so the old scalar budget starved it exactly when the feet had skated furthest. `replantShare` (with
+-- `used`): the pull-back's own size <= replantShare x room (Anim.ReceiveContact.ReplantShare; nil = no such cap).
 function ReceiveContact.replant(
 	pose: Pose,
 	targets: { [string]: Vector3 },
 	skip: string?,
 	room: number,
-	legs: Legs
+	legs: Legs,
+	used: Vector3?,
+	replantShare: number?
 ): (Pose, Vector3)
 	local got = PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin) :: any
 	local sum, n = Vector3.zero, 0
@@ -1164,9 +1185,34 @@ function ReceiveContact.replant(
 		return pose, Vector3.zero
 	end
 	local move = -sum / n
-	local left = math.max(room, 0)
-	if not mutants.replantFree and move.Magnitude > left then
-		move = if left > 1e-9 then move.Unit * left else Vector3.zero
+	if used and mutants.replantScalar then
+		-- the A-255 mutant: the old budget (what's left of the cap after the move so far, whatever its direction)
+		room, used = room - used.Magnitude, nil
+	end
+	if used and not mutants.replantFree then
+		-- the largest s in [0, 1] with |used + s move| <= R (R >= |used|: s = 0 always fits)
+		local R = math.max(room, used.Magnitude, 0)
+		local mm = move:Dot(move)
+		if mm > 1e-18 and (used + move).Magnitude > R then
+			local um = used:Dot(move)
+			local disc = um * um - mm * (used:Dot(used) - R * R)
+			local sFit = if disc > 0 then (-um + math.sqrt(disc)) / mm else 0
+			move *= math.clamp(sFit, 0, 1)
+		end
+		-- the pull-back itself <= share x room: next frame's layer re-solves from last frame's want (the re-plant isn't
+		-- carried), so a whole pull-back comes straight back as next frame's own move on top of its step (row 68d's
+		-- hips 0.0856 vs HipSpeed / 144 0.0833 at share 1)
+		local cap = if replantShare and not mutants.replantWhole
+			then math.max(replantShare, 0) * room
+			else math.huge
+		if move.Magnitude > cap then
+			move = if cap > 1e-9 then move.Unit * cap else Vector3.zero
+		end
+	elseif not mutants.replantFree then
+		local left = math.max(room, 0)
+		if move.Magnitude > left then
+			move = if left > 1e-9 then move.Unit * left else Vector3.zero
+		end
 	end
 	if move.Magnitude <= 1e-9 then
 		return pose, Vector3.zero
@@ -1317,8 +1363,9 @@ function ReceiveContact.body(
 					out,
 					PoseMath.anklePoints(pose, legs.hipHalfWidth, legs.thigh, legs.shin) :: any,
 					nil,
-					p.HipStep * dt - (rootOffsetOf(out) - rootOffsetOf(prev.pose)).Magnitude,
-					legs
+					p.HipStep * dt,
+					legs,
+					rootOffsetOf(out) - rootOffsetOf(prev.pose)
 				)
 			end
 		end
@@ -1333,6 +1380,7 @@ function ReceiveContact.body(
 				pose = out,
 				w = 0,
 				input = rootOffsetOf(pose),
+				ask = 0,
 			}
 	end
 	w = math.min(w, 1)
@@ -1589,8 +1637,11 @@ function ReceiveContact.body(
 		local bar = ReceiveContact.legBar(dt, p) + 1e-6
 		local w0 = math.clamp(last.w or 0, 0, 1)
 		-- A-220: while the layer lets go (its weight falling, or the eased shift above) the drawn Root offset moves <=
-		-- HipStep studs/s too (the shift's give-way / caps can hold it and then release it all at once)
-		local rootCap = if (easing or w < w0 - 1e-9)
+		-- HipStep studs/s too (the shift's give-way / caps can hold it and then release it all at once). A-255: the
+		-- asked weight falling counts too: when the legs' rate held the drawn weight under the ask, a release's first
+		-- frames still ask for more than was drawn, and the layer took HipSpeed (2 x HipStep) on a let-go frame
+		local askFell = last.ask ~= nil and finite(last.ask) and w < (last.ask :: number) - 1e-9
+		local rootCap = if (easing or askFell or w < w0 - 1e-9)
 				and finite(p.HipStep)
 				and p.HipStep >= 0
 			then p.HipStep * dt + 1e-6
@@ -1667,10 +1718,21 @@ function ReceiveContact.body(
 				out = ReceiveContact.capLegs(out, last.pose, bar - 1e-6)
 				-- R-223 item 2: the planted feet back on their points, within the frame's hip room (HipStep while
 				-- letting go, else HipSpeed)
+				-- A-255: on the capped move's own vector (the absolute Root move while letting go, else the layer's own)
 				local speed = if rootCap < math.huge then p.HipStep else p.HipSpeed
 				if finite(speed) and speed > 0 then
-					local used = if lastOwn then ownMove(out) else (rootOffsetOf(out) - lastRoot).Magnitude
-					out = ReceiveContact.replant(out, info.feet :: any, info.near, speed * dt - used, legs)
+					local used = if rootCap == math.huge and lastOwn
+						then (rootOffsetOf(out) - inRoot) - lastOwn
+						else rootOffsetOf(out) - lastRoot
+					out = ReceiveContact.replant(
+						out,
+						info.feet :: any,
+						info.near,
+						speed * dt,
+						legs,
+						used,
+						p.ReplantShare
+					)
 				end
 				info.pose = out
 				bodyStats.noProgress += 1
@@ -1679,6 +1741,7 @@ function ReceiveContact.body(
 	end
 	if info then
 		info.input = rootOffsetOf(pose)
+		info.ask = w
 	end
 	return out, info
 end

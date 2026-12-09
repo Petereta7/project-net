@@ -1750,6 +1750,7 @@ local function rcBodyLayer(
 			step = info.step,
 			w = info.w,
 			input = info.input,
+			ask = info.ask,
 		}
 		else nil
 	if info == nil and not (w > 1e-4) then

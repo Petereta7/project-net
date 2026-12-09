@@ -432,6 +432,14 @@ add(
 add("Animation", "Anim.ReceiveContact.TcEaseMax", 0.01, 0, 0.5, "Receive contact: tc switch ease cap (s)") -- A-253
 add(
 	"Animation",
+	"Anim.ReceiveContact.ReplantShare",
+	0.05,
+	0,
+	1,
+	"Receive contact: fallback re-plant share of hip room"
+) -- A-255
+add(
+	"Animation",
 	"Anim.ReceiveContact.ShuffleTime",
 	0.01,
 	0.2,

@@ -2412,3 +2412,23 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
 - **Proposed answer:** keep this split. B moves the bots onto the air lean (±`airLeanMax()` or `airLeanTrack`) in a bot task with its own
   hash move and scenario re-pins. If you'd rather the bots go to 30° now, that needs B's re-pins of those 7 rows.
 - **Until answered:** players 30° (air lean), bots 25° (unchanged).
+
+### Q-204 — A-255 (c): row 73's live twin (T-244 box) fails on a sampling effect of its window mean, not an arm-speed split; change the measure? (Coder A, A-255)
+- **What I measured** (`ReceiveRigidRows` "row 73 … (live box)", today's Config with TcEaseGain 3.5 and the A-255 (b) fixes; the same
+  numbers as A-253 had at gain 0, so (a) / (b) don't move it): Rigid 1 left-high mean shoulder pitch over the last `LastWindow` (0.1 s)
+  720 @ 30 vs 610 @ 60 / 639 @ 144; right-high 720 vs 659 / 635. **Peak 720 at every fps** (the 720°/s cap holds).
+- **Why:** per-frame left shoulder pitch rate (s from tc : °/s), left-high:
+  - 30 fps: −0.097 : 720, −0.064 : 720, −0.030 : 720 (the next frame is past tc)
+  - 60 fps: −0.097 … −0.030 : 720, **−0.014 : 168** (the arm has arrived)
+  - 144 fps: −0.100 … −0.044 : 720, −0.037 : 716, −0.030 : 425, −0.023 : 325, −0.016 : 281, −0.009 : 720, −0.003 : 720
+
+  On the box the touch is earlier than on the slab, and the arm reaches its target ~0.02–0.03 s before tc at every fps. tc falls
+  0.030 s after the last 30 fps frame, so the 30 fps window holds two frames, both still in the 720 travel; the 60 fps window also holds
+  the arrival frame, which pulls its mean down. The arms turn at the same 720°/s at every fps; the mean over a 2-frame window just can't
+  see the arrival.
+- **Proposed answer:** measure the window's mean as the angle's travel over the window, |θ(tc) − θ(tc − LastWindow)| / LastWindow,
+  with θ linearly interpolated between drawn frames (fps-independent sampling), keeping the 5 % bar and the peak ≤ 720 bar. Then un-pend
+  the twin. The per-frame FrameCap mutant still fails (360 @ 30). I'll also check the 144 fps late 720 pair at −0.009 / −0.003 (a ~10°
+  late correction inside the cap) and report it.
+- **Until answered:** the live twin is pending on Q-204 with these numbers in its comment; the pinned row 73 (pre-T-244 slab) still
+  passes.

@@ -10191,3 +10191,34 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   clone (stashed for the commit, then restored).
 - **Next (A):** A-255 (the Rigid 0 let-go leak + TcEaseGain 3.5; WIP in the tree), then A-249 (b). The T-258 Studio strip (own-view spike,
   receive, take-off swirl, stuff block at 10 / 30 / 60 studs, quality 1) comes after C's part C lands.
+
+### A-255 — DONE (a) + (b); (c) measured, live twin pending on Q-204: the Rigid 0 let-go leaks fixed, TcEaseGain 3.5 on, rows 24 / 55 live (Coder A)
+- **(b) the Rigid 0 let-go leaks** that the scaled arming ease exposed (`ReceiveContact.body`, client pose only):
+  1. **A falling ask is a let-go.** When the legs' rate held the drawn weight under the ask, a release's first frames still asked for
+     more than was drawn, so the layer took HipSpeed (2 × HipStep) on a let-go frame (30 fps flat-left, hips 0.2025 vs HipStep · dt
+     0.200). `BodyInfo.ask` / `BodyPrev.ask` (this frame's asked weight, passed back by BodyAnimator `rcBodyLayer` and `tests/RigidDrive`)
+     → the HipStep cap also applies when `w < last.ask`.
+  2. **The no-progress fallback's re-plant is clamped on the sum.** `ReceiveContact.replant(..., used, replantShare)`: with the frame's
+     Root move so far, `|used + move| ≤ room` (or ≤ `|used|` if already over), not "room − |used|": the re-plant mostly pulls the Root
+     back against the layer's own move, so the old scalar budget starved it exactly when the feet had skated furthest (144 fps
+     wide-right-waist skate 0.0586 vs bar 0.05). The pull-back itself is ≤ `Anim.ReceiveContact.ReplantShare` (new, **0.5**, TuneList)
+     × the room: the layer re-solves without it next frame, so a whole pull-back came back as next frame's own move (68d hips 0.0856 vs
+     HipSpeed / 144 0.0833 at share 1). The let-go branch's re-plant uses the same sum clamp.
+  3. **`TcEaseGain` 0 → 3.5** (`TcEaseMax` 0.25), flipped in the same commit as A-255 (b) asks.
+- **Rows:** new **row 72c** (both leaks on their worst cases: (1) 30 fps let-go hips **0.2000** (bar 0.2001), no-ask mutant 0.2025;
+  (2) 144 fps skate **0.0294** (bar 0.05), own hips 0.0795 (bar 0.0833), scalar-budget mutant skate 0.0586, whole-pull-back mutant hips
+  0.0856). Replant unit rows: against / along / over the move so far, the share cap, mutants `replantScalar` / `replantWhole`. 72b /
+  68d bars unchanged and pass (68d: skate 0.000 / 0.010 / 0.029 at 30 / 60 / 144, own hips 1.000 × HipSpeed · dt). **Row 55 live twin
+  un-pended** (runs Config's gain: worst 1.43 ×; the fixed ease still fails it); the TcEaseGain Config row now asserts 3.5.
+- **(a) row 24's live twin un-pended:** "seldom further" counts the box's face points only. 0 of 98 face points move further by
+  > 0.15. The 3 interior points are printed and not gated: (±1.38, 0.26, 0) 0.29 → 0.66 / 0.69 and (0, 0.75, 0.85) 0.30 → 0.72. No fix in
+  `body`'s High branch.
+- **(c) row 73 on today's box:** new live twin "row 73 … (live box)". **It still fails, with the same numbers as A-253 at gain 0:** Rigid 1
+  left-high 720 @ 30 vs 610 @ 60 / 639 @ 144, right-high 720 vs 659 / 635; peak 720 at every fps. The per-frame rates show a sampling effect
+  of the window mean: the arm arrives ~0.02–0.03 s before tc at every fps, but the 30 fps window (2 frames) ends 0.030 s before tc, so it
+  never holds the arrival frame. Measure proposed in **Q-204** (travel over the window with interpolated angles); the twin is pending on it.
+  The pinned row 73 passes.
+- **Hash:** client pose only; **825e222e measured unchanged** (`default_hash --record`, 60 × set, inputs 9be06083d585).
+- **Checks:** `lune run tools/check_all` PASS (all 7; 3855 passed + 167 cached, 2 pending) before the row 73 twin; re-run with it: PASS (all 7; 311 passed + 3711 cached, 3 pending = 4025).
+- **Studio:** none in this commit. R-223 item 3's cost readout and the A-249 (b) Bots6 re-measure on the fixed layer are next.
+- **Next (A):** A-249 (b) Bots6 re-measure (on this layer), then the T-258 Studio strip after C's part C lands.
