@@ -278,6 +278,36 @@ function JumpMath.speedBonus(vPress: number, divisor: number): number
 	return math.max(vPress, 0) / divisor
 end
 
+-- T-253 part B (remote press speed): a jumpPressSpeed field from Net.ActionState (untrusted). (false) = a wrong type, NaN
+-- or +-inf: the whole message is dropped (ARCHITECTURE 5); (true, nil) = absent; (true, v) = clamped to 0 .. `cap` (the
+-- sprint: an honest press is never faster, so the clamp only cuts a forged one down to the sprint's bonus).
+function JumpMath.validPressSpeed(v: unknown, cap: number): (boolean, number?)
+	if v == nil then
+		return true, nil
+	end
+	if type(v) ~= "number" or v ~= v or math.abs(v) == math.huge then
+		return false, nil
+	end
+	return true, math.clamp(v, 0, math.max(cap, 0))
+end
+
+-- T-253 part B (remote press speed): another character's take-off as BodyAnimator draws it: (running, speed bonus).
+-- `pressAttr` = its replicated press speed (the NetJumpPress attribute, set by the server from the jump's message and
+-- cleared on landing); a finite number wins. Otherwise (the message not here yet, an old replay) the estimate from
+-- the flat speed at the take-off edge, as before (low on a charged running jump: the charge slowdown has cut it).
+function JumpMath.remoteTakeoff(
+	pressAttr: unknown,
+	flatSpeed: number,
+	runThreshold: number,
+	divisor: number
+): (boolean, number)
+	local v = flatSpeed
+	if type(pressAttr) == "number" and pressAttr == pressAttr and math.abs(pressAttr) ~= math.huge then
+		v = pressAttr
+	end
+	return JumpMath.isRunning(v, runThreshold), JumpMath.speedBonus(v, divisor)
+end
+
 -- T-253 part B: the Jump config keys the height and the float read (a Config.Jump table fits).
 export type Jump253 = {
 	MinHeight: number,

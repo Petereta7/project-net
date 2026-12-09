@@ -264,6 +264,7 @@ type CharState = {
 	takeoffY: number, -- R-034: root Y at the last take-off edge (groundY then)
 	takeoffRun: boolean, -- T-241: that take-off was a running jump (JumpMath.isRunning of the flat root speed then)
 	takeoffBonus: number, -- T-253 part B: that jump's speed bonus (studs): its float's cut (JumpMath.floatForBonus)
+	takeoffFlat: number?, -- T-253 part B: another character's flat speed at its take-off edge (nil = our own jump)
 	lastBlockPressAt: number?, -- R-061: source:now() of the last BlockPress started on this character
 	lastSpikeAt: number?, -- R-062: source:now() of the last Spike / Feint one-shot started on this character
 	airVy: number, -- T-181 part 2: the root's vertical speed on the last airborne frame (the landing's impact)
@@ -615,6 +616,7 @@ local function newState(
 		takeoffY = rootY,
 		takeoffRun = false,
 		takeoffBonus = 0,
+		takeoffFlat = nil,
 		airVy = 0,
 		reachW = 0,
 		reachSolve = {},
@@ -694,6 +696,19 @@ end
 -- T-253 part B: the float (window, cut) of the character's last jump, by its speed bonus (JumpMath.floatForBonus through
 -- T-241's knots; was the running / standing pair).
 local function jumpFloat(st: CharState): (number, number)
+	-- T-253 part B: another character's press speed may arrive after its take-off edge: once it is here (a number:
+	-- the server clears it on landing, so it is this airtime's), it replaces the estimate (startTakeoff)
+	if st.takeoffFlat ~= nil then
+		local press = st.source:getAttribute("NetJumpPress")
+		if type(press) == "number" then
+			st.takeoffRun, st.takeoffBonus = JumpMath.remoteTakeoff(
+				press,
+				st.takeoffFlat :: number,
+				Tune.get("Jump.RunSpeedThreshold"),
+				Tune.get("Jump.RunBonusDivisor")
+			)
+		end
+	end
 	return JumpMath.floatForBonus(
 		st.takeoffBonus,
 		Tune.get("Jump.FloatTime"),
@@ -976,13 +991,20 @@ local function startTakeoff(st: CharState, isLocal: boolean)
 		-- T-253 part B: our own jump's kind and speed bonus as CharacterController decided them from the press speed
 		st.takeoffRun = CharacterController:WasLastJumpRunning()
 		st.takeoffBonus = CharacterController:GetLastJumpSpeedBonus()
+		st.takeoffFlat = nil
 	else
-		-- T-241: the jump's kind picks its float (the flat speed at the take-off edge). T-253 part B: the bonus is
-		-- estimated from that speed too (the press speed isn't replicated; the charge slowdown makes this low on a
-		-- charged running jump: owed, next slice)
+		-- T-241: the jump's kind picks its float. T-253 part B: kind and bonus from its replicated press speed
+		-- (NetJumpPress: the server's clamp of the jump's message); until that arrives (jumpFloat re-reads it) or in an
+		-- old replay, the estimate from the flat speed at the take-off edge (low on a charged running jump: the charge
+		-- slowdown has cut it; was the only source)
 		local flat = Vector3.new(v.X, 0, v.Z).Magnitude
-		st.takeoffRun = JumpMath.isRunning(flat, Tune.get("Jump.RunSpeedThreshold"))
-		st.takeoffBonus = JumpMath.speedBonus(flat, Tune.get("Jump.RunBonusDivisor"))
+		st.takeoffFlat = flat
+		st.takeoffRun, st.takeoffBonus = JumpMath.remoteTakeoff(
+			st.source:getAttribute("NetJumpPress"),
+			flat,
+			Tune.get("Jump.RunSpeedThreshold"),
+			Tune.get("Jump.RunBonusDivisor")
+		)
 	end
 	startOneShot(st, shot)
 	if isStudio then
@@ -3390,6 +3412,7 @@ local CHECKPOINT_FIELDS = {
 	"takeoffY",
 	"takeoffRun", -- T-241
 	"takeoffBonus", -- T-253 part B
+	"takeoffFlat", -- T-253 part B: a number or nil, copied by value
 	"airVy", -- T-181 part 2: a number, copied by value
 	"lastBlockPressAt",
 	"stopEase", -- R-227: a boolean, copied by value

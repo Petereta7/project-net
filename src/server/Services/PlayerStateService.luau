@@ -150,6 +150,12 @@ local function onHumanoidState(
 )
 	if GROUNDED_STATES[new] then
 		state.jumpPaid = false
+		-- T-253 part B: the jump's press speed is shown only for its own airtime (a remote's next take-off before the
+		-- next message falls back to its estimate, never the old jump's speed)
+		local character = Actors.character(player)
+		if character and character:GetAttribute("NetJumpPress") ~= nil then
+			character:SetAttribute("NetJumpPress", nil)
+		end
 		return
 	end
 	local t = now()
@@ -369,6 +375,11 @@ local function onActionState(player: Actor, payload: unknown)
 	if diveAt ~= nil and (type(diveAt) ~= "number" or diveAt ~= diveAt or math.abs(diveAt) == math.huge) then
 		return -- T-024: not a finite number
 	end
+	-- T-253 part B: the press speed (only read with a jumpCharge), clamped to the sprint
+	local pressOk, pressSpeed = JumpMath.validPressSpeed(p.jumpPressSpeed, Tune.get("Movement.SprintSpeed"))
+	if not pressOk then
+		return -- not a finite number
+	end
 	local diveDir = if diveAt ~= nil then DiveMath.validDirection(p.diveDir) else nil
 	if diveAt ~= nil and not diveDir then
 		return -- A-025: a dive start needs a valid direction
@@ -391,6 +402,12 @@ local function onActionState(player: Actor, payload: unknown)
 	if type(jumpCharge) == "number" then
 		local t = now()
 		local charge = math.clamp(jumpCharge, 0, 1)
+		-- T-253 part B: others draw this jump's float from its press speed (BodyAnimator, JumpMath.remoteTakeoff), not
+		-- from the take-off edge's speed, which the charge slowdown has cut. Cleared on landing (onHumanoidState).
+		local character = Actors.character(player)
+		if character then
+			character:SetAttribute("NetJumpPress", pressSpeed)
+		end
 		if state.paidWithoutCharge and t - state.jumpPaidTime <= JUMP_CHARGE_TTL then
 			-- The jump replicated before this message: it was charged at charge 0 (state.paidSpent: the base cost, or
 			-- all of it when short), so pay the rest now: the jump re-priced on the stamina it had (T-253 part B,

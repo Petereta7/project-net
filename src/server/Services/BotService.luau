@@ -2099,7 +2099,8 @@ local function adapterOf(b: Body): BotDriver.Adapter
 			b.bot.blockHeld = info.block
 			setBlockLean(b, nil) -- R-087 hook: T-104 part 2 (B) sets the chosen side (-1 / 0 / 1) here / in the air
 			b.rig:SetAttribute("NetBotAir", true)
-			sendAction(b, g, { jumpCharge = info.charge })
+			-- T-253 part B: + the press speed the planner's height used (BotBrain.pressSpeed), so others draw its float
+			sendAction(b, g, { jumpCharge = info.charge, jumpPressSpeed = BotBrain.pressSpeed(info.running) })
 			send(b, { kind = "air", airborne = true }, g)
 			bump("jumps")
 		end,

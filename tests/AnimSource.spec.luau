@@ -60,7 +60,8 @@ return function(test)
 			"getAttribute,rootCFrame,velocity,airborne,now,hipHeight,launchVy,trajectory"
 		)
 		local src = fs.readFile("src/shared/AnimSource.luau")
-		local union = string.match(src, "export type AttrName = ([^\n]+)") :: string
+		-- the union up to its blank line (stylua wraps it over several lines once it is long)
+		local union = string.match(src, "export type AttrName =(.-)\n%s*\n") :: string
 		local names = {}
 		for n in string.gmatch(union, '"(%w+)"') do
 			table.insert(names, n)
@@ -68,7 +69,7 @@ return function(test)
 		expect.equal(table.concat(names, ","), table.concat(AnimSource.ATTRIBUTES, ","))
 		expect.equal(
 			table.concat(AnimSource.ATTRIBUTES, ","),
-			"NetPose,NetPoseCharge,NetServeHold,NetBlockLean,NetDiveAt"
+			"NetPose,NetPoseCharge,NetServeHold,NetBlockLean,NetDiveAt,NetJumpPress"
 		)
 	end)
 

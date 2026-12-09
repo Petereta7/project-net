@@ -4433,3 +4433,38 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   cover's value (CoverClaimMass + reachable cells) needs a look under the timed read.
 - **Rule 2 / rule 5:** tests only. Studio: nothing owed.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (217 s; affected 28 of 340 specs: 384 passed + 3657 cached + 1 unaffected + 4 pending = 4046). WARN: TASKS header 45.6 KB (Architect).
+
+### T-253 part B: the remote press speed (others draw a charged running jump's float from its press speed); hash 825e222e unchanged (Coder B)
+- **The gap (my slice 2 / 5 notes):** since the charge slowdown, a full sprinting jump leaves the floor at 24.4 x 0.94^(60 x 0.33)
+  = **7.17** studs/s, so BodyAnimator's remote estimate (flat speed at the take-off edge) drew it as a standing jump: bonus
+  **0.478** instead of **1.627**, not running (threshold 20), the wrong float cut and predicted touchdown. Players and bots alike.
+- **Fix (network + view, no sim effect):**
+  - `Net.ActionState.jumpPressSpeed` (Types): the client sends its press speed with the release's jumpCharge
+    (`send(..., charge, nil, nil, pressSpeed)`); a bot sends the speed its planner used (`BotBrain.pressSpeed(info.running)`).
+  - Server (`onActionState`): `JumpMath.validPressSpeed` (new, pure): absent passes; a wrong type / NaN / +-inf drops the whole
+    message (ARCHITECTURE 5); a number is clamped to 0 .. `Movement.SprintSpeed` (a forged one buys at most the sprint's bonus).
+    Inside the jumpCharge branch (after the spectator / dead nil-out) the character gets **`NetJumpPress`** = that speed; the
+    grounded branch of `onHumanoidState` clears it (bots land through `OnBotAirborne`, same branch), so a value present in the
+    air is this airtime's.
+  - BodyAnimator: the remote take-off uses `JumpMath.remoteTakeoff(NetJumpPress, flat, RunSpeedThreshold, RunBonusDivisor)`
+    (new, pure: a finite attribute wins, else the old edge estimate); `jumpFloat` re-reads it for remotes (`st.takeoffFlat`,
+    in the checkpoint copy list), so a message arriving after the take-off edge still fixes the float. Our own jump unchanged.
+  - `AnimSource`: `NetJumpPress` added to `AttrName` / `ATTRIBUTES` (ReplayService records Net* character attributes, so a
+    replay draws the same float; an older replay without it falls back to the estimate).
+- **Rows:** new `tests/JumpPressReplicate.spec` (4): validPressSpeed table (nil / wrong types / NaN / +-inf / clamp both ends,
+  forged 1e6 -> the sprint's bonus); remoteTakeoff (attribute wins over the 7.17 edge, fallbacks, a standing press over a drift,
+  the threshold edge); the remote float = the owner's at press 0 / 8 / 16 / 24.4 x holds 1 frame / 0.33 / 0.33 + D/2 at 30 / 60 /
+  144 (and differs from the old estimate); wiring pins (client send, server validate / set in the jumpCharge branch / clear in
+  the grounded branch, bot send, BodyAnimator take-off + re-read, Types; no flat-only estimate left). `AnimSource.spec`: the list
+  + its union parse now reads the wrapped multi-line type (stylua wrapped it).
+- **Mutants (by hand, restored, no diff): 5 / 5 killed:** remoteTakeoff ignoring the attribute; validPressSpeed without the clamp;
+  validPressSpeed accepting NaN; the server never clearing; startTakeoff on the flat speed only.
+- **Known edge (not fixed):** a jumpCharge message that arrives after that jump's landing leaves `NetJumpPress` set until the next
+  landing, so that player's next remote take-off reads the old speed until its own message replaces it (jumpFloat re-reads). Needs
+  a > 1 s late message (the lockout); no gameplay effect.
+- **Hash:** measured `lune run tools/default_hash` -> **825e222e** (inputs 5131619f8e15, HEAD 6798db25): unchanged, as expected.
+- **Rule 2 / rule 5:** view + replication only. **Studio: owed (lane A)** with T-253 part A's batch: a second client watching a
+  charged sprint jump (player and bot) floats it like the owner (NetJumpPress ~24.4 in the air, nil after landing).
+- **T-253 part B left:** item 5's report counts (plans changed, full-charge share, timing misses, the block-out table) vs 1cb2ec23.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (260 s, after a first run caught the AnimSource union parse; 276
+  passed + 3774 cached + 3 pending = 4053). WARNs: the default-hash notice (measured above), TASKS header 45.6 KB (Architect).

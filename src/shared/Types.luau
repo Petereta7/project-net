@@ -169,6 +169,9 @@ export type ActionStatePayload = {
 	bumpStance: boolean,
 	blocking: boolean,
 	jumpCharge: number?,
+	-- T-253 part B: with jumpCharge, the root's flat speed at the Space press (studs/s; its running bonus). The server
+	-- clamps it to the sprint and shows it to others as the character's NetJumpPress (their drawn float).
+	jumpPressSpeed: number?,
 	diveAt: number?,
 	diveDir: Vector3?,
 	pose: string?,

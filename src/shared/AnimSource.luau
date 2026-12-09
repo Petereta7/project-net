@@ -23,7 +23,13 @@ local Trajectory = require("./Trajectory")
 
 local AnimSource = {}
 
-export type AttrName = "NetPose" | "NetPoseCharge" | "NetServeHold" | "NetBlockLean" | "NetDiveAt"
+export type AttrName =
+	"NetPose"
+	| "NetPoseCharge"
+	| "NetServeHold"
+	| "NetBlockLean"
+	| "NetDiveAt"
+	| "NetJumpPress"
 
 -- The attributes the remote-character path reads (AttrName as a list; the spec test compares the two).
 -- T-109 part 3: NetBlockLean = the block lean, a fraction of Block.LeanAngle within +-TouchMath.leanBound (nil / 0
@@ -32,12 +38,15 @@ export type AttrName = "NetPose" | "NetPoseCharge" | "NetServeHold" | "NetBlockL
 -- R-173: NetDiveAt = the running dive's start (server game time; on the Player for players, the rig for bots — the
 -- LiveSource reads the holder, ReplayService records the holder's Net* attributes too), so a dive that starts on the
 -- first frame after the previous one's recovery restarts the dive shot even when no None pose was seen in between.
+-- T-253 part B: NetJumpPress = the current airtime's press speed (studs/s, the server's clamp of the jump's message; nil
+-- on the ground or before it arrives): its running bonus picks the drawn float (JumpMath.remoteTakeoff).
 AnimSource.ATTRIBUTES = table.freeze({
 	"NetPose",
 	"NetPoseCharge",
 	"NetServeHold",
 	"NetBlockLean",
 	"NetDiveAt",
+	"NetJumpPress",
 }) :: { string }
 
 -- Every input of the interface (the spec test lists them; a new one needs a ReplaySource answer first).

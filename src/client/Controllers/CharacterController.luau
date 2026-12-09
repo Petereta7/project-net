@@ -170,7 +170,8 @@ local function send(
 	stance: boolean,
 	jumpCharge: number?,
 	diveAt: number?,
-	dir: Vector3?
+	dir: Vector3?,
+	jumpPressSpeed: number? -- T-253 part B: with jumpCharge, the press speed (others' drawn float)
 )
 	predictStamina() -- R-040: step the prediction with the state sent until now, before it changes
 	sentSprinting = sprinting
@@ -189,6 +190,7 @@ local function send(
 		bumpStance = stance,
 		blocking = sentBlocking,
 		jumpCharge = jumpCharge,
+		jumpPressSpeed = jumpPressSpeed,
 		diveAt = diveAt,
 		diveDir = dir,
 		pose = sentPose,
@@ -271,7 +273,7 @@ local function releaseJump()
 	if cancelled then
 		return -- T-253 part B: drained to empty between frames: no jump (update's cancel would have ended the hold)
 	end
-	send(sentSprinting, sentRecharging, sentStance, charge)
+	send(sentSprinting, sentRecharging, sentStance, charge, nil, nil, pressSpeed) -- T-253 part B: + the press speed
 	-- R-040: the jump's cost (the server pays it at take-off, x Zone) and no regen until after it. T-253 part B: 9 + the
 	-- charge bonus; short of it, all of it and the bonus capped (the server's Stamina.spendForJumpBonus, same rule).
 	local jumpMult = if serverZoneActive() then Config.Zone.StaminaCostMultiplier else 1
