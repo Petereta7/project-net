@@ -1,0 +1,79 @@
+{
+  "place": "test spike",
+  "placeId": 88471203703459,
+  "dumped": "2026-12-09, Coder A, Studio MCP read-only (Edit DataModel + Play Solo client 4 s after start); Stage.dumpLighting() format: `lighting` holds exactly Stage.luau's LIGHT_KEYS so it drops into netfilm.py --lighting / Stage.build({ lighting = ... })",
+  "lighting": {
+    "ClockTime": 14.5,
+    "GeographicLatitude": 0,
+    "Brightness": 3,
+    "Ambient": [70, 70, 70],
+    "OutdoorAmbient": [70, 70, 70],
+    "ColorShift_Top": [0, 0, 0],
+    "ColorShift_Bottom": [0, 0, 0],
+    "EnvironmentDiffuseScale": 1,
+    "EnvironmentSpecularScale": 1,
+    "ExposureCompensation": 0,
+    "ShadowSoftness": 0.2,
+    "GlobalShadows": true
+  },
+  "extra": {
+    "Technology": "not script-readable (RobloxScript capability); Lighting attributes RBX_OriginalTechnologyOnFileLoad = 3 (ShadowMap) and RBX_LightingTechnologyUnifiedMigration = true, so the place was ShadowMap and Studio migrated it to Unified lighting",
+    "LightingStyle": "Enum.LightingStyle.Soft",
+    "PrioritizeLightingQuality": true,
+    "FogColor": [192, 192, 192],
+    "FogStart": 0,
+    "FogEnd": 100000,
+    "CameraFieldOfView_play": 80,
+    "TerrainChildren": 0
+  },
+  "children": [
+    {
+      "name": "Sky",
+      "class": "Sky",
+      "SkyboxBk": "rbxassetid://6444884337",
+      "SkyboxDn": "rbxassetid://6444884785",
+      "SkyboxFt": "rbxassetid://6444884337",
+      "SkyboxLf": "rbxassetid://6444884337",
+      "SkyboxRt": "rbxassetid://6444884337",
+      "SkyboxUp": "rbxassetid://6412503613",
+      "SunTextureId": "rbxassetid://6196665106",
+      "MoonTextureId": "rbxassetid://6444320592",
+      "CelestialBodiesShown": true,
+      "StarCount": 3000,
+      "SunAngularSize": 11,
+      "MoonAngularSize": 11
+    },
+    { "name": "SunRays", "class": "SunRaysEffect", "Intensity": 0.01, "Spread": 0.1, "Enabled": true },
+    {
+      "name": "Atmosphere",
+      "class": "Atmosphere",
+      "Density": 0.3,
+      "Offset": 0.25,
+      "Haze": 0,
+      "Glare": 0,
+      "Color": [199, 199, 199],
+      "Decay": [106, 112, 125]
+    },
+    { "name": "Bloom", "class": "BloomEffect", "Intensity": 1, "Size": 24, "Threshold": 2, "Enabled": true },
+    { "name": "DepthOfField", "class": "DepthOfFieldEffect", "Enabled": false },
+    {
+      "name": "NetBloom",
+      "class": "BloomEffect",
+      "Intensity": 0.35,
+      "Size": 24,
+      "Threshold": 0.95,
+      "Enabled": true,
+      "note": "runtime only (GraphicsController, Play client); not in the place file"
+    },
+    {
+      "name": "NetColorCorrection",
+      "class": "ColorCorrectionEffect",
+      "Brightness": 0.02,
+      "Contrast": 0.06,
+      "Saturation": 0.08,
+      "TintColor": [255, 255, 255],
+      "Enabled": true,
+      "note": "runtime only (GraphicsController, Play client); not in the place file"
+    }
+  ]
+}
