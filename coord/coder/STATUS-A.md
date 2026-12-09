@@ -10697,3 +10697,77 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Checks:** `lune run tools/check_all` PASS (all 7; full plan since the project file changed: 115 passed + 3996 cached; the first full run caught the engine-test mirror). **Hash:** none (project setting + tests;
   the server sim plans the continuous apex), 80b02373 untouched.
 - **Next (A):** T-268 item 0 (the published-conditions matrix, incl. the live apex row) / B3, unless a C VFX commit lands first (film loop).
+
+### T-268 item 0 slice 1 — T2's lag rows PASS, B1 live readout PASS, 1 NEW bug (N1, client), the MaxRewind cap at lag 0.2 / 0.3 (Coder A)
+- **Pick:** A's order after R-239: item 0, starting with the rows the order names (T-268 T2's two lag rows, B1's owed live Root readout).
+  No C VFX commit since film pass 4 (A-273 is claimed, not landed), so no film re-run is owed. Claim 2da0da3.
+- **Session:** one Play Solo in test spike on 419fe8c5's code (Rojo synced: Studio's BallService has the T2 `event undone` line,
+  FxStageMath has `refusal`). Bots1, `autoserve` false, Bot1 passive (scoring live: every rally ended in a "Bots rally over ... point"
+  line). The input lock was ON the whole session (read back true) and OFF at the end (read back false). The character was moved only by
+  client root placement and driven only by `InputInject` (BumpStance hold + a PrimaryHit tap timed off the drawn `workspace.Ball`).
+  `IncomingReplicationLag` was set on both sides for each row and back to 0 at the end (read back 0 on both). ShiftLock back on, the
+  temporary `ReplicatedStorage.T268Row` signal destroyed, Play stopped; nothing edited or saved in Studio. Console: 0 errors (only the
+  known asset / DataStore lines and the RootReport fallback at placement). Studio drew ~15 fps (background window).
+- **Harness pitfall (first try, not counted):** at 15 fps a 30 studs/s ball moves 2 studs a frame, so "press when the drawn ball passes
+  x −1" pressed on the frame *after* the net bounce (contact (−0.06, 4.03) is on the bounce path; no T2 line, correctly). Re-shot with a
+  15 studs/s ball (p0 (−8, 4, z), v0 (15, 16, vz)), pressing at x > −1.5, so the press frame is 0.03–0.07 s before the event.
+- **T-268 T2 rows (the order's two rows, each at lag 0.2 and 0.25): all PASS.**
+
+  | row | lag | rewind | touch t vs event | server lines | rally |
+  |---|---|---|---|---|---|
+  | dig before a net hit (player (−1.8, 3, 0) facing −X) | 0 (control) | 0.030 | before; arrives before the net | `Receive by` + `Reconcile Receive: correction 0.000` | In, 1 point |
+  | same | 0.2 | 0.247 | 0.074 s before the net | `Ball hit the net` → `Receive by` contact (−1.02, 4.51) → `event undone (T-268 T2)` | In (the received ball), 1 point |
+  | same | 0.25 | 0.250 (clamped) | 0.004 s before (t moved 0.045 s by the clamp) | same, contact (−0.06, 3.42) on the pre-net path | In, 1 point |
+  | touch before an antenna crossing (player (−1.8, 3, 29.4)) | 0.2 | 0.226 | 0.051 s before | `Ball fault Antenna` (held) → `Receive by` → `event undone (... antenna fault ...)` | **Out** from the received ball; no Antenna point |
+  | same | 0.25 | 0.250 (clamped) | 0.059 s before | same | In from the received ball; no Antenna point |
+
+  The antenna fault never scored: the only point per rally came from the received ball's landing (`Bots rally over: Out|In`), never
+  `Antenna`. At 0.25 the clamp moves t later, so the contact (and the pass's aim error, −20.7 in one row) differs from what the client
+  drew; expected from `MaxRewind` 0.25.
+- **NEW bug N1 (P2, confirmed in all 4 lag rows; lane C, BallRenderer):** *our own touch that undoes a net / antenna event is drawn as
+  "another touch won" and then as a remote touch, with a 14–20 stud correction and a 15–17 stud catch-up.*
+  - Lines: `Reconcile Serve (another touch won): correction 16.222 / 17.415 / 14.370 / 20.023 studs`, then
+    `Remote Receive: catch-up 14.97 / 15.04 / 17.16 / 16.39 studs, 0.46–0.52 s after the contact`. The lag 0 control: `Reconcile Receive:
+    correction 0.000`.
+  - Mechanism (`BallRenderer.luau:627-631`): the server's event broadcast (net bounce / antenna drop, no toucher, no `requestTime`)
+    reaches the client while our prediction is pending. Its `t0` = the event time is *after* our touch (`p.startAt`), so the "older than
+    our touch" guard doesn't keep the prediction; it is taken as the answer: pending cleared, blend to the bounce. Our real answer then
+    arrives with a `requestTime` no pending prediction matches, so it is drawn as a remote touch with a catch-up.
+  - Scenario: published game, ~100–250 ms ping, a dig / receive just before the ball hits the net or crosses at the antenna. The server
+    accepts it (T2), but on the player's screen the ball bounces off the net / drops, then jumps ~15 studs onto the pass.
+  - Repro: the rows above (lag 0.2, ball (−8, 4, 0) v (15, 16, 0), receive at drawn x > −1.5).
+  - Fix direction (for C / the Architect): while our prediction is pending, a payload with no toucher / `requestTime` whose `t0` is
+    after `p.startAt` (an event the server may still undo, within `MaxRewind`) keeps the prediction drawn (hold it like the "in transit"
+    case) until our answer or our reject arrives; then the rejected case blends to it as today. Pure row: payload kinds × t0 before /
+    after startAt × answer / reject order. Related to F1 / F6 / T1, not the same item.
+- **B1 live readout (owed from b88fa76): PASS at every lag.** Player at (−15, 3, 0) facing +X, receive buffered (stance held, tap at
+  drawn x < −8), contact at the box entry. Per row over 1.2 s after the press: lowest sole corner (feet's 8 corners; rest reads 0.000),
+  LowerTorso drop below its rest offset to the root, HRP min Y.
+
+  | lag | ball side / height (contact y) | lowest sole | LowerTorso drop | HRP min Y |
+  |---|---|---|---|---|
+  | 0 | +2 / 5.70 | −0.135 | 0.400 | 3.000 |
+  | 0 | −2 / 5.69 | −0.124 | 0.658 | 3.000 |
+  | 0 | +3 / 5.23 | −0.123 | 0.734 | 3.000 |
+  | 0 | +4 / 4.29 | −0.125 | 0.560 | 3.000 |
+  | 0 | −4 / 4.28 | −0.121 | 0.748 | 3.000 |
+  | 0 | −3 low / 1.95 | −0.121 | 0.990 | 3.000 |
+  | 0.2 | +4 / 4.15 | −0.121 | 0.618 | 3.000 |
+  | 0.2 | −3 low / 1.64 | −0.121 | 0.906 | 3.000 |
+  | 0.2 | +2 low / 1.09 | −0.121 | 0.685 | 3.000 |
+  | 0.3 | −4 / 2.30 | −0.124 | 0.692 | 3.000 |
+  | 0.3 | +3 low | −0.121 | 0.535 | 3.000 (touch rejected, below) |
+
+  B1's bug was the Root at −1.88 and the ankles 1–1.5 studs under the floor. Live, the deepest point is a foot *corner* at −0.12…−0.135,
+  constant across rows (the toe / heel corner of a tilted foot, not the ankle; offline ankles ≥ −0.031). The LowerTorso drops ≤ 0.99
+  (the deep lean, not a floor clip). No row clipped.
+- **Lag 0.2 / 0.3 receives (class G, item 0's grid):** with buffered receives every rewind clamps at `MaxRewind` 0.250 at lag 0.2 and
+  0.3, and the client's prediction is corrected 0.637 / 1.058 / 2.841 studs (lag 0.2) and 4.616 studs (lag 0.3) (lag 0: 0.000 on all
+  six). At lag 0.3 a low receive at the box entry 0.41 s before the ball landed was **rejected `no_ball`** (`Ball landed IN side A` →
+  `Prediction cancelled (rejected no_ball)`), point to B: a one-way delay past `MaxRewind` loses touches near the floor. That's the
+  designed cap (T3 / T4 area), not new: flagging it for T4's ruling with these numbers.
+- **Not done this slice (still owed in item 0):** R-239's live apex row (waits for the human's PhysicsSteppingMethod = Fixed, HUMAN.md
+  line still open), Clients and Servers with 2 / 4 players, fps caps 30 / 144, bots 3 / 6, the other mechanics, the jitter case.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord only (see the commit's check_all line).
+- **Next (A):** item 0 slice 2 (serve / set / spike / block at lag 0.1–0.3 + 2 clients), unless a C VFX commit lands first (film loop;
+  A-273 is in flight).
