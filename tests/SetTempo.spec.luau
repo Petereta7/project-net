@@ -90,7 +90,7 @@ return function(test)
 			last = s
 		end
 		expect.near(TouchMath.setCharge(0), 0, 1e-12, "no hold = charge 0 (a tap is charge 0, no minimum)")
-		expect.near(TouchMath.setCharge(0.285), 0.5, 1e-12, "half of 0.57 s (T-234)")
+		expect.near(TouchMath.setCharge(0.225), 0.5, 1e-12, "half of 0.45 s (T-263)")
 	end)
 
 	test(

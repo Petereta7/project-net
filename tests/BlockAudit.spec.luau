@@ -88,6 +88,13 @@ local function vec(v: any): Vector3
 end
 
 return function(test)
+	-- T-263 (Spike / Set / Receive.ChargeTime 0.57 -> 0.45): scenes found on the 0.57 s charge (tests/ChargePre263); live
+	-- twins on 0.45 s owed. Applied first, so the older pins win where they overlap.
+	test = require("./ChargePre263")(test, {
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live ball)",
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live box)",
+		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (slowed run-up)",
+	})
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
 	-- so these seeds / scenes play differently. T-253 B report slice 2: twins "<row> (slowed run-up)" at the end.

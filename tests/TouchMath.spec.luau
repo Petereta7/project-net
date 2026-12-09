@@ -1428,7 +1428,7 @@ return function(test)
 			1e-4,
 			"power 0.7 (Vector3 is float32)"
 		)
-		expect.near(TouchMath.spikeCharge(0.285), 0.5, 1e-12, "0.285 s of 0.57 (T-234)")
+		expect.near(TouchMath.spikeCharge(0.225), 0.5, 1e-12, "0.225 s of 0.45 (T-263)")
 		expect.near(TouchMath.spikeCharge(1), 1, 1e-12, "capped")
 	end)
 
@@ -1445,10 +1445,11 @@ return function(test)
 		end)
 	end)
 
-	-- T-234 (human 2:05 AM Dec 7, measured): spike, set and receive all reach full charge after 0.57 s held. The literal
-	-- 0.57 is the human's number: any one action's ChargeTime back to its old value (0.4 / 0.35 / 0.35) fails its row.
-	test("T-234: spike, set and receive are full after 0.57 s held, half at 0.285 s", function()
-		local HUMAN = 0.57
+	-- T-263 (human 7:2x PM Dec 8: "change it all to 0.45"; was 0.57 T-234, measured 2:05 AM Dec 7): spike, set and receive
+	-- all reach full charge after 0.45 s held. The literal 0.45 is the human's number: any one action's ChargeTime back to
+	-- its T-234 value 0.57 (or the older 0.4 / 0.35 / 0.35) fails its row.
+	test("T-263: spike, set and receive are full after 0.45 s held, half at 0.225 s", function()
+		local HUMAN = 0.45
 		local rows = {
 			{ "Spike", TouchMath.spikeCharge, 0.4 },
 			{ "Set", TouchMath.setCharge, 0.35 },
@@ -1456,13 +1457,17 @@ return function(test)
 		}
 		for _, row in rows do
 			local name, charge, old = row[1] :: string, row[2] :: (number) -> number, row[3] :: number
-			expect.near(Tune.get(`{name}.ChargeTime`), HUMAN, 1e-12, `{name}.ChargeTime = the human's 0.57 s`)
-			expect.near(charge(HUMAN), 1, 0.001, `{name}: full at 0.57 s held`)
-			expect.near(charge(HUMAN / 2), 0.5, 0.001, `{name}: half at 0.285 s held`)
+			expect.near(Tune.get(`{name}.ChargeTime`), HUMAN, 1e-12, `{name}.ChargeTime = the human's 0.45 s`)
+			expect.near(charge(HUMAN), 1, 0.001, `{name}: full at 0.45 s held`)
+			expect.near(charge(HUMAN / 2), 0.5, 0.001, `{name}: half at 0.225 s held`)
 			expect.near(charge(0), 0, 1e-12, `{name}: no hold = 0`)
 			expect.near(charge(5), 1, 1e-12, `{name}: capped at 1`)
 			expect.truthy(charge(HUMAN - 1 / 60) < 1 - 0.01, `{name}: one 60 fps frame short is not full`)
-			expect.truthy(charge(old) < 0.9, `{name}: the old {old} s hold is no longer a full charge`)
+			expect.truthy(charge(old) < 0.95, `{name}: the pre-T-234 {old} s hold is still not a full charge`)
+			expect.truthy(
+				charge(0.57 / 2) > 0.6,
+				`{name}: half the T-234 0.57 s hold is past half now (0.45 s, not 0.57)`
+			)
 			-- the helper reads the live tune, no literal
 			Tune.withOverrides({ [`{name}.ChargeTime`] = 0.5 }, function()
 				expect.near(charge(0.25), 0.5, 1e-12, `{name}: reads {name}.ChargeTime`)
@@ -1496,10 +1501,10 @@ return function(test)
 		)
 		local takeoff = 50
 		expect.near(
-			TouchMath.spikeCharge((takeoff + 0.285) - takeoff),
+			TouchMath.spikeCharge((takeoff + 0.225) - takeoff),
 			0.5,
 			1e-12,
-			"take-off + 0.285 s = 0.5 (ChargeTime 0.57, T-234)"
+			"take-off + 0.225 s = 0.5 (ChargeTime 0.45, T-263)"
 		)
 	end)
 

@@ -142,7 +142,17 @@ return function(rawTest)
 		end, opts)
 	end
 	-- T-235: the threat scenes' take-off reads were placed on the jump float before T-235 (tests/JumpPre235)
-	local test = require("./JumpPre235")(flagTest :: any, {
+	-- T-263 (Spike / Set / Receive.ChargeTime 0.57 -> 0.45): scenes found on the 0.57 s charge (tests/ChargePre263); live
+	-- twins on 0.45 s owed. Applied first, so the older pins win where they overlap.
+	local test = require("./ChargePre263")(flagTest :: any, {
+		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b) (live ball)",
+		"T-234 mutation: the flat pass fails the flag-1 quick box row (live ball)",
+		"T-234 mutation: the flat pass fails the flag-1 quick box row (live box)",
+		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b) (slowed run-up)",
+		"T-234 mutation: the flat pass fails the flag-1 quick box row (slowed run-up)",
+		"A-153(b) mutation: the flat pass reads the quick's contact >= 0.1 s early (slowed run-up)",
+	})
+	test = require("./JumpPre235")(test, {
 		"A-153(b): every scene's take-off read lands on the real contact (quick included)",
 	})
 	-- T-234: scenes found on the charge times before T-234 (0.4 / 0.35 s); tests/ChargePre234; live twins: T-234 re-pin pass

@@ -94,6 +94,11 @@ local function shortSetMutants(test: any, what: string, body: (boolean) -> ())
 end
 
 return function(test)
+	-- T-263 (Spike / Set / Receive.ChargeTime 0.57 -> 0.45): scenes found on the 0.57 s charge (tests/ChargePre263); live
+	-- twins on 0.45 s owed. Applied first, so the older pins win where they overlap.
+	test = require("./ChargePre263")(test, {
+		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live box)",
+	})
 	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
 	-- read at Bot.ReadCharge). T-253 B report slice 5: its live twin is the existing `(live box)` row (seed 8442, no pin;
 	-- 825e222e: 15 tempo sets, 1 in the Zone, 10 tired team-A; its power-1 mutant fails it), the same r148Row body.
@@ -384,13 +389,14 @@ return function(test)
 	end)
 
 	test(
-		"A-116 step 2: fullHitY is the full spike's hand from Config (18.75 today), above setHitY",
+		"A-116 step 2: fullHitY is the full spike's hand from Config (18.87 today), above setHitY",
 		function()
 			local full = BotBrain.fullHitY()
 			-- A-116's hand-solved number (g 196.2, FloatTime 0.49, cut 0.5, Spike.ChargeTime 0.4) was 18.79; T-235 (FloatTime
 			-- 1.085, cut 0.487) 18.41; T-234 (Spike.ChargeTime 0.57 s: the hand past the standing apex, in the float) 18.81;
-			-- T-241 (standing cut 0.469929: apex 13 at 0.500 s, the hand 0.255 below it at 0.57 s) 18.75
-			expect.near(full, 18.75, 0.01, "full-spike hand")
+			-- T-241 (standing cut 0.469929: apex 13 at 0.500 s, the hand 0.255 below it at 0.57 s) 18.75; T-263
+			-- (Spike.ChargeTime 0.45 s: the hand on the rising branch, 0.130 below the 0.500 s apex) 18.87
+			expect.near(full, 18.87, 0.01, "full-spike hand")
 			expect.truthy(full > BotBrain.setHitY() + 3, "well above the half-charge hand")
 			expect.near(
 				full,

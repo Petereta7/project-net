@@ -92,6 +92,14 @@ local function apexOf(charge: number, running: boolean): number
 end
 
 return function(test)
+	-- T-263 (Spike / Set / Receive.ChargeTime 0.57 -> 0.45): scenes found on the 0.57 s charge (tests/ChargePre263); live
+	-- twins on 0.45 s owed. Applied first, so the older pins win where they overlap.
+	test = require("./ChargePre263")(test, {
+		"A-077 item 1: default choice never takes a weaker spike (live ball)",
+		"A-077 item 1: default choice never takes a weaker spike (slowed run-up)",
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing (live ball)",
+		"R-093: a running plan that loses the hitter's spike-quality gate is read standing (slowed run-up)",
+	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
 	-- 8 + 4c stamina, no drain or lockout). T-253 B report slice 4: R-093's twins are its "(slowed run-up)" rows. A-077's row
 	-- fails with the pin lifted (9 flips of 64 runs, bar 10); its weaker-spike half's twin is "(slowed run-up)" (RESCUE_GRID,

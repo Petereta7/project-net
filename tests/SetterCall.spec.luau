@@ -143,6 +143,10 @@ local MEMO_KEYS = {
 	"Receive.BufferTime",
 	"Set.BufferTime",
 	"Spike.BufferTime",
+	-- T-263: the charge times (a ChargePre263 row records on 0.57 s, the others on 0.45 s; one memo served both)
+	"Spike.ChargeTime",
+	"Set.ChargeTime",
+	"Receive.ChargeTime",
 }
 local function memoKey(): string
 	local parts = {}
@@ -192,6 +196,11 @@ end
 local OPTIONS = { "outside", "opposite", "middle", "pipe" }
 
 return function(test)
+	-- T-263 (Spike / Set / Receive.ChargeTime 0.57 -> 0.45): scenes found on the 0.57 s charge (tests/ChargePre263); live
+	-- twins on 0.45 s owed. Applied first, so the older pins win where they overlap.
+	test = require("./ChargePre263")(test, {
+		"assign (flag 1): at the set touch a call that holds is kept (no new task), a missed one is replanned; the other team's plan ignores the call (live box)",
+	})
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
 	-- so these seeds / scenes play differently. T-253 B report slice 2: the live twin is the "(live box)" row below, which

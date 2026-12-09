@@ -84,6 +84,11 @@ end
 local RALLIES = 24
 
 return function(test)
+	-- T-263 (Spike / Set / Receive.ChargeTime 0.57 -> 0.45): scenes found on the 0.57 s charge (tests/ChargePre263); live
+	-- twins on 0.45 s owed. Applied first, so the older pins win where they overlap.
+	test = require("./ChargePre263")(test, {
+		"R-192: in play the planned hitter takes the set (seed 8500; flag 0 swaps, mutation swaps)",
+	})
 	test(
 		"R-192: pickAttacker gives the set to the planned hitter when it has a plan, else the earliest",
 		function()

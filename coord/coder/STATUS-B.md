@@ -4496,3 +4496,52 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Studio:** none (lane B); A's A-249 re-measure waits for the flag.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (190 s; a first run caught Config.spec's non-negative row on
   `ReceiveSweet.up`, fixed: 273 passed + 3794 cached + 3 pending = 4070). WARNs: default hash (measured above), TASKS header 46.7 KB.
+
+### T-263 — DONE (Coder B)
+- **Config:** `Spike.ChargeTime`, `Set.ChargeTime`, `Receive.ChargeTime` 0.57 → **0.45** (human 7:2x PM Dec 8, T-263;
+  was 0.57 T-234). `Jump.ChargeTime` 0.33, the toss and the 0.85 s buffers unchanged.
+- **Default hash measured and recorded:** `lune run tools/default_hash --record` → **80b02373** (inputs 45a9bd3b2f5b; was
+  825e222e). It moves because the bots' charges are sim input.
+- **60 × set sweep vs 825e222e** (seeds 8500–8559, `sim_sweep --phases 1 --against` the 825e222e run 9804346392db; CRN off):
+  - side-out 68.3 → 72.4, **+4.1 pts [1.4, 6.7]**; first-ball side-out +5.2 [2.2, 8.1]
+  - kill 46.6 → 50.8, **+4.2 [2.3, 6.1]**; dig 34.1 → 31.0, −3.1 [−4.8, −1.3]
+  - pass quality 0.803 → 0.802 (CI spans 0)
+  - **attacks 6082 → 5531 (−9.1 %, N4 WARN)**: rallies are shorter (7.90 → 7.31 touches, 9.64 → 9.02 s), not fewer
+    attempts per possession; rallies 2857 → 2836.
+  - standing kills **14.1 % → 26.5 %**, running 40.9 → 43.2 %; contact Y median standing 19.09 → 19.21, running 19.37 → 19.29
+  - invariants 0, rejected touches 0
+- **Do the bots now reach full spikes on the rising branch / apex?** **Yes, on a full-charge jump.** The full charge (0.45 s)
+  now comes before the apex:
+  - standing charge-1 apex 0.500 s: the hand at 0.45 s is 0.130 below the apex (it was 0.255 below, past the apex, at 0.57)
+  - running charge-1 apex 0.545 s: the hand is 0.445 below the apex, on the rising branch
+  - the low jumps (charge 0 both kinds, standing 0.5) still peak before 0.45 s
+  - `BotBrain.fullHitY` 18.75 → **18.87**
+  - The higher standing kill rate is this effect. `Bot.DescentSpike` (built 0) is no longer needed for full-charge jumps;
+    whether to kill it is the Architect's call.
+- **Follow-through (tests):**
+  - TouchMath's T-234 row is now the T-263 row: 0.45 full / 0.225 half for all three actions. Mutants: each action back at
+    0.57 or the older 0.4 / 0.35. Also SetTempo, SetInput, the take-off spikeCharge pin, and HumanSet (fullHitY = the hand
+    at 0.45 s).
+  - DescentSpike: the premise row "every apex before 0.57 s" is now **"T-263: a full jump's apex comes after the 0.45 s
+    full charge; the low jumps' before it"**. Mutant: 0.57 s fails it.
+  - SetByTempo: the A-116 fullHitY pin is now 18.87.
+  - **New `tests/ChargePre263`** (charge times 0.57; applied first in each chain, so the older pins win where they overlap)
+    pins the 28 scene rows that were found on 0.57 s and fail on 0.45:
+    - BlockAudit (live ball / live box / slowed run-up)
+    - DescentSpike: 3 plan rows
+    - RunAttack: A-077 and R-093 twins
+    - SetByTempo: R-148 live box
+    - TakeoffContact: the A-153(b) / T-234 mutation twins, with their base rows
+    - Ape: A-148 and A-150 step 3
+    - MatchLog: 6 R-070 twins
+    - PlannedHitter: R-192
+    - SetterCall: assign live box
+  - Live twins on 0.45 s are owed, like the T-234 re-pin pass.
+  - **SetterCall's capture memo key now includes the three ChargeTimes.** Its comment said the memo was keyed by the charge
+    times, but the key list left them out, so a pinned 0.57 row replayed the 0.45 recording.
+- **Not changed:** comments in `BotBrain.luau:5065` and `HUDMath.luau:195` still say 0.57. A src edit would have moved the
+  sim inputs and forced a hash re-run, so they are for the next src commit in lane B. The HUD bar reads the live
+  ChargeTime (no literal).
+- **Owed:** lane A / human real-client check: hold each key, and spike / set / receive should be full in 0.45 s.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (305 s, full plan 344 specs; default hash 80b02373 -> 80b02373). WARN: TASKS header 54.0 KB. CI: on push.
+- **Studio:** none (lane B).

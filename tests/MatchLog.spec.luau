@@ -149,6 +149,16 @@ local function r070Contrast(seed: number)
 end
 
 return function(test)
+	-- T-263 (Spike / Set / Receive.ChargeTime 0.57 -> 0.45): scenes found on the 0.57 s charge (tests/ChargePre263); live
+	-- twins on 0.45 s owed. Applied first, so the older pins win where they overlap.
+	test = require("./ChargePre263")(test, {
+		"R-070 regression: bot 102's covering pre-dive survives the spike's replan (seed 8512 frame 1626) (live box)",
+		"R-070 contrast: seed 8512 with the sticky intercept off drops the ball (else the row above is empty) (live box)",
+		"R-070 regression: bot 1's covering pre-dive survives the spike's replan (seed 8522 frame 2354) (live ball)",
+		"R-070 contrast: seed 8522 with the sticky intercept off drops the ball (else the row above is empty) (live ball)",
+		"R-070 regression: bot 102's covering pre-dive survives the spike's replan (seed 8585 frame 1606) (slowed run-up)",
+		"R-070 contrast: seed 8585 with the sticky intercept off drops the ball (else the row above is empty) (slowed run-up)",
+	})
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
 	-- so these seeds / scenes play differently. Live twins: the `(slowed run-up)` rows (T-253 B report slice 3).

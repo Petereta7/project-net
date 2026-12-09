@@ -184,7 +184,7 @@ return function(test)
 					run(fps, T + 60, enterAt, { { frame = T - 5, action = "SetForward", down = true } })
 				expect.equal(#held.fires, 0, "no set while F is held")
 				expect.equal(held.st.setCharging, true, "still charging")
-				-- T-234: Set.ChargeTime 0.57 s is longer than the 65-frame hold at 144 fps, so read the charge past a full hold
+				-- T-234 / T-263: read the charge past a full hold (Set.ChargeTime, 0.45 s since T-263)
 				expect.near(
 					InputLogic.setChargeAt(held.st, (T - 5) * dt + CHARGE_TIME + 0.1),
 					1,

@@ -223,7 +223,7 @@ local Config = {
 	},
 
 	Receive = {
-		ChargeTime = 0.57, -- T-234 human 2:05 AM Dec 7 (measured): full receive charge in 0.57 s (was 0.35); GDD 3.4, seconds for charge 0 -> 1
+		ChargeTime = 0.45, -- T-263 human 7:2x PM Dec 8: full receive charge in 0.45 s (was 0.57 T-234, 0.35 before); GDD 3.4, seconds for charge 0 -> 1
 		MaxAngularErrorDegrees = 22, -- GDD 3.4 / T-016 (was 35), error at charge 0 (scaled by 1 - charge)
 		ShortDistance = 18.3, -- T-227 human (9:33 AM Dec 6): full power looking straight down from our baseline lands on our back middle (0.3 x halfLength = 18.3; tools/receive_fit) (was 16.3); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 12); T-040 human: court 1.5x (was 8); GDD 3.4 / T-015, studs, pass distance with the camera pitched fully up or down
 		LongDistance = 83.333, -- T-227 human (9:21 AM Dec 6): full power, level, from our baseline lands 2 behind their 10-ft line (4 / 3 x halfLength + 2 = 83.333; tools/receive_fit) (was 52.9); T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-040 human: court 1.5x (was 26); GDD 3.4 / T-015, studs, pass distance with a level camera
@@ -271,7 +271,7 @@ local Config = {
 		TargetAboveNet = 4, -- T-018 TUNE, studs, the set target is this far above the net top (a hittable point)
 		-- T-096 part 1b (GDD 3.5, human 8:12 PM): a Set request with `setCharge` leaves along the full camera look (R mirrors
 		-- the horizontal part) at lerp(MinSpeed, MaxSpeed, charge) x power (TouchMath.buildSet). No apex / pitch tables.
-		ChargeTime = 0.57, -- T-234 human 2:05 AM Dec 7 (measured, was 0.35); T-096: s, hold F / R this long for a full set charge (0 -> 1)
+		ChargeTime = 0.45, -- T-263 human 7:2x PM Dec 8 (was 0.57 T-234, 0.35 before); T-096: s, hold F / R this long for a full set charge (0 -> 1)
 		MinSpeed = 33.4, -- T-155 TUNE (was 20, T-096 part 1b), studs/s at charge 0 (a tap): straight up rises 6.6 studs = 1.3 x CharacterHeight above contact and is back at the hands in 0.96 s at TimeScale 0.85 (the tap-set clip; one-ball feel g 80, drag 0.2; tools/ball_fit)
 		MaxSpeed = 93.973245, -- T-242 refit (tools/set_fit, 9:35 PM Dec 7), was 92.846065 (the straight-up knot): the full speed at a TopLook (80°) look and above, (C) a standing set at the max look up lands 26.0 studs forward in 2.610 s (exact). T-242 fit, was 94.936 (T-225 least squares with (B)). T-225 fit, was 63.5. T-155 TUNE (was 56: human 2:05 PM Nov 30, Q-066 (c) 51 -> 56), studs/s at charge 1: on the one-ball feel (g 80, drag 0.2) a 45° look still lands ~43.7 studs away at the contact height (43.6 at 56 on the old Set feel) and the outside pin is reachable at High (62.4 of 63.5)
 		-- T-225 (human 9:13 / 9:17 / 9:27 AM Dec 6, GDD 3.5): the set rises a little above the look. T-242: launch pitch =
@@ -297,7 +297,7 @@ local Config = {
 	},
 
 	Spike = {
-		ChargeTime = 0.57, -- T-234 human 2:05 AM Dec 7 (measured): full spike charge in 0.57 s (was 0.4); GDD 3.6, seconds for charge 0 -> 1
+		ChargeTime = 0.45, -- T-263 human 7:2x PM Dec 8: full spike charge in 0.45 s (was 0.57 T-234, 0.4 before); GDD 3.6, seconds for charge 0 -> 1
 		HitboxRadius = 5, -- GDD 3.6, sphere around raised hand
 		HandUp = 3, -- T-019 TUNE, studs, hitbox centre = root part + up x this ...
 		HandForward = 1, -- T-019 TUNE, studs, ... + horizontal facing x this (the raised hitting hand)

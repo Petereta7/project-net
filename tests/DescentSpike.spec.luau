@@ -148,6 +148,13 @@ local function rescueCounts(): (number, number, number, number)
 end
 
 return function(test)
+	-- T-263 (Spike / Set / Receive.ChargeTime 0.57 -> 0.45): scenes found on the 0.57 s charge (tests/ChargePre263); live
+	-- twins on 0.45 s owed. Applied first, so the older pins win where they overlap.
+	test = require("./ChargePre263")(test, {
+		"T-234: with the flag, full-charge plans meet the ball after the apex: full spike, hand within APEX_REACH, before landing",
+		"T-234: RunRetryFull finds its full spike again with the flag (after the apex); 0 at flag 0 and in the mutant",
+		"T-234: the wait for the full charge (at most Bot.RunTie lower) and never lower than that",
+	})
 	test("T-234: Bot.DescentSpike is a 0 / 1 switch, built at 0 (FLAG BUILT)", function()
 		expect.equal(Config.Bot.DescentSpike, 0, "default 0 (built, measured; A-108's rule flips it)")
 		local seen = false
@@ -162,27 +169,55 @@ return function(test)
 		expect.truthy(seen, "TuneList Bot.DescentSpike")
 	end)
 
-	test("T-234: every apex comes before the 0.57 s full charge (why the descent is needed)", function()
-		local ct = Tune.get("Spike.ChargeTime")
-		for _, running in { false, true } do
-			for _, charge in { 0, 0.5, 1 } do
-				local vy = BotBrain.launchVy(charge, running)
-				local ta, land = BotBrain.apexTime(vy, running), BotBrain.airTime(vy, running)
-				expect.truthy(ta < ct, `apex {ta} before {ct} (running {running}, charge {charge})`)
-				expect.truthy(land > ct, `lands {land} after {ct}: a full spike is in the air`)
-				print(
-					string.format(
-						"    %s charge %.1f: apex %.3f s, hand at %.2f s %.3f below the apex, lands %.3f s",
-						if running then "running " else "standing",
-						charge,
-						ta,
-						ct,
-						BotBrain.rise(vy, ta, running) - BotBrain.rise(vy, ct, running),
-						land
+	-- T-263 (human 7:2x PM Dec 8, Spike.ChargeTime 0.57 -> 0.45): the full jump's apex (standing 0.500 s, running
+	-- 0.545 s) now comes after the full spike charge, so a full-charge jump meets the ball at a full spike on its rising
+	-- branch; the lower jumps (charge 0 both kinds, standing 0.5) still peak first. At T-234's 0.57 s every apex came
+	-- first (why the descent was needed); that premise row now runs pinned (tests/ChargePre263), with the DescentSpike
+	-- plan rows found on it.
+	test("T-263: a full jump's apex comes after the 0.45 s full charge; the low jumps' before it", function()
+		local function rows(ct: number): { [string]: boolean }
+			local after = {}
+			for _, running in { false, true } do
+				for _, charge in { 0, 0.5, 1 } do
+					local vy = BotBrain.launchVy(charge, running)
+					local ta, land = BotBrain.apexTime(vy, running), BotBrain.airTime(vy, running)
+					expect.truthy(land > ct, `lands {land} after {ct}: a full spike is in the air`)
+					after[`{running} {charge}`] = ta > ct
+					print(
+						string.format(
+							"    %s charge %.1f: apex %.3f s, hand at %.2f s %.3f below the apex, lands %.3f s",
+							if running then "running " else "standing",
+							charge,
+							ta,
+							ct,
+							BotBrain.rise(vy, ta, running) - BotBrain.rise(vy, ct, running),
+							land
+						)
 					)
-				)
+				end
 			end
+			return after
 		end
+		local ct = Tune.get("Spike.ChargeTime")
+		expect.near(ct, 0.45, 1e-12, "T-263: the human's 0.45 s")
+		local now = rows(ct)
+		for key, want in
+			{
+				["false 1"] = true,
+				["true 1"] = true,
+				["false 0"] = false,
+				["true 0"] = false,
+				["false 0.5"] = false,
+			}
+		do
+			expect.equal(now[key], want, `{key}: apex after the 0.45 s charge`)
+		end
+		-- mutant: T-234's 0.57 s (every apex first) fails the full-jump rows above
+		local old = Tune.withOverrides({ ["Spike.ChargeTime"] = 0.57 }, rows, 0.57)
+		expect.truthy(
+			not old["false 1"] and not old["true 1"],
+			"mutant 0.57 s: the full jumps peak before the charge"
+		)
 	end)
 
 	test(
