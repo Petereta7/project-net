@@ -986,6 +986,43 @@ function TouchMath.wipeVelocity(vIn: Vector3): Vector3
 	return Vector3.new(vIn.X * b.WipeCarry, vIn.Magnitude * b.WipeLift, vIn.Z * b.WipeCarry)
 end
 
+-- R-252 (GDD 3.6: a wipe "deflects off the block and out of bounds -> point to attacker"): the wipe velocity `v0` from
+-- `contact` at time `t` (ball feel g, k), scaled on X / Z only so the ball lands at least Block.WipeOutMargin past the
+-- end line or sideline it is heading for. Exact, no search: positionAt moves X / Z by v0 x dragReach(k, dt) and the
+-- height never reads them, so the landing time is unchanged and the horizontal reach is linear in the horizontal speed.
+-- A wipe that already lands out (or has no horizontal speed) is returned unchanged; the scale is the smallest one that
+-- reaches either line + margin (the line the ball crosses first binds).
+function TouchMath.wipeOut(contact: Vector3, v0: Vector3, t: number, g: number, k: number): Vector3
+	local traj = Trajectory.new(contact, v0, t, nil, g, k)
+	local _, land = Trajectory.landing(traj, BallSim.floorContactY())
+	local m = Config.Block.WipeOutMargin
+	local L, W = Court.halfLength() + m, Court.halfWidth() + m
+	if math.abs(land.X) >= L or math.abs(land.Z) >= W then
+		return v0
+	end
+	local dx, dz = land.X - contact.X, land.Z - contact.Z
+	if dx * dx + dz * dz < 1e-12 then
+		return v0
+	end
+	local s = math.huge
+	if dx ~= 0 then
+		local sx = (math.sign(dx) * L - contact.X) / dx
+		if sx > 0 then
+			s = math.min(s, sx)
+		end
+	end
+	if dz ~= 0 then
+		local sz = (math.sign(dz) * W - contact.Z) / dz
+		if sz > 0 then
+			s = math.min(s, sz)
+		end
+	end
+	if s == math.huge then
+		return v0
+	end
+	return Vector3.new(v0.X * s, v0.Y, v0.Z * s)
+end
+
 -- T-023: the block trajectory for a touch at time `t` on `old` (server and predicting client). Contact =
 -- positionAt(old, t), t0 = t (R-003), Block ball feel. `incomingKind` = the touch kind of `old` (a Spike can be
 -- wiped). Returns the trajectory and whether it was a wipe.
@@ -1003,7 +1040,10 @@ function TouchMath.buildBlock(
 	local vIn = Trajectory.velocityAt(old, t)
 	local g, k = BallSim.feelFor("Block")
 	local wipe = incomingKind == "Spike" and TouchMath.blockInWipeBand(contact, root, hitboxMult)
-	local v0 = if wipe then TouchMath.wipeVelocity(vIn) else TouchMath.blockVelocity(vIn, root, power)
+	-- R-252 + GDD 3.6: a wipe always lands out (TouchMath.wipeOut), however slow the spike was.
+	local v0 = if wipe
+		then TouchMath.wipeOut(contact, TouchMath.wipeVelocity(vIn), t, g, k)
+		else TouchMath.blockVelocity(vIn, root, power)
 	return Trajectory.new(contact, v0, t, nil, g, k), wipe
 end
 

@@ -344,6 +344,7 @@ local Config = {
 		LeanFallDecay = 0.95, -- T-255 part C item 3, while falling the roll's cap = AirLeanAngle x this ^ (60 x seconds falling) (frame-rate free), so the body is square by landing
 		WipeCarry = 0.8, -- T-023 TUNE, wipe: horizontal velocity = incoming horizontal x this
 		WipeLift = 0.25, -- T-023 TUNE, wipe: vy = +|incoming speed| x this
+		WipeOutMargin = 4, -- R-252 TUNE (GDD 3.6: a wipe lands out), studs: a wipe's horizontal speed is scaled so it lands at least this far past the end line / sideline it heads for (TouchMath.wipeOut); the same 4 a full spike lands behind the line
 	},
 
 	Dive = {

@@ -4903,3 +4903,31 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   correction 0.000).
 - **Hash 80b02373 unchanged (measured:** `tools/default_hash --record`, inputs ea34ce84ce52).
 - **check_all PASS** (all 7 checks; 328 passed + 3846 cached + 3 pending = 4177).
+
+### R-252 — FIXED (Coder B)
+- **Fix (GDD 3.6: a wipe lands out):** new `TouchMath.wipeOut(contact, v0, t, g, k)`, built exactly as the review says: the
+  wipe's landing on `Trajectory.new(contact, v0, t, nil, g, k)`; if `|land.X| >= halfLength + m` or `|land.Z| >= halfWidth + m`
+  (m = new `Config.Block.WipeOutMargin` 4, R-252 TUNE), or no horizontal travel, `v0` is returned unchanged; else X / Z are
+  scaled by `s = min(sx, sz)` over the valid (> 0) per-axis scales to the line + margin it heads for. Y untouched, so the
+  landing time is the same and the reach is linear. `buildBlock`'s wipe branch is now
+  `TouchMath.wipeOut(contact, TouchMath.wipeVelocity(vIn), t, g, k)` (comment: GDD 3.6 + R-252), so the server,
+  ActionController's predicted block, DummyService and FxStageMath all agree. `wipeVelocity` is kept as is (BlockLean / Block
+  specs still pin it). `Block.WipeCarry` isn't in TuneList, so neither is the margin.
+- **Rows (`tests/BlockWipeOut.spec`, new, 6):** (a) + (b) the grid of 6 speeds (60–194.13) × 3 contact heights (10 / 14 / 17) ×
+  contact X ±0.5 (heading into that side) × 5 yaws (0 / ±20 / ±40): every wipe lands out, Y unchanged, direction kept (cross
+  < 1e-6, not reversed), a scaled one only speeds up and lands on the binding line + margin ±0.01 (≥ 60 of 180 scaled);
+  (b) at ±40° the sideline binds (|z| = halfWidth + 4 ± 0.01); (c) 194.13 level is already out → bit-identical to
+  `wipeVelocity`; (d) A's scene through `buildBlock` (a blocker whose top band holds (−0.06, 14.02, 0)): the plain wipe
+  (−33.5, 12.5, 0) lands > −30 before; the built one lands at −(halfLength + 4) ≤ −65, lift unchanged; (e) a vertical ball:
+  unchanged, no NaN; the wiring pin (the wipe branch calls `wipeOut`, margin 4). Out-of-court tolerance 1e-4, not 1e-6:
+  Vector3 is float32, so the scaled `v0` rounds by ~1e-5 studs at x 65 (the ±0.01 line row is the tight one).
+- **Mutants (run, restored): 4 / 4 killed:** no `wipeOut` call (2 rows fail), margin 0 (3), min → max (2), Y scaled with X / Z (3).
+- **Hash 80b02373 unchanged (measured:** `tools/default_hash --record`, inputs 4f768ce92c65, re-measured after the rebase onto C's R-246: inputs f5fae7197ba2, and onto C's A-281: inputs 3f8399fcf152, still 80b02373; the review expected it to move).
+  Why: a throwaway probe (4 seeds × 150 rallies, 3v3, 60 fps, deleted) counted 236 sim wipes, all 236 already landing out
+  (`reasonBy_Out_Block` 236), and `wipeOut` scaled 0 of them. The bots' spikes are fast enough that their wipes already land
+  out, so only a human's slow spike (charge < ~0.4) hits the new branch. No phase-standard run (identical play).
+- **Studio (owed lane A, item 0, with the next block rows):** A's wipe row again at lag 0 / 0.1: `Wipe off` with the new
+  `v_out`, the ball lands ≥ 4 past side A's end line, client `Predicted Block` correction 0.000.
+- **T4** is next in lane B but waits on the human's open `high-ping-touch` pick (PICKS.json, status open), so I took R-252
+  first; K5 / T6 follow.
+- **check_all PASS** (all 7 checks; 4000 passed + 180 cached + 3 pending = 4183).
