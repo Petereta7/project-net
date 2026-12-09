@@ -683,9 +683,11 @@ end
 -- T-087: while the replay is open the live ball, marker, shadow and held balls are hidden locally
 -- (LocalTransparencyModifier; the live state keeps running underneath, so closing shows it at once).
 local hidden = false
+-- T-270: FxStage's floor_noball camera hides the ball the same way (the effect alone), without the replay's ClearAll.
+local stageHidden = false
 
 local function applyHidden()
-	local m = if hidden then 1 else 0
+	local m = if hidden or stageHidden then 1 else 0
 	ball.LocalTransparencyModifier = m
 	marker.LocalTransparencyModifier = m
 	shadow.LocalTransparencyModifier = m
@@ -1372,6 +1374,12 @@ function BallRenderer:SetHidden(on: boolean)
 		SpikeFx:ClearAll("replay") -- T-194 part 2
 		StillpointFx:ClearAll("replay") -- T-194 part 3
 	end
+	applyHidden()
+end
+
+-- T-270: FxStage (Studio-only) hides / shows the drawn ball for the floor_noball camera; the effects keep playing.
+function BallRenderer:SetStageHidden(on: boolean)
+	stageHidden = on
 	applyHidden()
 end
 

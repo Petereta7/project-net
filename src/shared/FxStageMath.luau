@@ -11,7 +11,9 @@
 --     buildBlock / buildFeint, error 0, power 1), the requested grade passed through unchanged, and the tier the own
 --     view will draw (FeedbackMath.impactTier: what the film should show).
 --   * cameraCFrame: the fixed presets `side10` / `side30` / `side60` (a viewer 10 / 30 / 60 studs off the contact,
---     square to the ball's flight, level), `top` (straight down); `own` = nil (the real shoulder camera).
+--     square to the ball's flight, level), `top` (straight down); `own` = nil (the real shoulder camera). T-270:
+--     `floor` / `floor_noball` (look-dev, nobody's game view): ON the ball's outgoing path where its centre is FLOOR_EYE
+--     up, looking straight back up the path, so the ball comes head-on; `floor_noball` also hides the ball (hidesBall).
 --   * retime: a plan's path moved onto the game clock (same p0 / v0 / feel).
 --   * schedule: a sequence's start and contact times (each touch starts `gap` after the previous contact).
 --   * remoteStage: the Impact publish a remote touch gets (ContactFeedback's onTrajectory remote branch, verbatim).
@@ -61,7 +63,12 @@ FxStageMath.KINDS = {
 FxStageMath.ORDER =
 	{ "Spike", "JumpServe", "FloatServe", "Set", "Receive", "Dig", "Dive", "Block", "Feint" } :: { string }
 
-FxStageMath.PRESETS = { "own", "side10", "side30", "side60", "top" } :: { string }
+FxStageMath.PRESETS = { "own", "side10", "side30", "side60", "top", "floor", "floor_noball" } :: { string }
+
+-- T-270: the floor camera's lens height (studs above the floor, the vfx-designer skill's Cameras.P.FloorEye) and the
+-- fallback distance along the flight when there is no path to follow (the skill's 30).
+FxStageMath.FLOOR_EYE = 1.5
+FxStageMath.FLOOR_FALLBACK = 30
 
 FxStageMath.DEFAULT_GAP = 1.2 -- s between one contact and the next touch's start
 
@@ -245,7 +252,15 @@ end
 -- A camera preset at a touch: `contact` = the contact point, `out` = the ball's outgoing velocity (its flat part sets
 -- the side). side<d> = level, d studs off the contact square to the flight (on the +right of the flight), looking at the
 -- contact; top = 30 studs straight above, looking down (up = the flight). `own` (or unknown) = nil: the real camera.
-function FxStageMath.cameraCFrame(preset: string, contact: Vector3, out: Vector3): CFrame?
+-- T-270 floor / floor_noball: on `path` (the outgoing trajectory) where the ball's centre comes down to FLOOR_EYE,
+-- looking back along -velocity there (the ball arrives dead centre). No path: the straight line along `out` (if it
+-- goes down), else FLOOR_FALLBACK studs along the flat flight at eye height looking back at the contact.
+function FxStageMath.cameraCFrame(
+	preset: string,
+	contact: Vector3,
+	out: Vector3,
+	path: Trajectory.Trajectory?
+): CFrame?
 	local flat = Vector3.new(out.X, 0, out.Z)
 	local along = if flat.Magnitude > 1e-6 then flat.Unit else FACING
 	local right = along:Cross(Vector3.yAxis) -- level, square to the flight
@@ -258,8 +273,58 @@ function FxStageMath.cameraCFrame(preset: string, contact: Vector3, out: Vector3
 		return CFrame.lookAt(contact + right * d, contact)
 	elseif preset == "top" then
 		return CFrame.lookAt(contact + Vector3.yAxis * 30, contact, along)
+	elseif preset == "floor" or preset == "floor_noball" then
+		local eye = FxStageMath.FLOOR_EYE
+		local t = if path and contact.Y > eye then FxStageMath.timeAtEye(path, eye) else nil
+		if path and t then
+			local pos = Trajectory.positionAt(path, t)
+			local v = Trajectory.velocityAt(path, t)
+			if v.Magnitude > 1e-6 then
+				return CFrame.lookAt(pos, pos - v.Unit)
+			end
+		end
+		if out.Y < -1e-3 and out.Magnitude > 1e-6 and contact.Y > eye then
+			local look = out.Unit
+			local pos = contact + look * ((contact.Y - eye) / -look.Y)
+			return CFrame.lookAt(pos, pos - look)
+		end
+		local pos = contact + along * FxStageMath.FLOOR_FALLBACK + Vector3.new(0, eye - contact.Y, 0)
+		return CFrame.lookAt(pos, contact)
 	end
 	return nil
+end
+
+-- T-270: the first time after the path's apex (or its start) that the ball's centre is down to `eye` (positionAt, so
+-- the curves count). Bisection to 1e-9 s; nil if it never gets there within 20 s.
+function FxStageMath.timeAtEye(path: Trajectory.Trajectory, eye: number): number?
+	local lo = math.max(path.t0, Trajectory.apexTime(path))
+	if Trajectory.positionAt(path, lo).Y <= eye then
+		return lo
+	end
+	local step = 0.05
+	local hi = lo + step
+	while Trajectory.positionAt(path, hi).Y > eye do
+		lo = hi
+		step *= 2
+		hi = lo + step
+		if hi - path.t0 > 20 then
+			return nil
+		end
+	end
+	for _ = 1, 60 do
+		local m = (lo + hi) / 2
+		if Trajectory.positionAt(path, m).Y > eye then
+			lo = m
+		else
+			hi = m
+		end
+	end
+	return hi
+end
+
+-- T-270: the presets that hide the ball (the effect alone, head-on).
+function FxStageMath.hidesBall(preset: string): boolean
+	return preset == "floor_noball"
 end
 
 -- A sequence's times from its start: entry i starts at `gap` after contact i - 1 (the first at 0) and its contact is

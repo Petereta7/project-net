@@ -15,7 +15,8 @@
 --     (BallRenderer:StageRemoteTouch -> ContactFeedback:StageRemote: the remote Impact stage, FxStageMath.remoteStage).
 --     "remote" mirrors the touch onto side B; our character watches from the viewer spot on side A. The first dummy in
 --     Workspace.NetDummies (practice opponents on) is moved onto the toucher's spot on this client as the stand-in.
---   * "camera", { preset }: own (the real shoulder camera) / side10 / side30 / side60 / top at the last touch's contact.
+--   * "camera", { preset }: own (the real shoulder camera) / side10 / side30 / side60 / top / floor / floor_noball (T-270:
+--     on the ball's path at eye height looking back up it; floor_noball hides the ball) at the last touch's contact.
 --   * "sequence", { list?, gap?, remote? }: list = { { kind, grade? }, ... } (default every kind at its default grade,
 --     FxStageMath.ORDER), gap s after each contact (default 1.2). Yields until done; returns { contacts = { s from the
 --     start, as scheduled }, measured = { s from the start, GameClock } } for qa.py net --touches.
@@ -35,6 +36,7 @@ local Workspace = game:GetService("Workspace")
 local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
 local FxStageMath = require(ReplicatedStorage.Shared.FxStageMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
+local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local BallRenderer = require(script.Parent.BallRenderer)
 local CameraController = require(script.Parent.CameraController)
 local SpikeFx = require(script.Parent.SpikeFx)
@@ -47,6 +49,7 @@ local OWN_PITCH = -8 -- deg: the own camera's pitch at a staged touch
 
 local lastContact: Vector3? = nil
 local lastOut: Vector3? = nil
+local lastPath: Trajectory.Trajectory? = nil -- T-270: the last touch's outgoing path (the floor camera rides it)
 local standIn: Model? = nil
 local standInHome: CFrame? = nil
 
@@ -150,7 +153,7 @@ local function touch(args: Args): { [string]: any }
 		return { error = err }
 	end
 	BallRenderer:PracticeTouch(FxStageMath.retime(p.outgoing, t0 + p.contactT), p.touch, p.grade, impactOf(p))
-	lastContact, lastOut = p.outgoing.p0, p.outgoing.v0
+	lastContact, lastOut, lastPath = p.outgoing.p0, p.outgoing.v0, p.outgoing
 	print(`[NET] FxStage touch {p.kind} {p.grade or "-"} (tier {p.tier or "none"})`)
 	return { kind = p.kind, grade = p.grade, tier = p.tier, contact = vec(p.outgoing.p0), lead = p.contactT }
 end
@@ -182,7 +185,7 @@ local function remote(args: Args): { [string]: any }
 		view,
 		STAND_IN_ID
 	)
-	lastContact, lastOut = p.outgoing.p0, p.outgoing.v0
+	lastContact, lastOut, lastPath = p.outgoing.p0, p.outgoing.v0, p.outgoing
 	print(
 		`[NET] FxStage remote {p.kind} {p.grade or "-"} ({view}, stand-in {if rig then rig.Name else "none"})`
 	)
@@ -192,7 +195,8 @@ end
 local function camera(args: Args): { [string]: any }
 	local preset = if type(args.preset) == "string" then args.preset else "own"
 	local contact, out = lastContact, lastOut
-	local cf = if contact and out then FxStageMath.cameraCFrame(preset, contact, out) else nil
+	local cf = if contact and out then FxStageMath.cameraCFrame(preset, contact, out, lastPath) else nil
+	BallRenderer:SetStageHidden(FxStageMath.hidesBall(preset)) -- T-270 floor_noball
 	if cf then
 		CameraController:SetExternal(function(cam: Camera, _dt: number)
 			cam.CFrame = cf
@@ -240,11 +244,12 @@ local function reset(): { [string]: any }
 	BallRenderer:RemovePracticeBall()
 	SpikeFx:ClearAll("stage")
 	CameraController:SetExternal(nil)
+	BallRenderer:SetStageHidden(false) -- T-270
 	local rig, home = standIn, standInHome
 	if rig and home and rig.Parent then
 		rig:PivotTo(home)
 	end
-	standIn, standInHome, lastContact, lastOut = nil, nil, nil, nil
+	standIn, standInHome, lastContact, lastOut, lastPath = nil, nil, nil, nil, nil
 	print("[NET] FxStage reset")
 	return { reset = true }
 end

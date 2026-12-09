@@ -25,6 +25,12 @@
 -- A-274 row 11: plan("Block", "stuff" / "soft") own + mirrored: FeedbackMath.blockOutcome (the match judge, with the
 -- own root look and the remote side look) gives back the asked grade. (m8, hand-run 2026-12-09, .cache/a274-mut.py:
 -- one shared Block path (the standing root for both grades) -> row 11 fails.)
+-- T-270 row 12: the floor / floor_noball cameras for every kind, own + mirrored: on the outgoing path at FLOOR_EYE, looking
+-- straight back up it (the ball's path just before reads dead centre, < 0.5 deg), floor_noball = floor + hidesBall; the
+-- no-path fallbacks; pins (the controller passes lastPath, hides on floor_noball, shows on reset; BallRenderer's stage
+-- hide never clears the effects). (Hand-run 2026-12-09, .cache/t270s1-mut.py: (m9) the camera looks along +v (down the
+-- path) -> row 12 fails; (m10) reset without SetStageHidden(false) -> row 12 fails; (m11) timeAtEye bisects the floor
+-- (Y 0) instead of the eye -> row 12 fails.)
 
 local fs = require("@lune/fs")
 local Court = require("../src/shared/Court")
@@ -286,5 +292,91 @@ return function(test: any)
 				end
 			end
 		end
+	end)
+
+	test("12. T-270: floor / floor_noball cameras ride the path head-on", function()
+		local eye = FxStageMath.FLOOR_EYE
+		local n = 0
+		for _, kind in FxStageMath.ORDER do
+			for _, mirror in { false, true } do
+				local p = FxStageMath.plan(kind, nil, { mirror = mirror })
+				local path, contact, out = p.outgoing, p.outgoing.p0, p.outgoing.v0
+				local where = `{kind} mirror {tostring(mirror)}`
+				local cf = FxStageMath.cameraCFrame("floor", contact, out, path) :: CFrame
+				expect.truthy(cf ~= nil, `{where} a camera`)
+				local nb = FxStageMath.cameraCFrame("floor_noball", contact, out, path) :: CFrame
+				expect.vecNear(nb.Position, cf.Position, 1e-9, `{where} noball = floor (position)`)
+				expect.vecNear(nb.LookVector, cf.LookVector, 1e-9, `{where} noball = floor (look)`)
+				expect.near(cf.Position.Y, eye, 1e-4, `{where} at eye height`)
+				local t = FxStageMath.timeAtEye(path, eye)
+				if contact.Y > eye and t then
+					n += 1
+					expect.vecNear(cf.Position, Trajectory.positionAt(path, t), 1e-4, `{where} on the path`)
+					local v = Trajectory.velocityAt(path, t)
+					expect.vecNear(cf.LookVector, -v.Unit, 1e-5, `{where} looks back up the path`)
+					-- the ball 0.02 s before the lens is dead centre (square to the hit, head-on)
+					local before = Trajectory.positionAt(path, t - 0.02)
+					local off =
+						math.deg(math.acos(math.clamp(cf.LookVector:Dot((before - cf.Position).Unit), -1, 1)))
+					expect.truthy(off < 0.5, `{where} the ball arrives centred ({off} deg)`)
+					expect.truthy(t > path.t0, `{where} after the contact`)
+				end
+			end
+		end
+		expect.truthy(n >= 14, `most kinds ride their path ({n})`)
+		-- the spike: a downward hit, the lens is ahead of the contact along the flight and below it
+		local sp = FxStageMath.plan("Spike", "perfect")
+		local scf = FxStageMath.cameraCFrame("floor", sp.outgoing.p0, sp.outgoing.v0, sp.outgoing) :: CFrame
+		expect.truthy(
+			(scf.Position - sp.outgoing.p0):Dot(sp.outgoing.v0) > 0,
+			"spike: the lens is down the flight"
+		)
+		expect.truthy(scf.LookVector.Y > 0, "spike: the lens looks up at the contact")
+		-- no path: the straight line along a downward `out`; an upward one -> FLOOR_FALLBACK along the flat flight
+		local c = Vector3.new(-2, 9, 1)
+		local down = Vector3.new(60, -20, 0)
+		local a = FxStageMath.cameraCFrame("floor", c, down) :: CFrame
+		expect.near(a.Position.Y, eye, 1e-6, "fallback line: eye height")
+		expect.near((a.Position - c).Unit:Dot(down.Unit), 1, 1e-6, "fallback line: on the line")
+		expect.vecNear(a.LookVector, -down.Unit, 1e-6, "fallback line: looks back up it")
+		local b = FxStageMath.cameraCFrame("floor", c, Vector3.new(30, 20, 0)) :: CFrame
+		expect.vecNear(
+			b.Position,
+			Vector3.new(-2 + FxStageMath.FLOOR_FALLBACK, eye, 1),
+			1e-6,
+			"fallback flat spot"
+		)
+		expect.vecNear(b.LookVector, (c - b.Position).Unit, 1e-6, "fallback looks at the contact")
+		-- hidesBall and the preset list
+		expect.equal(FxStageMath.hidesBall("floor_noball"), true)
+		for _, preset in { "own", "side10", "side30", "side60", "top", "floor" } do
+			expect.equal(FxStageMath.hidesBall(preset), false, preset)
+		end
+		expect.truthy(table.find(FxStageMath.PRESETS, "floor") ~= nil, "floor listed")
+		expect.truthy(table.find(FxStageMath.PRESETS, "floor_noball") ~= nil, "floor_noball listed")
+		-- pins
+		local src = fs.readFile("src/client/Controllers/FxStageController.luau"):gsub("\r", "")
+		expect.truthy(
+			string.find(src, "FxStageMath.cameraCFrame(preset, contact, out, lastPath)", 1, true) ~= nil,
+			"camera passes the last path"
+		)
+		expect.truthy(
+			string.find(src, "BallRenderer:SetStageHidden(FxStageMath.hidesBall(preset))", 1, true) ~= nil,
+			"camera hides the ball on floor_noball"
+		)
+		local resetAt = string.find(src, "local function reset()", 1, true) :: number
+		local resetBody = string.sub(src, resetAt, string.find(src, "\nend\n", resetAt, true) :: number)
+		expect.truthy(
+			string.find(resetBody, "BallRenderer:SetStageHidden(false)", 1, true) ~= nil,
+			"reset shows the ball"
+		)
+		local br = fs.readFile("src/client/Controllers/BallRenderer.luau"):gsub("\r", "")
+		expect.truthy(
+			string.find(br, "local m = if hidden or stageHidden then 1 else 0", 1, true) ~= nil,
+			"the stage hide uses the replay's transparency path"
+		)
+		local shAt = string.find(br, "function BallRenderer:SetStageHidden", 1, true) :: number
+		local shBody = string.sub(br, shAt, string.find(br, "\nend\n", shAt, true) :: number)
+		expect.equal(string.find(shBody, "ClearAll", 1, true), nil, "the stage hide keeps the effects")
 	end)
 end

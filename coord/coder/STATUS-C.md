@@ -3447,3 +3447,48 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (1511 s; affected 36 of 347 specs; 976 passed + 3142 cached + 1 unaffected
   + 3 pending = 4122; the first run failed at stylua on row 11's line wrap, fixed). Studio: skipped (lane C).
 - **Pick:** lane C order: A-273 done → A-274. Next: A-267 (receive `Puffs` 2 → 0) + R-238 item 2 (ink `RotSpeed`).
+
+### T-270 part C slice 1 — DONE (Coder C)
+- **What (the FxStage half of T-270 C):** two new FxStage camera presets, as in the skill's `Cameras.luau`.
+  - **`floor`:** the lens sits on the touch's real outgoing path, where the ball's centre comes down to `FxStageMath.FLOOR_EYE` = 1.5
+    studs. It looks back along −velocity at that point, so the ball comes head-on, dead centre, and flies through the lens.
+  - **`floor_noball`:** the same camera with the drawn ball hidden.
+  - Pure `FxStageMath.cameraCFrame(preset, contact, out, path?)`. `path` is the plan's `outgoing`. `timeAtEye` bisects
+    `Trajectory.positionAt`, so the curves count.
+  - Fallbacks with no path: on a downward hit, the straight line along `out` at eye height; otherwise 30 studs along the flat flight,
+    looking at the contact.
+  - `FxStageMath.hidesBall`; `PRESETS` lists both.
+  - **Controller:** keeps `lastPath`, passes it to `cameraCFrame`, and calls `BallRenderer:SetStageHidden(hidesBall(preset))`.
+    `reset` shows the ball again.
+  - **New `BallRenderer:SetStageHidden`:** a second flag on the replay's `LocalTransparencyModifier` path (ball, marker, shadow,
+    held balls). Unlike `SetHidden`, it never calls `ClearAll`, so the effects keep playing.
+- **Row (`FxStage269.spec` row 12), every kind, own + mirrored:**
+  - the lens is at eye height on the path, looking back up it; the ball 0.02 s earlier is < 0.5° off centre (the head-on squareness
+    check); floor_noball = floor;
+  - the spike lens is down the flight, looking up;
+  - both fallbacks, `hidesBall` per preset, and source pins (lastPath passed, the hide on floor_noball, the show on reset, the stage
+    hide never clears the effects).
+  - Mutants (`.cache/t270s1-mut.py`), all killed: m9 the lens looks down the path (+v); m10 reset without `SetStageHidden(false)`;
+    m11 `timeAtEye` aims at the floor (Y 0) instead of the eye.
+- **Hash:** a Studio-only stage plus a client draw flag. FxStageMath isn't on the sim path. No Config / TuneList edit.
+- **Owed (lane A, Studio):** `camera floor` / `floor_noball` after a staged spike in test spike. Check:
+  - the ball comes head-on and passes the lens;
+  - `floor_noball` hides the ball, marker and shadow while the effects play;
+  - `reset` brings the ball back.
+- **Port plan for the 19 layers (one commit each so A can film; the textures wait on A's uploads, with fallbacks to today's ids until
+  then):**
+  - **s2:** the N13 looks on today's particle layers that keep their textures: ImpactCore, the aimed ImpactBurst (Offset 2.7, ±14°,
+    radial head-on), Ink, and Remote.Scale 1 on the spike row (the same for every viewer).
+  - **s3:** the new particle layers on the new sheets, with fallbacks: BackStar, CoolStreaks, ThornRing, FloorRing, Droplets, Sparks,
+    GlowPuffs, Glints.
+  - **s4:** the Beam layers as a pure geometry model, with squareness rows (every axis ∥ d): LensCross, Spears, SonicRings, ShockCone,
+    FloorCrown, Sweep.
+  - **s5:** Ribbon v2 (backing / P2 body / spine / core) plus HeadGlow with the 9–10-stud near-camera fade (supersedes T-267's spike
+    ribbon).
+  - **s6:** the spec's phone fallback (quality ≤ LowQuality / Reduce Motion), with A measuring CPU p95.
+  - **Key check:** the spec's snippets are from a Config snapshot and collide. BackStar's lines write the
+    `Look.Spike.ImpactBurst.*` keys again, so each new layer gets its own key in the port rather than copying the snippets.
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (609 s; affected 54 of 348 specs; 713 passed + 3416 cached + 1
+  unaffected + 3 pending = 4133). The first run failed at stylua on row 12's wrap; fixed. Studio: skipped (lane C).
+- **Pick:** lane C order: A-274 done → T-270 (the first VFX item). Next: T-270 s2. A-267 and R-238 item 2 are small, so they can go
+  in between if A's film is waiting.
