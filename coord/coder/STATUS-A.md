@@ -10996,3 +10996,46 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   the cell's viewport point.
 - **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord / captures only (check_all below).
 - **Next (A):** R-243's Studio rows once C lands it; the 6 T-270 uploads when the human approves the folder; else item 0 slice 4.
+
+### T-268 lane A item 0 slice 4 — B2's freeze-hold lag row (Coder A)
+- **Pick:** A's order line: R-243's Studio rows wait on C (claimed, not landed); T-270's 6 uploads still refused (retried
+  `open_cloud_invoke` from the handoff folder: "not inside a directory approved for uploads"; HUMAN.md line stands); so item 0's next
+  slice: **B2's owed lag row** (B 9c8acefa: "a defender sprinting when a bot's Stillpoint fires: own view snaps <= v*d, was ~2v*d").
+- **Setup:** Studio Play Solo on 11feb1ce (Rojo synced: `TechniqueService` 30,805 bytes = repo, `defenderHold` present), input lock on,
+  ShiftLock off, Bots6 with the human in team 1 slot 2, BotDebug `stillpoint "always"` (cooldowns reset per lag run). The human's
+  character walks with `MoveTo` back and forth along z 27 (x -55 <-> -8, on his side, v 16.0) while the bots rally by themselves; every
+  freeze in the run is a bot hitter's (both teams). `IncomingReplicationLag` set on Client and Server. Server: Heartbeat recorder of his
+  root (the last un-anchored copy vs the anchored hold). Client: RenderStepped recorder (last free frame vs first anchored frame) + the
+  `Freeze` remote's arrival time.
+- **Rows** (horizontal studs; "server copy" = where the old code would have held him; old own snap ~= copy-to-hold + the B2 snap):
+
+  | lag | freezes | hold ahead of the server copy | own snap at the freeze (B2) | v*d | old own snap (est.) |
+  |---|---|---|---|---|---|
+  | 0 | 4 | 2.68 / 2.95 / 2.83 / 3.06 | 0.27 / 0.28 / 0.29 / 0.31 (+0.02 at a turn) | 0 | ~3.0–3.3 |
+  | 0.1 | 4 | 4.24 / 4.22 / 4.71 / 4.54 | 1.90 / 2.44 / 1.81 / 1.66 | 1.6 | ~6.1–6.7 |
+  | 0.2 | 11 | 5.83 – 6.64 | 2.65 – 3.65 (median 3.29) | 3.2 | ~9.0–9.5 |
+  | 0.3 | 2 | **0.00 (fallback)** | 0.00 (no snap; see N4) | 4.8 | — |
+
+  **B2 PASS at 0 – 0.2:** the hold is where his report puts him, and his own view snaps back by v*d plus about one frame (0.27 at lag 0 =
+  16 studs/s x ~1/60 s), about a third of what the server copy would give. At 0.1 one row is 2.44 (v*d + 0.84; the others within 0.3).
+  The residual is Q-217's v*d (his client keeps running while Net.Freeze travels). At lag <= 0.2 the server's anchored CFrame reaches the
+  client in the same frame as the payload (the first anchored frame already reads the hold exactly).
+- **NEW N4 (P3, lag > MaxRewind):** at one-way 0.3 every RootReport is older than `limits.fresh` (= `Net.MaxRewind` 0.25), so
+  `RootReportService:Latest` returns nil and `defenderHold` holds him at the **server's stale copy**, 12.5 and 6.9 studs behind where his
+  own client is (walking). The hold CFrame equals the server's existing value, so nothing replicates to him: his own view does not snap at
+  all, but the server, the other clients and the hitter's Stillpoint map (`freezeDefenders` reads the held roots) see him 7–12.5 studs
+  back for the whole freeze, and his body should pop forward on the other clients at the unfreeze (not measured: needs 2 clients). Same
+  family as slice 3's lag-0.3 MaxRewind clamp. Proposed (Architect's call): when the newest report is stale, still carry it (it is
+  fresher than the server copy) with the age capped, or accept as the 0.3 limit.
+- **Harness artifact, not a bug:** my first run sent BotDebug `"rally","B"` while a bot freeze was live; that started a new rally inside
+  the freeze (auto positions, the replay round ended `cut`) and printed `Stillpoint: a bot moved 61.8982 studs during the freeze`. The
+  later runs let rallies start by themselves: max drift 0.0000 on all 21 freezes. Debug op only (no player path calls `startRally` while
+  frozen: `step()` returns while frozen).
+- **Not run:** sprint speed (InputInject `Sprint` under `MoveTo` stays at 16: sprint needs a real move input, so rows are at walk speed;
+  v*d scales linearly), a 2nd client (the remote pop in N4), Stillpoint as defender with the queued input (T-266 not landed), R-243's rows.
+- **Grep lines:** `another touch won` 0, `Stillpoint pick rejected` 0, `rejected` 2 (bots' `Dive rejected own_touch`, R-086, unrelated),
+  `bots held ... max drift` 0.0000 x 21.
+- **Cleanup:** lag 0 both sides, BotDebug stillpoint back to `auto`, input lock off, ShiftLock on, Play stopped. Nothing saved.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord only (check_all below).
+- **Next (A):** R-243's Studio rows once C lands it; the 6 T-270 uploads when the human approves the folder; then the film of C's T-270
+  port; else item 0 slice 5 (30 / 144 fps caps, feint / quick / jump set, Stillpoint as defender after T-266).
