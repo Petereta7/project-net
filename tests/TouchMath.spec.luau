@@ -5,6 +5,7 @@ local BallChain = require("../src/shared/BallChain")
 local BallSim = require("../src/shared/BallSim")
 local FLOOR_Y = BallSim.floorContactY() -- T-141: the ball centre on the floor (= the radius, 0.75 before)
 local Config = require("../src/shared/Config")
+local FreezeClock = require("../src/shared/FreezeClock")
 local TechniqueMath = require("../src/shared/TechniqueMath")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
@@ -1242,6 +1243,89 @@ return function(test)
 		end
 	)
 
+	-- R-242: startFreeze reads the revert (BallService:RevertTarget) before GameClock.freeze and commits it (RevertTo,
+	-- same planned now) only once the freeze is accepted: a refused freeze leaves the net bounce live, no undo.
+	test(
+		"R-242: a refused Stillpoint freeze after a net hit leaves the bounce live; the accepted one reverts",
+		function()
+			local pre = Trajectory.new(Vector3.new(-10, 6, 0), Vector3.new(30, 6, 0), T0, nil, G)
+			local netTime = BallSim.plan(pre).netTime :: number
+			local t = netTime - 0.01
+			local planNow = t + 0.24
+			local function bounceChain(): (any, any)
+				local preState = chainState(pre)
+				local bounce = chainState(BallSim.netBounce(pre, netTime))
+				bounce.prior, bounce.eventTime = preState, netTime
+				return bounce, preState
+			end
+			-- startFreeze's order: plan (read only) -> freeze -> commit on accept. `commitFirst` = the mutant (RevertTo
+			-- back above the freeze, as R-241 had it).
+			local function startFreeze(
+				clock: any,
+				realT: number,
+				commitFirst: boolean
+			): (any, boolean, string?, number)
+				local live, preState = bounceChain()
+				local undone = 0
+				local target = BallChain.revertTarget(live, t, planNow)
+				expect.truthy(target == preState, "planned: the pre-net path")
+				local function commit()
+					local tg = BallChain.revertTarget(live, t, planNow) -- RevertTo(pressT, planNow)
+					if tg then
+						live = BallChain.revert(live, tg)
+						undone += 1 -- the "event undone" line + broadcast
+					end
+				end
+				if commitFirst then
+					commit()
+				end
+				local ok, why = FreezeClock.begin(clock, realT, realT + 1)
+				if ok and not commitFirst and target then
+					commit()
+				end
+				return live, ok, why, undone
+			end
+			-- refused: a freeze that just ended at this real instant -> "overlap"
+			local function justEnded(): any
+				local c = FreezeClock.new()
+				expect.truthy(FreezeClock.begin(c, 99, 100), "an earlier freeze")
+				FreezeClock.finish(c, 100)
+				return c
+			end
+			local live, ok, why, undone = startFreeze(justEnded(), 100, false)
+			expect.truthy(not ok and why == "overlap", "the freeze is refused (overlap)")
+			expect.truthy(
+				live.prior ~= nil and live.eventTime == netTime,
+				"the net bounce is still the live path"
+			)
+			expect.equal(undone, 0, "no event-undone line, no broadcast")
+			-- the mutant (revert before the freeze): the refused press still undid the net hit
+			local mLive, mOk, _, mUndone = startFreeze(justEnded(), 100, true)
+			expect.truthy(
+				not mOk and mLive.prior == nil and mUndone == 1,
+				"mutant: a refused freeze reverted the rally"
+			)
+			-- accepted (no earlier freeze): reverted to the pre-net path once, as R-241
+			local aLive, aOk, _, aUndone = startFreeze(FreezeClock.new(), 100, false)
+			expect.truthy(
+				aOk and aLive.prior == nil and aLive.eventTime == nil,
+				"accepted: the pre-net path is live"
+			)
+			expect.truthy(aLive.traj == pre and aUndone == 1, "reverted once")
+			-- why the commit reuses the planned now: a later now past the grace would no longer revert
+			local b2 = bounceChain()
+			expect.truthy(
+				BallChain.revertTarget(b2, t, netTime + Config.Net.MaxRewind) ~= nil,
+				"planned now: reverts"
+			)
+			expect.equal(
+				BallChain.revertTarget(b2, t, netTime + Config.Net.MaxRewind + 0.01),
+				nil,
+				"a different now can change the answer"
+			)
+		end
+	)
+
 	test("R-241 item 2: a view set by one thread is ignored by a replacement on another", function()
 		local pre = Trajectory.new(Vector3.new(-20, 10, 30), Vector3.new(30, 25, 0), T0, nil, G)
 		local preState = chainState(pre)
@@ -1302,9 +1386,25 @@ return function(test)
 				"CheckSpikeContact: view set, judged, cleared on every exit"
 			)
 			local sf = body(tech, "local function startFreeze(")
-			local r = string.find(sf, "BallService:RevertTo(pressT)", 1, true)
-			local g = string.find(sf, "BallService:GetLiveTrajectory()", 1, true)
-			expect.truthy(r ~= nil and g ~= nil and r < g, "startFreeze: RevertTo before GetLiveTrajectory")
+			-- R-242: read (RevertTarget, before GetLiveTrajectory), freeze, then commit with the planned now
+			local n = string.find(sf, "local liveNow = GameClock.now()", 1, true)
+			local r = string.find(sf, "BallService:RevertTarget(pressT, liveNow)", 1, true)
+			local g = string.find(sf, "revertTraj or BallService:GetLiveTrajectory()", 1, true)
+			local f = string.find(sf, "GameClock.freeze(untilT, shift)", 1, true)
+			local c = string.find(sf, "BallService:RevertTo(pressT, liveNow)", 1, true)
+			local rt = string.find(sf, "Retime(", 1, true)
+			expect.truthy(n and r and n < r, "startFreeze: the planned now read first")
+			expect.truthy(r and g and r < g, "startFreeze: RevertTarget before GetLiveTrajectory")
+			expect.truthy(f and c and f < c, "R-242: RevertTo only after GameClock.freeze")
+			expect.truthy(c and rt and c < rt, "R-242: RevertTo before Retime")
+			expect.equal(select(2, string.gsub(sf, "BallService:RevertTo%(", "")), 1, "R-242: one RevertTo")
+			local rtg = body(ball, "function BallService:RevertTarget(")
+			expect.truthy(
+				string.find(rtg, "BallChain.revertTarget(current, t, now)", 1, true) ~= nil
+					and string.find(rtg, "broadcast(", 1, true) == nil
+					and string.find(rtg, "current =", 1, true) == nil,
+				"RevertTarget reads only"
+			)
 			expect.truthy(
 				string.find(
 					body(ball, "function BallService:ViewAt("),
@@ -1336,7 +1436,7 @@ return function(test)
 			local rv = body(ball, "function BallService:RevertTo(")
 			for _, s in
 				{
-					"BallChain.revertTarget(live, t, GameClock.now())",
+					"BallChain.revertTarget(live, t, now or GameClock.now())",
 					"BallChain.revert(live, target)",
 					"broadcast()",
 				}

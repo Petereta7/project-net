@@ -4685,3 +4685,25 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Owed (lane A, item 0):** IncomingReplicationLag 0.1 / 0.2, a defender sprinting when a bot / 2nd player's Stillpoint fires: his own
   view snaps ≤ v·d (was ~2v·d), and no snap at lag 0.
 - **Checks:** `lune run tools/check_all` PASS (all 7; affected 112 of 348 specs).
+
+### R-242 — FIXED (Coder B)
+- **Fix:** `startFreeze` no longer changes the ball before every refusal has passed. New `BallService:RevertTarget(t, now)`
+  (read only: the trajectory `RevertTo(t, now)` would make live, nil = no-op; `BallChain.revertTarget(current, t, now)`, no
+  mutation, no broadcast). `RevertTo(t, now?)` takes the planned `now` (nil = `GameClock.now()` as before). In `startFreeze`:
+  (1) `liveNow = GameClock.now()` (the B2 line, now also the plan's now); (2) `revertTraj = RevertTarget(pressT, liveNow)`;
+  (3) `live = revertTraj or GetLiveTrajectory()`, nil -> `no_ball`; (4) `GameClock.freeze`, return on refusal; (5) only then
+  `if revertTraj then RevertTo(pressT, liveNow)`, before `Retime`. A refused freeze ("frozen" / "bad_until" / "overlap") now
+  leaves the net bounce / held antenna fault exactly as it was: no "event undone" line, no broadcast. The accepted path is
+  unchanged (same target, same `contactPos`, Retime on the reverted path); the revert's broadcast now goes out after the clock
+  publish instead of before it (Retime's broadcast follows in the same frame either way).
+- **Rows (`tests/TouchMath.spec`):** new R-242 row: a press 0.01 s before a net hit, the plan / freeze / commit order through a
+  real `FreezeClock` with a freeze that just ended -> `overlap`, the bounce still live (prior + event time kept), 0 undo lines;
+  in-row mutant (commit above the freeze) -> the refused press reverted the rally; accepted (fresh clock) -> pre-net path live,
+  reverted once; and the reason for the planned now (at `netTime + MaxRewind` it reverts, 0.01 later it doesn't). The R-241
+  wiring pin now checks liveNow < RevertTarget < GetLiveTrajectory, GameClock.freeze < RevertTo(pressT, liveNow) < Retime, one
+  RevertTo in startFreeze, RevertTarget reads only, RevertTo uses `now or GameClock.now()`.
+- **Source mutants (run, restored): 3 / 3 killed:** RevertTo back above the freeze; RevertTo without the planned now; RevertTo's
+  revertTarget on `GameClock.now()` again.
+- **Hash:** none (server request path; MatchSim doesn't run startFreeze); `tools/default_hash.txt` record refreshed (80b02373 unchanged, inputs e3910865c65a, as check_all asked).
+- **Checks:** `lune run tools/check_all` PASS (all 7; affected 51 of 348 specs).
+- **Owed (lane A):** nothing new; R-241's Stillpoint-before-a-net-hit lag row in item 0 covers the accepted path.

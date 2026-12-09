@@ -418,10 +418,12 @@ end
 -- the velocity it gets back at the unfreeze; nil = held where it is now (a bot hitter: BotService holds its body).
 local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, anchorVel: Vector3?): string?
 	-- R-241: the press was judged on the path live at pressT (CheckSpikeContact's view); a net / tape / antenna event
-	-- since then is undone first, so the freeze holds the ball the hitter pressed on (Retime re-issues that path)
-	BallService:RevertTo(pressT)
+	-- since then is undone, so the freeze holds the ball the hitter pressed on (Retime re-issues that path).
+	-- R-242: only read here (RevertTarget); the revert is committed after GameClock.freeze accepts, so a refused
+	-- freeze leaves the rally untouched (class D).
 	local liveNow = GameClock.now() -- T-268 B2: before the freeze moves game time (the humans' reports carry to it)
-	local live = BallService:GetLiveTrajectory()
+	local revertTraj = BallService:RevertTarget(pressT, liveNow)
+	local live = revertTraj or BallService:GetLiveTrajectory()
 	if not live then
 		return "no_ball"
 	end
@@ -436,6 +438,9 @@ local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, ancho
 	local ok, why = GameClock.freeze(untilT, shift)
 	if not ok then
 		return why or "frozen"
+	end
+	if revertTraj then
+		BallService:RevertTo(pressT, liveNow) -- R-242: the same now it was planned with
 	end
 	local gameT = GameClock.now()
 	local contactPos = Trajectory.positionAt(live, pressT)

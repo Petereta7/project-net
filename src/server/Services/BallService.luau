@@ -462,9 +462,11 @@ end
 -- make it the live path again: the events since are undone (log line), a held antenna fault never fires, and it is
 -- broadcast like a bounce (no requestTime: no contact effects; Retime re-issues it right after). Otherwise a no-op.
 -- Returns whether it reverted.
-function BallService:RevertTo(t: number): boolean
+-- R-242: `now` = the game time startFreeze planned with (RevertTarget's), so a freeze started in between (which may
+-- shift GameClock.now() by its lead) can't change pathIndexAt's answer; nil = GameClock.now().
+function BallService:RevertTo(t: number, now: number?): boolean
 	local live = current
-	local target, endTime = BallChain.revertTarget(live, t, GameClock.now())
+	local target, endTime = BallChain.revertTarget(live, t, now or GameClock.now())
 	if not live or not target then
 		return false
 	end
@@ -480,6 +482,13 @@ function BallService:RevertTo(t: number): boolean
 	target.requestTime = nil
 	broadcast()
 	return true
+end
+
+-- R-242: the read half of RevertTo, nothing changes: the trajectory RevertTo(t, now) would make live (nil = it would be a
+-- no-op). startFreeze reads it before GameClock.freeze can refuse, and commits with RevertTo only after.
+function BallService:RevertTarget(t: number, now: number): Trajectory?
+	local target = BallChain.revertTarget(current, t, now)
+	return if target and not target.landed then target.traj else nil
 end
 
 -- T-023: the touch kind and toucher (UserId, nil for launches) of the live trajectory; nil when no ball is in play.
