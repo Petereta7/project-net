@@ -84,6 +84,17 @@ function TechniqueMath.hitterAnchor(resolved: CFrame?, velocity: Vector3?): (CFr
 	return anchor, nil
 end
 
+-- The rotation a held root keeps: the report's (`facing`, RootReportService:RootAt) when its axes are finite, else the
+-- server copy's. Shared by defenderHold and diveHoldPath (R-251 item 3).
+function TechniqueMath.holdTurn(server: CFrame, facing: CFrame?): CFrame
+	return if facing
+			and finiteVec(facing.LookVector)
+			and finiteVec(facing.UpVector)
+			and finiteVec(facing.RightVector)
+		then facing.Rotation
+		else server.Rotation
+end
+
 -- T-268 B2 (audit B2): where the server holds a human who isn't the hitter. The freeze anchors every player's root on
 -- the server, and an anchored root is server-owned, so the server's copy replicates back to that player: his own copy
 -- (a trip behind his client) snapped him back ~4-5 studs when sprinting at 150 ms. He is held instead at his newest
@@ -95,28 +106,72 @@ end
 -- upward part (TechniqueMath.noRiseAfterLift): a root still rising out of a dive's lowered HipHeight is clamped to the
 -- standing root, so the release starts flat there instead of hopping ~0.6 studs on the restored rise.
 local LIFT_EPS = 0.001
+
+-- R-251 item 4 (A's N12b): `maxY` (nil / NaN = no ceiling; TechniqueMath.holdCeilingY) caps the held Y: a grounded report
+-- carried up at a stale rise is held at the standing root, never above it. The 4th return `capped` = the ceiling cut
+-- the Y by more than LIFT_EPS; a capped hold's velocity has no upward part either (as a lift).
 function TechniqueMath.defenderHold(
 	server: CFrame,
 	reported: Vector3?,
 	velocity: Vector3?,
 	facing: CFrame?,
-	minY: number
-): (CFrame, Vector3?, boolean)
+	minY: number,
+	maxY: number?
+): (CFrame, Vector3?, boolean, boolean)
 	if not reported or not finiteVec(reported) or minY - minY ~= 0 then
-		return server, nil, false
+		return server, nil, false, false
 	end
 	local lifted = minY - reported.Y > LIFT_EPS
-	local pos = Vector3.new(reported.X, math.max(reported.Y, minY), reported.Z)
-	local turn = if facing
-			and finiteVec(facing.LookVector)
-			and finiteVec(facing.UpVector)
-			and finiteVec(facing.RightVector)
-		then facing.Rotation
-		else server.Rotation
+	local y = math.max(reported.Y, minY)
+	local capped = false
+	if maxY and maxY - maxY == 0 then
+		capped = y - maxY > LIFT_EPS
+		y = math.min(y, maxY)
+	end
+	local pos = Vector3.new(reported.X, y, reported.Z)
 	local vel = if finiteVec(velocity)
-		then TechniqueMath.noRiseAfterLift(velocity :: Vector3, lifted)
+		then TechniqueMath.noRiseAfterLift(velocity :: Vector3, lifted or capped)
 		else nil
-	return CFrame.new(pos) * turn, vel, lifted
+	return CFrame.new(pos) * TechniqueMath.holdTurn(server, facing), vel, lifted, capped
+end
+
+-- R-251 item 4 (A's N12b): the ceiling holdOne passes defenderHold. A player who is NOT diving at the freeze and whose
+-- report at that instant says grounded (`airborne == false`, RootReportService:FlagsAt) is never held above his
+-- standing root `standY`: the report carried at a stale rise (a root still coming up out of a dive's restored
+-- HipHeight) would hold him at up to 3.39 and drop him at the release. Diving, a real jump (`true`) or no fresh flag
+-- (nil) -> nil (no ceiling).
+function TechniqueMath.holdCeilingY(standY: number, diving: boolean, airborne: boolean?): number?
+	if diving or airborne ~= false then
+		return nil
+	end
+	return standY
+end
+
+-- R-251 item 3 (A's N12, class G / K): is a diver held on his dive's own path instead of his report? Yes when there is
+-- no fresh report (`reportStamp` nil / not finite) or the newest report was stamped before `diveAt + settle`
+-- (Stillpoint.DiveReportSettle: R-152's ~0.09 s fall of the root to the dive root, plus a frame): such a report shows
+-- him standing, carried at his pre-dive velocity, so it misses both the lowered root and the lunge. A report stamped
+-- at or after `diveAt + settle` -> false (today's hold).
+function TechniqueMath.diveHold(reportStamp: number?, diveAt: number, settle: number): boolean
+	if reportStamp == nil or reportStamp - reportStamp ~= 0 then
+		return true
+	end
+	return reportStamp < diveAt + settle
+end
+
+-- R-251 item 3: the hold on the dive's own path `elapsed` s after the dive start: the point the server trusts reports
+-- against (DiveMath.predictedRoot of `start`, already at DiveMath.diveRootY, along `dir`), turned as defenderHold turns,
+-- and the lunge velocity there (dir x DiveMath.lungeSpeed(elapsed), Y 0: 0 once the lunge is over).
+function TechniqueMath.diveHoldPath(
+	server: CFrame,
+	facing: CFrame?,
+	start: Vector3,
+	dir: Vector3,
+	elapsed: number
+): (CFrame, Vector3)
+	local pos = DiveMath.predictedRoot(start, dir, elapsed)
+	local v = dir * DiveMath.lungeSpeed(elapsed)
+	return CFrame.new(pos) * TechniqueMath.holdTurn(server, facing), Vector3.new(v.X, 0, v.Z)
 end
 
 -- R-251 N10b: the velocity a held root gets back at the unfreeze after a floor lift: Y = min(v.Y, 0), X / Z kept. Not

@@ -204,26 +204,30 @@ end
 -- `liveNow`, floor-clamped at the root height he really has (R-244: the dive root while his dive is live at liveNow).
 -- Returns (the hold CFrame, the velocity he gets back at the unfreeze). R-251 N10b: a lifted hold has no upward
 -- velocity, whether it came from the report or from the anchoring reading.
+-- R-251 item 3 (A's N12): a diver whose newest report predates his lowering (stamped before diveAt + DiveReportSettle,
+-- or no fresh report) is held on the dive's own path (TechniqueMath.diveHoldPath: the lunge trust point, at the dive
+-- root, with the lunge velocity). R-251 item 4 (N12b): a grounded, non-diving report is never held above standing.
 local function holdOne(h: HeldRoot, liveNow: number): (CFrame, Vector3)
 	local p, root = h.player, h.root
 	local character = p.Character
 	if h.wasAnchored or not character then
 		return root.CFrame, h.velocity
 	end
-	local reported, reportedVel = RootReportService:Latest(p, liveNow)
+	local reported, reportedVel, stamp = RootReportService:Latest(p, liveNow)
+	local facing = RootReportService:RootAt(p, liveNow)
 	-- R-244: the floor clamp is the root height the player really has: a diver's client lowers HipHeight
 	-- (DiveMath.diveRootY), so his report sits 0.8 studs under the standing root.
 	local standY, hip = standingY(character, root)
-	local diving = playerDive(p, liveNow, standY, hip)
+	local diving, dive = playerDive(p, liveNow, standY, hip)
+	if dive and TechniqueMath.diveHold(stamp, dive.at, Config.Techniques.Stillpoint.DiveReportSettle) then
+		return TechniqueMath.diveHoldPath(root.CFrame, facing, dive.start, dive.dir, liveNow - dive.at)
+	end
 	local minY = TechniqueMath.holdFloorY(standY, hip, diving)
-	local hold, vel, lifted = TechniqueMath.defenderHold(
-		root.CFrame,
-		reported,
-		reportedVel,
-		RootReportService:RootAt(p, liveNow),
-		minY
-	)
-	return hold, vel or TechniqueMath.noRiseAfterLift(h.velocity, lifted)
+	local airborne = if diving then nil else RootReportService:FlagsAt(p, liveNow)
+	local maxY = TechniqueMath.holdCeilingY(standY, diving, airborne)
+	local hold, vel, lifted, capped =
+		TechniqueMath.defenderHold(root.CFrame, reported, reportedVel, facing, minY, maxY)
+	return hold, vel or TechniqueMath.noRiseAfterLift(h.velocity, lifted or capped)
 end
 
 -- T-268 B2: every player's root is anchored where his own client last reported it (TechniqueMath.defenderHold of

@@ -90,11 +90,12 @@ function RootReportService:RootAt(actor: any, t: number): CFrame?
 	return if state then HistoryStamp.rootAt(state, t, limits()) else nil
 end
 
--- The newest report of `actor` carried to game time t: (position, velocity), or nil.
-function RootReportService:Latest(actor: any, t: number): (Vector3?, Vector3?)
+-- The newest report of `actor` carried to game time t: (position, velocity, the report's own stamp: R-251 item 3), or
+-- nil.
+function RootReportService:Latest(actor: any, t: number): (Vector3?, Vector3?, number?)
 	local state = states[actor]
 	if not state then
-		return nil, nil
+		return nil, nil, nil
 	end
 	return HistoryStamp.latest(state, t, limits())
 end

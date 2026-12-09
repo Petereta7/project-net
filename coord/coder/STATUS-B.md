@@ -4931,3 +4931,44 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **T4** is next in lane B but waits on the human's open `high-ping-touch` pick (PICKS.json, status open), so I took R-252
   first; K5 / T6 follow.
 - **check_all PASS** (all 7 checks; 4000 passed + 180 cached + 3 pending = 4183).
+
+### R-251 items 3–4 — FIXED (Coder B)
+- **Item 3 (A's N12, class G / K): a diver whose newest report predates his lowering is held on the dive's own path.**
+  `holdOne` now reads `RootReportService:Latest(p, liveNow)` → `(pos, vel, stamp)` (`HistoryStamp.latest` returns
+  `newest.time` as a third value; BotService's caller ignores it). When `playerDive` gives a record and the new pure
+  `TechniqueMath.diveHold(stamp, d.at, Config.Techniques.Stillpoint.DiveReportSettle)` says so (no fresh / NaN stamp, or
+  `stamp < d.at + settle`), the hold is `TechniqueMath.diveHoldPath(root.CFrame, facing, d.start, d.dir, liveNow − d.at)`:
+  `CFrame.new(DiveMath.predictedRoot(...)) * turn` (the lunge trust point; `d.start` is already at `diveRootY`), velocity
+  `dir · lungeSpeed(elapsed)` with Y 0 (0 past the lunge). The turn is `TechniqueMath.holdTurn`, now shared with
+  `defenderHold` (same rule: the report's facing if finite, else the server's). A report stamped ≥ `d.at + settle` keeps
+  today's hold. `lateDiveRehold` unchanged (2.2 < 3.0 is still "lower"), so `onLateDive` lowers late divers onto the path.
+  New `Stillpoint.DiveReportSettle` 0.1 (R-251 TUNE); netcode like `AnchorVelocityWindow`, so not in TuneList (T-038
+  exclusion).
+- **Item 4 (N12b): a grounded report never holds above standing.** `defenderHold(..., minY, maxY?)` caps Y at `maxY`
+  (nil / NaN = none) and returns a 4th value `capped` (cut by > 0.001); a capped hold's velocity Y = `min(v.Y, 0)` (same
+  `noRiseAfterLift`), and the service flattens its anchoring reading on `lifted or capped`. The ceiling is the pure
+  `TechniqueMath.holdCeilingY(standY, diving, airborne)`: `standY` only when not diving and
+  `RootReportService:FlagsAt(p, liveNow)` reads `airborne == false`; `true` (a real jump) or nil (no fresh flag) → none.
+- **Item 5 (N11):** ruling, no code (not widened).
+- **Rows (`FreezeBodies.spec`, +4, 38 total):** `diveHold` / `diveHoldPath` / `latest`'s stamp (nil, NaN, before, inside,
+  at and after the settle; trust point, turn, lunge velocity, zero past the lunge, a NaN facing → the server's turn); the
+  grid 30 / 60 / 144 fps × uplink 0.05 / 0.1 / 0.2 × pressed 1–3 frames before the freeze with real HistoryStamp reports
+  every frame (newest stamped one uplink back, standing 3.0, running 14 studs/s): all 27 held at 2.2 (float32, 1e-6), X / Z
+  = `predictedRoot` to 1e-6, velocity = `dir · lungeSpeed`; 23 late ones first held at 3.0 then re-held by
+  `lateDiveRehold`; A's lag-0.2 "0.24 s" row → the path; a settled report → today's hold, bit-identical with `maxY` nil.
+  Item 4: a report carried to 3.391 at +2.3, grounded → 3.0, capped, velocity Y 0 (X / Z kept); no report velocity →
+  nil (the service flattens); airborne / nil flag / NaN ceiling → unchanged; within 0.001 → not capped. Wiring pins:
+  `holdOne` takes the stamp, chooses the path before `defenderHold`, reads `FlagsAt` at `liveNow` only when not diving,
+  passes `maxY`, flattens on `lifted or capped`; `Latest` returns the stamp; `d.start` is at the dive root. The R-251 N10
+  wiring pin now reads `lifted or capped`.
+- **Mutants (run on the source, restored): 5 / 5 killed:** `diveHold` → always the report (2 rows fail), the path's
+  X / Z from the start instead of the lunge (2), `maxY` dropped (1), the ceiling applied to an airborne jump (1), a capped
+  hold's rise kept (1).
+- **Hash 80b02373 unchanged (measured:** `tools/default_hash --record`, inputs 43eaf2c2945d); humans only, as expected.
+- **Studio (owed lane A, item 0, re-run after items 3–4):** R-251's dive rows at lag 0.1 / 0.2, ≥ 6 diving freezes each with
+  ≥ 2 late: held at 2.20 ± 0.01, held vs the client root at `liveNow` ≤ 0.1 Y and ≤ 0.3 X / Z (record X / Z), flat own
+  release; ≥ 2 freezes 0.3–0.4 s after a dive ends: held ≤ 3.01, no step > 0.1 at the release. N11 rows reported only.
+  If the rows show `FlagsAt` reading `true` while the root rises out of the restored HipHeight, item 4 doesn't bite there:
+  report it rather than widen the rule (per the review).
+- **Also:** the two stale 0.57 comments (`BotBrain.luau:5065`, `HUDMath.luau:195`) already read 0.45; nothing to do.
+- **check_all PASS** (all 7 checks; 4034 passed + 167 cached + 3 pending = 4204).

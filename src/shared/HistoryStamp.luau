@@ -602,16 +602,16 @@ end
 -- velocity is the finite difference to the newest report at least VELOCITY_SPAN older (zero without one within
 -- RootReportFresh). For BotService's hitter commit (T-090 part 8 / A-054).
 local VELOCITY_SPAN = 1 / 30
-function HistoryStamp.latest(state: State, t: number, limits: Limits): (Vector3?, Vector3?)
+function HistoryStamp.latest(state: State, t: number, limits: Limits): (Vector3?, Vector3?, number?)
 	local reports = state.reports
 	local n = #reports
 	if n == 0 then
-		return nil, nil
+		return nil, nil, nil
 	end
 	local newest = reports[n]
 	local age = t - newest.time
 	if age > limits.fresh then
-		return nil, nil
+		return nil, nil, nil
 	end
 	local velocity = Vector3.zero
 	for i = n - 1, 1, -1 do
@@ -625,7 +625,7 @@ function HistoryStamp.latest(state: State, t: number, limits: Limits): (Vector3?
 			break
 		end
 	end
-	return newest.cframe.Position + velocity * math.max(age, 0), velocity
+	return newest.cframe.Position + velocity * math.max(age, 0), velocity, newest.time
 end
 
 return HistoryStamp

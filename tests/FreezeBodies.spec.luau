@@ -803,8 +803,256 @@ return function(test)
 			expect.truthy(has(start, "liveNow = liveNow,"), "liveNow kept in the freeze state")
 			local one = functionBody(svc, "local function holdOne(h: HeldRoot, liveNow: number)")
 			expect.truthy(
-				has(one, "vel or TechniqueMath.noRiseAfterLift(h.velocity, lifted)"),
+				has(one, "vel or TechniqueMath.noRiseAfterLift(h.velocity, lifted or capped)"),
 				"N10b: a lifted hold with no report velocity flattens the anchoring reading"
+			)
+		end
+	)
+	-- R-251 item 3 (A's N12, class G / K): a diver whose newest report predates his lowering is held on the dive's own
+	-- path (the lunge trust point at the dive root), not at his stale standing report.
+	local SETTLE = Config.Techniques.Stillpoint.DiveReportSettle
+	test("R-251 item 3 diveHold: the path when the report predates diveAt + settle or is missing", function()
+		expect.near(SETTLE, 0.1, 1e-9, "DiveReportSettle 0.1 (R-251 TUNE)")
+		local H = TechniqueMath.diveHold
+		expect.truthy(H(nil, 10, SETTLE), "no fresh report: the path")
+		expect.truthy(H(NAN, 10, SETTLE), "a NaN stamp: the path")
+		expect.truthy(H(9.95, 10, SETTLE), "stamped before the dive: the path")
+		expect.truthy(H(10.099, 10, SETTLE), "stamped inside the settle: the path")
+		expect.truthy(not H(10.1, 10, SETTLE), "stamped at diveAt + settle: the report")
+		expect.truthy(not H(10.3, 10, SETTLE), "stamped later: the report")
+		local turn = CFrame.lookAt(Vector3.zero, Vector3.new(1, 0, 1))
+		local server = CFrame.new(1, 3, 2)
+		local start, dir = Vector3.new(4, 2.2, 6), Vector3.new(0.6, 0, 0.8)
+		local hold, vel = TechniqueMath.diveHoldPath(server, turn, start, dir, 0.1)
+		expect.vecNear(hold.Position, DiveMath.predictedRoot(start, dir, 0.1), 1e-6, "the lunge trust point")
+		expect.vecNear(hold.LookVector, turn.LookVector, 1e-6, "turned as the report")
+		expect.vecNear(vel, dir * DiveMath.lungeSpeed(0.1), 1e-6, "the lunge velocity")
+		local _, after = TechniqueMath.diveHoldPath(server, nil, start, dir, Config.Dive.Duration + 0.05)
+		expect.vecNear(after, Vector3.zero, 1e-9, "past the lunge (recovery): no velocity")
+		local hs = TechniqueMath.diveHoldPath(
+			server,
+			CFrame.new(NAN, 0, 0) * CFrame.Angles(NAN, 0, 0),
+			start,
+			dir,
+			0
+		)
+		expect.vecNear(hs.LookVector, server.LookVector, 1e-6, "a non-finite facing: the server's turn")
+		-- HistoryStamp.latest returns the newest report's own stamp (RootReportService:Latest passes it through)
+		local st = HistoryStamp.new()
+		table.insert(st.reports, { time = 1.0, cframe = CFrame.new(0, 3, 0) })
+		table.insert(st.reports, { time = 1.05, cframe = CFrame.new(1, 3, 0) })
+		local _, _, stamp = HistoryStamp.latest(st, 1.1, HistoryStamp.limits(G))
+		expect.near(stamp :: number, 1.05, 1e-9, "the newest report's stamp")
+		local _, _, none = HistoryStamp.latest(HistoryStamp.new(), 1, HistoryStamp.limits(G))
+		expect.equal(none, nil, "no report: no stamp")
+	end)
+
+	test(
+		"R-251 item 3 grid: late dive 1-3 frames before the freeze x 30 / 60 / 144 fps x uplink 0.05 / 0.1 / 0.2",
+		function()
+			local standY, hip = 3, 2
+			local diveY = DiveMath.diveRootY(standY, hip)
+			local runVel = Vector3.new(14, 0, -3) -- his pre-dive run (the stale report's carry)
+			local dir = Vector3.new(0.6, 0, -0.8)
+			local liveNow = 50.0
+			local lim = HistoryStamp.limits(G)
+			local rows, lateRows = 0, 0
+			for _, fps in { 30, 60, 144 } do
+				for _, up in { 0.05, 0.1, 0.2 } do
+					for k = 1, 3 do
+						local label = `fps {fps} up {up} k {k}`
+						local at = liveNow - k / fps -- the press (the dive's start on the server)
+						local function standing(t: number): Vector3
+							return Vector3.new(-10, standY, 4) + runVel * (t - (at - 1))
+						end
+						-- reports every frame on the client clock; those sent after liveNow - up haven't arrived
+						local st = HistoryStamp.new()
+						local n = math.floor(up * fps + 1e-9) + 10
+						for j = n, 0, -1 do
+							local tj = liveNow - up - j / fps
+							table.insert(st.reports, { time = tj, cframe = CFrame.new(standing(tj)) })
+						end
+						local pos, vel, stamp = HistoryStamp.latest(st, liveNow, lim)
+						expect.near(
+							stamp :: number,
+							liveNow - up,
+							1e-9,
+							`{label}: newest stamped one uplink back`
+						)
+						local start = Vector3.new(standing(at).X, diveY, standing(at).Z) -- playerDive's d.start
+						local server = CFrame.new(standing(liveNow - 2 * up))
+						-- the hold once the dive is known (holdOne's branch; the late re-hold or at holdRoots)
+						local usePath = TechniqueMath.diveHold(stamp, at, SETTLE)
+						expect.truthy(usePath, `{label}: the report predates diveAt + settle -> the path`)
+						local hold, hv = TechniqueMath.diveHoldPath(server, nil, start, dir, liveNow - at)
+						expect.near(hold.Position.Y, diveY, 1e-6, `{label}: held at 2.2 exactly (float32)`)
+						local want = DiveMath.predictedRoot(start, dir, liveNow - at)
+						expect.near(hold.Position.X, want.X, 1e-6, `{label}: X on the lunge path`)
+						expect.near(hold.Position.Z, want.Z, 1e-6, `{label}: Z on the lunge path`)
+						expect.vecNear(
+							hv,
+							dir * DiveMath.lungeSpeed(liveNow - at),
+							1e-6,
+							`{label}: lunge velocity`
+						)
+						-- A's late case: holdRoots ran before the dive arrived (clamped 3.0), the re-hold lowers it
+						if at + up > liveNow then
+							lateRows += 1
+							local first = TechniqueMath.defenderHold(server, pos, vel, nil, standY)
+							expect.near(first.Position.Y, standY, 1e-6, `{label}: first hold 3.0`)
+							expect.truthy(
+								TechniqueMath.lateDiveRehold(
+									first.Position.Y,
+									hold.Position.Y,
+									true,
+									false,
+									false
+								),
+								`{label}: re-held (2.2 < 3.0)`
+							)
+						end
+						-- mutant: settle 0 / always the report -> the stale standing report holds 3.0 (N12)
+						local m = TechniqueMath.defenderHold(server, pos, vel, nil, diveY)
+						expect.truthy(m.Position.Y - diveY > 0.7, `{label}: mutant (the report) holds 3.0`)
+						-- mutant: the path's X / Z replaced by the report's -> off the lunge by its offset
+						local off = Vector2.new(m.Position.X - want.X, m.Position.Z - want.Z).Magnitude
+						expect.truthy(off > 0.5, `{label}: mutant (report X / Z) off the path by {off}`)
+						rows += 1
+					end
+				end
+			end
+			print(
+				string.format("[R-251] item 3 grid: %d rows, %d late (re-held on the path)", rows, lateRows)
+			)
+			expect.truthy(rows == 27 and lateRows >= 12, "the grid and its late rows")
+			-- A's lag-0.2 "0.24 s" row: the dive known at holdRoots, report still standing -> the path, 2.2
+			local at = liveNow - 0.24
+			local known = TechniqueMath.diveHold(liveNow - 0.2, at, SETTLE)
+			expect.truthy(known, "0.24 s into the dive, report from 0.04 s in: the path")
+			-- a report stamped >= diveAt + settle: today's hold, bit-identical
+			local reported = Vector3.new(7, diveY, 2)
+			expect.truthy(
+				not TechniqueMath.diveHold(at + SETTLE, at, SETTLE),
+				"a settled report: not the path"
+			)
+			local server = CFrame.new(1, 3, 2)
+			local today = TechniqueMath.defenderHold(server, reported, Vector3.new(9, 0, 1), nil, diveY)
+			local now2 = TechniqueMath.defenderHold(server, reported, Vector3.new(9, 0, 1), nil, diveY, nil)
+			expect.truthy(today == now2, "bit-identical with no ceiling")
+		end
+	)
+
+	-- R-251 item 4 (A's N12b): a grounded, non-diving report carried at a stale rise is never held above standing.
+	test(
+		"R-251 item 4 holdCeilingY / defenderHold maxY: grounded never above standing; a jump untouched",
+		function()
+			local standY = 3
+			local C = TechniqueMath.holdCeilingY
+			expect.equal(C(standY, false, false), standY, "grounded, not diving: the standing ceiling")
+			expect.equal(C(standY, false, true), nil, "a real jump: no ceiling")
+			expect.equal(C(standY, false, nil), nil, "no fresh flag: no ceiling")
+			expect.equal(C(standY, true, false), nil, "diving: no ceiling (the dive branch)")
+			local server = CFrame.new(1, 3, 2)
+			-- the report at 3.0 carried 0.17 s at +2.3 rising -> A's 3.394 shape
+			local carried = Vector3.new(5, 3.0 + 2.3 * 0.17, -4)
+			local rise = Vector3.new(2, 2.3, 1)
+			local h, v, lifted, capped =
+				TechniqueMath.defenderHold(server, carried, rise, nil, standY, C(standY, false, false))
+			expect.near(h.Position.Y, 3.0, 1e-9, "grounded: held at 3.0")
+			expect.truthy(capped and not lifted, "capped, not lifted")
+			expect.vecNear(v :: Vector3, Vector3.new(2, 0, 1), 1e-9, "velocity Y 0, X / Z kept")
+			local _, vn, _, cn = TechniqueMath.defenderHold(server, carried, nil, nil, standY, standY)
+			expect.truthy(
+				cn and vn == nil,
+				"capped with no report velocity: nil (the service flattens its reading)"
+			)
+			expect.vecNear(
+				TechniqueMath.noRiseAfterLift(Vector3.new(1, 5, 0), false or cn),
+				Vector3.new(1, 0, 0),
+				1e-9,
+				"the reading flattened"
+			)
+			local ha, va, _, ca =
+				TechniqueMath.defenderHold(server, carried, rise, nil, standY, C(standY, false, true))
+			expect.near(ha.Position.Y, carried.Y, 1e-9, "airborne: unchanged")
+			expect.truthy(not ca, "not capped")
+			expect.vecNear(va :: Vector3, rise, 1e-9, "rise kept")
+			local hn = TechniqueMath.defenderHold(server, carried, rise, nil, standY, C(standY, false, nil))
+			expect.near(hn.Position.Y, carried.Y, 1e-9, "nil flag: unchanged")
+			local hx, _, _, cx = TechniqueMath.defenderHold(server, carried, rise, nil, standY, NAN)
+			expect.truthy(hx.Position.Y == carried.Y and not cx, "a NaN ceiling: none")
+			local _, _, _, ce =
+				TechniqueMath.defenderHold(server, Vector3.new(5, 3.0005, -4), rise, nil, standY, standY)
+			expect.truthy(not ce, "within 0.001 of the ceiling: not capped")
+			-- mutant: maxY dropped -> A's 3.394 shape
+			expect.truthy(carried.Y - 3.0 > 0.35, "mutant (no ceiling) holds 3.39")
+			-- mutant: the ceiling applied to an airborne jump -> a jumper at 5.0 pulled down to 3.0
+			local jump = TechniqueMath.defenderHold(server, Vector3.new(5, 5, -4), rise, nil, standY, standY)
+			expect.near(
+				jump.Position.Y,
+				3.0,
+				1e-9,
+				"mutant (ceiling on a jump) would pull 5.0 to 3.0, so C(.., true) is nil"
+			)
+		end
+	)
+
+	test(
+		"R-251 items 3-4 wiring: holdOne picks the path on a stale report, the ceiling on a grounded one",
+		function()
+			local svc = "src/server/Services/TechniqueService.luau"
+			local one = functionBody(svc, "local function holdOne(h: HeldRoot, liveNow: number)")
+			local latest = string.find(
+				one,
+				"local reported, reportedVel, stamp = RootReportService:Latest(p, liveNow)",
+				1,
+				true
+			)
+			local pd = string.find(one, "local diving, dive = playerDive(p, liveNow, standY, hip)", 1, true)
+			local dh = string.find(
+				one,
+				"if dive and TechniqueMath.diveHold(stamp, dive.at, Config.Techniques.Stillpoint.DiveReportSettle) then",
+				1,
+				true
+			)
+			local path = string.find(
+				one,
+				"TechniqueMath.diveHoldPath(root.CFrame, facing, dive.start, dive.dir, liveNow - dive.at)",
+				1,
+				true
+			)
+			local hold = string.find(one, "TechniqueMath.defenderHold(", 1, true)
+			expect.truthy(latest and pd and dh and path and hold, "all present")
+			expect.truthy(
+				latest < dh and pd < dh and dh < path and path < hold,
+				"the path is chosen before the report hold"
+			)
+			expect.truthy(
+				has(one, "local airborne = if diving then nil else RootReportService:FlagsAt(p, liveNow)"),
+				"the flag at liveNow"
+			)
+			expect.truthy(
+				has(one, "TechniqueMath.holdCeilingY(standY, diving, airborne)"),
+				"the pure ceiling"
+			)
+			expect.truthy(has(one, "facing, minY, maxY)"), "the ceiling reaches defenderHold")
+			expect.truthy(
+				has(one, "noRiseAfterLift(h.velocity, lifted or capped)"),
+				"a capped reading is flattened too"
+			)
+			local rr = functionBody(
+				"src/server/Services/RootReportService.luau",
+				"function RootReportService:Latest("
+			)
+			expect.truthy(has(rr, "(Vector3?, Vector3?, number?)"), "Latest returns the stamp")
+			expect.truthy(
+				has(rr, "return HistoryStamp.latest(state, t, limits())"),
+				"straight from HistoryStamp"
+			)
+			local pd2 = functionBody(svc, "local function playerDive(")
+			expect.truthy(
+				has(pd2, "start = Vector3.new(s.X, DiveMath.diveRootY(standY, hip), s.Z)"),
+				"d.start is already at the dive root"
 			)
 		end
 	)
