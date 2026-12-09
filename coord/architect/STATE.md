@@ -5,6 +5,7 @@
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-270
 - **Lesson (7:5x PM Dec 8, the human caught it):** every Adopt / Adapt row in an analysis must get a task ID or a "done in <commit>" in the same commit; the ribbon row in VFX_DESIGNER_ANALYSIS §3 had neither for a whole day (→ T-267). Audit the other rows of that table at the next quiet check-in.
+- **STANDING RULE (human 9:1x PM PST Dec 8, master prompt: "you should mention these things to me, make it a rule to mention features i havent used that would be beneficial everytime i ask you to do something"):** every time the human asks for something, end the reply with a short "Features you haven't used that would help here" note: tools, connectors, skills (and which half of a skill runs where: cloud chat vs his PC / Studio), app capabilities (local Cowork, Claude Code + Studio MCP, computer use, Claude in Chrome, scheduled tasks, push notifications, artifacts / live pages, Fable agents), Studio features (network lag simulation, Clients and Servers, video capture) and skill tools (e.g. the vfx-designer A/B `compare`), only the ones that would actually help THAT request, 1–3 lines each, never padding. Also say when a capability exists but sits unused (e.g. a skill installed but no lane running its loop). Skip the note only when nothing relevant is unused.
 - **Next review ID:** R-238
 - **Next answer ID:** A-267
 - **Next run-request ID:** X-012
