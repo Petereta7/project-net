@@ -3,7 +3,7 @@
 - **Last reviewed commit:** f2a66b4 (scheduled 6:1x PM Dec 8; coder range 135924b..f2a66b4: A-255 (a)/(b) 34c2403 + C T-258 C slice 1 7409b2e code ACCEPTED on green CI 48207617480 (163f52e); B report slices 3–5 ACCEPTED; R-237 CLOSED; Q-204..Q-208 → A-260..A-264; T-260 written) — earlier: 135924b (scheduled 5:2x PM Dec 8), d0424d2 (live 4:37 PM Dec 8), e37bbd9 (scheduled 3:0x PM Dec 8) — older: `archive/STATE-notes-dec6.md`
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-261
+- **Next task ID:** T-262
 - **Next review ID:** R-238
 - **Next answer ID:** A-265
 - **Next run-request ID:** X-012

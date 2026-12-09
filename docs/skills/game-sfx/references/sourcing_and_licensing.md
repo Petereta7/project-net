@@ -1,6 +1,6 @@
 # Sourcing and licensing
 
-Tags: [V] read in the source this session; [V2] a third-party summary or mirror; UNVERIFIED; **(rec)**.
+Tags: [V] read in the source this session; [V2] a third-party summary or mirror; [B] practice from a bought SFX skill's notes; UNVERIFIED; **(rec)**.
 This is not legal advice: when a licence is unclear, ask the human and don't use the sound.
 
 ## 1. Hard rules
@@ -30,6 +30,50 @@ This is not legal advice: when a licence is unclear, ask the human and don't use
 **The Roblox upload wrinkle (rec).** Uploading a Splice or Sonniss sound to Roblox puts the file on Roblox's servers as an asset. Keep such assets **private** (the default), grant only our experience, and never distribute them. This keeps them "embedded in a project" rather than "distributed in isolation".
 - Prefer layering or processing third-party sounds into our own composite. That is better sound design as well (impact layering).
 - Whether a private Roblox asset counts as redistribution isn't settled by either licence: UNVERIFIED; ask the human if in doubt.
+
+### 2a. Third-party samples as recipe layers (in the repo)
+
+`render_sfx.py` takes a sample file as a layer source. The rules for which files may sit in the repo (rec):
+
+- **CC0 files may be committed**, next to the recipe that uses them (`docs/art/sfx/<pass>/sources/`): Kenney packs
+  whose page says CC0, and Freesound sounds whose own page says *Creative Commons 0*. CC0 allows copying and
+  redistribution [V CC deed], so a public repo is fine.
+- **Each committed sample has a provenance row** (file, URL, author, licence, date fetched, sha256) in the pass's
+  manifest, and the recipe's `source` repeats `licence`, `origin` and `author`. `render_sfx.py` prints a WARN for a
+  sample layer without `licence` and copies the fields into `<name>.render.json`.
+- **Check the licence on the sound's own page, per file.** A pack or a search result can mix licences; a Freesound
+  author can change a licence for later downloads. Record the date.
+- Use the **original** file, not a 128 kbps preview: a preview pitched down drags its codec cliff into hearing [B].
+- **Never use, copy or commit:**
+  - the bought SFX skill's `library/owner-*` folders (its author's own recordings: the licence covers use of his
+    tool, not redistribution of his audio by us; **unclear = no**), or its bundled renders, presets or example audio;
+  - any file whose licence you can't name from its own page; CC BY-NC; "free for personal use";
+  - anything ripped (rule 1).
+  A CC0 file that the bought skill happens to bundle (its Kenney folder) is still CC0: fetch it from kenney.nl
+  yourself and log that URL, not the skill's copy.
+- Sonniss and Splice files never go in the repo (they may only travel embedded in the game). Keep them on the
+  human's machine and log the path.
+- CC BY files need the human's yes and a credits line before they are used at all.
+
+### 2b. AI sound generators (ElevenLabs, Stable Audio)
+
+Not read this session: every line here is **UNVERIFIED** until someone reads the current terms from the human's
+own account. Terms change often; the plan decides the licence.
+
+| Service | What we believe | Before any use |
+|---|---|---|
+| **ElevenLabs Sound Effects** | Paid plans include a commercial licence for generated audio; the free plan needs attribution and is not for commercial use. | The human generates from a **paid** account; log plan, date, prompt and the terms URL in the provenance row. |
+| **Stable Audio** (Stability AI) | The hosted product: free tier non-commercial, paid tiers commercial. The open model (Stable Audio Open) has its own community licence with a revenue limit for commercial use. | Same; name which product and which licence. |
+
+Rules (rec):
+- An agent never signs up, generates or downloads from these services; the human does, on his account.
+- Treat an AI take as a **layer source** (body or sweetener), render it through a recipe, and run the same checks.
+  The prompt describes the physical event ("a firm open-hand slap on a leather ball, dry, close"), never another
+  game or a named sound.
+- Generated files are usually stereo, 44.1 kHz, with lead silence and a soft attack: run `process_sfx.py`, then
+  look at the `attack` and `lead-silence` lines.
+- Roblox's own rules for uploaded audio still apply (moderation; the uploader must hold the rights) [V].
+- If the terms are unclear on redistribution inside a game, **don't use the sound** and ask the human.
 
 ## 3. Synthesise or record?
 

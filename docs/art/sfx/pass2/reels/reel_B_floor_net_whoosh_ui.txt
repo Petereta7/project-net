@@ -1,0 +1,72 @@
+   0.30 s  --- bounce PASS 1 ---
+   0.70 s  bounce PASS 1: bounce_v01.wav
+   1.97 s  bounce PASS 1: bounce_v02.wav
+   3.17 s  bounce PASS 1: bounce_v03.wav
+   4.43 s  bounce PASS 1: bounce_v04.wav
+   6.35 s  --- bounce PASS 2 ---
+   6.75 s  bounce PASS 2: bounce_v01.wav
+   7.61 s  bounce PASS 2: bounce_v02.wav
+   8.47 s  bounce PASS 2: bounce_v03.wav
+   9.34 s  bounce PASS 2: bounce_v04.wav
+  10.19 s  bounce PASS 2: bounce_v05.wav
+  11.06 s  bounce PASS 2: bounce_v06.wav
+  12.51 s  --- dive_land PASS 1 ---
+  12.91 s  dive_land PASS 1: dive_land_v01.wav
+  13.99 s  dive_land PASS 1: dive_land_v02.wav
+  15.01 s  dive_land PASS 1: dive_land_v03.wav
+  16.08 s  dive_land PASS 1: dive_land_v04.wav
+  17.76 s  --- dive_land PASS 2 ---
+  18.16 s  dive_land PASS 2: dive_land_v01.wav
+  19.09 s  dive_land PASS 2: dive_land_v02.wav
+  20.00 s  dive_land PASS 2: dive_land_v03.wav
+  20.98 s  dive_land PASS 2: dive_land_v04.wav
+  22.51 s  --- net_rattle PASS 1 ---
+  22.91 s  net_rattle PASS 1: net_rattle_v01.wav
+  23.92 s  net_rattle PASS 1: net_rattle_v02.wav
+  24.94 s  net_rattle PASS 1: net_rattle_v03.wav
+  26.55 s  --- net_rattle PASS 2 ---
+  26.95 s  net_rattle PASS 2: net_rattle_v01.wav
+  27.95 s  net_rattle PASS 2: net_rattle_v02.wav
+  28.90 s  net_rattle PASS 2: net_rattle_v03.wav
+  29.92 s  net_rattle PASS 2: net_rattle_v04.wav
+  31.48 s  --- tape_ping PASS 1 ---
+  31.88 s  tape_ping PASS 1: tape_ping_v01.wav
+  32.96 s  tape_ping PASS 1: tape_ping_v02.wav
+  34.60 s  --- tape_ping PASS 2 ---
+  35.00 s  tape_ping PASS 2: tape_ping_v01.wav
+  35.90 s  tape_ping PASS 2: tape_ping_v02.wav
+  36.80 s  tape_ping PASS 2: tape_ping_v03.wav
+  38.31 s  --- let_cord PASS 1 ---
+  38.71 s  let_cord PASS 1: let_cord_v01.wav
+  39.72 s  let_cord PASS 1: let_cord_v02.wav
+  41.34 s  --- let_cord PASS 2 ---
+  41.74 s  let_cord PASS 2: let_cord_v01.wav
+  42.72 s  let_cord PASS 2: let_cord_v02.wav
+  44.28 s  --- windup PASS 1 ---
+  44.68 s  windup PASS 1: windup_v01.wav
+  45.71 s  windup PASS 1: windup_v02.wav
+  47.33 s  --- windup PASS 2 ---
+  47.73 s  windup PASS 2: windup_v01.wav
+  48.65 s  windup PASS 2: windup_v02.wav
+  50.13 s  --- passby PASS 1 ---
+  50.53 s  passby PASS 1: passby_v01.wav
+  51.39 s  passby PASS 1: passby_v02.wav
+  52.24 s  passby PASS 1: passby_v03.wav
+  53.09 s  passby PASS 1: passby_v04.wav
+  54.56 s  --- passby PASS 2 ---
+  54.96 s  passby PASS 2: passby_v01.wav
+  55.73 s  passby PASS 2: passby_v02.wav
+  56.54 s  passby PASS 2: passby_v03.wav
+  57.36 s  passby PASS 2: passby_v04.wav
+  58.74 s  --- ui_tick PASS 1 ---
+  59.14 s  ui_tick PASS 1: ui_tick.wav
+  60.37 s  --- ui_tick PASS 2 ---
+  60.77 s  ui_tick PASS 2: ui_tick.wav
+  62.03 s  --- ui_confirm PASS 1 ---
+  62.43 s  ui_confirm PASS 1: ui_confirm.wav
+  63.82 s  --- ui_confirm PASS 2 ---
+  64.22 s  ui_confirm PASS 2: ui_confirm.wav
+  65.64 s  --- ui_error PASS 1 (pass 1 had none: its ui_pop) ---
+  66.04 s  ui_error PASS 1 (pass 1 had none: its ui_pop): ui_pop.wav
+  67.33 s  --- ui_error PASS 2 ---
+  67.73 s  ui_error PASS 2: ui_error.wav

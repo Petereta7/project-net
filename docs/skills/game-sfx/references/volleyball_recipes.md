@@ -5,6 +5,10 @@ proposal (a starting point the human tunes by ear), UNVERIFIED.
 
 ## 1. How an impact is built
 
+To build these layers as separate, staggered, onset-anchored sources (the way to a hit that survives a phone
+speaker), write a recipe for `render_sfx.py`: `layering.md` has the roles, the timing and the checks. The single
+`synth_sfx.py` presets below are placeholders for contact hits.
+
 **Layers** (practitioner model [V] Violet Recording; repo research §1.5):
 
 | Layer | What it is | Band | Length (rec) | In synth_sfx.py |

@@ -1,0 +1,7398 @@
+{
+ "set": "Project NET SFX pass 2",
+ "built_by": "docs/art/sfx/pass2/src/build.py",
+ "master_format": "WAV 16-bit 48 kHz mono; -18 LUFS momentary-max (beds: integrated), <= -2 dBTP",
+ "licence_note": "Every recorded layer is CC0-1.0 (public domain dedication): Kenney packs and freesound.org CC0 uploads. Layers named syn:* are Project NET's own synthesis. No attribution is required; this manifest keeps it anyway.",
+ "synthetic_placeholders": [
+  "whistle_*",
+  "crowd_*"
+ ],
+ "sources": {
+  "f_fall1": {
+   "author": "SeanPorio",
+   "cut_len_s": 0.3,
+   "cut_start_s": 0.1611,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_fall1.wav",
+   "gain_db": -3.0,
+   "library_path": "freesound/originals/fs519262.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 519262,
+   "sha256": "121b15b4c32df82ed9d61813eee6639e13d43824fb1f5732be118907f05dbc2d",
+   "title": "Fall Impacts",
+   "url": "https://freesound.org/people/SeanPorio/sounds/519262/"
+  },
+  "f_fall2": {
+   "author": "SeanPorio",
+   "cut_len_s": 0.3,
+   "cut_start_s": 1.509,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_fall2.wav",
+   "gain_db": 1.75,
+   "library_path": "freesound/originals/fs519262.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 519262,
+   "sha256": "c6a9914d81a87b566b660b4f0a272dee0ec0e837788b019289053840a5ce770f",
+   "title": "Fall Impacts",
+   "url": "https://freesound.org/people/SeanPorio/sounds/519262/"
+  },
+  "f_fall3": {
+   "author": "SeanPorio",
+   "cut_len_s": 0.22,
+   "cut_start_s": 2.7889,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_fall3.wav",
+   "gain_db": -2.3,
+   "library_path": "freesound/originals/fs519262.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 519262,
+   "sha256": "1e6812b4c9aee1d80fb251e7253bdfd10ff5b51602e04ad3f8c2d66c3d8cd245",
+   "title": "Fall Impacts",
+   "url": "https://freesound.org/people/SeanPorio/sounds/519262/"
+  },
+  "f_flesh1": {
+   "author": "jawbutch",
+   "cut_len_s": 0.25,
+   "cut_start_s": 0.9431,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_flesh1.wav",
+   "gain_db": 3.42,
+   "library_path": "freesound/originals/fs344409.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 344409,
+   "sha256": "e6013cda66ca47355470abc5d5d3f5cfd482fb719527036636cbf73fa56b78cb",
+   "title": "Three Flesh Impacts.wav",
+   "url": "https://freesound.org/people/jawbutch/sounds/344409/"
+  },
+  "f_flesh2": {
+   "author": "jawbutch",
+   "cut_len_s": 0.25,
+   "cut_start_s": 2.5917,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_flesh2.wav",
+   "gain_db": 3.37,
+   "library_path": "freesound/originals/fs344409.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 344409,
+   "sha256": "bb4acb9e392b9b5d358a5e8a85f8690c9472e58bacccd764d2922f1ee1a0ed13",
+   "title": "Three Flesh Impacts.wav",
+   "url": "https://freesound.org/people/jawbutch/sounds/344409/"
+  },
+  "f_flesh3": {
+   "author": "jawbutch",
+   "cut_len_s": 0.036,
+   "cut_start_s": 4.1592,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_flesh3.wav",
+   "gain_db": 1.9,
+   "library_path": "freesound/originals/fs344409.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 344409,
+   "sha256": "4419535493cc0dce8a22902cf13b2fedd6e81b09d5267c6ab53d6b582f1df6a0",
+   "title": "Three Flesh Impacts.wav",
+   "url": "https://freesound.org/people/jawbutch/sounds/344409/"
+  },
+  "f_land1": {
+   "author": "SoundDesignForYou",
+   "cut_len_s": 0.075,
+   "cut_start_s": 0.1059,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_land1.wav",
+   "gain_db": 3.86,
+   "library_path": "freesound/originals/fs646661.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 646661,
+   "sha256": "6b73b198a5a13d69830d8816d5f8ffe9f71d3c5530d25b4b0bb50465baef740d",
+   "title": "Landing On The Ground [1]",
+   "url": "https://freesound.org/people/SoundDesignForYou/sounds/646661/"
+  },
+  "f_land1b": {
+   "author": "SoundDesignForYou",
+   "cut_len_s": 0.13,
+   "cut_start_s": 0.1881,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_land1b.wav",
+   "gain_db": 2.0,
+   "library_path": "freesound/originals/fs646661.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 646661,
+   "sha256": "08792842bc71271d23cfe3003e4efb066c3143b391dffe0fac9b9977dd49c09c",
+   "title": "Landing On The Ground [1]",
+   "url": "https://freesound.org/people/SoundDesignForYou/sounds/646661/"
+  },
+  "f_land7": {
+   "author": "SoundDesignForYou",
+   "cut_len_s": 0.32,
+   "cut_start_s": 0.1682,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_land7.wav",
+   "gain_db": 2.0,
+   "library_path": "freesound/originals/fs646662.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 646662,
+   "sha256": "40082a42701c8954b5dccc56c0341b5c37b9e555c7b311f147d3a3af4059a828",
+   "title": "Landing On The Ground [7]",
+   "url": "https://freesound.org/people/SoundDesignForYou/sounds/646662/"
+  },
+  "f_land7b": {
+   "author": "SoundDesignForYou",
+   "cut_len_s": 0.25,
+   "cut_start_s": 0.2025,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_land7b.wav",
+   "gain_db": 2.0,
+   "library_path": "freesound/originals/fs646662.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 646662,
+   "sha256": "0c5a07ed99d3ab23b6caf2b552023999922e07050293a29cf8e2311bf341ac5f",
+   "title": "Landing On The Ground [7]",
+   "url": "https://freesound.org/people/SoundDesignForYou/sounds/646662/"
+  },
+  "f_rustle1": {
+   "author": "brandondelehoy",
+   "cut_len_s": 0.4,
+   "cut_start_s": 0.2676,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_rustle1.wav",
+   "gain_db": -1.06,
+   "library_path": "freesound/originals/fs494791.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 494791,
+   "sha256": "1d035b6cacff780c4259eee040d1f5e449738868380ab109d0531a2b4b83d94b",
+   "title": "Jacket/Cloth Rustle 1",
+   "url": "https://freesound.org/people/brandondelehoy/sounds/494791/"
+  },
+  "f_rustle2": {
+   "author": "brandondelehoy",
+   "cut_len_s": 0.42,
+   "cut_start_s": 0.2565,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_rustle2.wav",
+   "gain_db": 5.55,
+   "library_path": "freesound/originals/fs494790.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 494790,
+   "sha256": "3b8f9ea5504b5f67d8ad48d28578d7adf99eaf66843c2ca01d3943d13aa49d1d",
+   "title": "Jacket/Cloth Rustle 2",
+   "url": "https://freesound.org/people/brandondelehoy/sounds/494790/"
+  },
+  "f_rustle5": {
+   "author": "brandondelehoy",
+   "cut_len_s": 0.42,
+   "cut_start_s": 0.3016,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_rustle5.wav",
+   "gain_db": 1.98,
+   "library_path": "freesound/originals/fs494795.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 494795,
+   "sha256": "8425c06c51bd7738da236eefc088e71858a2eb31e53a4f4a0480cf6cb2661ef4",
+   "title": "Jacket/Cloth Rustle 5",
+   "url": "https://freesound.org/people/brandondelehoy/sounds/494795/"
+  },
+  "f_slide1": {
+   "author": "maatre",
+   "cut_len_s": 0.3859,
+   "cut_start_s": 0.6241,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_slide1.wav",
+   "gain_db": 2.59,
+   "library_path": "freesound/originals/fs735421.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 735421,
+   "sha256": "c66903c5684382f735a012eb911eaca568f4dfe33f949bd25160ed7029f010f7",
+   "title": "BF_slide the wall",
+   "url": "https://freesound.org/people/maatre/sounds/735421/"
+  },
+  "f_smack": {
+   "author": "G40X",
+   "cut_len_s": 0.25,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_smack.wav",
+   "gain_db": -0.06,
+   "library_path": "freesound/originals/fs770176.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 770176,
+   "sha256": "4b714d807e8c6595c1d0b7082d286a28b6ec218d3a1aac487d8ee6028e895d9b",
+   "title": "\"Kamen Rider\" style smack punch impact",
+   "url": "https://freesound.org/people/G40X/sounds/770176/"
+  },
+  "f_stage1": {
+   "author": "genel",
+   "cut_len_s": 0.32,
+   "cut_start_s": 0.0042,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_stage1.wav",
+   "gain_db": -1.42,
+   "library_path": "freesound/originals/fs395025.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 395025,
+   "sha256": "7676b36c672b74575c18e8cff016f77077a907ccf31fe0c9e1b479aa0aae205c",
+   "title": "Body Hitting StageProcessed.wav",
+   "url": "https://freesound.org/people/genel/sounds/395025/"
+  },
+  "f_swish": {
+   "author": "deleted_user_6479820",
+   "cut_len_s": 0.2026,
+   "cut_start_s": 0.0074,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_swish.wav",
+   "gain_db": 4.52,
+   "library_path": "freesound/originals/fs393811.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 393811,
+   "sha256": "5c21881467bdb47e789e321e296a572003cb152267afa4440bd05e23018b82bd",
+   "title": "Swish Single 4",
+   "url": "https://freesound.org/people/deleted_user_6479820/sounds/393811/"
+  },
+  "f_swoosh1": {
+   "author": "PorkMuncher",
+   "cut_len_s": 0.52,
+   "cut_start_s": 0.0102,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_swoosh1.wav",
+   "gain_db": 1.48,
+   "library_path": "freesound/originals/fs263595.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 263595,
+   "sha256": "43c02fcb44f20164f7ef4b23846e3a8e027e598d8b5a3fdfe8b668f4de44be36",
+   "title": "swoosh.wav",
+   "url": "https://freesound.org/people/PorkMuncher/sounds/263595/"
+  },
+  "f_swoosh2": {
+   "author": "PorkMuncher",
+   "cut_len_s": 0.52,
+   "cut_start_s": 0.5449,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_swoosh2.wav",
+   "gain_db": -1.2,
+   "library_path": "freesound/originals/fs263595.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 263595,
+   "sha256": "d0dd66c54b611a47162aff9514408782b5a3a0b3c4d7ffc4fc26381a1a091d4e",
+   "title": "swoosh.wav",
+   "url": "https://freesound.org/people/PorkMuncher/sounds/263595/"
+  },
+  "f_swoosh3": {
+   "author": "PorkMuncher",
+   "cut_len_s": 0.47,
+   "cut_start_s": 1.0688,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_swoosh3.wav",
+   "gain_db": -2.99,
+   "library_path": "freesound/originals/fs263595.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 263595,
+   "sha256": "db2d3fd50d946756f81ae05ea13288546088490c24c29830ea722ac78faf5f15",
+   "title": "swoosh.wav",
+   "url": "https://freesound.org/people/PorkMuncher/sounds/263595/"
+  },
+  "f_swoosh4": {
+   "author": "PorkMuncher",
+   "cut_len_s": 0.2789,
+   "cut_start_s": 1.5526,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_swoosh4.wav",
+   "gain_db": -0.63,
+   "library_path": "freesound/originals/fs263595.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 263595,
+   "sha256": "6d95231c264234966c10e488e6024650314b38bbc10f13e32c31c70994d7e94e",
+   "title": "swoosh.wav",
+   "url": "https://freesound.org/people/PorkMuncher/sounds/263595/"
+  },
+  "f_swooshlight": {
+   "author": "bolkmar",
+   "cut_len_s": 0.73,
+   "cut_start_s": 0.003,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_swooshlight.wav",
+   "gain_db": 12.76,
+   "library_path": "freesound/originals/fs475132.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 475132,
+   "sha256": "f8a8e461c71a409f0763395547cf43a01ce67c148d6c1aaa93d8db0a85a0940e",
+   "title": "FX - Swoosh - Light",
+   "url": "https://freesound.org/people/bolkmar/sounds/475132/"
+  },
+  "f_whoosh03": {
+   "author": "velcronator",
+   "cut_len_s": 0.6,
+   "cut_start_s": 0.0095,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/f_whoosh03.wav",
+   "gain_db": -1.28,
+   "library_path": "freesound/originals/fs733890.wav",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "freesound.org",
+   "original_id": 733890,
+   "sha256": "d3404b50bcf4dfaa344c6979ad966156545588d659b39015f3b1371d14d27df0",
+   "title": "Whoosh 03",
+   "url": "https://freesound.org/people/velcronator/sounds/733890/"
+  },
+  "k_belt1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.1615,
+   "cut_start_s": 0.1152,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_belt1.wav",
+   "gain_db": 1.33,
+   "library_path": "kenney/rpg_beltHandle1.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "beltHandle1.ogg",
+   "pack": "RPG Audio",
+   "sha256": "99311bd63a3a8f9668133f89b819e399f061702c17dbba529fc4689004bf1289",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_belt2": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.1998,
+   "cut_start_s": 0.2768,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_belt2.wav",
+   "gain_db": 1.44,
+   "library_path": "kenney/rpg_beltHandle2.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "beltHandle2.ogg",
+   "pack": "RPG Audio",
+   "sha256": "5dc6af660f7dce079e389c4dfdff38b389d4aaab3c0f3aadcd31ddf310e15f0e",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_carpet0": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.15,
+   "cut_start_s": 0.0011,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_carpet0.wav",
+   "gain_db": -1.92,
+   "library_path": "kenney/impact_footstep_carpet_000.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_carpet_000.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "29f1961a71e3ed43c91f4ab9ae21fd8ef5377c4cca26919ea6ebc3ecbe959804",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_carpet1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.022,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_carpet1.wav",
+   "gain_db": -1.63,
+   "library_path": "kenney/impact_footstep_carpet_001.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_carpet_001.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "efef8574a10643d8e5b482a17630281909ab99b9b3c1a4d458fa57747af84cf9",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_cloth1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.4769,
+   "cut_start_s": 0.1031,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_cloth1.wav",
+   "gain_db": 1.01,
+   "library_path": "kenney/rpg_cloth1.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "cloth1.ogg",
+   "pack": "RPG Audio",
+   "sha256": "b381e3b9567f6dcef61487ba55f79933c5be0a43b7c54d04f26347408ce07f5c",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_cloth2": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.3265,
+   "cut_start_s": 0.0885,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_cloth2.wav",
+   "gain_db": 7.42,
+   "library_path": "kenney/rpg_cloth2.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "cloth2.ogg",
+   "pack": "RPG Audio",
+   "sha256": "d70382988d6194914cbb461026bd790c0ce7ad4959886815c6ee942009e202f4",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_cloth3": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.4268,
+   "cut_start_s": 0.0497,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_cloth3.wav",
+   "gain_db": 8.66,
+   "library_path": "kenney/rpg_cloth3.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "cloth3.ogg",
+   "pack": "RPG Audio",
+   "sha256": "1834e93fc105e53edb434ce868490f99bce886d4cd44e8270d2a5dc8cd5c70fb",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_cloth4": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.3553,
+   "cut_start_s": 0.029,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_cloth4.wav",
+   "gain_db": 13.24,
+   "library_path": "kenney/rpg_cloth4.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "cloth4.ogg",
+   "pack": "RPG Audio",
+   "sha256": "823acc455bbab37584c7caf5955acbe07beab406868bddb02ecd6bfe6ba38d38",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_dropleather": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.3562,
+   "cut_start_s": 0.0589,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_dropleather.wav",
+   "gain_db": 4.88,
+   "library_path": "kenney/rpg_dropLeather.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "dropLeather.ogg",
+   "pack": "RPG Audio",
+   "sha256": "68260fa066ba429b9850092f332560a86e5168f50245f11c447745141258016c",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_error4": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.1045,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_error4.wav",
+   "gain_db": -1.8,
+   "library_path": "kenney/interface_error_004.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "error_004.ogg",
+   "pack": "Interface Sounds",
+   "sha256": "e80210563c84c1e2071c7330f1dbe717858bb99a20d509d385ab4ca884c2beb0",
+   "url": "https://kenney.nl/assets/interface-sounds"
+  },
+  "k_grass0": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.17,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_grass0.wav",
+   "gain_db": -1.89,
+   "library_path": "kenney/impact_footstep_grass_000.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_grass_000.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "e0f07f1a309529f0b19b1225b544369f86270e02f0b653da5c06c16413df7e44",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_grass1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.17,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_grass1.wav",
+   "gain_db": -1.81,
+   "library_path": "kenney/impact_footstep_grass_001.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_grass_001.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "1ed2d24ff5fc2abafbd99a39eb5a89ce4b9594b249e6f570c62629163161af8d",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_grass2": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.17,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_grass2.wav",
+   "gain_db": -1.89,
+   "library_path": "kenney/impact_footstep_grass_002.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_grass_002.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "3f9a69d8e37f644c4fcc416366412286633b5ed8316e0cc1002329f0b367a581",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_leather1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.219,
+   "cut_start_s": 0.1192,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_leather1.wav",
+   "gain_db": 11.64,
+   "library_path": "kenney/rpg_handleSmallLeather.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "handleSmallLeather.ogg",
+   "pack": "RPG Audio",
+   "sha256": "29130da7e94add8c8f4cd18cbd1fe1c60cef5bc75fe6b83c553bcbd6d35935a8",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_plank0": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.25,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_plank0.wav",
+   "gain_db": -1.79,
+   "library_path": "kenney/impact_impactPlank_medium_000.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPlank_medium_000.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "79e17d8460d8fb72397bdc91b2ae4624e02c4c5c30b006e590cfa44359c416c5",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_plank1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.25,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_plank1.wav",
+   "gain_db": -1.99,
+   "library_path": "kenney/impact_impactPlank_medium_001.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPlank_medium_001.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "7a5ce70b41f88eff1571fa7acb61250c21732db374a20d0a0e59c46984ca5fd3",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_plank2": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.25,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_plank2.wav",
+   "gain_db": -2.05,
+   "library_path": "kenney/impact_impactPlank_medium_002.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPlank_medium_002.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "4408fe7429ff3fa26ad52628201689366c8172ee11e519ca68a628a36ed23b3e",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_plank3": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.25,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_plank3.wav",
+   "gain_db": -2.01,
+   "library_path": "kenney/impact_impactPlank_medium_003.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPlank_medium_003.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "cd86f9fbaf5346822ff2efb2e164338e791405e8c9733042bc1fdd55fe0abca8",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_plank4": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.25,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_plank4.wav",
+   "gain_db": -2.09,
+   "library_path": "kenney/impact_impactPlank_medium_004.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPlank_medium_004.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "9227ff5fc2c5c737c7bca2494a0eb2a9a0265a8940e478ed84d6942b913bd8c7",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_punchh1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.4,
+   "cut_start_s": 0.0129,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_punchh1.wav",
+   "gain_db": -1.83,
+   "library_path": "kenney/impact_impactPunch_heavy_001.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPunch_heavy_001.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "769bf545bccb348799bb2735a378e49b32e3935efc101a94aa70955616e8543d",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_punchh2": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.4,
+   "cut_start_s": 0.0104,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_punchh2.wav",
+   "gain_db": -2.04,
+   "library_path": "kenney/impact_impactPunch_heavy_002.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPunch_heavy_002.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "9535a4dea32778b8307f89d9bdf55fd0b97c8eb580228c25e363514779f341f1",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_punchh3": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.4,
+   "cut_start_s": 0.0108,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_punchh3.wav",
+   "gain_db": -2.12,
+   "library_path": "kenney/impact_impactPunch_heavy_003.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPunch_heavy_003.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "84ecc6b848c21254d2ef9fa26f661b7a5d5a8c42a23734f9bb0559e98330a95f",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_punchm0": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.3,
+   "cut_start_s": 0.012,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_punchm0.wav",
+   "gain_db": -1.86,
+   "library_path": "kenney/impact_impactPunch_medium_000.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPunch_medium_000.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "a39fbb889747c7e45368a3a8613d3db41c849dcc0c42c05d6068fdc642a3d4c2",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_punchm1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.3,
+   "cut_start_s": 0.011,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_punchm1.wav",
+   "gain_db": -1.84,
+   "library_path": "kenney/impact_impactPunch_medium_001.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPunch_medium_001.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "e7795cc8761961d5068db89d9d049166599b3061427cc185077b44c5034091bf",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_punchm2": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.3,
+   "cut_start_s": 0.017,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_punchm2.wav",
+   "gain_db": -2.12,
+   "library_path": "kenney/impact_impactPunch_medium_002.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPunch_medium_002.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "8390954281342e2cfd83e45cf15c16c91b23c69332af76e2e8b669846cae0f6f",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_punchm3": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.3,
+   "cut_start_s": 0.0132,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_punchm3.wav",
+   "gain_db": -2.04,
+   "library_path": "kenney/impact_impactPunch_medium_003.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPunch_medium_003.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "1d3fa5d1027a838515300fde992f6ea94d14ea0353c587c2cfcb835a859cbfcd",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_punchm4": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.3,
+   "cut_start_s": 0.0171,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_punchm4.wav",
+   "gain_db": -1.97,
+   "library_path": "kenney/impact_impactPunch_medium_004.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "impactPunch_medium_004.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "b8778cd31e891e0ccabad1d7477f58e7f7da040fb21c8c86c820f66f696baf93",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_select2": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.0404,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_select2.wav",
+   "gain_db": -2.13,
+   "library_path": "kenney/interface_select_002.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "select_002.ogg",
+   "pack": "Interface Sounds",
+   "sha256": "799d5d5e1e60fff691d8ca1dd44e8c8f7e1368ce0f842be4c7bbf5a4386b95df",
+   "url": "https://kenney.nl/assets/interface-sounds"
+  },
+  "k_snow0": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.21,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_snow0.wav",
+   "gain_db": -2.15,
+   "library_path": "kenney/impact_footstep_snow_000.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_snow_000.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "a9e5f650c16816958b48879e247b7260aa823f4616e8bdc2f5241dadad95b56a",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_snow1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.21,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_snow1.wav",
+   "gain_db": -1.96,
+   "library_path": "kenney/impact_footstep_snow_001.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_snow_001.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "2d2540e106f5b6780b8a42602cc4ac568fd003a7573897119ab9361d008b5164",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_snow2": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.21,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_snow2.wav",
+   "gain_db": -2.03,
+   "library_path": "kenney/impact_footstep_snow_002.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_snow_002.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "830f5342804c4fa0ba6466e5738bfe5469ff81c6050f7086eecc63b3450193df",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_snow3": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.21,
+   "cut_start_s": 0.0013,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_snow3.wav",
+   "gain_db": -2.08,
+   "library_path": "kenney/impact_footstep_snow_003.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_snow_003.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "11b1f9018ee063871bd44f5f5ce751dfb7714c85512b50240c58e37bc02c3ac8",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_snow4": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.21,
+   "cut_start_s": 0.0104,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_snow4.wav",
+   "gain_db": -1.94,
+   "library_path": "kenney/impact_footstep_snow_004.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep_snow_004.ogg",
+   "pack": "Impact Sounds",
+   "sha256": "0cbd0971252a0f74156905e2944fe0b895ac20c321a896f6c73a7cf92c80d5b9",
+   "url": "https://kenney.nl/assets/impact-sounds"
+  },
+  "k_step0": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.2228,
+   "cut_start_s": 0.026,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_step0.wav",
+   "gain_db": -2.43,
+   "library_path": "kenney/rpg_footstep00.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep00.ogg",
+   "pack": "RPG Audio",
+   "sha256": "41ed737305d2f1615acca420908261c4efe89562c5cf818d683f70d45a849225",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_step1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.2484,
+   "cut_start_s": 0.0341,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_step1.wav",
+   "gain_db": -2.99,
+   "library_path": "kenney/rpg_footstep01.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep01.ogg",
+   "pack": "RPG Audio",
+   "sha256": "d0d170c5c7de744b4ba479118f1872addc71938346d08a0c87b41569c43164d8",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_step7": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.2311,
+   "cut_start_s": 0.0244,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_step7.wav",
+   "gain_db": -2.37,
+   "library_path": "kenney/rpg_footstep07.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep07.ogg",
+   "pack": "RPG Audio",
+   "sha256": "51c6857655fa81cf6533616d31344f75391928f6b38e065697280b10d1b2c230",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_step8": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.2478,
+   "cut_start_s": 0.0078,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_step8.wav",
+   "gain_db": -3.21,
+   "library_path": "kenney/rpg_footstep08.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "footstep08.ogg",
+   "pack": "RPG Audio",
+   "sha256": "ebaac930275b6892737a8772e3cb5572aa100118a9efcf303a0f45cfbcbfe9a6",
+   "url": "https://kenney.nl/assets/rpg-audio"
+  },
+  "k_tick1": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.045,
+   "cut_start_s": 0.0,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_tick1.wav",
+   "gain_db": -3.33,
+   "library_path": "kenney/interface_tick_001.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "tick_001.ogg",
+   "pack": "Interface Sounds",
+   "sha256": "2b34738c3ad9ac33e9f2e68c68cd5f935316bee48c092b1710b1dd88ddb62cd2",
+   "url": "https://kenney.nl/assets/interface-sounds"
+  },
+  "k_uiclick3": {
+   "author": "Kenney (kenney.nl)",
+   "cut_len_s": 0.0599,
+   "cut_start_s": 0.0233,
+   "edits": "mono, 48 kHz, trimmed to the onset, faded, peak -3 dBFS",
+   "file": "sources/k_uiclick3.wav",
+   "gain_db": -1.87,
+   "library_path": "kenney/ui_click3.ogg",
+   "licence": "CC0-1.0",
+   "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+   "origin": "Kenney",
+   "original_id": "click3.ogg",
+   "pack": "UI Audio",
+   "sha256": "bf846e07d235bd72a497e1c6ca9421a9ae7195e4f862053bd66512a6de505b3d",
+   "url": "https://kenney.nl/assets/ui-audio"
+  }
+ },
+ "files": [
+  {
+   "event": "receive_soft",
+   "kind": "Receive",
+   "tier": "soft",
+   "check_profile": "oneshot",
+   "when": "incoming < 50 studs/s",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "k_grass2",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow0",
+     "gain_db": -3,
+     "at": 13,
+     "role": "body",
+     "drive": 0.8,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -7,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 185,
+      "tau": 22,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 2.0,
+    "eq": [],
+    "room": 0.12,
+    "max_ms": 260,
+    "crest": 13.0
+   },
+   "seed": 3753465770,
+   "soft_clip": 2.4,
+   "limiter_db": 0.92,
+   "limited": false,
+   "sources": [
+    "k_grass2",
+    "k_snow0",
+    "syn:ball"
+   ],
+   "file": "receive/receive_soft_v01.wav",
+   "ogg": "receive/receive_soft_v01.ogg",
+   "duration_s": 0.184,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "e2fe0222eb28c33c11e3eeb2630c9cbabb9269621d82de1cc75edcf53cc3c6a9",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_soft",
+   "kind": "Receive",
+   "tier": "soft",
+   "check_profile": "oneshot",
+   "when": "incoming < 50 studs/s",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "k_carpet1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_step7",
+     "gain_db": -3,
+     "at": 10,
+     "role": "body",
+     "drive": 0.8,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -7,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 178,
+      "tau": 24,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 2.0,
+    "eq": [],
+    "room": 0.12,
+    "max_ms": 260,
+    "crest": 13.0
+   },
+   "seed": 1185941008,
+   "soft_clip": 2.4,
+   "limiter_db": 2.07,
+   "limited": false,
+   "sources": [
+    "k_carpet1",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "receive/receive_soft_v02.wav",
+   "ogg": "receive/receive_soft_v02.ogg",
+   "duration_s": 0.164,
+   "momentary_max_lufs": -18.98,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.38,
+   "sha256_wav": "d8b0d4a14dacf5db0773f7de403635d526dbc44b73df50ef4821613597aaf144",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_soft",
+   "kind": "Receive",
+   "tier": "soft",
+   "check_profile": "oneshot",
+   "when": "incoming < 50 studs/s",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "k_grass1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow3",
+     "gain_db": -3,
+     "at": 14,
+     "role": "body",
+     "drive": 0.8,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -7,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 192,
+      "tau": 22,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 2.0,
+    "eq": [],
+    "room": 0.12,
+    "max_ms": 260,
+    "crest": 13.0
+   },
+   "seed": 834090630,
+   "soft_clip": 2.4,
+   "limiter_db": 0.39,
+   "limited": false,
+   "sources": [
+    "k_grass1",
+    "k_snow3",
+    "syn:ball"
+   ],
+   "file": "receive/receive_soft_v03.wav",
+   "ogg": "receive/receive_soft_v03.ogg",
+   "duration_s": 0.187,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "0d9e966ddfd382f1e9b8558b1de732fe2c3e0c0756107e4bef3d92d23e54236f",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_soft",
+   "kind": "Receive",
+   "tier": "soft",
+   "check_profile": "oneshot",
+   "when": "incoming < 50 studs/s",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "k_carpet0",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_step1",
+     "gain_db": -3,
+     "at": 10,
+     "role": "body",
+     "drive": 0.8,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -7,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 182,
+      "tau": 23,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 2.0,
+    "eq": [],
+    "room": 0.12,
+    "max_ms": 260,
+    "crest": 13.0
+   },
+   "seed": 2949882661,
+   "soft_clip": 2.4,
+   "limiter_db": 2.21,
+   "limited": false,
+   "sources": [
+    "k_carpet0",
+    "k_step1",
+    "syn:ball"
+   ],
+   "file": "receive/receive_soft_v04.wav",
+   "ogg": "receive/receive_soft_v04.ogg",
+   "duration_s": 0.182,
+   "momentary_max_lufs": -18.97,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "858af5480a05912cb6bf7b9a0b6de8fac9c11aa92a6c328cc1f22f615b7951cd",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_firm",
+   "kind": "Receive",
+   "tier": "firm",
+   "check_profile": "oneshot",
+   "when": "incoming 50-90 studs/s",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "f_land1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_grass2",
+     "gain_db": -5,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow1",
+     "gain_db": -2,
+     "at": 14,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 172,
+      "tau": 27,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 2105927841,
+   "soft_clip": 2.4,
+   "limiter_db": 0.59,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "k_grass2",
+    "k_snow1",
+    "syn:ball"
+   ],
+   "file": "receive/receive_firm_v01.wav",
+   "ogg": "receive/receive_firm_v01.ogg",
+   "duration_s": 0.215,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "36e285b484b9a0042d5f67f16ee6f8511cd74c9d26218589689b1796ad0f17a0",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_firm",
+   "kind": "Receive",
+   "tier": "firm",
+   "check_profile": "oneshot",
+   "when": "incoming 50-90 studs/s",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "k_step7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_land1",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "st": 2,
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow2",
+     "gain_db": -2,
+     "at": 15,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 168,
+      "tau": 28,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 3834427675,
+   "soft_clip": 2.4,
+   "limiter_db": 1.26,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "k_snow2",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "receive/receive_firm_v02.wav",
+   "ogg": "receive/receive_firm_v02.ogg",
+   "duration_s": 0.213,
+   "momentary_max_lufs": -18.81,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.37,
+   "sha256_wav": "834e358f646b3a62e4c9c366d9199fd519ad0a2ea6e1bd348197d297af6ffb38",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_firm",
+   "kind": "Receive",
+   "tier": "firm",
+   "check_profile": "oneshot",
+   "when": "incoming 50-90 studs/s",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "f_land1b",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "drive": 1.0
+    },
+    {
+     "src": "k_carpet0",
+     "gain_db": -5,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_step8",
+     "gain_db": -2,
+     "at": 14,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 175,
+      "tau": 27,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 2475395469,
+   "soft_clip": 2.4,
+   "limiter_db": 0.74,
+   "limited": false,
+   "sources": [
+    "f_land1b",
+    "k_carpet0",
+    "k_step8",
+    "syn:ball"
+   ],
+   "file": "receive/receive_firm_v03.wav",
+   "ogg": "receive/receive_firm_v03.ogg",
+   "duration_s": 0.203,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "f44d5eb7ebc6b1f5c449a934d3d55c0ce38270dfa6c3ee76a5689b90c9fbe2e4",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_firm",
+   "kind": "Receive",
+   "tier": "firm",
+   "check_profile": "oneshot",
+   "when": "incoming 50-90 studs/s",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "f_land1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "drive": 1.0
+    },
+    {
+     "src": "f_fall3",
+     "gain_db": -5,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow1",
+     "gain_db": -2,
+     "at": 16,
+     "role": "body",
+     "st": 1,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 170,
+      "tau": 28,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 233774126,
+   "soft_clip": 1.9,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_fall3",
+    "f_land1",
+    "k_snow1",
+    "syn:ball"
+   ],
+   "file": "receive/receive_firm_v04.wav",
+   "ogg": "receive/receive_firm_v04.ogg",
+   "duration_s": 0.212,
+   "momentary_max_lufs": -18.41,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "ad699d9fa72c0a2442fe83a600b3cabd13099cf5ea7c686c9fe92de99d781eb9",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_hard",
+   "kind": "Receive",
+   "tier": "hard",
+   "check_profile": "oneshot",
+   "when": "incoming >= 90 studs/s",
+   "config_rec": "Vol 0.8",
+   "layers": [
+    {
+     "src": "f_land1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_flesh3",
+     "gain_db": -7,
+     "at": 0.0,
+     "role": "attack",
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm1",
+     "gain_db": -1,
+     "at": 16,
+     "role": "body",
+     "drive": 2.0,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 158,
+      "tau": 32,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.22,
+    "max_ms": 340,
+    "crest": 13.0
+   },
+   "seed": 1458624133,
+   "soft_clip": 1.9,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_flesh3",
+    "f_land1",
+    "k_punchm1",
+    "syn:ball"
+   ],
+   "file": "receive/receive_hard_v01.wav",
+   "ogg": "receive/receive_hard_v01.ogg",
+   "duration_s": 0.215,
+   "momentary_max_lufs": -18.2,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "2b118accaea0a59eae5068313001262dac113868f397675f57a9da09d956c1b8",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_hard",
+   "kind": "Receive",
+   "tier": "hard",
+   "check_profile": "oneshot",
+   "when": "incoming >= 90 studs/s",
+   "config_rec": "Vol 0.8",
+   "layers": [
+    {
+     "src": "f_fall3",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_flesh3",
+     "gain_db": -7,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm3",
+     "gain_db": -1,
+     "at": 17,
+     "role": "body",
+     "drive": 2.0,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 152,
+      "tau": 33,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.22,
+    "max_ms": 340,
+    "crest": 13.0
+   },
+   "seed": 3489236799,
+   "soft_clip": 2.4,
+   "limiter_db": 0.33,
+   "limited": false,
+   "sources": [
+    "f_fall3",
+    "f_flesh3",
+    "k_punchm3",
+    "syn:ball"
+   ],
+   "file": "receive/receive_hard_v02.wav",
+   "ogg": "receive/receive_hard_v02.ogg",
+   "duration_s": 0.221,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.38,
+   "sha256_wav": "6cf50afde8fdbfd10f278ed910b5c290861739057791853dbc7ae4309e4a8953",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_hard",
+   "kind": "Receive",
+   "tier": "hard",
+   "check_profile": "oneshot",
+   "when": "incoming >= 90 studs/s",
+   "config_rec": "Vol 0.8",
+   "layers": [
+    {
+     "src": "f_land1b",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_flesh1",
+     "gain_db": -7,
+     "at": 0.0,
+     "role": "attack",
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow1",
+     "gain_db": -1,
+     "at": 16,
+     "role": "body",
+     "drive": 2.0,
+     "st": -2,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 155,
+      "tau": 34,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.22,
+    "max_ms": 340,
+    "crest": 13.0
+   },
+   "seed": 3103700905,
+   "soft_clip": 2.4,
+   "limiter_db": 1.04,
+   "limited": false,
+   "sources": [
+    "f_flesh1",
+    "f_land1b",
+    "k_snow1",
+    "syn:ball"
+   ],
+   "file": "receive/receive_hard_v03.wav",
+   "ogg": "receive/receive_hard_v03.ogg",
+   "duration_s": 0.263,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.38,
+   "sha256_wav": "215da0890020dff6d2201e463f3d392898d23fa8dc79196ea5e0617c2ccd0e9e",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "receive_hard",
+   "kind": "Receive",
+   "tier": "hard",
+   "check_profile": "oneshot",
+   "when": "incoming >= 90 studs/s",
+   "config_rec": "Vol 0.8",
+   "layers": [
+    {
+     "src": "k_step8",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_flesh3",
+     "gain_db": -6,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm1",
+     "gain_db": -1,
+     "at": 18,
+     "role": "body",
+     "st": -1,
+     "drive": 2.0,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 160,
+      "tau": 32,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.22,
+    "max_ms": 340,
+    "crest": 13.0
+   },
+   "seed": 647635466,
+   "soft_clip": 1.9,
+   "limiter_db": 0.09,
+   "limited": false,
+   "sources": [
+    "f_flesh3",
+    "k_punchm1",
+    "k_step8",
+    "syn:ball"
+   ],
+   "file": "receive/receive_hard_v04.wav",
+   "ogg": "receive/receive_hard_v04.ogg",
+   "duration_s": 0.226,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.34,
+   "sha256_wav": "a6e0e7f4e6ecb90fa9d764ada07db171815415335bcddd3975d624d96a8b0d83",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "dig",
+   "kind": "Dig",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "a dive / hard-incoming dig",
+   "config_rec": "Vol 0.75",
+   "layers": [
+    {
+     "src": "f_land1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow1",
+     "gain_db": -3,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_stage1",
+     "gain_db": -1,
+     "at": 18,
+     "role": "body",
+     "st": -3,
+     "drive": 2.2,
+     "sweep": [
+      4000,
+      700,
+      40
+     ],
+     "hp": 110,
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 140,
+      "tau": 36,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_cloth2",
+     "gain_db": -9,
+     "at": 30,
+     "role": "tex"
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 380,
+    "crest": 13.0
+   },
+   "seed": 2885058456,
+   "soft_clip": 1.9,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "f_stage1",
+    "k_cloth2",
+    "k_snow1",
+    "syn:ball"
+   ],
+   "file": "dig/dig_v01.wav",
+   "ogg": "dig/dig_v01.ogg",
+   "duration_s": 0.274,
+   "momentary_max_lufs": -18.89,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "0abc0303073e06ab97900541f447616494117b06655c1c2a06a3d0acc678bccc",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "dig",
+   "kind": "Dig",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "a dive / hard-incoming dig",
+   "config_rec": "Vol 0.75",
+   "layers": [
+    {
+     "src": "k_step7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow2",
+     "gain_db": -3,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_stage1",
+     "gain_db": -1,
+     "at": 20,
+     "role": "body",
+     "st": -2,
+     "drive": 2.2,
+     "sweep": [
+      4000,
+      700,
+      40
+     ],
+     "hp": 110,
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 136,
+      "tau": 38,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "f_rustle1",
+     "gain_db": -10,
+     "at": 28,
+     "role": "tex"
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 380,
+    "crest": 13.0
+   },
+   "seed": 855584290,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_rustle1",
+    "f_stage1",
+    "k_snow2",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "dig/dig_v02.wav",
+   "ogg": "dig/dig_v02.ogg",
+   "duration_s": 0.29,
+   "momentary_max_lufs": -18.07,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "32f098bad1969c5876f6f487ed0de1bcd89140dcfe27b941e4dcd0300971022c",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "dig",
+   "kind": "Dig",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "a dive / hard-incoming dig",
+   "config_rec": "Vol 0.75",
+   "layers": [
+    {
+     "src": "f_fall3",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow0",
+     "gain_db": -3,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm3",
+     "gain_db": -1,
+     "at": 18,
+     "role": "body",
+     "st": -2,
+     "drive": 2.2,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 142,
+      "tau": 36,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_cloth2",
+     "gain_db": -9,
+     "at": 34,
+     "role": "tex",
+     "st": 2
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 380,
+    "crest": 13.0
+   },
+   "seed": 1173888692,
+   "soft_clip": 1.5,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_fall3",
+    "k_cloth2",
+    "k_punchm3",
+    "k_snow0",
+    "syn:ball"
+   ],
+   "file": "dig/dig_v03.wav",
+   "ogg": "dig/dig_v03.ogg",
+   "duration_s": 0.266,
+   "momentary_max_lufs": -18.85,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "bc88678f4a1ab7a2ac07f07af5d4fcf076148a538007079dbf64bcbfb3eac449",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "dig",
+   "kind": "Dig",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "a dive / hard-incoming dig",
+   "config_rec": "Vol 0.75",
+   "layers": [
+    {
+     "src": "f_land1b",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "drive": 1.0
+    },
+    {
+     "src": "k_grass2",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_stage1",
+     "gain_db": -1,
+     "at": 19,
+     "role": "body",
+     "st": -4,
+     "drive": 2.2,
+     "sweep": [
+      4000,
+      700,
+      40
+     ],
+     "hp": 110,
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 138,
+      "tau": 38,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_cloth4",
+     "gain_db": -9,
+     "at": 26,
+     "role": "tex"
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 380,
+    "crest": 13.0
+   },
+   "seed": 3684469527,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_land1b",
+    "f_stage1",
+    "k_cloth4",
+    "k_grass2",
+    "syn:ball"
+   ],
+   "file": "dig/dig_v04.wav",
+   "ogg": "dig/dig_v04.ogg",
+   "duration_s": 0.343,
+   "momentary_max_lufs": -18.32,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "bfeb746b9031178816afc0adb582a556ff0636d23b2bc33847fb6bde132cc15d",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "set_clean",
+   "kind": "Set",
+   "tier": "clean",
+   "check_profile": "oneshot",
+   "when": "every set / feint",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "f_land7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "tau": 40,
+     "drive": 1.0
+    },
+    {
+     "src": "k_leather1",
+     "gain_db": -4,
+     "at": 22,
+     "role": "body",
+     "hp": 200
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -3,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 300,
+      "tau": 32,
+      "hard": 1.0
+     }
+    }
+   ],
+   "post": {
+    "hp": 140,
+    "shape": 1.0,
+    "eq": [],
+    "room": 0.35,
+    "max_ms": 240,
+    "crest": 13
+   },
+   "seed": 761000639,
+   "soft_clip": 2.4,
+   "limiter_db": 1.05,
+   "limited": false,
+   "sources": [
+    "f_land7",
+    "k_leather1",
+    "syn:ball"
+   ],
+   "file": "set/set_clean_v01.wav",
+   "ogg": "set/set_clean_v01.ogg",
+   "duration_s": 0.191,
+   "momentary_max_lufs": -19.58,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "8bd2df423b8ced6fd0a3cfbb206defc0f592dbaab164f9cf396ea3436ad96105",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "set_clean",
+   "kind": "Set",
+   "tier": "clean",
+   "check_profile": "oneshot",
+   "when": "every set / feint",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "f_land7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 2,
+     "tau": 40,
+     "drive": 1.0
+    },
+    {
+     "src": "k_leather1",
+     "gain_db": -3,
+     "at": 24,
+     "role": "body",
+     "hp": 200,
+     "st": 1
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -3,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 310,
+      "tau": 31,
+      "hard": 1.0
+     }
+    }
+   ],
+   "post": {
+    "hp": 140,
+    "shape": 1.0,
+    "eq": [],
+    "room": 0.35,
+    "max_ms": 240,
+    "crest": 13
+   },
+   "seed": 3025314565,
+   "soft_clip": 2.4,
+   "limiter_db": 1.63,
+   "limited": false,
+   "sources": [
+    "f_land7",
+    "k_leather1",
+    "syn:ball"
+   ],
+   "file": "set/set_clean_v02.wav",
+   "ogg": "set/set_clean_v02.ogg",
+   "duration_s": 0.196,
+   "momentary_max_lufs": -19.9,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "f1f03a7aae25b34b5a501d68443e444f433d794d21295a39e264c19eb2e13501",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "set_clean",
+   "kind": "Set",
+   "tier": "clean",
+   "check_profile": "oneshot",
+   "when": "every set / feint",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "f_land7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "tau": 40,
+     "drive": 1.0
+    },
+    {
+     "src": "k_grass1",
+     "gain_db": -5,
+     "at": 23,
+     "role": "body",
+     "hp": 250
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -3,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 295,
+      "tau": 32,
+      "hard": 1.0
+     }
+    }
+   ],
+   "post": {
+    "hp": 140,
+    "shape": 1.0,
+    "eq": [],
+    "room": 0.35,
+    "max_ms": 240,
+    "crest": 13
+   },
+   "seed": 3277165459,
+   "soft_clip": 2.4,
+   "limiter_db": 0.43,
+   "limited": false,
+   "sources": [
+    "f_land7",
+    "k_grass1",
+    "syn:ball"
+   ],
+   "file": "set/set_clean_v03.wav",
+   "ogg": "set/set_clean_v03.ogg",
+   "duration_s": 0.197,
+   "momentary_max_lufs": -19.33,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "2dc950d003aa9eb5fafa069a08323a6b70484d992215f6356146ba9bb5a38ec0",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "set_clean",
+   "kind": "Set",
+   "tier": "clean",
+   "check_profile": "oneshot",
+   "when": "every set / feint",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "k_step7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "hp": 250,
+     "tau": 30,
+     "drive": 1.0
+    },
+    {
+     "src": "f_land7",
+     "gain_db": -6,
+     "at": 21,
+     "role": "body",
+     "tau": 30
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -3,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 305,
+      "tau": 31,
+      "hard": 1.0
+     }
+    }
+   ],
+   "post": {
+    "hp": 140,
+    "shape": 1.0,
+    "eq": [],
+    "room": 0.35,
+    "max_ms": 240,
+    "crest": 13
+   },
+   "seed": 1563493936,
+   "soft_clip": 2.4,
+   "limiter_db": 1.26,
+   "limited": false,
+   "sources": [
+    "f_land7",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "set/set_clean_v04.wav",
+   "ogg": "set/set_clean_v04.ogg",
+   "duration_s": 0.196,
+   "momentary_max_lufs": -18.92,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.33,
+   "sha256_wav": "9c582e6fee1bd7739c3d8776ff5f3458e9ddc6d38dc8e8d8cc63834bca526e7d",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "set_clean",
+   "kind": "Set",
+   "tier": "clean",
+   "check_profile": "oneshot",
+   "when": "every set / feint",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "f_land7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "tau": 38,
+     "drive": 1.0
+    },
+    {
+     "src": "k_leather1",
+     "gain_db": -4,
+     "at": 25,
+     "role": "body",
+     "hp": 200,
+     "st": 1
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -3,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 315,
+      "tau": 31,
+      "hard": 1.0
+     }
+    }
+   ],
+   "post": {
+    "hp": 140,
+    "shape": 1.0,
+    "eq": [],
+    "room": 0.35,
+    "max_ms": 240,
+    "crest": 13
+   },
+   "seed": 708196006,
+   "soft_clip": 2.4,
+   "limiter_db": 2.55,
+   "limited": false,
+   "sources": [
+    "f_land7",
+    "k_leather1",
+    "syn:ball"
+   ],
+   "file": "set/set_clean_v05.wav",
+   "ogg": "set/set_clean_v05.ogg",
+   "duration_s": 0.191,
+   "momentary_max_lufs": -19.63,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "5877f3844e4649c7de4225685bff291be6da1b937411bcdc951aa95ab766e81e",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "set_clean",
+   "kind": "Set",
+   "tier": "clean",
+   "check_profile": "oneshot",
+   "when": "every set / feint",
+   "config_rec": "Vol 0.45",
+   "layers": [
+    {
+     "src": "k_step7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "hp": 250,
+     "st": 2,
+     "tau": 30,
+     "drive": 1.0
+    },
+    {
+     "src": "k_carpet1",
+     "gain_db": -5,
+     "at": 22,
+     "role": "body",
+     "hp": 250
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -3,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 298,
+      "tau": 32,
+      "hard": 1.0
+     }
+    }
+   ],
+   "post": {
+    "hp": 140,
+    "shape": 1.0,
+    "eq": [],
+    "room": 0.35,
+    "max_ms": 240,
+    "crest": 13
+   },
+   "seed": 3007276828,
+   "soft_clip": 2.4,
+   "limiter_db": 0.21,
+   "limited": false,
+   "sources": [
+    "k_carpet1",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "set/set_clean_v06.wav",
+   "ogg": "set/set_clean_v06.ogg",
+   "duration_s": 0.188,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "39bd110f266997129aae22262206c5f97587369d19a622331a1b33f1bc4dc624",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "set_perfect",
+   "kind": "Set",
+   "tier": "perfect",
+   "check_profile": "oneshot",
+   "when": "a perfect-timed set",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "f_land7",
+     "gain_db": 0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 2,
+     "tau": 36,
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -1,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 345,
+      "tau": 40,
+      "hard": 0.8,
+      "drop": 0.1
+     }
+    },
+    {
+     "src": "k_tick1",
+     "gain_db": -14,
+     "at": 1,
+     "role": "tex"
+    }
+   ],
+   "post": {
+    "hp": 160,
+    "shape": 1.0,
+    "eq": [],
+    "room": 0.35,
+    "max_ms": 260,
+    "crest": 13
+   },
+   "seed": 3945085911,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_land7",
+    "k_tick1",
+    "syn:ball"
+   ],
+   "file": "set/set_perfect_v01.wav",
+   "ogg": "set/set_perfect_v01.ogg",
+   "duration_s": 0.208,
+   "momentary_max_lufs": -23.03,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "1992c8392e3a3f0078dadd26768d328f5e0fdba3d9b59813c0e8ad6774248d0c",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "set_perfect",
+   "kind": "Set",
+   "tier": "perfect",
+   "check_profile": "oneshot",
+   "when": "a perfect-timed set",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "f_land7",
+     "gain_db": 0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 3,
+     "tau": 36,
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -1,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 352,
+      "tau": 42,
+      "hard": 0.8,
+      "drop": 0.1
+     }
+    },
+    {
+     "src": "k_tick1",
+     "gain_db": -15,
+     "at": 1,
+     "role": "tex",
+     "st": -2
+    }
+   ],
+   "post": {
+    "hp": 160,
+    "shape": 1.0,
+    "eq": [],
+    "room": 0.35,
+    "max_ms": 260,
+    "crest": 13
+   },
+   "seed": 1915513453,
+   "soft_clip": 2.4,
+   "limiter_db": 2.27,
+   "limited": false,
+   "sources": [
+    "f_land7",
+    "k_tick1",
+    "syn:ball"
+   ],
+   "file": "set/set_perfect_v02.wav",
+   "ogg": "set/set_perfect_v02.ogg",
+   "duration_s": 0.2,
+   "momentary_max_lufs": -18.81,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.3,
+   "sha256_wav": "daccc04d3262b2ef08cf20f42c94f21a534c15e7e98bac899627c8e3cb5bafaf",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_light",
+   "kind": "Spike",
+   "tier": "light",
+   "check_profile": "oneshot",
+   "when": "spike contact, p < 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_smack",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "f_land1",
+     "gain_db": -5,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm1",
+     "gain_db": -3,
+     "at": 12,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 215,
+      "tau": 24,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 221950676,
+   "soft_clip": 2.4,
+   "limiter_db": 0.9,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "f_smack",
+    "k_punchm1",
+    "syn:ball"
+   ],
+   "file": "spike/spike_light_v01.wav",
+   "ogg": "spike/spike_light_v01.ogg",
+   "duration_s": 0.201,
+   "momentary_max_lufs": -18.81,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.28,
+   "sha256_wav": "b7fae343c064d4d6c3e8291ecc5a6e246123e4d42d94fee9d8417f8f63f25578",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_light",
+   "kind": "Spike",
+   "tier": "light",
+   "check_profile": "oneshot",
+   "when": "spike contact, p < 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_smack",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "k_step7",
+     "gain_db": -5,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow1",
+     "gain_db": -3,
+     "at": 13,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 210,
+      "tau": 25,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 2486428526,
+   "soft_clip": 2.4,
+   "limiter_db": 1.22,
+   "limited": false,
+   "sources": [
+    "f_smack",
+    "k_snow1",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "spike/spike_light_v02.wav",
+   "ogg": "spike/spike_light_v02.ogg",
+   "duration_s": 0.211,
+   "momentary_max_lufs": -18.81,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.09,
+   "sha256_wav": "e46f069cce3da822b1a1f9717992da052b55dfee76a3b3adcd2add8077b5b851",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_light",
+   "kind": "Spike",
+   "tier": "light",
+   "check_profile": "oneshot",
+   "when": "spike contact, p < 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_flesh3",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "f_land1",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm3",
+     "gain_db": -3,
+     "at": 12,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 220,
+      "tau": 24,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 3811890168,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_flesh3",
+    "f_land1",
+    "k_punchm3",
+    "syn:ball"
+   ],
+   "file": "spike/spike_light_v03.wav",
+   "ogg": "spike/spike_light_v03.ogg",
+   "duration_s": 0.196,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.03,
+   "sha256_wav": "053d1e847b52e9ce5964a16e0fe5cc7baaeb565869ea159b50f8a6f9d5cf39e2",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_light",
+   "kind": "Spike",
+   "tier": "light",
+   "check_profile": "oneshot",
+   "when": "spike contact, p < 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_smack",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "f_land1",
+     "gain_db": -5,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow2",
+     "gain_db": -3,
+     "at": 14,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 212,
+      "tau": 25,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 2102412891,
+   "soft_clip": 2.4,
+   "limiter_db": 2.07,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "f_smack",
+    "k_snow2",
+    "syn:ball"
+   ],
+   "file": "spike/spike_light_v04.wav",
+   "ogg": "spike/spike_light_v04.ogg",
+   "duration_s": 0.208,
+   "momentary_max_lufs": -18.84,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "ccdb3f6ec0f638b18ea14e4d78ec27cb462b5c93afe48d3f474d440ff759918d",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_light",
+   "kind": "Spike",
+   "tier": "light",
+   "check_profile": "oneshot",
+   "when": "spike contact, p < 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_flesh3",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "k_grass2",
+     "gain_db": -5,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm1",
+     "gain_db": -3,
+     "at": 13,
+     "role": "body",
+     "st": 1,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 208,
+      "tau": 26,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 173504205,
+   "soft_clip": 1.5,
+   "limiter_db": 0.05,
+   "limited": false,
+   "sources": [
+    "f_flesh3",
+    "k_grass2",
+    "k_punchm1",
+    "syn:ball"
+   ],
+   "file": "spike/spike_light_v05.wav",
+   "ogg": "spike/spike_light_v05.ogg",
+   "duration_s": 0.184,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "f90786957a59ffdc57eaf8ebf45572ffd5397f3583f6e11c91202115859521da",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_light",
+   "kind": "Spike",
+   "tier": "light",
+   "check_profile": "oneshot",
+   "when": "spike contact, p < 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_smack",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "f_flesh1",
+     "gain_db": -5,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_step8",
+     "gain_db": -3,
+     "at": 12,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -6,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 218,
+      "tau": 24,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 300,
+    "crest": 13.0
+   },
+   "seed": 2472421239,
+   "soft_clip": 2.4,
+   "limiter_db": 1.64,
+   "limited": false,
+   "sources": [
+    "f_flesh1",
+    "f_smack",
+    "k_step8",
+    "syn:ball"
+   ],
+   "file": "spike/spike_light_v06.wav",
+   "ogg": "spike/spike_light_v06.ogg",
+   "duration_s": 0.257,
+   "momentary_max_lufs": -18.86,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.35,
+   "sha256_wav": "c8ad6eff72afeb6909b971310956c237e16448f97c3c2da90f13dad6bd1e61f9",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_heavy",
+   "kind": "Spike",
+   "tier": "heavy",
+   "check_profile": "oneshot",
+   "when": "spike contact, p >= 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_smack",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "f_flesh2",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm2",
+     "gain_db": -1.5,
+     "at": 20,
+     "role": "body",
+     "drive": 2.4,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "k_snow2",
+     "gain_db": -5,
+     "at": 24,
+     "role": "body",
+     "st": -2,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 182,
+      "tau": 34,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      260,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 400,
+    "crest": 13.0
+   },
+   "seed": 2783274231,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_flesh2",
+    "f_smack",
+    "k_punchm2",
+    "k_snow2",
+    "syn:ball"
+   ],
+   "file": "spike/spike_heavy_v01.wav",
+   "ogg": "spike/spike_heavy_v01.ogg",
+   "duration_s": 0.249,
+   "momentary_max_lufs": -18.54,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "ab7dde000c33be5ce65d17aef9fbc2fd26db2bee054f28c91dc882b43025abc6",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_heavy",
+   "kind": "Spike",
+   "tier": "heavy",
+   "check_profile": "oneshot",
+   "when": "spike contact, p >= 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_flesh2",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "f_smack",
+     "gain_db": -3,
+     "at": 0.0,
+     "role": "attack",
+     "st": -3,
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm4",
+     "gain_db": -1.5,
+     "at": 20,
+     "role": "body",
+     "drive": 2.4,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "k_snow1",
+     "gain_db": -5,
+     "at": 23,
+     "role": "body",
+     "st": -2,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 176,
+      "tau": 36,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      260,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 400,
+    "crest": 13.0
+   },
+   "seed": 1022113101,
+   "soft_clip": 2.4,
+   "limiter_db": 0.47,
+   "limited": false,
+   "sources": [
+    "f_flesh2",
+    "f_smack",
+    "k_punchm4",
+    "k_snow1",
+    "syn:ball"
+   ],
+   "file": "spike/spike_heavy_v02.wav",
+   "ogg": "spike/spike_heavy_v02.ogg",
+   "duration_s": 0.262,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.17,
+   "sha256_wav": "a4b56757ffe8f6dccce8e189dcaef09042b809635d800474304eff13c7a49f63",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_heavy",
+   "kind": "Spike",
+   "tier": "heavy",
+   "check_profile": "oneshot",
+   "when": "spike contact, p >= 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_smack",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -3,
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "f_flesh3",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm2",
+     "gain_db": -1.5,
+     "at": 22,
+     "role": "body",
+     "st": -1,
+     "drive": 2.4,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "k_step8",
+     "gain_db": -5,
+     "at": 22,
+     "role": "body",
+     "st": -3,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 180,
+      "tau": 35,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      260,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 400,
+    "crest": 13.0
+   },
+   "seed": 1273693659,
+   "soft_clip": 2.4,
+   "limiter_db": 0.55,
+   "limited": false,
+   "sources": [
+    "f_flesh3",
+    "f_smack",
+    "k_punchm2",
+    "k_step8",
+    "syn:ball"
+   ],
+   "file": "spike/spike_heavy_v03.wav",
+   "ogg": "spike/spike_heavy_v03.ogg",
+   "duration_s": 0.253,
+   "momentary_max_lufs": -18.81,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "e9ba01269d43eec73f8cb8438e9133fcf342c20d9e7393b42db58f09ace05429",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_heavy",
+   "kind": "Spike",
+   "tier": "heavy",
+   "check_profile": "oneshot",
+   "when": "spike contact, p >= 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_flesh2",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "f_land1",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm0",
+     "gain_db": -1.5,
+     "at": 20,
+     "role": "body",
+     "drive": 2.4,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "k_snow2",
+     "gain_db": -5,
+     "at": 24,
+     "role": "body",
+     "st": -3,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 172,
+      "tau": 37,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      260,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 400,
+    "crest": 13.0
+   },
+   "seed": 3582955640,
+   "soft_clip": 1.9,
+   "limiter_db": 0.06,
+   "limited": false,
+   "sources": [
+    "f_flesh2",
+    "f_land1",
+    "k_punchm0",
+    "k_snow2",
+    "syn:ball"
+   ],
+   "file": "spike/spike_heavy_v04.wav",
+   "ogg": "spike/spike_heavy_v04.ogg",
+   "duration_s": 0.248,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.2,
+   "sha256_wav": "70471bd990c46720de2e1829a6dab4b43b036745f63512b4b3f9630c875ff796",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_heavy",
+   "kind": "Spike",
+   "tier": "heavy",
+   "check_profile": "oneshot",
+   "when": "spike contact, p >= 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_smack",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "f_flesh1",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm4",
+     "gain_db": -1.5,
+     "at": 21,
+     "role": "body",
+     "st": 1,
+     "drive": 2.4,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "k_snow1",
+     "gain_db": -5,
+     "at": 25,
+     "role": "body",
+     "st": -3,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 178,
+      "tau": 35,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      260,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 400,
+    "crest": 13.0
+   },
+   "seed": 2726863086,
+   "soft_clip": 2.4,
+   "limiter_db": 1.67,
+   "limited": false,
+   "sources": [
+    "f_flesh1",
+    "f_smack",
+    "k_punchm4",
+    "k_snow1",
+    "syn:ball"
+   ],
+   "file": "spike/spike_heavy_v05.wav",
+   "ogg": "spike/spike_heavy_v05.ogg",
+   "duration_s": 0.248,
+   "momentary_max_lufs": -18.81,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.2,
+   "sha256_wav": "a962559e368bfc6d0590a889775ba40abf1b8887b9690726655a9bdcbbb40a06",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_heavy",
+   "kind": "Spike",
+   "tier": "heavy",
+   "check_profile": "oneshot",
+   "when": "spike contact, p >= 0.7",
+   "config_rec": "Vol 0.6 + 0.4p",
+   "layers": [
+    {
+     "src": "f_flesh2",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "f_smack",
+     "gain_db": -2,
+     "at": 0.0,
+     "role": "attack",
+     "st": -4,
+     "tau": 90,
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm2",
+     "gain_db": -1.5,
+     "at": 19,
+     "role": "body",
+     "st": -2,
+     "drive": 2.4,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "k_step8",
+     "gain_db": -5,
+     "at": 22,
+     "role": "body",
+     "st": -2,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 170,
+      "tau": 38,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      260,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 400,
+    "crest": 13.0
+   },
+   "seed": 998371668,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_flesh2",
+    "f_smack",
+    "k_punchm2",
+    "k_step8",
+    "syn:ball"
+   ],
+   "file": "spike/spike_heavy_v06.wav",
+   "ogg": "spike/spike_heavy_v06.ogg",
+   "duration_s": 0.254,
+   "momentary_max_lufs": -18.62,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "e1d247647e420746baa8ffe9615272399248128798b4379dbc736e953c6eb330",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_sub",
+   "kind": "Spike layer",
+   "tier": "sub",
+   "check_profile": "oneshot",
+   "when": "the hitter's OWN spike at p >= 0.7, non-positional",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:sub",
+     "gain_db": 0,
+     "at": 0,
+     "role": "syn",
+     "p": {
+      "f0": 92,
+      "f1": 52,
+      "tau": 80
+     }
+    }
+   ],
+   "post": {
+    "hp": 38,
+    "shape": 0,
+    "eq": [],
+    "room": 0,
+    "max_ms": 560,
+    "crest": 20,
+    "jitter": false
+   },
+   "seed": 2625366705,
+   "soft_clip": 0.0,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "syn:sub"
+   ],
+   "file": "spike/spike_sub_v01.wav",
+   "ogg": "spike/spike_sub_v01.ogg",
+   "duration_s": 0.325,
+   "momentary_max_lufs": -18.71,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "de154e9e514a955a5a3a358047b71f310280efcd1554e57f6d055527808788f2",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "spike_sub",
+   "kind": "Spike layer",
+   "tier": "sub",
+   "check_profile": "oneshot",
+   "when": "the hitter's OWN spike at p >= 0.7, non-positional",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:sub",
+     "gain_db": 0,
+     "at": 0,
+     "role": "syn",
+     "p": {
+      "f0": 86,
+      "f1": 49,
+      "tau": 88
+     }
+    }
+   ],
+   "post": {
+    "hp": 38,
+    "shape": 0,
+    "eq": [],
+    "room": 0,
+    "max_ms": 560,
+    "crest": 20,
+    "jitter": false
+   },
+   "seed": 91405067,
+   "soft_clip": 0.0,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "syn:sub"
+   ],
+   "file": "spike/spike_sub_v02.wav",
+   "ogg": "spike/spike_sub_v02.ogg",
+   "duration_s": 0.336,
+   "momentary_max_lufs": -18.77,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "030d5f958d0829418b0edaae3f51704f4aa23d6d676866a0d9a5de8a98108b51",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "block_touch",
+   "kind": "Block",
+   "tier": "touch",
+   "check_profile": "oneshot",
+   "when": "a block touch that is not a stuff",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "f_land7b",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "drive": 1.0
+    },
+    {
+     "src": "f_land1",
+     "gain_db": -3,
+     "at": 28,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow0",
+     "gain_db": -5,
+     "at": 14,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -8,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 232,
+      "tau": 20,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 280,
+    "crest": 13.0
+   },
+   "seed": 2795124574,
+   "soft_clip": 2.4,
+   "limiter_db": 0.37,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "f_land7b",
+    "k_snow0",
+    "syn:ball"
+   ],
+   "file": "block/block_touch_v01.wav",
+   "ogg": "block/block_touch_v01.ogg",
+   "duration_s": 0.278,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "ae99140640825887f9cb26b85c973f3ed6fe5c20bfcfb63392b8ba933e354d1f",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "block_touch",
+   "kind": "Block",
+   "tier": "touch",
+   "check_profile": "oneshot",
+   "when": "a block touch that is not a stuff",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "f_land1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 2,
+     "drive": 1.0
+    },
+    {
+     "src": "k_grass1",
+     "gain_db": -2,
+     "at": 31,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_step7",
+     "gain_db": -5,
+     "at": 13,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -8,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 238,
+      "tau": 20,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 280,
+    "crest": 13.0
+   },
+   "seed": 1066624740,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "k_grass1",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "block/block_touch_v02.wav",
+   "ogg": "block/block_touch_v02.ogg",
+   "duration_s": 0.198,
+   "momentary_max_lufs": -18.67,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "e1f8987e477c45d300463fc4d01fe23a6ddcf7cfffdfb216578df455e656bff6",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "block_touch",
+   "kind": "Block",
+   "tier": "touch",
+   "check_profile": "oneshot",
+   "when": "a block touch that is not a stuff",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "f_land7b",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -3,
+     "drive": 1.0
+    },
+    {
+     "src": "f_land1b",
+     "gain_db": -3,
+     "at": 26,
+     "role": "attack",
+     "st": 3,
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow3",
+     "gain_db": -5,
+     "at": 15,
+     "role": "body",
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -8,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 228,
+      "tau": 21,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 280,
+    "crest": 13.0
+   },
+   "seed": 1217681010,
+   "soft_clip": 2.4,
+   "limiter_db": 0.42,
+   "limited": false,
+   "sources": [
+    "f_land1b",
+    "f_land7b",
+    "k_snow3",
+    "syn:ball"
+   ],
+   "file": "block/block_touch_v03.wav",
+   "ogg": "block/block_touch_v03.ogg",
+   "duration_s": 0.254,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "57935f16abb038831560930d5716771739f501c79527a83c68ad1a8c171a74e9",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "block_touch",
+   "kind": "Block",
+   "tier": "touch",
+   "check_profile": "oneshot",
+   "when": "a block touch that is not a stuff",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "f_land1b",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 3,
+     "drive": 1.0
+    },
+    {
+     "src": "k_grass2",
+     "gain_db": -2,
+     "at": 33,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_snow0",
+     "gain_db": -5,
+     "at": 13,
+     "role": "body",
+     "st": -1,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -8,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 235,
+      "tau": 20,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 280,
+    "crest": 13.0
+   },
+   "seed": 3606102993,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_land1b",
+    "k_grass2",
+    "k_snow0",
+    "syn:ball"
+   ],
+   "file": "block/block_touch_v04.wav",
+   "ogg": "block/block_touch_v04.ogg",
+   "duration_s": 0.205,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "7ae17f4d8f17c10f5bd84645f0c29ed1225390c6a75c61b720971034b2d617b3",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "block_stuff",
+   "kind": "Block",
+   "tier": "stuff",
+   "check_profile": "oneshot",
+   "when": "a stuff block (also NetRattle x 0.4 + CrowdRoar x 0.5)",
+   "config_rec": "Vol 0.85",
+   "layers": [
+    {
+     "src": "f_smack",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "f_land1",
+     "gain_db": -2,
+     "at": 26,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchh2",
+     "gain_db": -1,
+     "at": 18,
+     "role": "body",
+     "drive": 2.5,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 165,
+      "tau": 34,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_cloth3",
+     "gain_db": -6,
+     "at": 40,
+     "role": "tex",
+     "hp": 180
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      250,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 420,
+    "crest": 13.0
+   },
+   "seed": 215439416,
+   "soft_clip": 1.9,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "f_smack",
+    "k_cloth3",
+    "k_punchh2",
+    "syn:ball"
+   ],
+   "file": "block/block_stuff_v01.wav",
+   "ogg": "block/block_stuff_v01.ogg",
+   "duration_s": 0.372,
+   "momentary_max_lufs": -18.67,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "479ccf27e2e1e19b5445cd9b4c1f48c13b6fab2a3963301dd7238ed831e38d07",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "block_stuff",
+   "kind": "Block",
+   "tier": "stuff",
+   "check_profile": "oneshot",
+   "when": "a stuff block (also NetRattle x 0.4 + CrowdRoar x 0.5)",
+   "config_rec": "Vol 0.85",
+   "layers": [
+    {
+     "src": "f_flesh3",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "k_grass2",
+     "gain_db": -2,
+     "at": 28,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchh3",
+     "gain_db": -1,
+     "at": 18,
+     "role": "body",
+     "drive": 2.5,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 160,
+      "tau": 35,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_cloth3",
+     "gain_db": -6,
+     "at": 44,
+     "role": "tex",
+     "st": 1,
+     "hp": 180
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      250,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 420,
+    "crest": 13.0
+   },
+   "seed": 2514356610,
+   "soft_clip": 1.5,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_flesh3",
+    "k_cloth3",
+    "k_grass2",
+    "k_punchh3",
+    "syn:ball"
+   ],
+   "file": "block/block_stuff_v02.wav",
+   "ogg": "block/block_stuff_v02.ogg",
+   "duration_s": 0.368,
+   "momentary_max_lufs": -18.81,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "bcfc89ec53380e7ba53d179d4b8cd6cf41a170ffb847a7e48dde864c546bc846",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "block_stuff",
+   "kind": "Block",
+   "tier": "stuff",
+   "check_profile": "oneshot",
+   "when": "a stuff block (also NetRattle x 0.4 + CrowdRoar x 0.5)",
+   "config_rec": "Vol 0.85",
+   "layers": [
+    {
+     "src": "f_smack",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -3,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "f_land1",
+     "gain_db": -2,
+     "at": 24,
+     "role": "attack",
+     "st": -1,
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchh1",
+     "gain_db": -1,
+     "at": 20,
+     "role": "body",
+     "drive": 2.5,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 162,
+      "tau": 35,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_cloth1",
+     "gain_db": -6,
+     "at": 38,
+     "role": "tex",
+     "hp": 180
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      250,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 420,
+    "crest": 13.0
+   },
+   "seed": 3805886740,
+   "soft_clip": 1.9,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "f_smack",
+    "k_cloth1",
+    "k_punchh1",
+    "syn:ball"
+   ],
+   "file": "block/block_stuff_v03.wav",
+   "ogg": "block/block_stuff_v03.ogg",
+   "duration_s": 0.41,
+   "momentary_max_lufs": -18.67,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "340986456366e16f9d60a60fff3c8ef7ed11602428ae6c8df058acc80783549e",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "block_stuff",
+   "kind": "Block",
+   "tier": "stuff",
+   "check_profile": "oneshot",
+   "when": "a stuff block (also NetRattle x 0.4 + CrowdRoar x 0.5)",
+   "config_rec": "Vol 0.85",
+   "layers": [
+    {
+     "src": "f_flesh2",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "tau": 45,
+     "drive": 1.0
+    },
+    {
+     "src": "k_step7",
+     "gain_db": -2,
+     "at": 27,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchh2",
+     "gain_db": -1,
+     "at": 19,
+     "role": "body",
+     "st": 1,
+     "drive": 2.5,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ],
+     "tau": 70
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 168,
+      "tau": 33,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_cloth3",
+     "gain_db": -6,
+     "at": 42,
+     "role": "tex",
+     "st": -1,
+     "hp": 180
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 4.0,
+    "eq": [
+     [
+      250,
+      2.0,
+      1.0
+     ]
+    ],
+    "room": 0.3,
+    "max_ms": 420,
+    "crest": 13.0
+   },
+   "seed": 2092805303,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_flesh2",
+    "k_cloth3",
+    "k_punchh2",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "block/block_stuff_v04.wav",
+   "ogg": "block/block_stuff_v04.ogg",
+   "duration_s": 0.394,
+   "momentary_max_lufs": -18.3,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "df04a48bf1469b6263ffac2e0ea2eafeb651f3dbd6ade1b863746708680ab004",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "serve_float",
+   "kind": "Serve",
+   "tier": "float",
+   "check_profile": "oneshot",
+   "when": "float serve contact",
+   "config_rec": "Vol 0.7",
+   "layers": [
+    {
+     "src": "f_land1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_smack",
+     "gain_db": -8,
+     "at": 0.0,
+     "role": "attack",
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "k_punchm1",
+     "gain_db": -4,
+     "at": 12,
+     "role": "body",
+     "tau": 40,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 205,
+      "tau": 24,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 280,
+    "crest": 13.0
+   },
+   "seed": 3883699947,
+   "soft_clip": 2.4,
+   "limiter_db": 0.51,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "f_smack",
+    "k_punchm1",
+    "syn:ball"
+   ],
+   "file": "serve/serve_float_v01.wav",
+   "ogg": "serve/serve_float_v01.ogg",
+   "duration_s": 0.198,
+   "momentary_max_lufs": -18.81,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.38,
+   "sha256_wav": "30ed40e65db87e63bcb9f8a19a0f3e0b8e5f3753e354439f6f3311036e706c17",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "serve_float",
+   "kind": "Serve",
+   "tier": "float",
+   "check_profile": "oneshot",
+   "when": "float serve contact",
+   "config_rec": "Vol 0.7",
+   "layers": [
+    {
+     "src": "f_land1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "drive": 1.0
+    },
+    {
+     "src": "f_flesh3",
+     "gain_db": -8,
+     "at": 0.0,
+     "role": "attack",
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "k_snow1",
+     "gain_db": -4,
+     "at": 13,
+     "role": "body",
+     "tau": 40,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 200,
+      "tau": 25,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 280,
+    "crest": 13.0
+   },
+   "seed": 2121654097,
+   "soft_clip": 2.4,
+   "limiter_db": 0.34,
+   "limited": false,
+   "sources": [
+    "f_flesh3",
+    "f_land1",
+    "k_snow1",
+    "syn:ball"
+   ],
+   "file": "serve/serve_float_v02.wav",
+   "ogg": "serve/serve_float_v02.ogg",
+   "duration_s": 0.196,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.38,
+   "sha256_wav": "4019d634caa3b6cd30680c75159e21c09db92df63ad5ace193232c5f3252b854",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "serve_float",
+   "kind": "Serve",
+   "tier": "float",
+   "check_profile": "oneshot",
+   "when": "float serve contact",
+   "config_rec": "Vol 0.7",
+   "layers": [
+    {
+     "src": "f_land1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 2,
+     "drive": 1.0
+    },
+    {
+     "src": "f_smack",
+     "gain_db": -7,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "k_step7",
+     "gain_db": -4,
+     "at": 12,
+     "role": "body",
+     "tau": 40,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 208,
+      "tau": 24,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 280,
+    "crest": 13.0
+   },
+   "seed": 158527431,
+   "soft_clip": 2.4,
+   "limiter_db": 0.04,
+   "limited": false,
+   "sources": [
+    "f_land1",
+    "f_smack",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "serve/serve_float_v03.wav",
+   "ogg": "serve/serve_float_v03.ogg",
+   "duration_s": 0.196,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "fb95328cbd05e2c597089d48c30147faf75b3714f024ef3fca6fec6dee8d8497",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "serve_float",
+   "kind": "Serve",
+   "tier": "float",
+   "check_profile": "oneshot",
+   "when": "float serve contact",
+   "config_rec": "Vol 0.7",
+   "layers": [
+    {
+     "src": "f_land1b",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 2,
+     "drive": 1.0
+    },
+    {
+     "src": "f_smack",
+     "gain_db": -8,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "k_step8",
+     "gain_db": -4,
+     "at": 14,
+     "role": "body",
+     "tau": 40,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -5,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 203,
+      "tau": 25,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.25,
+    "max_ms": 280,
+    "crest": 13.0
+   },
+   "seed": 2534832740,
+   "soft_clip": 2.4,
+   "limiter_db": 1.18,
+   "limited": false,
+   "sources": [
+    "f_land1b",
+    "f_smack",
+    "k_step8",
+    "syn:ball"
+   ],
+   "file": "serve/serve_float_v04.wav",
+   "ogg": "serve/serve_float_v04.ogg",
+   "duration_s": 0.192,
+   "momentary_max_lufs": -18.84,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.36,
+   "sha256_wav": "12bf00fe2b727db5a8fa98e4b463eed919fae36cbb368abbc4899180e8f00e76",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "serve_jump",
+   "kind": "Serve",
+   "tier": "jump",
+   "check_profile": "oneshot",
+   "when": "jump serve contact (first batch: SpikeLight x 0.8 instead)",
+   "config_rec": "Vol 0.8",
+   "layers": [
+    {
+     "src": "f_flesh1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "f_land1",
+     "gain_db": -2,
+     "at": 0.0,
+     "role": "attack",
+     "st": -3,
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm0",
+     "gain_db": -2,
+     "at": 17,
+     "role": "body",
+     "tau": 95,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 186,
+      "tau": 34,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.45,
+    "max_ms": 370,
+    "crest": 13.0
+   },
+   "seed": 4024681015,
+   "soft_clip": 2.4,
+   "limiter_db": 0.07,
+   "limited": false,
+   "sources": [
+    "f_flesh1",
+    "f_land1",
+    "k_punchm0",
+    "syn:ball"
+   ],
+   "file": "serve/serve_jump_v01.wav",
+   "ogg": "serve/serve_jump_v01.ogg",
+   "duration_s": 0.241,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "4c16ee2d091ef2f543343b78a81419e573f08f3ffc40acc9d63e443cecffb7ed",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "serve_jump",
+   "kind": "Serve",
+   "tier": "jump",
+   "check_profile": "oneshot",
+   "when": "jump serve contact (first batch: SpikeLight x 0.8 instead)",
+   "config_rec": "Vol 0.8",
+   "layers": [
+    {
+     "src": "f_flesh3",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -4,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "f_fall3",
+     "gain_db": -3,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm3",
+     "gain_db": -2,
+     "at": 18,
+     "role": "body",
+     "st": -1,
+     "tau": 95,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 182,
+      "tau": 35,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.45,
+    "max_ms": 370,
+    "crest": 13.0
+   },
+   "seed": 1995084685,
+   "soft_clip": 1.9,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_fall3",
+    "f_flesh3",
+    "k_punchm3",
+    "syn:ball"
+   ],
+   "file": "serve/serve_jump_v02.wav",
+   "ogg": "serve/serve_jump_v02.ogg",
+   "duration_s": 0.248,
+   "momentary_max_lufs": -18.6,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "15fa1a21330bb4dcf6cb4083b09e097339807f3cbc0fbe7f0296dc19d2a37619",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "serve_jump",
+   "kind": "Serve",
+   "tier": "jump",
+   "check_profile": "oneshot",
+   "when": "jump serve contact (first batch: SpikeLight x 0.8 instead)",
+   "config_rec": "Vol 0.8",
+   "layers": [
+    {
+     "src": "f_flesh1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -3,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "f_smack",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "st": -5,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "k_step8",
+     "gain_db": -2,
+     "at": 17,
+     "role": "body",
+     "st": -2,
+     "tau": 95,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 188,
+      "tau": 34,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.45,
+    "max_ms": 370,
+    "crest": 13.0
+   },
+   "seed": 32351003,
+   "soft_clip": 2.4,
+   "limiter_db": 0.26,
+   "limited": false,
+   "sources": [
+    "f_flesh1",
+    "f_smack",
+    "k_step8",
+    "syn:ball"
+   ],
+   "file": "serve/serve_jump_v03.wav",
+   "ogg": "serve/serve_jump_v03.ogg",
+   "duration_s": 0.24,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.14,
+   "sha256_wav": "8dbb0113169087cc7ef42406abc85eeeb065c0cdb3a6d5cfb7142b5f619f6d5f",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "serve_jump",
+   "kind": "Serve",
+   "tier": "jump",
+   "check_profile": "oneshot",
+   "when": "jump serve contact (first batch: SpikeLight x 0.8 instead)",
+   "config_rec": "Vol 0.8",
+   "layers": [
+    {
+     "src": "f_flesh3",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -5,
+     "hs": [
+      5000,
+      -4
+     ],
+     "drive": 1.5,
+     "tau": 70
+    },
+    {
+     "src": "k_step7",
+     "gain_db": -2,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "drive": 1.0
+    },
+    {
+     "src": "k_punchm1",
+     "gain_db": -2,
+     "at": 18,
+     "role": "body",
+     "st": -2,
+     "tau": 95,
+     "hp": 110,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 180,
+      "tau": 35,
+      "hard": 2.5
+     }
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.45,
+    "max_ms": 370,
+    "crest": 13.0
+   },
+   "seed": 2676569784,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_flesh3",
+    "k_punchm1",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "serve/serve_jump_v04.wav",
+   "ogg": "serve/serve_jump_v04.ogg",
+   "duration_s": 0.246,
+   "momentary_max_lufs": -18.39,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "5d29711ab6a9d532218890c17449d01de0cbf0bd3236dbab2ffe89797b4b4040",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "bounce",
+   "kind": "Bounce",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball hits the floor",
+   "config_rec": "Bounce speed scaling, MaxVolume 0.7",
+   "layers": [
+    {
+     "src": "k_step7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "tau": 30,
+     "drive": 1.0
+    },
+    {
+     "src": "k_carpet1",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 250,
+      "tau": 46,
+      "drop": 0.35,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_plank0",
+     "gain_db": 0,
+     "at": 4,
+     "role": "body",
+     "st": 7,
+     "hp": 140,
+     "tau": 90,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.6,
+    "max_ms": 420,
+    "crest": 13.0,
+    "tail": 130
+   },
+   "seed": 407101972,
+   "soft_clip": 2.4,
+   "limiter_db": 0.98,
+   "limited": false,
+   "sources": [
+    "k_carpet1",
+    "k_plank0",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "bounce/bounce_v01.wav",
+   "ogg": "bounce/bounce_v01.ogg",
+   "duration_s": 0.26,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.38,
+   "sha256_wav": "20f23af0ad35b58f3b2babf71f19cde14c49ade7151ace393df0a147d58b7e3a",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "bounce",
+   "kind": "Bounce",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball hits the floor",
+   "config_rec": "Bounce speed scaling, MaxVolume 0.7",
+   "layers": [
+    {
+     "src": "k_step0",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "tau": 30,
+     "drive": 1.0
+    },
+    {
+     "src": "k_grass2",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 242,
+      "tau": 48,
+      "drop": 0.35,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_plank2",
+     "gain_db": 0,
+     "at": 4,
+     "role": "body",
+     "st": 7,
+     "hp": 140,
+     "tau": 90,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.6,
+    "max_ms": 420,
+    "crest": 13.0,
+    "tail": 130
+   },
+   "seed": 2169156526,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "k_grass2",
+    "k_plank2",
+    "k_step0",
+    "syn:ball"
+   ],
+   "file": "bounce/bounce_v02.wav",
+   "ogg": "bounce/bounce_v02.ogg",
+   "duration_s": 0.266,
+   "momentary_max_lufs": -18.21,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "af1a20c270566526883f888df2e0eecb78a0fdfc625540dcdae70b0edaf86180",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "bounce",
+   "kind": "Bounce",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball hits the floor",
+   "config_rec": "Bounce speed scaling, MaxVolume 0.7",
+   "layers": [
+    {
+     "src": "k_snow0",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "tau": 30,
+     "drive": 1.0
+    },
+    {
+     "src": "k_carpet0",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 256,
+      "tau": 45,
+      "drop": 0.35,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_plank3",
+     "gain_db": 0,
+     "at": 5,
+     "role": "body",
+     "st": 8,
+     "hp": 140,
+     "tau": 90,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.6,
+    "max_ms": 420,
+    "crest": 13.0,
+    "tail": 130
+   },
+   "seed": 4132275000,
+   "soft_clip": 2.4,
+   "limiter_db": 0.05,
+   "limited": false,
+   "sources": [
+    "k_carpet0",
+    "k_plank3",
+    "k_snow0",
+    "syn:ball"
+   ],
+   "file": "bounce/bounce_v03.wav",
+   "ogg": "bounce/bounce_v03.ogg",
+   "duration_s": 0.262,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "5a46bfd6924920dcb945e318afd115747420aff3f6b6d60da65fd25a60490ac1",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "bounce",
+   "kind": "Bounce",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball hits the floor",
+   "config_rec": "Bounce speed scaling, MaxVolume 0.7",
+   "layers": [
+    {
+     "src": "k_step1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "tau": 28,
+     "drive": 1.0
+    },
+    {
+     "src": "k_carpet1",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 246,
+      "tau": 47,
+      "drop": 0.35,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_plank1",
+     "gain_db": 0,
+     "at": 4,
+     "role": "body",
+     "st": 9,
+     "hp": 140,
+     "tau": 90,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.6,
+    "max_ms": 420,
+    "crest": 13.0,
+    "tail": 130
+   },
+   "seed": 1747523227,
+   "soft_clip": 2.4,
+   "limiter_db": 1.27,
+   "limited": false,
+   "sources": [
+    "k_carpet1",
+    "k_plank1",
+    "k_step1",
+    "syn:ball"
+   ],
+   "file": "bounce/bounce_v04.wav",
+   "ogg": "bounce/bounce_v04.ogg",
+   "duration_s": 0.251,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "d528e7bab1dbeb242be501c43522999cd55ac8d813521ebcc73502d976d49905",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "bounce",
+   "kind": "Bounce",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball hits the floor",
+   "config_rec": "Bounce speed scaling, MaxVolume 0.7",
+   "layers": [
+    {
+     "src": "k_step7",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "tau": 30,
+     "drive": 1.0
+    },
+    {
+     "src": "k_grass1",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 238,
+      "tau": 48,
+      "drop": 0.35,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_plank2",
+     "gain_db": 0,
+     "at": 5,
+     "role": "body",
+     "st": 8,
+     "hp": 140,
+     "tau": 90,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.6,
+    "max_ms": 420,
+    "crest": 13.0,
+    "tail": 130
+   },
+   "seed": 523118093,
+   "soft_clip": 2.4,
+   "limiter_db": 0.49,
+   "limited": false,
+   "sources": [
+    "k_grass1",
+    "k_plank2",
+    "k_step7",
+    "syn:ball"
+   ],
+   "file": "bounce/bounce_v05.wav",
+   "ogg": "bounce/bounce_v05.ogg",
+   "duration_s": 0.269,
+   "momentary_max_lufs": -18.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.39,
+   "sha256_wav": "7a066676eb6ca1e3e1d117bbe9ad5cbd88148ecfa4c7c7580c4d209962f0baf9",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "bounce",
+   "kind": "Bounce",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball hits the floor",
+   "config_rec": "Bounce speed scaling, MaxVolume 0.7",
+   "layers": [
+    {
+     "src": "k_step0",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "tau": 30,
+     "drive": 1.0
+    },
+    {
+     "src": "k_carpet0",
+     "gain_db": -4,
+     "at": 0.0,
+     "role": "attack",
+     "st": 1,
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ball",
+     "gain_db": -4,
+     "at": 2.0,
+     "role": "syn",
+     "p": {
+      "f": 252,
+      "tau": 46,
+      "drop": 0.35,
+      "hard": 2.5
+     }
+    },
+    {
+     "src": "k_plank0",
+     "gain_db": 0,
+     "at": 4,
+     "role": "body",
+     "st": 6,
+     "hp": 140,
+     "tau": 90,
+     "drive": 1.6,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    }
+   ],
+   "post": {
+    "hp": 75,
+    "shape": 1.5,
+    "eq": [],
+    "room": 0.6,
+    "max_ms": 420,
+    "crest": 13.0,
+    "tail": 130
+   },
+   "seed": 2250733495,
+   "soft_clip": 2.4,
+   "limiter_db": 1.72,
+   "limited": false,
+   "sources": [
+    "k_carpet0",
+    "k_plank0",
+    "k_step0",
+    "syn:ball"
+   ],
+   "file": "bounce/bounce_v06.wav",
+   "ogg": "bounce/bounce_v06.ogg",
+   "duration_s": 0.256,
+   "momentary_max_lufs": -18.84,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.38,
+   "sha256_wav": "90b2b797aec27325b0da1d29fa947b0a5bbbcf254ade9eafc45826e7a6dc2a55",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "dive_land",
+   "kind": "Dive",
+   "tier": "land",
+   "check_profile": "oneshot",
+   "when": "dive / pancake landing frame",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "f_fall1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_dropleather",
+     "gain_db": -1,
+     "at": 6,
+     "role": "body",
+     "drive": 1.8,
+     "tau": 90,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "f_rustle1",
+     "gain_db": -4,
+     "at": 20,
+     "role": "tex"
+    },
+    {
+     "src": "f_slide1",
+     "gain_db": -6,
+     "at": 30,
+     "role": "tex",
+     "hp": 150
+    }
+   ],
+   "post": {
+    "hp": 90,
+    "shape": 2.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 420,
+    "crest": 15
+   },
+   "seed": 1093929261,
+   "soft_clip": 1.5,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_fall1",
+    "f_rustle1",
+    "f_slide1",
+    "k_dropleather"
+   ],
+   "file": "dive/dive_land_v01.wav",
+   "ogg": "dive/dive_land_v01.ogg",
+   "duration_s": 0.325,
+   "momentary_max_lufs": -18.27,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "f8d681725de8d1a59d37e57098f0135c1fafaf39fa9915bbc966356f89331151",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "dive_land",
+   "kind": "Dive",
+   "tier": "land",
+   "check_profile": "oneshot",
+   "when": "dive / pancake landing frame",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "f_fall2",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "f_slide1",
+     "gain_db": -1,
+     "at": 8,
+     "role": "body",
+     "drive": 1.8,
+     "tau": 90,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "k_cloth2",
+     "gain_db": -4,
+     "at": 24,
+     "role": "tex"
+    },
+    {
+     "src": "f_rustle2",
+     "gain_db": -6,
+     "at": 60,
+     "role": "tex"
+    }
+   ],
+   "post": {
+    "hp": 90,
+    "shape": 2.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 420,
+    "crest": 15
+   },
+   "seed": 3627899031,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_fall2",
+    "f_rustle2",
+    "f_slide1",
+    "k_cloth2"
+   ],
+   "file": "dive/dive_land_v02.wav",
+   "ogg": "dive/dive_land_v02.ogg",
+   "duration_s": 0.31,
+   "momentary_max_lufs": -18.32,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "3fe3d641741842e6b12f5e643cc06a39e6921d5a2e207ee70adcad35afa79644",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "dive_land",
+   "kind": "Dive",
+   "tier": "land",
+   "check_profile": "oneshot",
+   "when": "dive / pancake landing frame",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "f_fall3",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_dropleather",
+     "gain_db": -1,
+     "at": 8,
+     "role": "body",
+     "st": -2,
+     "drive": 1.8,
+     "tau": 90,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "f_rustle5",
+     "gain_db": -4,
+     "at": 18,
+     "role": "tex"
+    },
+    {
+     "src": "k_cloth4",
+     "gain_db": -6,
+     "at": 70,
+     "role": "tex"
+    }
+   ],
+   "post": {
+    "hp": 90,
+    "shape": 2.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 420,
+    "crest": 15
+   },
+   "seed": 2939840513,
+   "soft_clip": 1.2,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_fall3",
+    "f_rustle5",
+    "k_cloth4",
+    "k_dropleather"
+   ],
+   "file": "dive/dive_land_v03.wav",
+   "ogg": "dive/dive_land_v03.ogg",
+   "duration_s": 0.379,
+   "momentary_max_lufs": -18.72,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "a7068ffb92b2bef711d7083c0dfe179f93c8face6debf3b7c05b7b7c1a6c7741",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "dive_land",
+   "kind": "Dive",
+   "tier": "land",
+   "check_profile": "oneshot",
+   "when": "dive / pancake landing frame",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "f_fall1",
+     "gain_db": 0.0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -1,
+     "drive": 1.0
+    },
+    {
+     "src": "f_slide1",
+     "gain_db": -1,
+     "at": 6,
+     "role": "body",
+     "st": 1,
+     "drive": 1.8,
+     "tau": 90,
+     "hp": 110,
+     "sweep": [
+      5000,
+      900,
+      35
+     ]
+    },
+    {
+     "src": "f_rustle1",
+     "gain_db": -4,
+     "at": 26,
+     "role": "tex",
+     "st": 2
+    },
+    {
+     "src": "k_cloth2",
+     "gain_db": -6,
+     "at": 80,
+     "role": "tex"
+    }
+   ],
+   "post": {
+    "hp": 90,
+    "shape": 2.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 420,
+    "crest": 15
+   },
+   "seed": 828308898,
+   "soft_clip": 1.5,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_fall1",
+    "f_rustle1",
+    "f_slide1",
+    "k_cloth2"
+   ],
+   "file": "dive/dive_land_v04.wav",
+   "ogg": "dive/dive_land_v04.ogg",
+   "duration_s": 0.332,
+   "momentary_max_lufs": -18.52,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "11e30cd0673a800a40ef76cb57c57f79edf477b3152f4e2a8dd9d70f3926d26d",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "net_rattle",
+   "kind": "Net",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball goes into the net; also under a stuff",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "k_cloth3",
+     "gain_db": 0,
+     "at": 0,
+     "role": "tex",
+     "hp": 180
+    },
+    {
+     "src": "f_rustle5",
+     "gain_db": -3,
+     "at": 18,
+     "role": "tex",
+     "hp": 250
+    },
+    {
+     "src": "k_snow4",
+     "gain_db": -7,
+     "at": 0.0,
+     "role": "attack",
+     "hp": 120,
+     "drive": 1.0
+    },
+    {
+     "src": "k_cloth4",
+     "gain_db": -5,
+     "at": 70,
+     "role": "tex"
+    }
+   ],
+   "post": {
+    "hp": 150,
+    "shape": 2.0,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 420,
+    "crest": 16
+   },
+   "seed": 2749167769,
+   "soft_clip": 1.5,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_rustle5",
+    "k_cloth3",
+    "k_cloth4",
+    "k_snow4"
+   ],
+   "file": "net/net_rattle_v01.wav",
+   "ogg": "net/net_rattle_v01.ogg",
+   "duration_s": 0.396,
+   "momentary_max_lufs": -18.55,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "45c96ad8df5f94041c6d1965fe700f8860add913ab48c9cb83d10de5cc8705b4",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "net_rattle",
+   "kind": "Net",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball goes into the net; also under a stuff",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "k_cloth4",
+     "gain_db": 0,
+     "at": 0,
+     "role": "tex"
+    },
+    {
+     "src": "k_cloth3",
+     "gain_db": -3,
+     "at": 22,
+     "role": "tex",
+     "hp": 180,
+     "st": 2
+    },
+    {
+     "src": "k_snow3",
+     "gain_db": -7,
+     "at": 0.0,
+     "role": "attack",
+     "hp": 120,
+     "drive": 1.0
+    },
+    {
+     "src": "f_rustle5",
+     "gain_db": -5,
+     "at": 60,
+     "role": "tex",
+     "hp": 250
+    }
+   ],
+   "post": {
+    "hp": 150,
+    "shape": 2.0,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 420,
+    "crest": 16
+   },
+   "seed": 987080995,
+   "soft_clip": 0.6,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_rustle5",
+    "k_cloth3",
+    "k_cloth4",
+    "k_snow3"
+   ],
+   "file": "net/net_rattle_v02.wav",
+   "ogg": "net/net_rattle_v02.ogg",
+   "duration_s": 0.352,
+   "momentary_max_lufs": -18.66,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "fdd5b4ec32e76b4015303ee4491d9fe9aebe6f79b07409bf49e2cfab2ba4e6bb",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "net_rattle",
+   "kind": "Net",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball goes into the net; also under a stuff",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "f_rustle5",
+     "gain_db": 0,
+     "at": 0,
+     "role": "tex",
+     "hp": 250
+    },
+    {
+     "src": "k_cloth3",
+     "gain_db": -3,
+     "at": 16,
+     "role": "tex",
+     "hp": 180
+    },
+    {
+     "src": "k_grass0",
+     "gain_db": -7,
+     "at": 0.0,
+     "role": "attack",
+     "hp": 120,
+     "drive": 1.0
+    },
+    {
+     "src": "k_cloth1",
+     "gain_db": -5,
+     "at": 80,
+     "role": "tex",
+     "hp": 200
+    }
+   ],
+   "post": {
+    "hp": 150,
+    "shape": 2.0,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 420,
+    "crest": 16
+   },
+   "seed": 1305647541,
+   "soft_clip": 1.2,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_rustle5",
+    "k_cloth1",
+    "k_cloth3",
+    "k_grass0"
+   ],
+   "file": "net/net_rattle_v03.wav",
+   "ogg": "net/net_rattle_v03.ogg",
+   "duration_s": 0.413,
+   "momentary_max_lufs": -18.15,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "3c5fbba96ff4165f6f5c2cec03aace9e3c42cabdf35db3b6319abac1c9035fb0",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "net_rattle",
+   "kind": "Net",
+   "tier": "",
+   "check_profile": "oneshot",
+   "when": "the ball goes into the net; also under a stuff",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "k_cloth3",
+     "gain_db": 0,
+     "at": 0,
+     "role": "tex",
+     "hp": 180,
+     "st": 3
+    },
+    {
+     "src": "k_cloth4",
+     "gain_db": -3,
+     "at": 26,
+     "role": "tex"
+    },
+    {
+     "src": "k_snow4",
+     "gain_db": -7,
+     "at": 0.0,
+     "role": "attack",
+     "hp": 120,
+     "st": 2,
+     "drive": 1.0
+    },
+    {
+     "src": "f_rustle2",
+     "gain_db": -5,
+     "at": 50,
+     "role": "tex",
+     "hp": 250
+    }
+   ],
+   "post": {
+    "hp": 150,
+    "shape": 2.0,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 420,
+    "crest": 16
+   },
+   "seed": 3551923222,
+   "soft_clip": 1.2,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_rustle2",
+    "k_cloth3",
+    "k_cloth4",
+    "k_snow4"
+   ],
+   "file": "net/net_rattle_v04.wav",
+   "ogg": "net/net_rattle_v04.ogg",
+   "duration_s": 0.369,
+   "momentary_max_lufs": -18.74,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "24c3747be5aef8a334bec9b6b899cbbb7e1173073fbb0b51797dab28d4939c40",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "tape_ping",
+   "kind": "Net",
+   "tier": "tape",
+   "check_profile": "oneshot",
+   "when": "the ball clips the net tape / an antenna",
+   "config_rec": "Vol 0.5, PlaybackSpeed 0.8-1.3 with speed",
+   "layers": [
+    {
+     "src": "k_plank4",
+     "gain_db": 0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 9,
+     "hp": 200,
+     "drive": 1.0
+    },
+    {
+     "src": "k_belt1",
+     "gain_db": -6,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ping",
+     "gain_db": 3,
+     "at": 1,
+     "role": "syn",
+     "p": {
+      "f": 640,
+      "tau": 70
+     }
+    }
+   ],
+   "post": {
+    "hp": 200,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 360,
+    "crest": 17
+   },
+   "seed": 1154548633,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "k_belt1",
+    "k_plank4",
+    "syn:ping"
+   ],
+   "file": "net/tape_ping_v01.wav",
+   "ogg": "net/tape_ping_v01.ogg",
+   "duration_s": 0.308,
+   "momentary_max_lufs": -18.11,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "676070ef768ea7c0517d7689a55facdbbbf956700a50902d17c8586387f90636",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "tape_ping",
+   "kind": "Net",
+   "tier": "tape",
+   "check_profile": "oneshot",
+   "when": "the ball clips the net tape / an antenna",
+   "config_rec": "Vol 0.5, PlaybackSpeed 0.8-1.3 with speed",
+   "layers": [
+    {
+     "src": "k_plank4",
+     "gain_db": 0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 11,
+     "hp": 200,
+     "drive": 1.0
+    },
+    {
+     "src": "k_belt1",
+     "gain_db": -6,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ping",
+     "gain_db": 3,
+     "at": 1,
+     "role": "syn",
+     "p": {
+      "f": 690,
+      "tau": 65
+     }
+    }
+   ],
+   "post": {
+    "hp": 200,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 360,
+    "crest": 17
+   },
+   "seed": 3721941539,
+   "soft_clip": 2.4,
+   "limiter_db": 0.75,
+   "limited": false,
+   "sources": [
+    "k_belt1",
+    "k_plank4",
+    "syn:ping"
+   ],
+   "file": "net/tape_ping_v02.wav",
+   "ogg": "net/tape_ping_v02.ogg",
+   "duration_s": 0.291,
+   "momentary_max_lufs": -18.97,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "82cab9b81ac1de6ac6e2741c56b18d6b84d897a6b28f16d38ee6cc61c17751af",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "tape_ping",
+   "kind": "Net",
+   "tier": "tape",
+   "check_profile": "oneshot",
+   "when": "the ball clips the net tape / an antenna",
+   "config_rec": "Vol 0.5, PlaybackSpeed 0.8-1.3 with speed",
+   "layers": [
+    {
+     "src": "k_plank0",
+     "gain_db": 0,
+     "at": 0.0,
+     "role": "attack",
+     "st": 8,
+     "hp": 200,
+     "drive": 1.0
+    },
+    {
+     "src": "k_belt2",
+     "gain_db": -6,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "syn:ping",
+     "gain_db": 2,
+     "at": 1,
+     "role": "syn",
+     "p": {
+      "f": 610,
+      "tau": 75
+     }
+    }
+   ],
+   "post": {
+    "hp": 200,
+    "shape": 3.0,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 360,
+    "crest": 17
+   },
+   "seed": 2866766517,
+   "soft_clip": 2.4,
+   "limiter_db": 1.91,
+   "limited": false,
+   "sources": [
+    "k_belt2",
+    "k_plank0",
+    "syn:ping"
+   ],
+   "file": "net/tape_ping_v03.wav",
+   "ogg": "net/tape_ping_v03.ogg",
+   "duration_s": 0.311,
+   "momentary_max_lufs": -19.42,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "918165064ba56cfc36855d72739d9078bbe6021218ae264474888420781ff33e",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "let_cord",
+   "kind": "Net",
+   "tier": "let cord",
+   "check_profile": "oneshot",
+   "when": "a serve that clips the tape (with TapePing)",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "k_plank4",
+     "gain_db": -1,
+     "at": 0.0,
+     "role": "attack",
+     "st": 7,
+     "hp": 180,
+     "drive": 1.0
+    },
+    {
+     "src": "k_cloth2",
+     "gain_db": 0,
+     "at": 8,
+     "role": "tex"
+    },
+    {
+     "src": "k_cloth3",
+     "gain_db": -4,
+     "at": 50,
+     "role": "tex",
+     "hp": 180
+    },
+    {
+     "src": "k_belt1",
+     "gain_db": -9,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    }
+   ],
+   "post": {
+    "hp": 160,
+    "shape": 2.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 400,
+    "crest": 16
+   },
+   "seed": 1628417301,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "k_belt1",
+    "k_cloth2",
+    "k_cloth3",
+    "k_plank4"
+   ],
+   "file": "net/let_cord_v01.wav",
+   "ogg": "net/let_cord_v01.ogg",
+   "duration_s": 0.382,
+   "momentary_max_lufs": -18.77,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "a7d3fb29e4a43f95670479f11072c4cae7ff2340ee8b1a01643acab428f23500",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "let_cord",
+   "kind": "Net",
+   "tier": "let cord",
+   "check_profile": "oneshot",
+   "when": "a serve that clips the tape (with TapePing)",
+   "config_rec": "Vol 0.6",
+   "layers": [
+    {
+     "src": "k_plank0",
+     "gain_db": -1,
+     "at": 0.0,
+     "role": "attack",
+     "st": 7,
+     "hp": 180,
+     "drive": 1.0
+    },
+    {
+     "src": "k_cloth4",
+     "gain_db": 0,
+     "at": 6,
+     "role": "tex"
+    },
+    {
+     "src": "k_cloth2",
+     "gain_db": -4,
+     "at": 55,
+     "role": "tex"
+    },
+    {
+     "src": "k_belt2",
+     "gain_db": -9,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    }
+   ],
+   "post": {
+    "hp": 160,
+    "shape": 2.5,
+    "eq": [],
+    "room": 0.2,
+    "max_ms": 400,
+    "crest": 16
+   },
+   "seed": 4161207471,
+   "soft_clip": 1.9,
+   "limiter_db": 0.04,
+   "limited": false,
+   "sources": [
+    "k_belt2",
+    "k_cloth2",
+    "k_cloth4",
+    "k_plank0"
+   ],
+   "file": "net/let_cord_v02.wav",
+   "ogg": "net/let_cord_v02.ogg",
+   "duration_s": 0.361,
+   "momentary_max_lufs": -18.94,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "43742d877996c7339c8c377be66c4c017d167c394591dcd0fea1ae24ec15e6d0",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "windup",
+   "kind": "Spike wind-up",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "charge start; the peak (~360 ms in) is the release",
+   "config_rec": "Vol 0.1-0.35, PlaybackSpeed 0.9-1.2",
+   "layers": [
+    {
+     "src": "syn:rise",
+     "gain_db": -2,
+     "at": 0,
+     "role": "syn",
+     "p": {
+      "dur": 370,
+      "lo": 250,
+      "hi": 2400,
+      "seed": 7
+     }
+    },
+    {
+     "src": "f_swooshlight",
+     "gain_db": 0,
+     "at": 0,
+     "role": "whoosh",
+     "st": -5,
+     "hp": 250,
+     "peak_at": 360,
+     "stop_after": 60
+    },
+    {
+     "src": "f_swoosh1",
+     "gain_db": -4,
+     "at": 0,
+     "role": "whoosh",
+     "st": -3,
+     "peak_at": 360,
+     "stop_after": 60
+    }
+   ],
+   "post": {
+    "hp": 180,
+    "shape": 0,
+    "eq": [],
+    "room": 0.1,
+    "max_ms": 440,
+    "crest": 30,
+    "jitter": false,
+    "tail": 400
+   },
+   "seed": 1391483509,
+   "soft_clip": 0.9,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_swoosh1",
+    "f_swooshlight",
+    "syn:rise"
+   ],
+   "file": "whoosh/windup_v01.wav",
+   "ogg": "whoosh/windup_v01.ogg",
+   "duration_s": 0.317,
+   "momentary_max_lufs": -18.32,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "a31bfa2d491c1dc877e1339281bc5111d08667e93baf1a6a6bd1aecd82c37e39",
+   "roblox_asset_id": null,
+   "peak_ms": 231
+  },
+  {
+   "event": "windup",
+   "kind": "Spike wind-up",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "charge start; the peak (~360 ms in) is the release",
+   "config_rec": "Vol 0.1-0.35, PlaybackSpeed 0.9-1.2",
+   "layers": [
+    {
+     "src": "syn:rise",
+     "gain_db": -2,
+     "at": 0,
+     "role": "syn",
+     "p": {
+      "dur": 370,
+      "lo": 220,
+      "hi": 2100,
+      "seed": 11
+     }
+    },
+    {
+     "src": "f_swooshlight",
+     "gain_db": 0,
+     "at": 0,
+     "role": "whoosh",
+     "st": -7,
+     "hp": 250,
+     "peak_at": 360,
+     "stop_after": 60
+    },
+    {
+     "src": "f_swoosh2",
+     "gain_db": -4,
+     "at": 0,
+     "role": "whoosh",
+     "st": -4,
+     "hp": 200,
+     "peak_at": 360,
+     "stop_after": 60
+    }
+   ],
+   "post": {
+    "hp": 180,
+    "shape": 0,
+    "eq": [],
+    "room": 0.1,
+    "max_ms": 440,
+    "crest": 30,
+    "jitter": false,
+    "tail": 400
+   },
+   "seed": 3422096335,
+   "soft_clip": 0.0,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_swoosh2",
+    "f_swooshlight",
+    "syn:rise"
+   ],
+   "file": "whoosh/windup_v02.wav",
+   "ogg": "whoosh/windup_v02.ogg",
+   "duration_s": 0.287,
+   "momentary_max_lufs": -18.32,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "dc8341b06504c7d3ad60fd3a3a83818f8920ae938b3709ca8d99d6925fa22b77",
+   "roblox_asset_id": null,
+   "peak_ms": 203
+  },
+  {
+   "event": "passby",
+   "kind": "Pass-by",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "an incoming spike within 6 studs (opponent only); the peak is ~90 ms in",
+   "config_rec": "Vol 0.5, start 0.09 s early",
+   "layers": [
+    {
+     "src": "f_swoosh3",
+     "gain_db": 0,
+     "at": 0,
+     "role": "whoosh",
+     "st": 3,
+     "peak_at": 90
+    },
+    {
+     "src": "f_swish",
+     "gain_db": -8,
+     "at": 0,
+     "role": "whoosh",
+     "peak_at": 90
+    }
+   ],
+   "post": {
+    "hp": 250,
+    "shape": 0,
+    "eq": [],
+    "room": 0.1,
+    "max_ms": 300,
+    "crest": 30,
+    "jitter": false,
+    "tail": 60
+   },
+   "seed": 1576023548,
+   "soft_clip": 1.2,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_swish",
+    "f_swoosh3"
+   ],
+   "file": "whoosh/passby_v01.wav",
+   "ogg": "whoosh/passby_v01.ogg",
+   "duration_s": 0.165,
+   "momentary_max_lufs": -18.75,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "21e62687bb48343e98f94f7fa580a9a704c43f99b2ef8cd2f43d0548e0b86e64",
+   "roblox_asset_id": null,
+   "peak_ms": 36
+  },
+  {
+   "event": "passby",
+   "kind": "Pass-by",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "an incoming spike within 6 studs (opponent only); the peak is ~90 ms in",
+   "config_rec": "Vol 0.5, start 0.09 s early",
+   "layers": [
+    {
+     "src": "f_whoosh03",
+     "gain_db": 0,
+     "at": 0,
+     "role": "whoosh",
+     "st": 7,
+     "peak_at": 90
+    },
+    {
+     "src": "f_swoosh4",
+     "gain_db": -4,
+     "at": 0,
+     "role": "whoosh",
+     "st": 4,
+     "peak_at": 90
+    }
+   ],
+   "post": {
+    "hp": 250,
+    "shape": 0,
+    "eq": [],
+    "room": 0.1,
+    "max_ms": 300,
+    "crest": 30,
+    "jitter": false,
+    "tail": 60
+   },
+   "seed": 3304678470,
+   "soft_clip": 1.2,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_swoosh4",
+    "f_whoosh03"
+   ],
+   "file": "whoosh/passby_v02.wav",
+   "ogg": "whoosh/passby_v02.ogg",
+   "duration_s": 0.211,
+   "momentary_max_lufs": -18.63,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "7512d1d04cd7d984f3dc59c0fd12dff7c7f7483e53becc66d21eb635dbeeba45",
+   "roblox_asset_id": null,
+   "peak_ms": 35
+  },
+  {
+   "event": "passby",
+   "kind": "Pass-by",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "an incoming spike within 6 studs (opponent only); the peak is ~90 ms in",
+   "config_rec": "Vol 0.5, start 0.09 s early",
+   "layers": [
+    {
+     "src": "f_whoosh03",
+     "gain_db": 0,
+     "at": 0,
+     "role": "whoosh",
+     "st": 4,
+     "peak_at": 90
+    },
+    {
+     "src": "f_swish",
+     "gain_db": -9,
+     "at": 0,
+     "role": "whoosh",
+     "st": -2,
+     "peak_at": 90
+    }
+   ],
+   "post": {
+    "hp": 250,
+    "shape": 0,
+    "eq": [],
+    "room": 0.1,
+    "max_ms": 300,
+    "crest": 30,
+    "jitter": false,
+    "tail": 60
+   },
+   "seed": 3019789520,
+   "soft_clip": 1.5,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_swish",
+    "f_whoosh03"
+   ],
+   "file": "whoosh/passby_v03.wav",
+   "ogg": "whoosh/passby_v03.ogg",
+   "duration_s": 0.22,
+   "momentary_max_lufs": -18.49,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "5e4c68d4bfb90dce682b32ddcf438efa371131f85c789ba3135f51a6533d35bb",
+   "roblox_asset_id": null,
+   "peak_ms": 40
+  },
+  {
+   "event": "passby",
+   "kind": "Pass-by",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "an incoming spike within 6 studs (opponent only); the peak is ~90 ms in",
+   "config_rec": "Vol 0.5, start 0.09 s early",
+   "layers": [
+    {
+     "src": "f_swish",
+     "gain_db": 0,
+     "at": 0,
+     "role": "whoosh",
+     "st": -3,
+     "peak_at": 90
+    },
+    {
+     "src": "f_swoosh3",
+     "gain_db": -5,
+     "at": 0,
+     "role": "whoosh",
+     "st": 5,
+     "peak_at": 90
+    }
+   ],
+   "post": {
+    "hp": 250,
+    "shape": 0,
+    "eq": [],
+    "room": 0.1,
+    "max_ms": 300,
+    "crest": 30,
+    "jitter": false,
+    "tail": 60
+   },
+   "seed": 765116787,
+   "soft_clip": 0.9,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "f_swish",
+    "f_swoosh3"
+   ],
+   "file": "whoosh/passby_v04.wav",
+   "ogg": "whoosh/passby_v04.ogg",
+   "duration_s": 0.176,
+   "momentary_max_lufs": -18.29,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "6320d58ac04aa6b6776eecb5abf3b15422c135c91db8fd4f550a237863001ccc",
+   "roblox_asset_id": null,
+   "peak_ms": 45
+  },
+  {
+   "event": "ui_tick",
+   "kind": "UI",
+   "tier": "tick",
+   "check_profile": "ui",
+   "when": "hover / step",
+   "config_rec": "UI Vol 0.5",
+   "layers": [
+    {
+     "src": "k_tick1",
+     "gain_db": 0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -4,
+     "drive": 1.0
+    },
+    {
+     "src": "k_uiclick3",
+     "gain_db": -3,
+     "at": 0.0,
+     "role": "attack",
+     "st": -2,
+     "drive": 1.0
+    }
+   ],
+   "post": {
+    "hp": 300,
+    "shape": 0,
+    "eq": [],
+    "room": 0,
+    "max_ms": 80,
+    "crest": 30,
+    "jitter": false
+   },
+   "seed": 2144829035,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "k_tick1",
+    "k_uiclick3"
+   ],
+   "file": "ui/ui_tick.wav",
+   "ogg": "ui/ui_tick.ogg",
+   "duration_s": 0.067,
+   "momentary_max_lufs": -25.8,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "4ca44304fcf6a4f3d61739ff950766d2e6e6126cce081c1c157bdc79837adbd1",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "ui_confirm",
+   "kind": "UI",
+   "tier": "confirm",
+   "check_profile": "ui",
+   "when": "confirm / ready",
+   "config_rec": "UI Vol 0.5",
+   "layers": [
+    {
+     "src": "k_select2",
+     "gain_db": 0,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    },
+    {
+     "src": "k_select2",
+     "gain_db": -2,
+     "at": 70,
+     "role": "attack",
+     "st": 5,
+     "drive": 1.0
+    },
+    {
+     "src": "k_tick1",
+     "gain_db": -12,
+     "at": 0.0,
+     "role": "attack",
+     "drive": 1.0
+    }
+   ],
+   "post": {
+    "hp": 250,
+    "shape": 0,
+    "eq": [],
+    "room": 0.08,
+    "max_ms": 260,
+    "crest": 30,
+    "jitter": false
+   },
+   "seed": 1743636021,
+   "soft_clip": 2.4,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "k_select2",
+    "k_tick1"
+   ],
+   "file": "ui/ui_confirm.wav",
+   "ogg": "ui/ui_confirm.ogg",
+   "duration_s": 0.217,
+   "momentary_max_lufs": -20.6,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "efe78477d57d1a3b83fcf8ac1afb1a4f8ae119e67beca340ec7ac5fd31ceea1f",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "ui_error",
+   "kind": "UI",
+   "tier": "error",
+   "check_profile": "ui",
+   "when": "a rejected action",
+   "config_rec": "UI Vol 0.5",
+   "layers": [
+    {
+     "src": "k_error4",
+     "gain_db": 0,
+     "at": 0.0,
+     "role": "attack",
+     "st": -3,
+     "drive": 1.0
+    }
+   ],
+   "post": {
+    "hp": 200,
+    "shape": 0,
+    "eq": [],
+    "room": 0.05,
+    "max_ms": 300,
+    "crest": 30,
+    "jitter": false
+   },
+   "seed": 284615944,
+   "soft_clip": 0.9,
+   "limiter_db": 0.0,
+   "limited": false,
+   "sources": [
+    "k_error4"
+   ],
+   "file": "ui/ui_error.wav",
+   "ogg": "ui/ui_error.ogg",
+   "duration_s": 0.188,
+   "momentary_max_lufs": -18.57,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -2.05,
+   "sha256_wav": "fe1d57d3ff2c348d3af79bc00c4554c1f5aaa9fa1f9047610373a298790c5361",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "whistle_short",
+   "kind": "Whistle",
+   "tier": "short",
+   "check_profile": "whoosh",
+   "when": "serve",
+   "config_rec": "Vol 0.5, non-positional",
+   "layers": [
+    {
+     "src": "syn:whistle",
+     "p": {
+      "pattern": "short"
+     }
+    }
+   ],
+   "seed": 24500,
+   "limited": false,
+   "sources": [
+    "syn:whistle"
+   ],
+   "file": "whistle/whistle_short.wav",
+   "ogg": "whistle/whistle_short.ogg",
+   "duration_s": 0.68,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -11.36,
+   "sha256_wav": "e4bdce624947aa4fe2bb89729e4ab3ed6307ed1697bb5d7d5aa6804ee1f4341c",
+   "roblox_asset_id": null,
+   "peak_ms": 63
+  },
+  {
+   "event": "whistle_long",
+   "kind": "Whistle",
+   "tier": "long",
+   "check_profile": "whoosh",
+   "when": "rally end",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:whistle",
+     "p": {
+      "pattern": "long"
+     }
+    }
+   ],
+   "seed": 24510,
+   "limited": false,
+   "sources": [
+    "syn:whistle"
+   ],
+   "file": "whistle/whistle_long.wav",
+   "ogg": "whistle/whistle_long.ogg",
+   "duration_s": 1.27,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -12.79,
+   "sha256_wav": "a301d446c134de10f5ef4292146f018f818679c0cf001df375de80ceb236e8de",
+   "roblox_asset_id": null,
+   "peak_ms": 148
+  },
+  {
+   "event": "whistle_double",
+   "kind": "Whistle",
+   "tier": "double",
+   "check_profile": "whoosh",
+   "when": "fault",
+   "config_rec": "Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:whistle",
+     "p": {
+      "pattern": "double"
+     }
+    }
+   ],
+   "seed": 24520,
+   "limited": false,
+   "sources": [
+    "syn:whistle"
+   ],
+   "file": "whistle/whistle_double.wav",
+   "ogg": "whistle/whistle_double.ogg",
+   "duration_s": 0.89,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -10.28,
+   "sha256_wav": "4604ca75d67ca7f7c8b5b42c40929ae3ef469a16fb1a0f0c2b770c034e09c1df",
+   "roblox_asset_id": null,
+   "peak_ms": 41
+  },
+  {
+   "event": "crowd_bed",
+   "kind": "Crowd bed",
+   "tier": "",
+   "check_profile": "loop",
+   "when": "always on in matches (12 s loop)",
+   "config_rec": "Crowd group, RallyAudio bed gain",
+   "layers": [
+    {
+     "src": "syn:crowd",
+     "p": {
+      "kind": "bed",
+      "dur": 12.0
+     }
+    }
+   ],
+   "seed": 24600,
+   "limited": false,
+   "sources": [
+    "syn:crowd"
+   ],
+   "file": "crowd/crowd_bed.wav",
+   "ogg": "crowd/crowd_bed.ogg",
+   "duration_s": 12.0,
+   "momentary_max_lufs": -16.73,
+   "integrated_lufs": -18.0,
+   "true_peak_dbtp": -3.12,
+   "sha256_wav": "5173bc35e1517ada2e893be8b2f8fae64d1dbcf19d4355896b8886d2106e136a",
+   "roblox_asset_id": null
+  },
+  {
+   "event": "crowd_swell",
+   "kind": "Crowd swell",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "a kill / a long rally",
+   "config_rec": "Crowd Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:crowd",
+     "p": {
+      "kind": "swell",
+      "dur": 4.0
+     }
+    }
+   ],
+   "seed": 24700,
+   "limited": false,
+   "sources": [
+    "syn:crowd"
+   ],
+   "file": "crowd/crowd_swell_v01.wav",
+   "ogg": "crowd/crowd_swell_v01.ogg",
+   "duration_s": 3.916,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -4.75,
+   "sha256_wav": "ab1e625c4747d90f7c41411caceca05fbc48a20d1debfac8cb196223ecde18eb",
+   "roblox_asset_id": null,
+   "peak_ms": 1722
+  },
+  {
+   "event": "crowd_swell",
+   "kind": "Crowd swell",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "a kill / a long rally",
+   "config_rec": "Crowd Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:crowd",
+     "p": {
+      "kind": "swell",
+      "dur": 4.0
+     }
+    }
+   ],
+   "seed": 24701,
+   "limited": false,
+   "sources": [
+    "syn:crowd"
+   ],
+   "file": "crowd/crowd_swell_v02.wav",
+   "ogg": "crowd/crowd_swell_v02.ogg",
+   "duration_s": 3.961,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -5.74,
+   "sha256_wav": "f920a1318f9b1f2155d28d1b4526eacb80b498b8841920d461bf702169d03cdb",
+   "roblox_asset_id": null,
+   "peak_ms": 1597
+  },
+  {
+   "event": "crowd_roar",
+   "kind": "Crowd roar",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "a stuff block",
+   "config_rec": "Crowd Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:crowd",
+     "p": {
+      "kind": "roar",
+      "dur": 2.6
+     }
+    }
+   ],
+   "seed": 24800,
+   "limited": false,
+   "sources": [
+    "syn:crowd"
+   ],
+   "file": "crowd/crowd_roar_v01.wav",
+   "ogg": "crowd/crowd_roar_v01.ogg",
+   "duration_s": 2.569,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -4.76,
+   "sha256_wav": "49b07d8888d1ee51df3df9b262d89c8b46935f44e32460dd5adaf78f5eec463e",
+   "roblox_asset_id": null,
+   "peak_ms": 774
+  },
+  {
+   "event": "crowd_roar",
+   "kind": "Crowd roar",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "a stuff block",
+   "config_rec": "Crowd Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:crowd",
+     "p": {
+      "kind": "roar",
+      "dur": 2.6
+     }
+    }
+   ],
+   "seed": 24801,
+   "limited": false,
+   "sources": [
+    "syn:crowd"
+   ],
+   "file": "crowd/crowd_roar_v02.wav",
+   "ogg": "crowd/crowd_roar_v02.ogg",
+   "duration_s": 2.576,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -4.85,
+   "sha256_wav": "0f3b73279bbd16610c4b197ced7bed487b1d2ce4141d415566b1889bfe752ecc",
+   "roblox_asset_id": null,
+   "peak_ms": 691
+  },
+  {
+   "event": "crowd_ohh",
+   "kind": "Crowd ohh",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "a dead ball within 1 stud out",
+   "config_rec": "Crowd Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:crowd",
+     "p": {
+      "kind": "ohh",
+      "dur": 1.7
+     }
+    }
+   ],
+   "seed": 25200,
+   "limited": false,
+   "sources": [
+    "syn:crowd"
+   ],
+   "file": "crowd/crowd_ohh_v01.wav",
+   "ogg": "crowd/crowd_ohh_v01.ogg",
+   "duration_s": 1.684,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -6.89,
+   "sha256_wav": "048382794090bab910ff6fecff4baafe3d5e819c41c157ed7e13395ccb45a6f2",
+   "roblox_asset_id": null,
+   "peak_ms": 452
+  },
+  {
+   "event": "crowd_ohh",
+   "kind": "Crowd ohh",
+   "tier": "",
+   "check_profile": "whoosh",
+   "when": "a dead ball within 1 stud out",
+   "config_rec": "Crowd Vol 0.5",
+   "layers": [
+    {
+     "src": "syn:crowd",
+     "p": {
+      "kind": "ohh",
+      "dur": 1.7
+     }
+    }
+   ],
+   "seed": 25201,
+   "limited": false,
+   "sources": [
+    "syn:crowd"
+   ],
+   "file": "crowd/crowd_ohh_v02.wav",
+   "ogg": "crowd/crowd_ohh_v02.ogg",
+   "duration_s": 1.687,
+   "momentary_max_lufs": -18.0,
+   "integrated_lufs": null,
+   "true_peak_dbtp": -7.24,
+   "sha256_wav": "04256d3c9a0ec1a032c77795070001815823644c5c6d9eab89b989b9dcfb342d",
+   "roblox_asset_id": null,
+   "peak_ms": 294
+  }
+ ]
+}
