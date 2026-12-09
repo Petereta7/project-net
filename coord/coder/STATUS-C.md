@@ -3426,3 +3426,24 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (1448 s; affected 42 of 347 specs; 1215 passed + 2900 cached + 1 unaffected
   + 3 pending = 4119). Studio: skipped (lane C).
 - **Pick:** lane C order: R-240 done → A-273. Next: A-274 (FxStage stuff path), then A-267 + R-238 item 2.
+
+### A-274 — DONE (Coder C)
+- **What:** `FxStageMath.plan("Block", grade)` now makes the grade **geometrically**, so the stage runs the match's own judge
+  (`stuffed()` → `FeedbackMath.blockOutcome` on the drawn ball, `blockGrade` per A-268). No override field. Only the root handed to
+  `TouchMath.buildBlock` differs: **soft** = the standing root (Y 3, as before: the 9.6 contact is in the box's top wipe band →
+  `wipeVelocity`, the ball goes up / over to our side); **stuff** = the root 1.2 below the contact (Y 8.4, the top of the block jump):
+  the contact sits 1.0 above the box centre, inside the box and under the 1-stud wipe band → `blockVelocity` (DownAngle 30 along the
+  facing, × 0.6 × incoming speed). The ball goes down on the hitter's side. Same power 1 / hitboxMult 1 / incoming "Spike". Layout numbers
+  (`BLOCK_SOFT_ROOT_Y`, `BLOCK_STUFF_ROOT_DROP`) live in FxStageMath with the other stage layout (debug tooling, not Config).
+- **Row (`FxStage269.spec` row 11):** for stuff / soft × own / mirrored (remote), `blockOutcome(vOut, …)` gives back the asked grade
+  with the own root look (`p.stand.LookVector`) **and** with the remote fallback look (the `Court.sideOf` side toward the net);
+  stuff goes down and toward the net, soft lifts. **Mutant m8 killed** (`.cache/a274-mut.py`: one shared standing-root path → row 11
+  fails).
+- **Not changed (note for A's film):** `FxStageController` still pivots the remote stand-in at `p.stand + 3` (on the floor), so in the
+  stuff take the ball meets the hands ~5 studs above the rig, as in today's soft take. Say if the film needs the rig lifted to the
+  contact (a small follow-up: a `blockRoot` field on the plan).
+- **Hash:** Studio-only stage, client only; FxStageMath isn't on the sim path. No Config / TuneList edit.
+- **Owed (lane A, Studio film):** stuff + soft, own + remote, from `top` (A-274).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (1511 s; affected 36 of 347 specs; 976 passed + 3142 cached + 1 unaffected
+  + 3 pending = 4122; the first run failed at stylua on row 11's line wrap, fixed). Studio: skipped (lane C).
+- **Pick:** lane C order: A-273 done → A-274. Next: A-267 (receive `Puffs` 2 → 0) + R-238 item 2 (ink `RotSpeed`).

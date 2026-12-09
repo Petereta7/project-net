@@ -135,6 +135,11 @@ local LAYOUT: { [string]: Layout } = {
 }
 
 local FACING = Vector3.new(1, 0, 0) -- side A faces +X
+-- A-274: the Block root heights (floor-relative). Soft = a standing root (the contact 9.6 is in the box's top wipe
+-- band); stuff = the root this far below the contact (box centre = root + 0.2 up, so the contact sits 1.0 above the
+-- centre: inside the box, under the 1-stud wipe band).
+local BLOCK_SOFT_ROOT_Y = 3
+local BLOCK_STUFF_ROOT_DROP = 1.2
 
 export type Opts = {
 	speed: number?, -- the outgoing speed (studs/s); nil = the builder's own
@@ -205,7 +210,12 @@ function FxStageMath.plan(kind: string, grade: string?, opts: Opts?): Plan
 	elseif k.touch == "Dive" then
 		out = TouchMath.buildDive(incoming, t, side)
 	elseif k.touch == "Block" then
-		out = TouchMath.buildBlock(incoming, t, stand + Vector3.new(0, 3, 0), 1, 1, "Spike")
+		-- A-274: the grade is made by the geometry, so the stage runs the match's own judge (blockOutcome on the drawn
+		-- ball). Soft: the standing root, the contact above the hands -> buildBlock's wipe (up, over to our side).
+		-- Stuff: the root at the top of the block jump, the contact mid-box below the wipe band -> blockVelocity sends
+		-- the ball down along the facing, onto the hitter's side.
+		local rootY = if g == "stuff" then contact.Y - BLOCK_STUFF_ROOT_DROP else BLOCK_SOFT_ROOT_Y
+		out = TouchMath.buildBlock(incoming, t, stand + Vector3.new(0, rootY, 0), 1, 1, "Spike")
 	else
 		out = TouchMath.buildFeint(incoming, t, facing, aim, nil)
 	end

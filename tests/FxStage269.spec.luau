@@ -22,6 +22,9 @@
 -- R-240 row 10: the refusal table (match ball live / holding the serve ball / neither) + pins: serveIncoming refuses
 -- before GivePracticeBall, touch and remote refuse before place(). (m7, hand-run 2026-12-09, .cache/r240-mut.py: the
 -- check dropped from serveIncoming -> row 10 fails.)
+-- A-274 row 11: plan("Block", "stuff" / "soft") own + mirrored: FeedbackMath.blockOutcome (the match judge, with the
+-- own root look and the remote side look) gives back the asked grade. (m8, hand-run 2026-12-09, .cache/a274-mut.py:
+-- one shared Block path (the standing root for both grades) -> row 11 fails.)
 
 local fs = require("@lune/fs")
 local Court = require("../src/shared/Court")
@@ -255,6 +258,33 @@ return function(test: any)
 			local r = string.find(fb, "refused()", 1, true)
 			local pl = string.find(fb, "place(", 1, true)
 			expect.truthy(r ~= nil and pl ~= nil and r < pl, `{name} refuses before place()`)
+		end
+	end)
+
+	test("11. A-274: Block stuff / soft are made by the geometry; the match judge reads them back", function()
+		for _, mirror in { false, true } do
+			for _, g in { "stuff", "soft" } do
+				local p = FxStageMath.plan("Block", g, { mirror = mirror })
+				local vOut = p.outgoing.v0
+				local where = `{g} mirror {tostring(mirror)}`
+				-- own stage: ContactFeedback's stuffed() reads our root, placed at p.stand (facing the net)
+				expect.equal(
+					FeedbackMath.blockOutcome(vOut, p.stand.LookVector, nil),
+					g,
+					`{where} own (root look)`
+				)
+				-- remote stage: no toucher root -> the touch side's look toward the net
+				local look = Vector3.new(if Court.sideOf(p.outgoing.p0) == "A" then 1 else -1, 0, 0)
+				expect.equal(FeedbackMath.blockOutcome(vOut, look, nil), g, `{where} remote (side look)`)
+				expect.equal(p.grade, g, `{where} grade passed through`)
+				if g == "stuff" then
+					expect.truthy(vOut.Y < 0, `{where} the ball goes down`)
+					local toNet = if mirror then -1 else 1
+					expect.truthy(vOut.X * toNet > 0, `{where} onto the hitter's side`)
+				else
+					expect.truthy(vOut.Y > 0, `{where} the wipe lifts the ball`)
+				end
+			end
 		end
 	end)
 end
