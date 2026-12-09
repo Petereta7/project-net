@@ -4,6 +4,7 @@
 local fs = require("@lune/fs")
 local Config = require("../src/shared/Config")
 local HUDMath = require("../src/shared/HUDMath")
+local JumpMath = require("../src/shared/JumpMath")
 local expect = require("./expect")
 
 return function(test)
@@ -405,4 +406,105 @@ return function(test)
 		expect.equal(HUDMath.hitboxButtonText(false), "Hitboxes: Off")
 		expect.equal(HUDMath.HITBOX_SETTING, "HitboxVisuals")
 	end)
+	-- A-264 item 2: the jump bar's full state is lit while a release gives the full jump (c >= Jump.FullZone), on the
+	-- rise and through the start of the drain; not only at c = 1 (with FullHold 0, c is exactly 1 on no frame).
+	local J = Config.Jump
+	local function jumpBarLit(heldFor: number): (boolean, number)
+		local c = JumpMath.chargeAt(heldFor, J.ChargeTime, J.FullHold, J.DrainTime)
+		return HUDMath.jumpFull(c, J.FullZone), c
+	end
+	-- held time at which the charge is `c`: on the rise, and on the drain (JumpMath.drainTimeTo)
+	local function riseAt(c: number): number
+		return c * J.ChargeTime
+	end
+	local function drainAt(c: number): number
+		return J.ChargeTime + J.FullHold + JumpMath.drainTimeTo(c, J.DrainTime)
+	end
+
+	test(
+		"A-264 item 2: jumpFull at c = 0.824 / 0.825 / 0.99 / 1.0 (FullZone 0.825, the chargeBonus boundary)",
+		function()
+			expect.equal(J.FullZone, 0.825)
+			expect.equal(J.FullHold, 0)
+			expect.equal(HUDMath.jumpFull(0.824, J.FullZone), false)
+			expect.equal(HUDMath.jumpFull(0.825, J.FullZone), true)
+			expect.equal(HUDMath.jumpFull(0.99, J.FullZone), true)
+			expect.equal(HUDMath.jumpFull(1.0, J.FullZone), true)
+			expect.equal(HUDMath.jumpFull(0, J.FullZone), false)
+			-- lit exactly where the release gives the full bonus
+			local full = J.MaxHeight - J.MinHeight
+			for _, c in { 0.5, 0.824, 0.825, 0.9, 0.99, 1.0 } do
+				local bonusFull = JumpMath.chargeBonus(c, J.MeterBonus, J.FullZone, full) == full
+				expect.equal(HUDMath.jumpFull(c, J.FullZone), bonusFull)
+			end
+		end
+	)
+
+	test(
+		"A-264 item 2: the jump bar lights on the rise and on the drain (held-time rows, chargeAt)",
+		function()
+			for _, c in { 0.824, 0.825, 0.99, 1.0 } do
+				local want = c >= J.FullZone
+				-- the rise: a hair past the time so the float division sits on the side the charge has reached
+				local litRise, cRise = jumpBarLit(riseAt(c) + 1e-9)
+				expect.equal(litRise, want, `rise c={c} (got c {cRise})`)
+				-- the drain (c = 1.0 is the drain's first instant)
+				local litDrain, cDrain = jumpBarLit(drainAt(c) - 1e-9)
+				expect.equal(litDrain, want, `drain c={c} (got c {cDrain})`)
+			end
+			-- the drain's lit span is 0.056 s at DrainTime 0.25 (A-264: "through the 0.056 s into the drain")
+			expect.truthy(math.abs(JumpMath.drainTimeTo(J.FullZone, J.DrainTime) - 0.0558) < 5e-4)
+			-- lit from 0.28 s on the rise (0.825 x 0.33 = 0.272)
+			expect.truthy(math.abs(riseAt(J.FullZone) - 0.272) < 1e-3)
+		end
+	)
+
+	test(
+		"A-264 item 2: per frame at 30 / 60 / 144 the bar is lit exactly while c >= FullZone, and on some frame",
+		function()
+			for _, fps in { 30, 60, 144 } do
+				local litFrames, firstLit, lastLit = 0, nil, nil
+				local n = math.ceil((J.ChargeTime + J.FullHold + J.DrainTime) * fps)
+				for k = 1, n do
+					local t = k / fps
+					local lit, c = jumpBarLit(t)
+					expect.equal(lit, c >= J.FullZone, `fps {fps} frame {k}`)
+					if lit then
+						litFrames += 1
+						firstLit = firstLit or t
+						lastLit = t
+					end
+				end
+				-- the full zone spans riseAt(FullZone) .. drainAt(FullZone): (0.33 - 0.272) + 0.056 = 0.114 s
+				local span = drainAt(J.FullZone) - riseAt(J.FullZone)
+				expect.truthy(litFrames >= math.floor(span * fps) - 1, `fps {fps}: lit on {litFrames} frames`)
+				expect.truthy(
+					firstLit ~= nil and firstLit - riseAt(J.FullZone) < 1 / fps + 1e-9,
+					`fps {fps} first lit`
+				)
+				expect.truthy(
+					lastLit ~= nil and drainAt(J.FullZone) - lastLit < 1 / fps + 1e-9,
+					`fps {fps} last lit`
+				)
+			end
+		end
+	)
+
+	test(
+		"A-264 item 2 mutant: the old full test (>= 1 - 1e-6) is dark at 0.9 and on every frame with FullHold 0",
+		function()
+			local mutant = HUDMath.chargeFull
+			expect.equal(mutant(0.9), false) -- the 0.9 row lit by jumpFull fails this rule
+			expect.equal(HUDMath.jumpFull(0.9, J.FullZone), true)
+			-- driven at 60 fps the old rule lights at most on the single frame that lands on t = ChargeTime exactly
+			local litOld = 0
+			for k = 1, math.ceil((J.ChargeTime + J.DrainTime) * 60) do
+				local c = JumpMath.chargeAt(k / 60 + 1e-4, J.ChargeTime, J.FullHold, J.DrainTime)
+				if mutant(c) then
+					litOld += 1
+				end
+			end
+			expect.equal(litOld, 0, "the old rule never lights off the exact top instant")
+		end
+	)
 end

@@ -25,7 +25,8 @@
 -- * The stamina bar background flashes red for HUD.WeakFlashTime after this client sent a touch weakened by exhaustion
 --   (ActionController:GetLastWeakTouch, from the same stamina the prediction uses).
 -- * "RECHARGING" overlay text in the stamina bar while Recharge is held and in effect (CharacterController:IsRecharging).
--- * At full charge the jump fill turns HUD.ChargeFullColour and a white UIStroke outlines the bar.
+-- * From Jump.FullZone up (a release gives the full jump; A-264 item 2) the jump fill turns HUD.ChargeFullColour and a
+--   white UIStroke outlines the bar.
 -- * The Zone label shows the seconds left while active; "T — ZONE READY" shows above the Zone bar when it can be
 --   activated (HUDMath.zoneReady).
 -- T-131 slice 2a: the scoreboard line (top centre, MatchFlow.scoreLine of the server's Workspace match attributes;
@@ -320,7 +321,7 @@ local function update(dt: number)
 	if jumpVisible then
 		local fraction = jump :: number
 		writeFill(chargeBar.fill, fraction)
-		local full = HUDMath.chargeFull(fraction)
+		local full = HUDMath.jumpFull(fraction, Config.Jump.FullZone) -- A-264 item 2: lit in the full zone
 		set(chargeBar.fill, "BackgroundColor3", rgb(if full then HUD.ChargeFullColour else HUD.ChargeColour))
 		set(chargeStroke, "Enabled", full)
 	end

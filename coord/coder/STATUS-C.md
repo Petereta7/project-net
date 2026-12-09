@@ -3158,3 +3158,20 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   37 files`. CI's T-191 row was red on 4d578fba until this push.
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (487 s), on top of T-259 part C. No code, hash unchanged. I took it because it
   blocked my T-259 push; parts A / C of T-261 are not claimed.
+
+### A-264 item 2 — DONE (Coder C)
+- **The jump bar's full state now lights in the full zone:** new pure `HUDMath.jumpFull(c, fullZone)` = `c >= fullZone`, the same `>=`
+  boundary as `JumpMath.chargeBonus`, so the outline + `HUD.ChargeFullColour` show exactly when a release gives the full jump: on the
+  rise from c 0.825 (0.272 s at ChargeTime 0.33) to the top, and through the first 0.056 s of the drain. `HUDController` uses it for the
+  jump bar only, with `Config.Jump.FullZone`; the cursor bars keep `chargeFull` (they hold at 1). `FullHold` stays 0 (not touched).
+- **Rows (tests/HUDMath.spec):** c = 0.824 dark / 0.825 / 0.99 / 1.0 lit, and lit == "chargeBonus gives the full bonus" at 0.5 … 1.0; the
+  same four charges reached by held time through `JumpMath.chargeAt` on the rise and on the drain; per frame at 30 / 60 / 144 the bar is
+  lit exactly while c ≥ FullZone, on ≥ the zone's 0.114 s of frames, first / last lit frame within one frame of the zone's edges.
+- **Mutant:** `jumpFull` → today's `>= 1 - 1e-6` (`.cache/a264-HUDMath.bak`, restored): 4 / 4 A-264 rows fail (the 0.9 row among them).
+  The mutant row also shows the old rule is dark on every 60 fps frame with FullHold 0 (the bug A saw).
+- **Hash:** unchanged by construction: nothing on the sim / server path requires HUDMath (only comments in Config / TouchCallout name it).
+  check_all's "unmeasured since e7674427" WARN is about earlier commits (T-253 B / T-259 C; B measured 825e222e on a7a5329), not this one.
+- **Owed (lane A, real client):** hold Space and watch the jump bar: the white outline + full colour from ~0.27 s through the start of the
+  drain, dark again before the bar empties.
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2288 s, machine shared with other lanes' runs; cache + affected 44 of 342 specs;
+  the first run caught a stylua line in my spec, fixed). CI runs the full suite on push. Studio: skipped (lane C).

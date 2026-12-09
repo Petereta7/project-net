@@ -128,6 +128,13 @@ function HUDMath.chargeFull(fraction: number): boolean
 	return fraction >= 1 - 1e-6
 end
 
+-- A-264 item 2: the jump bar's full state. A release now gives the full jump from `fullZone` (Config.Jump.FullZone) up,
+-- on the rise and through the start of the drain: the same `>=` boundary as JumpMath.chargeBonus. Jump bar only (the
+-- cursor bars hold at 1 and use chargeFull).
+function HUDMath.jumpFull(fraction: number, fullZone: number): boolean
+	return fraction >= fullZone
+end
+
 -- T-254: a charge bar is up only while its charge is above 0 (shown on the first charging frame, hidden the frame the
 -- charge ends: nil = no charge running). No linger.
 function HUDMath.chargeBarVisible(charge: number?): boolean
