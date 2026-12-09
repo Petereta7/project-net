@@ -524,6 +524,13 @@ function BallService:GetLiveTouch(): (Types.TouchKind?, number?)
 	return state.kind, state.toucher
 end
 
+-- T-268 T6: is the live trajectory its toucher's own requested touch (a player request answered with a requestTime,
+-- not a server-resolved block)? His client predicted it and drew it from its t0 (TouchMath.issuedFor).
+function BallService:IsLiveOwnRequest(): boolean
+	local state = viewed()
+	return state ~= nil and not state.landed and state.requestTime ~= nil and state.serverResolved ~= true
+end
+
 -- T-089: is the live trajectory a Block the server resolved on the hitter's rewound path (SetResolvedBlock)?
 function BallService:IsServerResolved(): boolean
 	local state = viewed()

@@ -1619,6 +1619,52 @@ function TouchMath.touchWindowReason(t: number, t0: number, landTime: number, is
 	return nil
 end
 
+-- T-268 T6 (PUBLISHED_ONLY_AUDIT T6 item 2): the `issuedAt` a touch by `userId` is judged against
+-- (touchWindowReason). R-004's "issued at arrival" exists because nobody saw an answered path before the server sent
+-- it, but its own requester did: his client predicted it and drew it from its t0 (the request's contact). So for the
+-- live path's toucher, while that path is his own requested one (`ownRequest`: a requestTime and not a server-resolved
+-- block, which he never requested), the path counts as issued at t0, and a legal own re-touch inside (t0, issuedAt)
+-- (after his own Block: TouchMath.ownRetouch lets a block be played again) is not `stale`. Everyone else: unchanged.
+function TouchMath.issuedFor(
+	issuedAt: number,
+	t0: number,
+	liveToucher: number?,
+	userId: number,
+	ownRequest: boolean
+): number
+	if ownRequest and liveToucher ~= nil and liveToucher == userId then
+		return math.min(issuedAt, t0)
+	end
+	return issuedAt
+end
+
+-- T-268 T6 (PUBLISHED_ONLY_AUDIT T6 item 1): the root a touch request sends with its `t` (an entry time interpolated
+-- between the drawn frames `fromTime` -> `toTime`, TouchMath.entryTime). The hit test that found `t` ran on the ball's
+-- motion relative to the body (R-046: the root moved `rootPrev` -> `rootNow` over the same frames), so the body at `t`
+-- is the root moved back by the part of that move after `t`; sending `rootNow` put it up to one frame ahead
+-- (0.8 studs sprinting at 30 fps) of the time it is judged at. Orientation stays `rootNow`'s. No previous root /
+-- times, an empty frame, a step past Net.MaxRootStep (a teleport: relativeSegment tested the world move then), or `t`
+-- at / past `toTime` (an immediate fire, R-130) = `rootNow` unchanged.
+function TouchMath.rootAtTime(
+	rootNow: CFrame,
+	rootPrev: Vector3?,
+	fromTime: number?,
+	toTime: number?,
+	t: number
+): CFrame
+	if rootPrev == nil or fromTime == nil or toTime == nil or toTime <= fromTime then
+		return rootNow
+	end
+	if (rootNow.Position - rootPrev).Magnitude > Config.Net.MaxRootStep then
+		return rootNow
+	end
+	local alpha = math.clamp((t - fromTime) / (toTime - fromTime), 0, 1)
+	if alpha >= 1 then
+		return rootNow
+	end
+	return rootNow - (rootNow.Position - rootPrev) * (1 - alpha)
+end
+
 -- R-075 Studio row: the end of a frame's touch sweep [a, g] on a live trajectory that lands at `landTime`: the sweep
 -- stops at the landing (during Net.LandingGrace the trajectory is still live, but past landTime the path runs under
 -- the floor). nil = nothing left to sweep this frame. BotService; MatchSim clips inline (also at net / tape events).

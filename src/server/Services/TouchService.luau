@@ -487,7 +487,16 @@ local function liveBallAndSample(player: Actor, t: number): (Trajectory.Trajecto
 	if not traj or not landTime or not issuedAt then
 		return nil, nil, "no_ball"
 	end
-	local windowReason = TouchMath.touchWindowReason(t, traj.t0, landTime, issuedAt)
+	-- T-268 T6: the toucher's own requested path counts as issued at its t0 for him (he drew it from there)
+	local _, liveToucher = BallService:GetLiveTouch()
+	local issued = TouchMath.issuedFor(
+		issuedAt,
+		traj.t0,
+		liveToucher,
+		Actors.userId(player),
+		BallService:IsLiveOwnRequest()
+	)
+	local windowReason = TouchMath.touchWindowReason(t, traj.t0, landTime, issued)
 	if windowReason then
 		if windowReason == "stale" and t < traj.t0 then
 			-- R-044: a contested touch: this request touched earlier than the one that won (it arrived later).

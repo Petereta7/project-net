@@ -4999,3 +4999,46 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   ruled. Next lane B: T6.
 - `lune run tools/check_all`: **PASS: all 7 checks** (full: 356 of 356 specs; test_all 4051 passed + 162 cached + 3
   pending = 4216; stylua / selene / analyze / skill_sync / rojo ok; default hash 80b02373 -> 80b02373).
+
+### T-268 lane B T6 — DONE (Coder B)
+- **What (PUBLISHED_ONLY_AUDIT T6, P3 smalls):**
+  - **Item 1 (a touch request's root vs its time):** the client sends `clientTime` = the entry time interpolated inside the
+    last drawn frame (R-006) but `root` = the frame-end root, up to one frame ahead of the time it is judged at (0.8 studs
+    sprinting at 30 fps). New pure `TouchMath.rootAtTime(rootNow, rootPrev, fromTime, toTime, t)`: the root moved back by
+    the part of this frame's move after `t` (the same `previousRootPos` -> root move R-046's body-relative hit test used,
+    so the sent (t, root) pair is exactly the hit the client found); orientation kept; no previous root / times, an empty
+    frame, a step past `Net.MaxRootStep` (teleport: the hit test was the world move) or `t >= toTime` (every immediate
+    fire, R-130) = unchanged. Wired once in `ActionController.sendTouch` (every Receive / Set / Serve / Spike / Feint /
+    Block / Dive request; the serve toss remote is untouched); predictions still use the live root.
+  - **Item 2 (own re-touch after a client-requested block -> `stale`):** R-004 counts an answered path as issued at its
+    arrival, but its own requester predicted and drew it from t0. New pure `TouchMath.issuedFor(issuedAt, t0, liveToucher,
+    userId, ownRequest)` = `min(issuedAt, t0)` for the live path's toucher while it is his own requested path
+    (`BallService:IsLiveOwnRequest`: a requestTime, not a server-resolved block, on the `viewed()` path like the other live
+    readers), else `issuedAt`. `TouchService.liveBallAndSample` judges `touchWindowReason` with it. A double press on his
+    own non-Block path is still `own_touch` (R-086, unchanged); everyone else keeps arrival.
+  - **Item 3 (`rootAt` holds the newest report past t + HitSweepTime):** no code. The audit rates it harmless: at
+    `RootReportRate` 60 the hold is <= one report interval at the sweep's far end (<= ~0.4 studs sprinting), inside
+    `HitTolerance`, and changing `rootAt` (extrapolating) would move every rewound read. Architect: rule it closed or ask
+    for the extrapolation.
+- **Rows:** `tests/TouchT6.spec.luau` (5): issuedFor truth table; the audit's case at one-way 0.1 (own receive at 10.05
+  after his Block at 10.0 / arrival 10.1 legal; a mate's / opponent's 10.05 stale; server-resolved stale; t0 / before t0
+  stale; after arrival and the landing unchanged; own_touch on his own spike vs his own block); rootAtTime alpha 0 /
+  0.25 / 0.5 / 1, past toT, clamp, orientation, nil prev / times, empty frame, teleport; the sent pair equals the client's
+  body-relative hit point at fractions 0..1 (and the old frame-end error = (prev - now)(1 - f)); wiring pins (sendTouch
+  rewrites before FireServer, liveBallAndSample, IsLiveOwnRequest).
+- **Mutants (run on the source, restored): 5 / 5 killed:** issuedFor for any user (2 rows fail), issuedFor ignoring
+  ownRequest (2), rootAtTime no shift (2), alpha flipped (2), no teleport guard (1).
+- **Pins adjusted:** the rewrite sits before `flagFlush()`, so R-140's "flush right before the send" holds; SelfToss's
+  `sendTouch` text pin now allows lines between the practice return and the flush (its intent, return before the send on
+  the practice ball, unchanged).
+- **Hash 80b02373 unchanged (measured:** `tools/default_hash --record`, inputs af9af21d8c59). Bots never take either
+  path (no client request root; VirtualLatency 0 keeps issuedAt = t0).
+- **Net / edge sweep:** no new remote or payload field (`root` changes value only, still checked by `rootPlausible` /
+  `RootTrustDistance`; the earlier root is nearer the history at t). States: none added. Lag: item 2 only matters at
+  one-way lag > 0 (the window is (t0, arrival)).
+- **Owed (lane A, item 0):** (1) sprint + armed receive at 30 fps, lag 0.1: the `[NET] Receive` root offset to the
+  history (TouchService `offset`) before / after (expect ~0.8 -> ~0); (2) a soft block by the human at lag 0.1 / 0.2,
+  then his own dig of the blocked ball inside one uplink: accepted, not `stale`. No Studio here (lane B).
+- **T4 still waits** on the human's `high-ping-touch` pick. Next lane B per the order line: T-260 per A-266.
+- `lune run tools/check_all`: **PASS: all 7 checks** (358 specs; test_all 794 passed + 3429 cached + 3 pending = 4226;
+  stylua / selene / analyze / skill_sync / rojo ok).

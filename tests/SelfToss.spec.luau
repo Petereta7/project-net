@@ -455,7 +455,7 @@ return function(test)
 		expect.truthy(
 			string.find(
 				action,
-				"local function sendTouch%(payload: Types.TouchRequestPayload%)\n\tif BallRenderer:IsPractice%(%) then\n\t\treturn\n\tend\n\tflagFlush%(%)[^\n]*\n\trequestRemote:FireServer%(payload%)"
+				"local function sendTouch%(payload: Types.TouchRequestPayload%)\n\tif BallRenderer:IsPractice%(%) then\n\t\treturn\n\tend\n.-\tflagFlush%(%)[^\n]*\n\trequestRemote:FireServer%(payload%)"
 			),
 			"sendTouch returns before the send on the practice ball"
 		)

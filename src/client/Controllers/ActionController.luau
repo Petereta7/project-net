@@ -524,6 +524,18 @@ local function sendTouch(payload: Types.TouchRequestPayload)
 	if BallRenderer:IsPractice() then
 		return
 	end
+	local root = payload.root
+	if root then
+		-- T-268 T6: the root at the request's clientTime (an entry time inside the last drawn frame), not frame end
+		local fromTime, toTime = BallRenderer:GetBallTimes()
+		payload.root = TouchMath.rootAtTime(
+			root,
+			BallRenderer:GetPreviousRootPosition(),
+			fromTime,
+			toTime,
+			payload.clientTime
+		)
+	end
 	flagFlush() -- R-140: a changed blocking / stance flag reaches the server first
 	requestRemote:FireServer(payload)
 end
