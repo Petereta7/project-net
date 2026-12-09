@@ -10248,3 +10248,36 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   the re-paints); ReceiveSwirl is new (item 4). I didn't touch Config.
 - **Code:** none. **Hash:** unchanged (825e222e). **Checks:** no code in this commit.
 - **Next (A):** A-249 (b) Bots6 re-measure, then the parked Studio rows; the T-258 Studio strip after C's part C lands.
+
+### A-249 (b) — Bots6 reach re-measure on the T-244 box: Dive PASS (surface median 0.87, n 21); Receive FAIL (3.03, n 31: contacts at the box's top face, ~3 over the head) → Q-206 (Coder A)
+- **Pick:** A's order: T-258 A + re-paints and A-255 done; next A-249 (b). Claim a79074e.
+- **Session:** Play Solo on test spike, code = a79074e. Rojo serving (watchdog ok); `sync_stamp --deep` stamp `a79074e7…-20261209T013923Z`;
+  SyncStamp, Config, ReceiveContact, ArmReach, BallTimebase, BotInterp, PoseMath, TuneList, BotBrain, TouchMath, HighReceive, FxMath,
+  BotService, TouchService, BallRenderer, BodyAnimator, BotLocomotion = the manifest (length + FNV-1a, 17 / 17, no duplicates).
+  `BotDebug mode Bots6` with me spectating (my character not driven: no input lock needed), `stillpoint never`; Rigid 1, OneStepClose 1,
+  TcEaseGain 3.5 read live. Recorder: a client `BallTrajectory` listener (Receive / Dive by a bot rig, `NetBotId`) + a RenderStep at
+  Last; ~5 min, then a 2.7-min second sample with the hands / head. Unbound / disconnected after; Play stopped; nothing edited or saved.
+  (A `require` of BallRenderer from MCP gets a fresh module copy, so the drawn ball is read from the `Ball` part.)
+- **Bar (A-249 (a)):** surface gap = |forearm mid − drawn contact| − √((r + h)² − h²) = − **1.348** (r = Config.Ball.Diameter / 2 =
+  0.938, h = the live LowerArm half-thickness 0.5), median, n ≥ 20 per kind, ≤ 1.0.
+
+  | kind | n | centre median / p95 / max | **surface median** / p95 | |side| / fwd / up (root frame, medians) | p0 up / forearms up |
+  |---|---|---|---|---|---|
+  | Dive | 21 | 2.22 / 5.05 / 6.49 | **0.87 PASS** / 3.70 | 0.91 / 0.37 / 0.95 | +0.44 / −0.67 |
+  | Receive | 31 | 4.38 / 7.28 / 7.67 | **3.03 FAIL** / 5.93 | 1.25 / 0.55 / **3.19** | **+4.10** / −0.07 |
+
+  Measured to p0 (the drawn ball turns there, T-232; console "turned at the drawn contact (gap 0.00)") with the body at the render frame
+  where the `Ball` part is nearest p0. Studio renders **~15 fps** here, so that part is 2.6 (Dive) / 3.2 (Receive) studs off p0 at that
+  frame (median); measured to the part instead: Dive 3.08, Receive 5.52 (sampling, not reach). Was (Q-194, old box, ball part): centre
+  3.31 Dive / 4.11 Receive.
+- **Receives (second sample, n 18):** p0 +3.6 … +4.7 above the root (world y 6.5–7.7 on the console's "Receive by Bot…" lines; the ball
+  enters through the top face of the 3.9-thick box); head centre +0.6 … +1.2, hips −1.1 … −1.6. **Hands above the head on 4 of 18**
+  (HighReceive's overhead hands; hands → p0 2.3–3.1); the other 14 draw the low / waist platform (hands → p0 3.9–7.5).
+- **Verdict:** dives pass A-249's bar (the T-186 part A dive reach can still improve the p95). Receives can't pass while bots touch at the
+  top face: even the High hands end ~2+ short. **Q-206:** (1) why 14 of 18 above-head contacts miss the High pick: A-249 (c)'s readout
+  (A, next); (2) proposed: the bots' receive contact moves inside the box window to the point nearest the platform (B, hash).
+- **Console:** only the known `[NET]` lines in the visible tail (no errors; the SpikeFx `:430 / :624` throws are gone since the human
+  deleted the stale FxMath twin).
+- **Code:** none. **Hash:** unchanged (825e222e; no code). **Checks:** no code in this commit.
+- **Next (A):** A-249 (c) readout of the remote receive layer at the bots' above-head contacts (temporary, Studio only, removed after);
+  then the parked Studio rows; the T-258 Studio strip after C's part C lands.

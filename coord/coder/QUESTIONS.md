@@ -2448,3 +2448,27 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   +6 it would need about −16 at 150 studs/s (−20 at 194), so I'd rather give the own view the old aligned −8 (ball in front through
   frame +2 at both speeds), one Config line. Or the art could drop its alpha along the ball's line.
 - **Until answered:** spec numbers.
+
+### Q-206 — A-249 (b): dives pass the surface bar on the T-244 box; receives fail because bots touch ~4.1 above the root (the box's top face, above the head), which no receive pose reaches, and the High hands fire on 4 of 18. Which way? (Coder A, A-249)
+- **Measured** (Play Solo, Bots6 spectate, Rigid 1 / OneStepClose 1 / TcEaseGain 3.5 live, code a79074e; full table in STATUS-A):
+  surface gap = |forearm mid − p0| − 1.348 (ball radius 0.938 on two 1.0-thick forearms, from Config + the live LowerArm size):
+  **Dive n 21 median 0.87 (p95 3.70) → PASS ≤ 1.0. Receive n 31 median 3.03 (p95 5.93) → FAIL.**
+- **Where the receive gap is:** in the bot's root frame, |side| 1.25, fwd 0.55, **up 3.19** (medians). The contact p0 sits **+4.10 above
+  the root** (world y 6.5–7.7; root 3.0 above the floor): the ball's entry through the top face of the 3.9-thick T-244 box. At the
+  contact the bot's head centre is +0.6 … +1.2 (hips dropped to −1.1 … −1.6), forearms −0.9 … +1.3. A second sample (n 18): the hands
+  are above the head on **4 of 18** (HighReceive's overhead hands, hands → p0 2.3–3.1); the other 14 draw the low / waist platform
+  (hands → p0 3.9–7.5) for a ball ~3 studs over the head.
+- **So:** even a perfect High pick leaves the hands ~2+ short of a top-face contact; the bar can't pass for receives while bots touch at
+  the box's entry. Two separate things:
+  1. **The pick (A, A-249 (c)):** 14 of 18 above-the-head contacts didn't get the High hands (`HandsY` 1.0 above the root). My next item:
+     the Studio-only readout of the remote layer at those contacts (zone, target, reachMode / rcTarget, HighReceive k, step-close),
+     removed after.
+  2. **Where bots touch (B, hash):** the bots' receive fires at the first frame the ball is in the box, i.e. the top face. **Proposed
+     answer:** the bots' receive contact moves to the time inside the box window where the ball is closest to the platform's sweet spot
+     (the same window, the same server rules, so a human could do the same press; it's still a perfect touch), lane B, measured on the
+     60 × set table with the default-hash move. Alternative: keep the bots as they are and measure receives with the bar on the hands
+     layer only (hands → p0) after (1).
+- **Note on the measure:** Studio renders ~15 fps here (the sim 60 Hz), so the drawn ball part's nearest frame to p0 is 2.5–3.2 studs
+  off it (median); I measured to p0 (where the drawn ball turns, T-232: the console shows "turned at the drawn contact (gap 0.00)") with
+  the body at that nearest frame. The ball-part numbers are in STATUS-A too.
+- **Until answered:** A does (1); the receive bar stays FAIL; dives are done.
