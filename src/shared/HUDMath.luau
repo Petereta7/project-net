@@ -192,13 +192,13 @@ end
 -- T-254: the cursor bar's size tween (SPIKED: `duration` s, Quad InOut). Drawn = target + an offset that eases out
 -- over `duration`. A running charge's own rise is drawn as is (no lag behind the input); only a jump, a change faster
 -- than HUDMath.BAR_JUMP_RATE bars a second (|delta| > elapsed * rate; every charge today is a linear ramp, the fastest
--- 1 / 0.57 s = 1.75 bars/s), starts a tween from the value shown at that moment.
+-- 1 / 0.45 s = 2.2 bars/s since T-263, was 1 / 0.57 s), starts a tween from the value shown at that moment.
 -- (Restarting a tween on every frame's new target, as SPIKED does, lags a rising charge by 0.043 / 0.075 / 0.16 s at
--- 30 / 60 / 144 fps (a 0.57 s ramp); this form is the same at any frame rate.) State in place; `reset` (the bar just appeared, or
+-- 30 / 60 / 144 fps (measured on the old 0.57 s ramp); this form is the same at any frame rate.) State in place; `reset` (the bar just appeared, or
 -- first use) snaps to the target. Returns the fill to draw.
 export type BarTween = { offset: number, at: number, last: number?, lastAt: number }
 
-HUDMath.BAR_JUMP_RATE = 10 -- bars/s: a faster change of the target is a jump (5.7x the fastest charge ramp)
+HUDMath.BAR_JUMP_RATE = 10 -- bars/s: a faster change of the target is a jump (4.5x the fastest charge ramp, 1 / 0.45 s)
 
 function HUDMath.newBarTween(): BarTween
 	return { offset = 0, at = 0, last = nil, lastAt = 0 }

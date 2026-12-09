@@ -159,6 +159,11 @@ function ServeService:IsHolding(player: Actor): boolean
 	return state.holding[player] == true
 end
 
+-- T-268 K2: `player`'s toss is waiting for the ground re-check (R-214): the serve is under way, the clock waits.
+function ServeService:IsTossWaiting(player: Actor): boolean
+	return ServeHold.isWaiting(state, player)
+end
+
 -- TouchService: a serve hit by `player` was accepted (the toss is no longer a missed toss).
 function ServeService:OnServeHit(player: Actor)
 	local l = state.live

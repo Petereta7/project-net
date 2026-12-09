@@ -4594,3 +4594,37 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   On a server, an antenna fault's point now scores 0.25 s later (the same wait as a landing).
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (full: 345 / 345 specs, 2222 s; WARN TASKS header 60.4 KB, Architect's). CI: on push.
 - **Studio:** none (lane B). Next in B: **K2** (serve clock; AFK / leaving server).
+
+### T-268 lane B item K2 — DONE (Coder B)
+- **Fix (audit K2, P1):** a human server who went AFK holding the serve, left the server, or had no character at the
+  hand-out (`PracticeService:GiveServe` false, which was ignored) stalled a Bots match: no ball in play, so no rally ended.
+  - **`src/shared/ServeClock.luau` (pure, new):** `start` / `check(clock, now, present, holding, tossing)` →
+    `wait | served | timeout | left | no_character` (limit `Config.Serve.Clock` 8 s, strict `>` as MatchSim's `serveClock`;
+    a toss waiting for the R-214 ground re-check is never cut) / `mate(slot, teamSize, can)` (the first slot in rotation order
+    starting at the holder's slot that can serve; the holder's own slot is a candidate only when it left, since
+    `reconcileRoster` refills it at the rally start).
+  - **BotService:** `startRally` starts the clock when it gives a human the serve (keeps GiveServe's answer; a human already
+    passed over this serve isn't given the ball again). `step` → `checkServeClock(g)` (after the next-serve block). A toss
+    ends the clock (`served`, the skip list clears). Otherwise `passServe`: logs `[NET] Serve clock: <why> for slot N after
+    X s; slot M serves (T-268 K2)` and restarts the rally with `startRally(serving, mate)` (one-serve override; the rotation
+    index `serverIdx` is unchanged). No mate on the team → `ServeService:ClearAll()` + the serving team's `ServeClock` fault
+    through `onLanded` (point to the receivers). The clock clears in `startRally`, `onLanded` and `despawn`.
+  - **ServeService:** `IsTossWaiting(player)` (ServeHold.isWaiting).
+  - A restarted rally emits a second `rally` record and `ReplayService:BeginRound` (the first round is cut), like BotDebug "rally".
+- **Q-215** (proposed answer kept in code): an AFK timeout passes to a mate (audit) rather than the GDD / real-volleyball
+  delay-of-serve fault; the fault is a one-line switch if the human prefers it.
+- **Rows (`tests/ServeClock.spec`, 10 new):** the 8 s key; wait to the limit / timeout after (mutant `>=` caught at exactly
+  8 s); toss ends it even past the limit; a waiting toss isn't cut (mutant without it times out); left beats everything;
+  no_character (mutant without the `given` flag reads "served" = the old stall); mate order / wrap / the left holder's slot first
+  (mutant from slot + 1 caught); nobody → nil; a chain of AFK humans runs out (no endless re-serve); wiring pins (clock start,
+  GiveServe kept, the override slot, the pass, the fault, IsTossWaiting, `checkServeClock(g)` in `step`, the clock cleared in
+  startRally / onLanded / despawn).
+- **Also (T-263 follow-through):** the two stale 0.57 comments fixed (`BotBrain.fullHitY`'s header, `HUDMath`'s bar tween header +
+  `BAR_JUMP_RATE`'s ratio 5.7x → 4.5x). Comments only.
+- **Hash:** default hash **80b02373 unchanged** (measured, `default_hash --record`, inputs 5678418c6fd3; MatchSim's bots always
+  serve inside the clock and the sim doesn't use BotService). No 60 × set sweep: no play change in the sim. (The hash run overlapped
+  the check_all suite, against rule 6(b); the suite passed and the hash is deterministic, but noted.)
+- **Owed (lane A, item 0):** a human server idling 8 s (expect the log line and a bot mate serving), leaving while holding, and
+  1 v N alone + idle (the ServeClock point). No Studio here.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (affected 163 of 348 specs, 2291 s; WARN TASKS header 63.3 KB,
+  Architect's). Next in B: **B2** (Stillpoint holds humans at their newest RootReport).

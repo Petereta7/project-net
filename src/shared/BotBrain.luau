@@ -5062,7 +5062,7 @@ function BotBrain.setHitY(): number
 end
 
 -- A-116 step 2: the full spike's hand: a full-charge standing jump's hand when a full spike charge (Spike.ChargeTime)
--- has been held since take-off (T-234: 0.57 s, past the standing apex; HumanSet.spec prints the height). The
+-- has been held since take-off (T-263: 0.45 s, was 0.57 s in T-234; HumanSet.spec prints the height). The
 -- set-by-tempo target (Bot.SetByTempo 1), capped by the set's reach (BotBrain.tempoTarget).
 function BotBrain.fullHitY(): number
 	return BotBrain.STANDING_Y

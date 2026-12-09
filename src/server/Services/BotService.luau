@@ -133,6 +133,7 @@ local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local SetCall = require(ReplicatedStorage.Shared.SetCall)
 local SetCallRules = require(ReplicatedStorage.Shared.SetCallRules)
+local ServeClock = require(ReplicatedStorage.Shared.ServeClock)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local SideSwap = require(ReplicatedStorage.Shared.SideSwap)
 local Signal = require(ReplicatedStorage.Shared.Signal)
@@ -252,6 +253,8 @@ type State = {
 	tossRng: Random,
 	pendingFault: { team: string, fault: string }?,
 	nextServeAt: number?,
+	serveClock: ServeClock.Clock?, -- T-268 K2: the human server's serve clock (nil = no human holds the serve)
+	serveSkip: { [number]: boolean }, -- T-268 K2: humans passed over for this serve (UserIds; cleared once a serve goes)
 	autoServe: boolean,
 	difficultyOverride: number?,
 	seedOverride: number?,
@@ -322,6 +325,8 @@ state.matchToss = "B" -- the next match's set-1 server (A-119 (4): a fresh toss 
 state.tossRng = Random.new()
 state.pendingFault = nil
 state.nextServeAt = nil
+state.serveClock = nil
+state.serveSkip = {}
 state.autoServe = true -- BotDebug "autoserve" (Studio Pass): false = no next serve starts by itself
 -- T-083 in-game: players per side (= the bots mode's N) and, per team, the lineup slot in court position 1 (serving;
 -- rotates on a side-out like MatchSim / Rules).
@@ -635,6 +640,8 @@ local function despawn()
 	state.lastT = nil
 	state.nextServeAt = nil
 	state.pendingFault = nil
+	state.serveClock = nil
+	table.clear(state.serveSkip)
 	teamSize = 0
 	-- T-131 slice 2b: no match, no swap: the humans' side is A again (practice)
 	humanTeam, state.sideTarget, state.swapAt = "A", "A", nil
@@ -1137,9 +1144,12 @@ end
 
 -- T-083: the rally starts. The serving team's slot in position 1 serves (the human when it is the human's slot);
 -- every other bot walks to its start spot (BotBrain.startSpots: serve-receive W / serving formation in 6v6).
-local function startRally(serving: string)
+-- `mateSlot` (T-268 K2, passServe): this serve only, the slot that serves instead of the rotation's server (the
+-- rotation index is unchanged).
+local function startRally(serving: string, mateSlot: number?)
 	rally = Rules.newRally(serving :: any)
 	state.pendingFault = nil
+	state.serveClock = nil
 	state.planState.key = nil
 	if #bodies == 0 and teamSize == 0 then
 		return
@@ -1161,7 +1171,7 @@ local function startRally(serving: string)
 			start[id] = p
 		end
 	end
-	local slot = serverIdx[serving]
+	local slot = mateSlot or serverIdx[serving]
 	local server: Body? = nil
 	for _, o in bodies do
 		if o.team == serving and o.slot == slot then
@@ -1183,7 +1193,10 @@ local function startRally(serving: string)
 		local h = serverHuman.player
 		local before = rootOf(h)
 		local from = if before then before.Position else nil
-		PracticeService:GiveServe(h, SideSwap.sign(humanTeam))
+		-- T-268 K2: the serve clock. A human passed over for this serve is not given the ball again (its clock fails at
+		-- once, so passServe moves on); GiveServe false (no character) does the same.
+		local given = not state.serveSkip[h.UserId] and PracticeService:GiveServe(h, SideSwap.sign(humanTeam))
+		state.serveClock = ServeClock.start(h.UserId, slot, g, Config.Serve.Clock, given)
 		local after = rootOf(h)
 		if Config.Match.AutoPositions and from and after and AutoPositions.moves(from, after.Position) then
 			fadeFor(h, slot) -- T-132 slice 2: the server's move to the serve spot fades too
@@ -1487,6 +1500,8 @@ local function onLanded(pos: Vector3, isIn: boolean, side: string, reason: strin
 	-- T-131 slice 2b: a swap still pending (a debug ball inside the set's point pause) runs first, so the side -> team
 	-- map MatchFlow scores with (Rules.matchPoint already flipped it) is the court the bodies stand on
 	applySides()
+	state.serveClock = nil -- T-268 K2: the point ends any serve hold (a debug ball landing before the serve)
+	table.clear(state.serveSkip)
 	local winner: string
 	local why = reason
 	local f = state.pendingFault
@@ -2757,6 +2772,78 @@ local function deliverReal()
 	end
 end
 
+-- T-268 K2 (audit K2): the human server's clock failed (`why`: timeout / left / no_character). The serve goes to a mate
+-- (ServeClock.mate: the next slot in rotation order whose bot or present human can serve; the holder's own slot when it
+-- left, since reconcileRoster refills it at the rally start); the rally restarts with that slot serving this once. With
+-- nobody left on the team to serve, the serving team faults (`ServeClock`, as MatchSim's serveClock).
+local function passServe(clock: ServeClock.Clock, why: ServeClock.Verdict)
+	state.serveClock = nil
+	state.serveSkip[clock.holder] = true
+	local serving = rally.servingTeam
+	local can: { [number]: boolean } = {}
+	for _, b in bodies do
+		if b.team == serving then
+			can[b.slot] = true
+		end
+	end
+	local stillIn = false
+	for _, e in humans do
+		local id = e.player.UserId
+		stillIn = stillIn or id == clock.holder
+		if
+			serving == humanTeam
+			and e.slot > 0
+			and not state.serveSkip[id]
+			and not RoleService:IsSpectating(e.player)
+			and rootOf(e.player)
+		then
+			can[e.slot] = true
+		end
+	end
+	if not stillIn then
+		can[clock.slot] = true -- it left: a mate fills its slot at the rally start
+	end
+	local mate = ServeClock.mate(clock.slot, teamSize, can)
+	print(
+		`[NET] Serve clock: {why} for slot {clock.slot} after {string.format("%.2f", now() - clock.from)} s; {if mate
+			then `slot {mate} serves (T-268 K2)`
+			else `nobody on team {serving} can serve: ServeClock fault (T-268 K2)`}`
+	)
+	if mate then
+		startRally(serving, mate)
+		return
+	end
+	ServeService:ClearAll()
+	state.pendingFault = { team = serving, fault = "ServeClock" }
+	local p = Players:GetPlayerByUserId(clock.holder)
+	local root = if p then rootOf(p) else nil
+	onLanded(if root then root.Position else Vector3.zero, false, serving, "ServeClock")
+end
+
+-- T-268 K2: every step while a human holds the serve: the hold ends in a toss (the clock is done) or the clock fails.
+local function checkServeClock(g: number)
+	local clock = state.serveClock
+	if not clock then
+		return
+	end
+	local p = Players:GetPlayerByUserId(clock.holder)
+	local e = if p then humanEntry(p) else nil
+	local present = p ~= nil and e ~= nil and e.slot == clock.slot and not RoleService:IsSpectating(p)
+	local verdict: ServeClock.Verdict = ServeClock.check(
+		clock,
+		g,
+		present,
+		p ~= nil and ServeService:IsHolding(p),
+		p ~= nil and ServeService:IsTossWaiting(p)
+	)
+	if verdict == "served" then
+		state.serveClock = nil
+		table.clear(state.serveSkip)
+	elseif verdict ~= "wait" then
+		passServe(clock, verdict)
+	end
+end
+
 local function step()
 	deliverReal()
 	if #bodies == 0 or GameClock.isFrozen() then
@@ -2781,6 +2868,7 @@ local function step()
 		publishMatch()
 		startRally(rally.servingTeam)
 	end
+	checkServeClock(g)
 	state.frameDt = if g > gPrev then g - gPrev else state.frameDt
 	state.aimFrameDt = BotDriver.frameDt(gPrev, g, state.aimFrameDt)
 	replan()

@@ -2630,3 +2630,13 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
 - **Also for the film loop (no change asked):** FxStage's `side30` for a Block looks along the net, so the soft row's net-plane ring is
   edge-on; the stuff / soft takes need `top` or a camera across the net. And `camera { preset = "own" }` under the input lock (T-107)
   gives the lock's free camera, not the shoulder camera, so "own" takes aren't the player's view while the lock is on.
+
+### Q-215 — (Coder B, 2026-12-09, T-268 K2) A human server's 8 s serve clock runs out: mate serves, or the serving team faults?
+- **Built (per the audit's fix direction):** timeout / left / no character → the serve goes to a **mate** (the next slot in rotation
+  order with a bot or a present human; the rotation index is unchanged). Only when nobody on the team can serve (1 v N, alone and AFK)
+  does the serving team get a `ServeClock` fault (point to the receivers), as MatchSim's `serveClock` already scores it.
+- **The other reading:** GDD 3.10's "8 s serve clock" (and real volleyball's delay-of-serve rule) is a serving-team **fault** on
+  timeout, with the mate pass only for a holder who left / has no character. That is a one-line change in `BotService.passServe`
+  (`why == "timeout"` → the fault branch).
+- **Proposed answer:** keep the mate pass for AFK too (an AFK player shouldn't cost the team a point every rotation; bots can't go
+  AFK so the sim is unaffected either way). Architect / human: confirm or pick the fault.
