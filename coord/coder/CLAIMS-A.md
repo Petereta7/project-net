@@ -223,3 +223,4 @@ A-255 (Q-200: (a) row 24 live twin gates forearm face points, 3 interior points 
 T-256 part A item 1 (upload pass3 impact_needle_4x4 / shock_thin_4x4 / puff_2x2 as Images from the approved docs/art folder, read each back Active + Approved, ids + sha256 in STATUS-A for C; no code, hash unchanged) claimed by A @ 2026-12-08 13:42 local
 T-256 part A item 3 (upload the 9 pass5 painted sheets from docs/art/vfx/pass5 as Images, read each back Active + moderation, ids + sha256 in STATUS-A for C; no code, hash unchanged) claimed by A @ 2026-12-08 14:48 local
 R-236 (BLOCKER red main: lune run tools/skill_sync --fix, commit the .claude/skills/vfx-flipbook copy only; no code, hash unchanged) claimed by A @ 2026-12-08 15:58 local
+T-258 part A (upload the 9 pass5/*_v2.png as Images (new assets; v1 ids stay valid), read each back Active + moderation, ids + sha256 in STATUS-A for C; no code, hash unchanged) claimed by A @ 2026-12-08 16:28 local
