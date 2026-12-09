@@ -18,7 +18,7 @@
 > Live confirmation still owed by the first live recording: R-117 / R-125 / R-131 (no twitching bot).
 
 ### R-236 — BLOCKER (red main; caused by the Architect's aafa30f, 2:5x PM PST Dec 8; any lane, C first) — `.claude/skills/vfx-flipbook` no longer matches `docs/skills/vfx-flipbook`
-- **Status:** OPEN, **Coder C first; whichever lane pulls first may take it** (one command, claim in CLAIMS). CI run 48185121760 on 072f315: `checks` failed on `T-191: the real repo copies match docs/skills` (the only failure; 3836 passed). The Architect added `motion_preview.py`, `check_motion.py`, `selftest_motion.py` and a SKILL.md section to `docs/skills/vfx-flipbook/` (aafa30f) and can't write `.claude/`.
+- **Status:** FIXED IN CODE 4:37 PM PST Dec 8 (A 3e18fff); CLOSED on the first green ci.yml run that contains it. Was: OPEN, Coder C first; whichever lane pulls first (one command, claim in CLAIMS). CI run 48185121760 on 072f315: `checks` failed on `T-191: the real repo copies match docs/skills` (the only failure; 3836 passed). The Architect added `motion_preview.py`, `check_motion.py`, `selftest_motion.py` and a SKILL.md section to `docs/skills/vfx-flipbook/` (aafa30f) and can't write `.claude/`.
 - **Fix:** `lune run tools/skill_sync --fix`, then `lune run tools/check_all`; commit the `.claude/skills/vfx-flipbook` copy (no other change). Nothing in `src/` is wrong; C's T-251 slice 2 code is otherwise green on all three slow shards.
 
 ### R-235 — nit (review of T-255 part C slice 3 @ 36712043, 1:0x PM PST Dec 8 scheduled run; Coder C) — three comments still say the replicated lean is −1 / 1
