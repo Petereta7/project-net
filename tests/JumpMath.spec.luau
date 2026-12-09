@@ -696,4 +696,156 @@ return function(test)
 			expect.near(velT.Z, 10, 1e-9)
 		end
 	)
+
+	-- A-264 (Studio readout 7:3x PM PST Dec 8): Roblox steps the root semi-implicitly (v first, then y with the new v) at
+	-- a fixed 240 Hz while CharacterController decides the float force once per client frame (PreSimulation). The
+	-- Humanoid launches on the first physics step of the frame after the release (+ `excess` studs of launch energy,
+	-- R-025), the launch frame is gated, the first frame that sees vy > LAUNCH_VY runs floatedLaunchCorrection with
+	-- `step`. Returns the stepped apex (the max y over physics steps) and the air time (launch step -> y back at 0,
+	-- interpolated inside the landing step). 144 fps frames carry 1 or 2 physics steps (the accumulator), as live.
+	local PH = 1 / 240
+	local function simulateStepped(
+		vPress: number,
+		fps: number,
+		excess: number,
+		step: number?
+	): (number, number)
+		local j = Config.Jump
+		local target = JumpMath.heightFor(1, vPress, j :: any)
+		local w, c = JumpMath.floatForBonus(
+			JumpMath.speedBonus(vPress, j.RunBonusDivisor),
+			j.FloatTime,
+			G,
+			j.FloatGravityCut,
+			j.RunFloatGravityCut,
+			j.RunMaxHeight - j.MaxHeight
+		)
+		local L = JumpMath.launchHeight(target, G, w, c)
+		local dt = 1 / fps
+		local y, v, apex = 0, 0, 0
+		local t, acc = 0, 0
+		local launchedAt: number? = nil
+		local seen = false
+		local frame = 0
+		while frame < 10 * fps do
+			local cancel = 0
+			if launchedAt then
+				if not seen then
+					if v > JumpMath.LAUNCH_VY then
+						seen = true
+						v = JumpMath.floatedLaunchCorrection(y, 0, v, L, G, w, c, dt, step)
+						cancel = JumpMath.floatCancel(c, JumpMath.floatFraction(v, w, G, c, dt))
+					end
+				else
+					cancel = JumpMath.floatCancel(c, JumpMath.floatFraction(v, w, G, c, dt))
+				end
+			end
+			acc += dt
+			while acc >= PH - 1e-12 do
+				acc -= PH
+				if not launchedAt then
+					launchedAt = t
+					v = math.sqrt(2 * G * (L + excess))
+				end
+				local nv = v - G * (1 - cancel) * PH
+				local ny = y + nv * PH
+				if ny <= 0 and nv < 0 then
+					return apex, t + PH * y / (y - ny) - (launchedAt :: number)
+				end
+				y, v, t = ny, nv, t + PH
+				apex = math.max(apex, y)
+			end
+			frame += 1
+		end
+		return apex, math.huge
+	end
+
+	test(
+		"A-264 stepApexBoost: a·h/2 with a = g(1 - c) inside the window, g above it, 0 for h <= 0",
+		function()
+			local c = 0.47
+			expect.near(JumpMath.stepApexBoost(50, G, 58, c, 1 / 240), G * (1 - c) / 480, 1e-12, "inside")
+			expect.near(JumpMath.stepApexBoost(60, G, 58, c, 1 / 240), G / 480, 1e-12, "above the window")
+			expect.equal(JumpMath.stepApexBoost(50, G, 58, c, 0), 0)
+			expect.equal(JumpMath.stepApexBoost(50, 0, 58, c, 1 / 240), 0)
+			-- the step widens the gate by the boost: a gated launch 2.2 under the path is still restored at 60 fps
+			local L, dy, dt = 6.89, 0.85, 1 / 60
+			local plain = JumpMath.floatedSpeedAt(L, dy, G, 58, c)
+			local boost = JumpMath.stepApexBoost(plain, G, 58, c, 1 / 240)
+			local gate = 1.5 * G * c * dt
+			expect.near(
+				JumpMath.floatedLaunchCorrection(
+					dy,
+					0,
+					plain + boost - gate - boost + 1e-6,
+					L,
+					G,
+					58,
+					c,
+					dt,
+					1 / 240
+				),
+				plain + boost,
+				1e-9,
+				"restored inside gate + boost"
+			)
+			expect.near(
+				JumpMath.floatedLaunchCorrection(dy, 0, plain + 3, L, G, 58, c, dt, 1 / 240),
+				plain + boost,
+				1e-9
+			)
+			expect.equal(JumpMath.floatedLaunchCorrection(dy, 0, 10, L, G, 58, c, dt, 1 / 240), 10) -- hit something: kept
+			expect.near(
+				JumpMath.floatedLaunchCorrection(dy, 0, plain + 3, L, G, 58, c, dt),
+				plain,
+				1e-9,
+				"no step = T-235"
+			)
+		end
+	)
+
+	test(
+		"A-264 stepped launch: full jumps 13.000 / 14.067 / 14.627 +-0.005 and the T-241 hangs at 30 / 60 / 144 fps",
+		function()
+			local step = Config.Jump.PhysicsStep
+			expect.near(step, 1 / 240, 1e-12, "Config.Jump.PhysicsStep")
+			local rows = {
+				{ v = 0, apex = 13.000, hang = 1.000 }, -- T-241 standing knot
+				{ v = 16, apex = 13 + 16 / 15 },
+				{ v = 24.4, apex = 13 + 24.4 / 15 },
+				{ v = 27, apex = 14.8, hang = 1.100 }, -- T-241 running knot (bonus 1.8)
+			}
+			for _, fps in { 30, 60, 144 } do
+				for _, r in rows do
+					for _, excess in { 0, 0.27, 0.61 } do
+						local apex, air = simulateStepped(r.v, fps, excess, step)
+						expect.near(apex, r.apex, 0.005, `apex v {r.v} excess {excess} @ {fps}`)
+						if r.hang then
+							expect.near(air, r.hang, 0.005, `hang v {r.v} excess {excess} @ {fps}`)
+						end
+						if excess == 0 then
+							print(
+								string.format(
+									"[A-264] %3d fps v %4.1f: apex %.4f (target %.4f) air %.4f",
+									fps,
+									r.v,
+									apex,
+									r.apex,
+									air
+								)
+							)
+						end
+					end
+				end
+			end
+		end
+	)
+
+	test("A-264 mutant: without the step term the stepped apex is ~0.1 short at every fps", function()
+		for _, fps in { 30, 60, 144 } do
+			local apex, air = simulateStepped(0, fps, 0, nil)
+			print(string.format("[A-264] mutant no step %3d fps: apex %.4f air %.4f", fps, apex, air))
+			expect.truthy(apex < 13.0 - 0.05, `no-step apex passes @ {fps}: {apex}`)
+		end
+	end)
 end

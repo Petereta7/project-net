@@ -205,6 +205,7 @@ local Config = {
 		-- float was FloatTime 1.085 / cut 0.487: 1.017 / 1.085 s.)
 		FloatTime = 1.12, -- T-241 human (was 1.085 T-235 fit, 0.49 T-047). T-038 TUNE, s: how long the float lasts at the top of a jump (window = FloatTime · g · (1 − cut) / 2)
 		FloatGravityCut = 0.469929, -- T-241 human: standing jumps, standing full 1.000 s (was 0.487 T-235 shared fit, 0.5). T-036 TUNE, fraction of gravity cancelled in the float window; 0 = no float
+		PhysicsStep = 0.004166666666666667, -- 1 / 240; A-264 (Studio readout 7:3x PM Dec 8, Coder A: live full jumps 0.105 under the target = v·h/2 of Roblox's semi-implicit 240 Hz stepping), s: the physics step the client's launch correction compensates (JumpMath.stepApexBoost); 0 = off (continuous path)
 		RunFloatGravityCut = 0.501268, -- T-241 human: running jumps (JumpMath.isRunning at take-off), running full 1.100 s. Same meaning as FloatGravityCut, for a running jump's whole flight
 		-- T-253 part B (SPIKED client dump, docs/research/SPIKED_CLIENT_DUMP.md §1.1 / §7; pure helpers in JumpMath, wired
 		-- in the next slice): the bar drains after full and a hold that reaches empty cancels the jump; height = MinHeight +

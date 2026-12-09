@@ -10397,3 +10397,51 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Studio:** the live check (k at the bots' dig touches) goes with the A-249 re-measure after Q-206 / Q-207 item 2 are answered.
 - **Next (A):** answers to Q-204 / Q-206 / Q-207 (2) / Q-208; meanwhile the parked Studio rows that don't need the human (T-258 strip
   once C lands it).
+
+### A-264 item 1 — the live full-jump apex 0.105 short was Roblox's 240 Hz semi-implicit stepping (v·h/2), a fixed physics term; the launch correction adds a·h/2 (`Jump.PhysicsStep` 1/240): live 13.0000 / 14.0659 / 14.6256 for 13.000 / 14.067 / 14.627, hangs unchanged (Coder A)
+- **Pick:** A's order (7:0x PM line): Q-207 item 1 (pushed this iteration after a coord-only rebase, a31be9d) → **A-264 item 1**. Claim d912f37.
+- **Readout (Play Solo, code = disk: JumpMath / CharacterController / Config / TuneList byte counts in Studio = disk; one FxMath; input
+  lock ON, read back):** a standing full jump, per frame (PreSimulation + PostSimulation, 60 fps): the Humanoid's launch frame leaves
+  vy 49.547 at dy 0.846; the next PreSimulation's T-235 correction puts it on the floated path (50.28, = sqrt(v0² − 2g(1 − c)·dy) with
+  L 6.891, c 0.470), and from there vy drops exactly g(1 − c)·dt = 1.733 a frame, so **vy is right and the continuous apex from that
+  point is 12.999**. The height is what's lost: every frame climbs **0.0036 less** than the exact path (e.g. 0.7910 vs 0.7947). That is
+  semi-implicit Euler at h = 1/240 (y stepped with the new v: N steps of a frame lose a·h·dt/2 = 0.00361), which over a rise from speed
+  v adds up to **v·h/2** under any gravity profile: 50.28 / 480 = **0.105** (live 12.895), more for a faster launch (0.109 / 0.111 at
+  16 / 24.4, as Q-208 measured). So the loss is a **fixed physics term**, not the client frame rate; the fps rows only pin it (A-264 class F).
+- **Fix (pure `JumpMath` + one client call):** `JumpMath.stepApexBoost(v, g, w, c, h)` = a·h/2 (a = g(1 − c) inside the window, g above
+  it): raising v by that raises the continuous apex by v·h/2, so the stepped apex lands on the target; it also gives back the h of air time
+  the stepping takes off (stepped air = 2v/a − h), so the hangs don't move. `floatedLaunchCorrection` takes an optional `step` (nil / 0 =
+  T-235 exactly) and adds the boost to its target speed (the gate widens by the same boost); `CharacterController.stepFloat` passes
+  `Tune.get("Jump.PhysicsStep")`. New key **`Config.Jump.PhysicsStep` = 1/240** (+ TuneList "Launch physics step (s)", 0 = off), its
+  comment naming this readout. The bots' / server's planned apex is untouched (the sim never calls `floatedLaunchCorrection`).
+- **Live after the fix (same session, Play restarted on the synced code):**
+  | jump | v_press | target | live apex (root apex − root at press) | diff | release → land |
+  |---|---|---|---|---|---|
+  | standing full ×3 | 0 | 13.000 | **12.9991 / 13.0000 / 13.0000** | −0.0009 / 0 / 0 | 1.0009 / 0.9991 / 1.0007 |
+  | walking full | 16.00 | 14.0667 | **14.0659** | −0.0008 | 1.0823 |
+  | full at 24.4 ×2 | 24.40 | 14.6267 | **14.6256 / 14.6228** | −0.0011 / −0.0039 | 1.1165 / 1.1016 |
+  All inside ± 0.005. The sampled apex can only read low (the peak falls between PostSimulation samples: ≤ v²/2a ≈ 0.01 with |vy| ≤ 1.7
+  at the top frame), so the −0.0039 is the sample phase. Release → land is frame-quantised (± 0.017) and includes the launch latency;
+  the hang bar is the offline row below. The 24.4 row ran with the server's `Movement.WalkSpeed` override 24.4 (TuneDebug), as in Q-208.
+  One walking run was void (the character stood on the net plane x ≈ 0 and the run into +z hit it: apex 11.55, v_press 0), re-run
+  after a side-step to x 11.3.
+- **Harness note:** `Humanoid:MoveTo` and a Heartbeat `Humanoid:Move` no longer move the character under the lock (the control module's
+  `Move(0)` at the Input render step wins); a `BindToRenderStep` at `Input + 1` calling `Move` works (AutopilotController's own fix).
+- **Rows (`tests/JumpMath.spec`):**
+  - `stepApexBoost` pure rows (inside / above the window / h 0 / g 0) + the gate widened by the boost, the hit-something keep, and no step =
+    T-235.
+  - **Stepped launch (new simulator: 240 Hz semi-implicit Euler, the float decided once per client frame, the Humanoid launching on the
+    first physics step after the release with 0 / 0.27 / 0.61 studs of launch excess, 144 fps frames carrying 1 or 2 steps):** apex
+    13.0000 / 14.0666 / 14.6267 / 14.8000 at 60 fps (30: 12.9999 / 14.0665 / 14.6266 / 14.7999; 144: 13.0000 / 14.0667 / 14.6266 /
+    14.8000) for 13 / 14.067 / 14.627 / 14.8, all ± 0.005; **hangs 1.0013 / 1.0004 / 1.0000 standing and 1.1013 / 1.1004 / 1.1000 at the
+    1.8 bonus** (T-241 knots 1.000 / 1.100 ± 0.005) at 30 / 60 / 144.
+  - **Mutant (no step term):** apex **12.8988 / 12.8953 / 12.8926** at 30 / 60 / 144: caught; the 60 fps value is the live 12.895 to
+    the 4th decimal, so the simulator reproduces the live loss.
+- **Checks:** `lune run tools/check_all` **PASS** (all 7 checks; test_all 3911 passed + 167 cached + 3 pending = 4081, 0 failed; after the rebase onto e1293f7). WARNs: the default-hash note (Config / JumpMath / TuneList are sim inputs) and
+  the Architect's coord size.
+- **Hash: measured 825e222e, unchanged** (`lune run tools/default_hash`, 60 × set on this tree, inputs ac595880fd94 after the rebase onto e1293f7: every phase row
+  0.0 vs the recorded run).
+- **End state:** `Movement.WalkSpeed` override reset (16, read back), input lock OFF (read back false), Play stopped. Console: the
+  known asset / DataStore lines, one `RootReport ... fell back after 6 bad reports` + a re-normalize around the walking runs (the
+  character respawned at the spawn between rows: harness-made, not play); no errors. Nothing edited or saved in Studio.
+- **Next (A):** A-260 (row 73 on interpolated travel + the arrival bar), then T-261 part A (SFX pass 2 batch 1 uploads).

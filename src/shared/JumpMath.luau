@@ -171,6 +171,8 @@ end
 -- studs at 30 fps). Put vy on the floated path at this height instead (floatedSpeedAt): trims the Humanoid's launch
 -- excess (R-025) and restores at most what the gated frame took (1.5 · g·c·dt; a jump that hit something keeps its
 -- lower speed). The step that uses it floats with floatFraction (the catch-up is already in the speed).
+-- A-264: `step` (optional, the physics step h; nil / 0 = the continuous path, as before) adds stepApexBoost on top of
+-- the floated speed, so the stepped apex lands on the continuous one; the gate widens by the same boost.
 function JumpMath.floatedLaunchCorrection(
 	y: number,
 	y0: number,
@@ -179,17 +181,37 @@ function JumpMath.floatedLaunchCorrection(
 	g: number,
 	w: number,
 	c: number,
-	dt: number
+	dt: number,
+	step: number?
 ): number
 	if g <= 0 or L <= 0 then
 		return vy
 	end
 	local target = JumpMath.floatedSpeedAt(L, y - y0, g, w, c)
+	local boost = 0
+	if target > 0 then
+		boost = JumpMath.stepApexBoost(target, g, w, c, step or 0)
+		target += boost
+	end
 	if target <= vy then
 		return target
 	end
-	local gate = 1.5 * g * clampCut(c) * math.max(dt, 0)
+	local gate = 1.5 * g * clampCut(c) * math.max(dt, 0) + boost
 	return if target - vy <= gate then target else vy
+end
+
+-- A-264 (Studio readout 7:3x PM PST Dec 8, Coder A): Roblox steps the root semi-implicitly (v, then y with the new v)
+-- at a fixed physics step h (1/240: a 60 fps frame climbed 2·a·h² = 0.0036 less than the exact path on every frame of
+-- the rise), so a rise from speed v tops out v·h/2 under the continuous apex whatever the gravity profile (0.105 for
+-- the standing full jump: live 12.895 for 13.000). Raising v by a·h/2 (a = the deceleration at v: g(1 − c) inside the
+-- float window, g above it) raises the continuous apex by v·h/2 and so cancels it; it also gives back the h of air
+-- time the stepping takes off (stepped air = 2v/a − h). Returns that speed (studs/s); 0 for h <= 0.
+function JumpMath.stepApexBoost(v: number, g: number, w: number, c: number, h: number): number
+	if h <= 0 or g <= 0 then
+		return 0
+	end
+	local a = if math.abs(v) < w then g * (1 - clampCut(c)) else g
+	return a * h / 2
 end
 
 -- R-015: the fraction of gravity the float force cancels this frame (c · fraction, capped at MAX_CUT).

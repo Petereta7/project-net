@@ -366,7 +366,8 @@ local function stepFloat(dt: number)
 					g,
 					w,
 					cut,
-					dt
+					dt,
+					Tune.get("Jump.PhysicsStep") -- A-264: the stepped apex lands on the continuous one
 				)
 				if corrected ~= vy then
 					local v = root.AssemblyLinearVelocity
