@@ -11489,3 +11489,27 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   - **N15 (P3, look):** the trail's head sits ~1 ball width (one 60 Hz step at ~150 studs/s) behind the drawn ball (jumpserve side30 frames 32–34). It is not our update order: the trail attachments are parented to the drawn ball (SpikeFx `BallFrame`). It looks like the engine draws the newest trail point at the previous frame's position. A short lead Beam from the ball to the trail head would close the gap, only if wanted.
 - **Code:** none. **Hash:** none of mine (80b02373; no src change). **Checks:** check_all PASS (7 checks, 6 of 351 specs affected).
 - **Next (A):** R-246's rows once C lands it → R-248's lag-0.45 reject row → R-250's stuff take from `top` → parity film once C's deterministic switch lands and skill v2.2 is installed → a 60 fps `rec.py` trail take if the Architect wants one beyond these.
+
+### T-268 lane A B3 slice 1 — DONE (Coder A)
+- Checks: `lune run tools/check_all` PASS (all 7 checks; test_all 810 passed + 3371 cached, 0 failed) | CI on push |
+  Studio playtest skipped (client pose only; the live bot-spike row rides the item-0 matrix after slice 2).
+  `tools/default_hash` re-recorded: **80b02373 unchanged** (inputs bb232fc5dad0; Config / TuneList gained a client-only key).
+- What changed (client only, pure rules in PoseMath):
+  1. **Hit-stop budgeted in the air fit.** `startOneShot` now arms a remote shot's `stop` *before* `fitToAir`, and
+     `fitToAir` fits the post-contact keys into `PoseMath.airBudget(airLeft(st), stop.len)` = air left less the hold
+     (never < 0). With the default hold the unfold again lands `Anim.SpikeLandMargin` before touchdown; with no hold the fit
+     is R-034's, unchanged.
+  2. **The landing waits for the unfold.** On a touchdown edge, `unfoldLeft` (sampleOneShot's own clock: `HitStop.warp` x
+     `clockRate`, over the fitted keys) -> `PoseMath.keyLeft` -> `PoseMath.landingWait(left, Anim.SpikeLandWaitMax)`.
+     > 0 stores `st.landWait`; each later frame `PoseMath.landWaitStep` returns land (first frame at/after the unfold, or
+     the swing ended) / drop (a new jump, another shot replaced the swing, a Dive) / wait. `startLanding` is the old
+     landing block, factored out (LandScale + SpikeLanding pick unchanged). `landWait` is a checkpoint field (its `swing`
+     aliases `oneShot`, so the shared memo keeps them one table on restore).
+  - NEW TUNE `Anim.SpikeLandWaitMax` 0.12 s (TuneList 0..0.3; 0 = the old cut at touchdown).
+  - `tests/SpikeLandWait.spec.luau` (7 tests): airBudget / keyLeft / landingWait / landWaitStep rules; touchdown -3..+3
+    frames around the unfold at 30 / 60 / 144 -> the landing starts on the first frame at/after the unfold, never a frame
+    late, capped at the max; mutant cap 0 lands at touchdown; the budgeted fit keeps the unfold <= tLand - margin at
+    hold 3 + 5 frames, the unbudgeted mutant misses it; wiring pins incl. stop-before-fit order. `SpikeFit` needle updated.
+- Notes for Architect: a squeezed air (fit clamped at `SpikeFitMinScale`) still puts the unfold past touchdown; the landing
+  wait covers up to 0.12 s of that. Slice 2 (replicated touch time + the server's planned landing, so the swing starts
+  where it should rather than at arrival) is next in this lane; B4 (NetPose stuck at SpikeCharge) is B's.

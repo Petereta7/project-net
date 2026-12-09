@@ -2656,6 +2656,55 @@ function PoseMath.landingShotFor(shot: string?, spiked: boolean): string?
 	return shot
 end
 
+-- T-268 B3 (PUBLISHED_ONLY_AUDIT B3): the air an airborne swing's fit may spend on its post-contact keys, live s: the
+-- predicted air left less the touch's hit-stop (the shot's clock stands at its contact key for `holdLen` s, so the unfold
+-- comes that much later). Never below 0.
+function PoseMath.airBudget(tLand: number, holdLen: number?): number
+	return math.max(tLand - math.max(holdLen or 0, 0), 0)
+end
+
+-- T-268 B3: live s until a running shot reaches key `pose` (nil key or already past it: 0). `keys` = the shot's keys (the
+-- fitted ones when fitted), `clock` = its clock now (def s, the hit-stop warped clock x k), `k` = def s per live s.
+function PoseMath.keyLeft(keys: { NamedKey }, pose: string, clock: number, k: number): number
+	for _, key in keys do
+		if key.pose == pose then
+			return math.max((key.t - clock) / math.max(k, 1e-6), 0)
+		end
+	end
+	return 0
+end
+
+-- T-268 B3: on a touchdown edge, how long the landing one-shot waits so the swing still in the air reaches its unfold key
+-- first (the landing edge used to replace it at once, cutting a remote bot's spike before its contact / tuck): `left` =
+-- keyLeft to the unfold, capped at `maxWait` (Anim.SpikeLandWaitMax). 0 = land now.
+function PoseMath.landingWait(left: number, maxWait: number): number
+	if left <= 0 or maxWait <= 0 then
+		return 0
+	end
+	return math.min(left, maxWait)
+end
+
+export type LandWaitStep = "wait" | "land" | "drop"
+
+-- T-268 B3: a waiting landing's frame. `airborne` again = a new jump (its own edges take over): drop. The swing it waits
+-- for (`swingLive` = that shot is still the body's one-shot) replaced by another shot: drop (never stomp a new touch);
+-- the swing over (`shotNone`): land now. Otherwise land on the first frame at or after `untilAt`.
+function PoseMath.landWaitStep(
+	now: number,
+	untilAt: number,
+	airborne: boolean,
+	swingLive: boolean,
+	shotNone: boolean
+): LandWaitStep
+	if airborne then
+		return "drop"
+	end
+	if not swingLive then
+		return if shotNone then "land" else "drop"
+	end
+	return if now >= untilAt then "land" else "wait"
+end
+
 -- R-031: the animator's take-off / landing edge state, one per character. BodyAnimator and tests/AnimEdgeSim drive it
 -- through jumpEdgeStep (PreSimulation) and jumpEdgeEvent (local Humanoid Jumping), so the harness runs the real rules.
 export type JumpEdge = {

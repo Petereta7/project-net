@@ -1967,6 +1967,10 @@ local Config = {
 		SpikeLandMargin = 0.04,
 		-- ... but never faster than this fraction of the authored timing (shorter air: the scrunch dial fades to 0 instead).
 		SpikeFitMinScale = 0.45,
+		-- T-268 B3 TUNE, s: a touchdown that comes before the airborne swing reached its unfold key (SpikeFollow: a late
+		-- remote swing, an over-predicted landing) holds the landing one-shot until the unfold, at most this long
+		-- (PoseMath.landingWait). 0 = the old cut at touchdown.
+		SpikeLandWaitMax = 0.12,
 		-- R-228 TUNE, deg/s: the most a leg joint turns on the spike's way out of the tuck (the human's 12 deg a 60 fps frame
 		-- = 720, less the flight drift / toe flatten on top). PoseMath.paceUnfold ends the tuck hold early (then lowers the
 		-- dial) so the unfold fits before touchdown at this rate. Was ~1900 on a tap (the squeezed QuadOut unfold).

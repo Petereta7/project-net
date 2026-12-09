@@ -314,6 +314,7 @@ add("Animation", "Anim.PressAck.Time", 0.01, 0, 0.2, "Press ack micro-pose (s, 0
 add("Animation", "Anim.SpikeScrunch", 0.05, 0, 1.5, "Spike scrunch") -- T-071
 add("Animation", "Anim.SpikeLandMargin", 0.01, 0, 0.2, "Spike fit: margin before landing (s)") -- R-034
 add("Animation", "Anim.SpikeFitMinScale", 0.05, 0.1, 1, "Spike fit: min time scale") -- R-034
+add("Animation", "Anim.SpikeLandWaitMax", 0.01, 0, 0.3, "Spike: landing waits for unfold (s)") -- T-268 B3
 add("Animation", "Anim.SpikeUnfoldRate", 10, 200, 2000, "Spike unfold: leg rate cap (deg/s)") -- R-228
 add("Animation", "Anim.ToeClearTime", 0.01, 0, 0.2, "Touchdown: ankles level over (s, 0 = off)") -- A-239
 add("Animation", "Anim.ToeClearLift", 0.05, 0, 2, "Touchdown: grounded flag height (studs)") -- R-233

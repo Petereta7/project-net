@@ -1428,7 +1428,7 @@ return function(test)
 			"flight frames flatten before the clamp"
 		)
 		expect.truthy(
-			string.find(src, "local tLand = airLeft(st)", 1, true) ~= nil,
+			string.find(src, "local tLand = PoseMath.airBudget(airLeft(st),", 1, true) ~= nil,
 			"the spike fit shares airLeft"
 		)
 	end)

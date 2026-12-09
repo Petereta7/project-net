@@ -271,6 +271,8 @@ type CharState = {
 	takeoffFlat: number?, -- T-253 part B: another character's flat speed at its take-off edge (nil = our own jump)
 	lastBlockPressAt: number?, -- R-061: source:now() of the last BlockPress started on this character
 	lastSpikeAt: number?, -- R-062: source:now() of the last Spike / Feint one-shot started on this character
+	-- T-268 B3: a touchdown landing one-shot held until the airborne swing (`swing`) reaches its unfold key
+	landWait: { swing: OneShot, edge: string, spiked: boolean, vy: number, untilAt: number }?,
 	airVy: number, -- T-181 part 2: the root's vertical speed on the last airborne frame (the landing's impact)
 	readyConn: RBXScriptConnection?, -- R-116: the live state's NetAvatarReady hook, disconnected when the state is dropped
 	reachW: number, -- T-161: the arm-reach weight last applied (ArmReach.stepWeight)
@@ -776,7 +778,9 @@ local function fitToAir(
 	if not contactT or not unfoldT or unfoldT <= contactT then
 		return
 	end
-	local tLand = airLeft(st)
+	-- T-268 B3: a hit-stop already armed (a remote touch's hold, known at the start) is spent standing at the contact
+	-- key, so the post-contact keys fit in the air left less the hold
+	local tLand = PoseMath.airBudget(airLeft(st), if shot.stop then shot.stop.len else nil)
 	local toDef = def.Duration / math.max(Tune.get(`Anim.OneShots.{shot.name}.Duration`), 1e-3)
 	local keys, dial = PoseMath.fitKeysToAir(
 		def.Keys,
@@ -881,6 +885,13 @@ local function startOneShot(
 	-- of the shot, so its @from and foot pin come from the layer-free pose (the pin off the shifted ankles sank the hips)
 	local from = ReceiveContact.shotFrom(st.output, st.baseOutput, rcLayersLive(st))
 	local shot: OneShot = { name = name, def = def, start = st.source:now() - (offset or 0), from = from }
+	shot.pre = pre
+	if not ownSpike and not pre then
+		-- T-162 / T-188 part C: a receive / set held from the floor isn't cut by "touchdown" (the T-162 shots keep the rule)
+		-- T-268 B3: armed before the air fit, which budgets its hold
+		local ground = frames ~= nil and not HitStop.holdsOn(name) and not st.source:airborne()
+		shot.stop = newStop(shot, nil, frames, ground)
+	end
 	if def.FitToAir and st.source:airborne() then
 		fitToAir(st, shot, def.FitToAir)
 	end
@@ -899,12 +910,6 @@ local function startOneShot(
 			st.shin,
 			Tune.get("Anim.FootPin.MaxDrop") -- T-268 B1
 		)
-	end
-	shot.pre = pre
-	if not ownSpike and not pre then
-		-- T-162 / T-188 part C: a receive / set held from the floor isn't cut by "touchdown" (the T-162 shots keep the rule)
-		local ground = frames ~= nil and not HitStop.holdsOn(name) and not st.source:airborne()
-		shot.stop = newStop(shot, nil, frames, ground)
 	end
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastShot", name) -- R-029 timing readout only
@@ -2451,6 +2456,36 @@ local function holdJoints(st: CharState)
 	end
 end
 
+-- T-268 B3: live s until the body's airborne swing (a FitToAir one-shot: the spike) reaches its unfold key; 0 with no such
+-- swing or once past it. The clock is sampleOneShot's (HitStop.warp x the clock rate, over the fitted keys).
+local function unfoldLeft(st: CharState, now: number): number
+	local shot = st.oneShot
+	local fit = shot and shot.def.FitToAir
+	if not shot or not fit then
+		return 0
+	end
+	local k = clockRate(shot)
+	local clock = HitStop.warp(now - shot.start, shot.stop, k) * k
+	return PoseMath.keyLeft(shot.keys or shot.def.Keys, fit.Unfold, clock, k)
+end
+
+-- The touchdown's landing one-shot (T-184 part A: SpikeLanding after a spike in this jump), sized by the impact (T-181
+-- part 2: `vy` = the last airborne vertical speed). T-268 B3: also called when a waiting landing comes due.
+local function startLanding(st: CharState, edgeShot: string, spiked: boolean, vy: number)
+	local shotName = PoseMath.landingShotFor(edgeShot, spiked) :: string
+	startOneShot(st, shotName)
+	local shot = st.oneShot
+	local pose = POSES[edgeShot]
+	if shot and shot.name == shotName and pose then
+		-- T-181 part 2: Landing / BlockLanding sized by the impact (a spike in this jump lands deeper)
+		local s = PoseMath.landScale(vy, spiked, landScaleParams())
+		shot.scaledKeys = { [edgeShot] = PoseMath.landingKey(pose, s, st.thigh, st.shin) }
+		if isStudio then
+			st.character:SetAttribute("NetAnimLandScale", s) -- T-181 Studio landing strip readout only
+		end
+	end
+end
+
 -- T-162: this frame's hit-stop decision for the shot and the additive shot (both stepped: each records its own write /
 -- cut). True = keep last frame's joints; R-227: the second value = an AtTouch shot is the one holding (its release eases).
 local function hitStopHolds(st: CharState, now: number, airborne: boolean): (boolean, boolean)
@@ -2507,16 +2542,31 @@ local function stepCharacter(
 		-- T-184 part A: a plain Landing after a jump that spiked plays the slow-sink SpikeLanding (the human's pick
 		-- `spike-landing`); its keys name the same "Landing" pose, so the LandScale key below goes in as scaledKeys.Landing.
 		local spiked = st.lastSpikeAt ~= nil and st.lastSpikeAt >= st.edge.airSince
-		local shotName = PoseMath.landingShotFor(edgeShot, spiked) :: string
-		startOneShot(st, shotName)
-		local shot = st.oneShot
-		local pose = POSES[edgeShot]
-		if shot and shot.name == shotName and pose then
-			-- T-181 part 2: Landing / BlockLanding sized by the impact (a spike in this jump lands deeper)
-			local s = PoseMath.landScale(st.airVy, spiked, landScaleParams())
-			shot.scaledKeys = { [edgeShot] = PoseMath.landingKey(pose, s, st.thigh, st.shin) }
-			if isStudio then
-				st.character:SetAttribute("NetAnimLandScale", s) -- T-181 Studio landing strip readout only
+		-- T-268 B3: a swing still short of its unfold key (a late remote swing, a touchdown sooner than predicted) plays on
+		-- to it first; the landing starts then (<= Anim.SpikeLandWaitMax)
+		local wait = PoseMath.landingWait(unfoldLeft(st, now), Tune.get("Anim.SpikeLandWaitMax"))
+		if wait > 0 then
+			st.landWait = {
+				swing = st.oneShot :: OneShot,
+				edge = edgeShot,
+				spiked = spiked,
+				vy = st.airVy,
+				untilAt = now + wait,
+			}
+		else
+			st.landWait = nil
+			startLanding(st, edgeShot, spiked, st.airVy)
+		end
+	else
+		local lw = st.landWait
+		if lw then
+			local swing = st.oneShot
+			local verdict = PoseMath.landWaitStep(now, lw.untilAt, airborne, swing == lw.swing, swing == nil)
+			if verdict ~= "wait" then
+				st.landWait = nil
+			end
+			if verdict == "land" then
+				startLanding(st, lw.edge, lw.spiked, lw.vy)
 			end
 		end
 	end
@@ -2600,6 +2650,7 @@ local function stepCharacter(
 		end
 		if name == "Dive" then
 			st.oneShot = nil -- the dive owns the body
+			st.landWait = nil -- T-268 B3: and no waiting landing starts over it
 		end
 		if name ~= "JumpCharge" then
 			st.approachEase = nil -- T-211 part A: the catch-up belongs to the approach charge only
@@ -3437,6 +3488,7 @@ local CHECKPOINT_FIELDS = {
 	"stopEase", -- R-227: a boolean, copied by value
 	"approachEase", -- T-211 part A: a boolean
 	"lastSpikeAt",
+	"landWait", -- T-268 B3: swing aliases oneShot (one memo per capture keeps it the same table)
 	"reachW",
 	"reachMode",
 	"reachBall",
