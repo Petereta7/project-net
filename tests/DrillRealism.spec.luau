@@ -84,7 +84,7 @@ end
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. Live twin: the `(slowed run-up)` row (T-253 B report slice 3).
 	test = require("./RunPreSlow")(test, {
 		"realism mechanics at a small size: same classifier both ways, verdict table, cache key",
 	})
@@ -482,13 +482,14 @@ return function(test)
 		end
 	)
 
-	test("realism mechanics at a small size: same classifier both ways, verdict table, cache key", function()
+	-- T-253 B report slice 3: the row is a function of its drill size (runs per guarded drill, drill seed 9)
+	local function mechanicsRow(perDrill: number)
 		-- drill side: a forced run's own events classify the same through Drills.situations
 		local drillRuns: { [string]: { DrillRealism.Run } } = {}
 		local checked = 0
 		for _, name in Drills.GUARDED do
 			drillRuns[name] = {}
-			for index = 1, 14 do
+			for index = 1, perDrill do
 				local r = Drills.run(Drills.build(name, 9, index))
 				table.insert(
 					drillRuns[name],
@@ -541,5 +542,20 @@ return function(test)
 			"same tree, listed"
 		)
 		expect.truthy(DrillRealism.gate(Drills.GUARDED, Drills.GUARDED, cache, "fp2") ~= nil, "another tree")
+	end
+	test("realism mechanics at a small size: same classifier both ways, verdict table, cache key", function()
+		mechanicsRow(14)
 	end, { slow = true })
+	-- T-253 B report slice 3, live twin on the slowed run-up (Bot.ChargeSlowRun 1, hash 825e222e): fewer drill runs are
+	-- forced (Result.forced false: the class target is out of the slowed hitter's reach, its own aim is used), so 14
+	-- runs per drill no longer reach the 30 cross-checked runs: seed 9 gives 25 of 42 (scan of drill seeds 1-16 at 14
+	-- per drill: 25-29 forced, every forced run classifies the same both ways). 20 per drill: 37 of 60 (void 3).
+	-- Mutant (by hand, STATUS-B slice 3): Drills.situations with the outcome flipped fails "outcome both ways".
+	test(
+		"realism mechanics at a small size: same classifier both ways, verdict table, cache key (slowed run-up)",
+		function()
+			mechanicsRow(20)
+		end,
+		{ slow = true }
+	)
 end

@@ -151,7 +151,7 @@ end
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. Live twins: the `(slowed run-up)` rows (T-253 B report slice 3).
 	test = require("./RunPreSlow")(test, {
 		"R-070 contrast (T-129 / A-127): the same scene with the sticky intercept off drops the ball (else the row above is empty)",
 		"R-070 contrast: seed 8512 with the sticky intercept off drops the ball (else the row above is empty) (live box)",
@@ -694,6 +694,37 @@ return function(test)
 	)
 	test(`{R074_ROW} (live box)`, function()
 		r074Row(8541)
+	end, { slow = true })
+
+	-- T-253 B report slice 3: the R-070 / R-074 rows on the slowed run-up (Bot.ChargeSlowRun 1, hash 825e222e; the rows
+	-- above keep their RunPreSlow pins: with it lifted 8556 / 8522 / 8512 have no `dropped` miss, 8522 / 8512 replay
+	-- another rally and 8541 has no backup). Both finders re-run Dec 8, unpinned:
+	-- * R-070 (recordR070's tune, sticky off, 7 rallies), seeds 8500-8999: 4 `dropped` misses, 8585 (bot 102, spike 1601
+	--   by 3, ball down 1620), 8707 (bot 6, spike 1328 by 102), 8734 (bot 3, spike 2388 by 103), 8774 (bot 101, spike
+	--   435 by 5); all four pass sticky on (the same spike, pre-dive at spike + 1 / 3 / 5 / 10 frames, 0 drops). The twins
+	--   take 8585, 5 frames after the spike. Mutant (by hand, STATUS-B slice 3): the sticky intercept off through the
+	--   recording and the replay fails the regression twin (at the spike check: without it the rally already differs
+	--   before frame 1601).
+	-- * R-074 (ownersMiss, 20 rallies), seeds 8500-8559: 27 have backups, none refused, no invariant fail; every one is a
+	--   receive backup (0 set backups on all 60; the old run-up too: 18 seeds, all receive). The twin takes 8515 (3
+	--   receive backups, 3 saves). Mutant (by hand, STATUS-B slice 3): BotBrain.backupWorth always false fails "backups
+	--   assigned".
+	test(
+		"R-070 regression: bot 102's covering pre-dive survives the spike's replan (seed 8585 frame 1606) (slowed run-up)",
+		function()
+			r070Regression(8585, 1606, 3, 102)
+		end,
+		{ slow = true }
+	)
+	test(
+		"R-070 contrast: seed 8585 with the sticky intercept off drops the ball (else the row above is empty) (slowed run-up)",
+		function()
+			r070Contrast(8585)
+		end,
+		{ slow = true }
+	)
+	test(`{R074_ROW} (slowed run-up)`, function()
+		r074Row(8515)
 	end, { slow = true })
 
 	test(

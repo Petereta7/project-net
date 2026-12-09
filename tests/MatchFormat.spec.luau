@@ -81,7 +81,7 @@ end
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. Live twin: the `(slowed run-up)` row (T-253 B report slice 3).
 	test = require("./RunPreSlow")(test, {
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical",
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live ball)",
@@ -248,6 +248,17 @@ return function(test)
 	-- swap that doesn't move the bots).
 	test(
 		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (live box)",
+		twoVTwoRow(4),
+		{ slow = true }
+	)
+
+	-- T-253 B report slice 3: on today's slowed run-up (Bot.ChargeSlowRun 1, hash 825e222e) the (live box) row's seed 4
+	-- ends 1-2 with no pin at all, but that row keeps its ReadPre254 / JumpPre253 pins, and with only RunPreSlow lifted
+	-- the two pinned rows (seeds 4 / 3) end in two sets. Scan seeds 1-24 (30 fps, 2v2, whole match, unpinned): a
+	-- deciding set on 2, 3, 4, 6, 8, 10, 13, 15, 17, 19, 22, 23, 24 (13 of 24), 0 invariants. The twin plays seed 4
+	-- (1-2). Its mutant is this spec's mutation row (the swap that doesn't move the bots), unpinned and still caught.
+	test(
+		"a 2v2 match (seed 4, 30 fps; T-129: seed 2 ends 2-0 with the 21-stud dive): 2-1, sets to 25 / 25 / 15 win by 2, two swaps, replay identical (slowed run-up)",
 		twoVTwoRow(4),
 		{ slow = true }
 	)

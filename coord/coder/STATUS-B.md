@@ -4350,3 +4350,32 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   covered by slice 5's own row.
 - **Rule 2 / rule 5:** tests only. Studio: nothing owed.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (320 s; affected 30 of 340 specs: 354 passed + 3675 cached + 4 pending = 4033). WARN: TASKS header 43.0 KB (Architect).
+
+### T-253 part B report, slice 3: live twins on the slowed run-up for MatchFormat / MatchLog / DrillRealism; hash 825e222e unchanged (Coder B)
+- **Tests + report only** (no src change; hash 825e222e not moved). Scope: every RunPreSlow pin of MatchFormat (2), MatchLog (6)
+  and DrillRealism (1). With this slice every RunPreSlow pin has a live twin or a "no live scene" line. Left for the next
+  report slice: the JumpPre253 / ReadPre254 pins.
+- **Probe:** all 9 pinned rows fail with the RunPreSlow pin lifted (other pins kept), so each needed a live scene.
+- **MatchFormat (1 twin for 2 rows).** With only RunPreSlow lifted, seeds 4 / 3 end in two sets. Scan seeds 1-24 (30 fps, 2v2, whole
+  match, unpinned): a deciding set on 2, 3, 4, 6, 8, 10, 13, 15, 17, 19, 22, 23, 24 (13 of 24), 0 invariants. Twin
+  `... (slowed run-up)` plays seed 4 (1-2). Mutant: the spec's mutation row (the swap that doesn't move the bots), unpinned, still caught.
+- **MatchLog R-070 (2 twins for 5 rows).** Finder (recordR070's tune, sticky off, 7 rallies) re-run unpinned on seeds 8500-8999:
+  4 `dropped` misses: 8585 (bot 102, spike 1601 by 3, ball down 1620), 8707 (bot 6, spike 1328 by 102), 8734 (bot 3, spike 2388
+  by 103), 8774 (bot 101, spike 435 by 5). All four pass sticky on (same spike, bot's pre-dive kept at spike + 1 / 3 / 5 / 10, 0 drops).
+  Twins on 8585, frame 1606 (regression) and the contrast. Mutant (by hand): the sticky intercept off through the recording and the replay
+  fails the regression twin. It fails at the spike check ("expected Spike, got Receive"), because without the sticky intercept the rally
+  already differs before frame 1601. The contrast twin is that recording's `dropped` miss.
+- **MatchLog R-074 (1 twin).** ownersMiss, 20 rallies, seeds 8500-8559 unpinned: 27 of 60 have backups, 0 refused, 0 invariant fails.
+  Twin on 8515 (3 receive backups, 3 saves). Mutant (by hand): `BotBrain.backupWorth` always false fails "backups assigned".
+  **For the Architect:** every backup is a **receive** backup: 0 set backups on all 60 seeds. The old run-up (ChargeSlowRun 0) has the
+  same: 18 of 60 seeds, all receive. So the slowed run-up didn't cause it. T-244 slice 3's 8541 had 2 set backups on bfbf7249, so
+  something between bfbf7249 and 825e222e (the T-253 slices) removed set backups on these seeds. Not a code change here; flagging it
+  in case it should be checked.
+- **DrillRealism (1 twin).** The row fails only its size bar: 25 cross-checked runs of 42 (bar 30). On the slowed run-up fewer drill
+  runs are forced (`Result.forced` false: the class target is out of the hitter's reach, its own aim is used). Scan of drill seeds
+  1-16 at 14 per drill: 25-29 forced, 0 classify differently. The row body is now `mechanicsRow(perDrill)`. The twin
+  `... (slowed run-up)` runs seed 9 at 20 per drill: 37 of 60 checked (void 3). The match side and cache key pass as before. Mutant
+  (by hand): `Drills.situations` with the outcome flipped fails "pinLine #1 outcome both ways".
+- **Comments:** the three specs' RunPreSlow notes now name their `(slowed run-up)` twins. The pinned rows stay as they are.
+- **Rule 2 / rule 5:** tests only. Studio: nothing owed.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (672 s; affected 25 of 340 specs: 582 passed + 3452 cached + 1 unaffected + 4 pending = 4039). WARN: TASKS header 43.8 KB (Architect).
