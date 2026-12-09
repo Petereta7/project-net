@@ -1325,6 +1325,24 @@ function BallRenderer:Predict(traj: Trajectory, clientTime: number, kind: Types.
 	)
 end
 
+-- R-246: the Stillpoint hitter's pick, predicted at the click: `traj` is the coverage map's path for the cell (the
+-- server's StillpointSpike builder, from the held contact at the freeze instant `gameT`), `clickReal` the pick's
+-- clientTime (the spike broadcast echoes it as requestTime). Drawn like a touch prediction: the freeze hold sees its end
+-- path (t0 = the held instant) and lets go at the predicted unfreeze. Call before GameClock.predictUnfreeze.
+function BallRenderer:PredictPick(traj: Trajectory, clickReal: number, gameT: number)
+	BallRenderer:Predict(traj, clickReal, "Spike", gameT)
+end
+
+-- R-246: the predicted pick was rejected / not answered (after GameClock.cancelUnfreezePrediction showed the freeze
+-- again): drop the prediction and hold the ball at the frozen contact `contact` from this frame on.
+function BallRenderer:CancelPickPrediction(contact: Vector3, reason: string)
+	cancelPrediction(reason)
+	if GameClock.isFrozen() and startHold() then
+		freezeHold = FreezePredict.hold(contact)
+		heldLastFrame = nil
+	end
+end
+
 -- R-168: our serve hit (`clientTime`, the request time) is a foot fault: draw the server's fault drop `traj` (the toss
 -- dropping from rest where it is, TouchMath.servePrediction) at once, kind "Toss" with no toucher like the server's
 -- broadcast (so it is not "our toss" for another floater press), and no contact feedback (the server touches nothing).

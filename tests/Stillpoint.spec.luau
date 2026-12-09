@@ -285,7 +285,7 @@ return function(test)
 		)
 		has(power, "PlayerStateService:GetZoneMultipliers(player, t)", "StillpointPower Zone at t")
 		local pick = body(touch, "function TouchService:StillpointSpike(")
-		expect.truthy(string.find(pick, "%spressT: number%s") ~= nil, "StillpointSpike takes pressT")
+		expect.truthy(string.find(pick, "%spressT: number[,%s]") ~= nil, "StillpointSpike takes pressT")
 		has(
 			pick,
 			"PlayerStateService:SpendForTouch(player, Config.Stamina.SpikeCost, pressT)",
@@ -298,7 +298,7 @@ return function(test)
 		)
 		has(tech, "pressT = pressT,", "FreezeState keeps pressT")
 		expect.truthy(
-			string.find(tech, "state%.power,%s+state%.pressT%s*%)") ~= nil,
+			string.find(tech, "state%.power,%s+state%.pressT,%s+requestTime%s*%)") ~= nil,
 			"pick passes state.pressT"
 		)
 	end)

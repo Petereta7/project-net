@@ -3711,3 +3711,94 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   skipped (lane C).
 - **Pick:** lane C order: R-247 (done) → A-279. Next: T-270 s3.
 - **Also in this commit:** last iteration's STATUS fix (my R-247 entry's "NEW N8" → N9, since A's 2dfd5577 used N8).
+
+### R-246 — FIXED (Coder C)
+- **What (one commit, client + server, per the review):** the hitter's own Stillpoint pick is predicted at the click, and the server
+  ends the freeze at the click.
+  1. **Stamp (K3 left it out):** `Net.StillpointPick` carries `clientTime` = `GameClock.realNow()` at the click
+     (`Types.StillpointPickPayload.clientTime?`). Server: pure `StillpointMath.pickStamp(raw, freezeStart, realNow, MaxRewind)`:
+     nil for missing / non-number / NaN / ±inf (today's unfreeze at receipt); otherwise clamped to
+     `[max(freeze start, realNow − MaxRewind), realNow]`. The freeze start comes from the new server `GameClock.frozenSince()`.
+  2. **Server ends the freeze at the click:**
+     - `GameClock.unfreeze(atReal?)` → new pure `FreezeClock.finishAt(c, atReal, now)`: a future time → now, before the start →
+       the start, past untilT → untilT (finish's clamp), nil / non-finite → now. It returns (duration, endReal).
+     - `TechniqueService.endFreeze(reason, target, stamp, requestTime)`: only a stamped pick passes its stamp. Timeout / left /
+       practice keep `unfreeze()` (= now).
+     - `Net.Freeze { active = false }` carries `endReal`. The log adds `(at the click, x.xxx s before receipt)`.
+  3. **The spike names the pick:** `TouchService:StillpointSpike(…, requestTime?)` passes it to `SetTrajectory` and to
+     `resolveBlock` (a blocked pick spike echoes it too). Bots and unstamped picks: nil, as today.
+  4. **Client clock:** `FreezeMirror.releaseAt` with:
+     - `canPredictRelease` (the server's freeze is shown, nothing predicted, before its until);
+     - `predictRelease(m, atReal, real, clock)` (clamped into `[start, min(real, untilT)]`; `now` = `real − total − (releaseAt −
+       start)`; `held` / `isFrozen` / `untilReal` see it; the localNow stall is released, no step);
+     - `cancelRelease` (held again at the same instant).
+     
+     `apply` keeps `releaseAt` only while the same running start is re-sent. Any other attribute (the server finished it, at the
+     click or its timeout, or a new freeze) clears it with no Changed. `GameClock.canPredictUnfreeze / predictUnfreeze (Changed
+     false) / cancelUnfreezePrediction (Changed true) / isReleasePredicted`.
+  5. **Client ball + map (`StillpointController`):** on a sent pick, path = `TouchMath.buildSpikeTo(contactPos, cell, power,
+     side, payload.gameT)` (the server's builder; the map's cell path with t0 at the held instant).
+     - `BallRenderer:PredictPick(path, clickReal, gameT)` is a `Predict` (kind Spike, clientTime = the stamp, startAt = the
+       instant), so the freeze hold sees its end path. Then `GameClock.predictUnfreeze(clickReal)`, and the hold lets go on that
+       Changed(false) (StillpointFx Leave burst, blend ≈ 0).
+     - The map, ring and camera are suspended (hidden, camera back), not destroyed. The controller's Changed(false) handler skips
+       `finish` while `isReleasePredicted`.
+  6. **Exits (class D):**
+     - **Accepted:** the spike's echo (`requestTime` match) supersedes the prediction, and Net.Freeze inactive removes the map.
+     - **Rejected / no answer within `Ball.PredictionTimeout`:** `dropPrediction` = `cancelUnfreezePrediction` +
+       `BallRenderer:CancelPickPrediction(contact)` (cancel + hold at the contact while frozen), the map shown again, today's red
+       cell and re-click. Log: `[NET] Pick prediction dropped (<reason>)`.
+     - **The server ended the freeze first:** cancel returns false and its end path draws the ball.
+     - **Timeout / left / practice unfreeze while predicted:** the attribute clears the release, the drop path wins (`t0 ==
+       startAt`, not kept) and the log is `[NET] Pick prediction lost to the <reason>`.
+     - **A second click while predicted:** ignored.
+  7. **Item 5 (deadline at the click):** `pickReason` late = `realNow ≥ untilT + grace` (K3) **or** `stamp ≥ untilT`. The client's
+     `onClick` refuses once `StillpointMath.clickTooLate(realNow, untilT)`: nothing is sent, the cell flashes red with "too late",
+     `[NET] Pick too late (countdown over)`.
+- **Rows:**
+  - **New `tests/StillpointPickPredict.spec.luau` (10):**
+    - finishAt clamps (8 cases + no freeze);
+    - pickStamp junk / clamps;
+    - **accepted** at 30 / 60 / 144 × click −3…+3 frames around untilT × uplink 0.05 / 0.1 / 0.2: o ≥ 0 not sent; o < 0
+      predicted, game time = the instant at the click and dt one frame later, localNow no step, the attribute silent, clock step
+      0, **correction < 1e-6** (the ball client vs server at the attribute's arrival);
+    - ε rows: the server ends 0.004 / 0.02 later → step −ε;
+    - **rejected** at 30 / 60 / 144 × uplink 0 / 0.1 / 0.2 × −3…−1: frozen again at the instant. When the reject reaches us at /
+      after holdUntil, the clock is the timeout's instead (30 fps, 0.1, −3 lands exactly on holdUntil: found by the row);
+    - **timeout over a predicted release:** the server's clock, no Changed;
+    - mirror guards (only-predicted freeze, past untilT, twice, re-sent attribute keeps it, a new freeze clears it, NaN → now,
+      cancel with nothing);
+    - item 5 pickReason table;
+    - **path:** every map cell at power 1 / 1.15: `buildSpikeTo(…, gameT)` p0 / v0 = the map's to 1e-9, t0 = the instant,
+      pickTarget(cell) = the cell;
+    - **wiring pins** (TechniqueService stamp / unfreeze / endFreeze / endReal, TouchService SetTrajectory + resolveBlock
+      requestTime + the builder, GameClock delegations, the controller's builder / payload / clickTooLate / PredictPick before
+      predictUnfreeze / drop on reject + timeout / Changed guard / the lost log).
+  - **`InputWindows.spec` "R-246 item 5 window" (K3's table extended with the stamp):** click −3…+3 frames around untilT ×
+    uplink 0 / 0.1 / 0.2 / 0.3 × a delay estimate = the uplink or 0.1 above it × 30 / 60 / 144.
+    - The client sends only o < 0, and every pre-deadline click is picked.
+    - A post-deadline click sent anyway is refused.
+    - A forged early stamp is never accepted where the unstamped pick isn't.
+    - The in-row arrival-only mutant picks ≥ 12 quick post-deadline rows.
+    - Note: with the estimate equal to the uplink, arrival-late and click-late are the same test; they differ only when this
+      click is quicker than the estimate.
+- **Mutants** (`.cache/r246-mut.py`, all 5 killed, source restored):
+  - finishAt ignores the click (unfreeze at receipt) → the finishAt, accepted (correction) and ε rows;
+  - cancelRelease leaves releaseAt (the reject doesn't restore the freeze) → the reject row;
+  - pickReason late on arrival only → the item 5 window;
+  - no requestTime on the spike's SetTrajectory → the pin;
+  - TechniqueService `GameClock.unfreeze()` → the pin.
+- **Not changed:** the hitter's own held body still waits for the server's root release (one round trip). The review asks only
+  for the ball and the clock. On the predicted release, the other GameClock.Changed listeners (FreezeController grade,
+  InputController's held-input flush, StillpointFx release ripple, ActionController's hitter reset) run at the click instead of a
+  round trip later. On a reject they see Changed(true) again.
+- **Owed (lane A, item 0, class G):** Stillpoint as hitter at IncomingReplicationLag 0 / 0.1 / 0.2:
+  - the drawn ball leaves the contact within 1 frame of the click;
+  - the `Freeze released` blend ≤ 3 studs (was 5.3 / 21.6 / 27.5), `Reconcile Spike: correction` ≈ 0;
+  - one rejected pick (a stale map cell): the ball is back at the hold within 1 frame of `Pick prediction dropped`, the clock
+    frozen, the map back, re-click works;
+  - a click after the ring reads 0.0: `Pick too late`, nothing sent.
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (1825 s; full: 352 of 352 specs, 269 reached; 0 failed). Default
+  hash **80b02373 unchanged (measured**, `default_hash --record` at 29fe55a9 + this tree; `tools/default_hash.txt` only re-stamps
+  the inputs). Studio: skipped (lane C).
+- **Pick:** lane C order: A-279 (done) → R-246 (major). Next: A-281 (the ink from `N13.luau` §7), then R-250.

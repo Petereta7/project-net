@@ -49,6 +49,10 @@
 -- Valid -> unfreeze ("pick"), then TouchService:StillpointSpike: the ball leaves the contact at the freeze instant as a
 -- full-power Spike by the hitter to the target. R-041: every pick that isn't dropped by the rate limit / a non-table
 -- payload is answered on Net.TechniqueResult { kind = "pick", result = "picked" | reason }, so the client can re-pick.
+-- R-246: a pick's `clientTime` (StillpointMath.pickStamp: finite, clamped to [max(freeze start, now - MaxRewind), now])
+-- ends the freeze at the click (GameClock.unfreeze(stamp), Net.Freeze endReal), judges "late" on the click too
+-- (stamp >= untilT), and is echoed as the spike's requestTime so the hitter's predicted spike is its answer. Bots and
+-- unstamped picks: the freeze ends at receipt, as before.
 --
 -- T-082 bots: the hitter is an Actor (server/Actor.luau), so a BotService bot's Stillpoint goes through these same
 -- handlers (BotService:SetTechniqueHooks; its request and pick arrive through the R-044 virtual-latency queue). Bots
@@ -417,7 +421,10 @@ local function releaseRoots(held: { HeldRoot })
 	end
 end
 
-local function endFreeze(reason: string, target: Vector3?)
+-- R-246: a stamped pick (`stamp` = its clamped click time, `requestTime` = its raw clientTime) ends the freeze at the
+-- click: game time resumes from there, so at receipt the spike is already as far along as the hitter's client drew it,
+-- and the spike broadcast echoes requestTime (the hitter's prediction answer). Unstamped / other exits: now.
+local function endFreeze(reason: string, target: Vector3?, stamp: number?, requestTime: number?)
 	local state = freeze
 	if not state then
 		return
@@ -427,7 +434,8 @@ local function endFreeze(reason: string, target: Vector3?)
 		c:Disconnect()
 	end
 	checkBotsHeld(state.bots) -- before game time moves again
-	local duration = GameClock.unfreeze() or 0
+	local frozenFor, endReal = GameClock.unfreeze(if reason == "pick" then stamp else nil)
+	local duration = frozenFor or 0
 	releaseRoots(state.held)
 	local picked = false
 	local live = BallService:GetLiveTrajectory()
@@ -441,7 +449,8 @@ local function endFreeze(reason: string, target: Vector3?)
 			target,
 			state.side,
 			state.power,
-			state.pressT
+			state.pressT,
+			requestTime
 		) ~= nil
 		BotService:MarkStillpointPick(false)
 	end
@@ -468,7 +477,19 @@ local function endFreeze(reason: string, target: Vector3?)
 	if exit.spikeLost then
 		BallService:SetSpikeLost(Actors.userId(state.hitter))
 	end
-	print(string.format("[NET] Stillpoint unfreeze (%s) after %.3f s", reason, duration))
+	print(
+		string.format(
+			"[NET] Stillpoint unfreeze (%s) after %.3f s%s",
+			reason,
+			duration,
+			if stamp and reason == "pick"
+				then string.format(
+					" (at the click, %.3f s before receipt)",
+					GameClock.realNow() - (endReal or 0)
+				)
+				else ""
+		)
+	)
 	RecorderService:Emit("unfreeze", { bot = Actors.userId(state.hitter), event = reason, picked = picked })
 	local payload: Types.FreezePayload = {
 		active = false,
@@ -477,6 +498,7 @@ local function endFreeze(reason: string, target: Vector3?)
 		untilT = state.untilT,
 		reason = reason,
 		duration = duration,
+		endReal = endReal,
 	}
 	freezeRemote:FireAllClients(payload)
 	ReplayService:Freeze(payload)
@@ -717,12 +739,17 @@ local function onPick(player: Actor, payload: unknown): string
 	-- R-042 Fix 3: spike to the centre of the cell the point falls in (the coloured cell), not the raw point.
 	local snapped, targetReason =
 		StillpointMath.pickTarget(target, side, Tune.get("Techniques.Stillpoint.CellSize"))
+	-- R-246: the click's time, validated (finite) and clamped to [max(freeze start, now - MaxRewind), now]; nil = unstamped
+	local rawTime = (payload :: { [any]: unknown }).clientTime
+	local since = if state then GameClock.frozenSince() else nil
+	local stamp = if since then StillpointMath.pickStamp(rawTime, since, real, Config.Net.MaxRewind) else nil
 	local facts: StillpointMath.PickFacts = {
 		frozen = state ~= nil,
 		isHitter = state ~= nil and state.hitter == player,
 		realNow = real,
 		untilT = if state then state.untilT else 0,
 		grace = if state then state.grace else 0, -- T-268 K3
+		stamp = stamp, -- R-246 item 5
 		targetReason = targetReason,
 		hasPath = false,
 	}
@@ -738,7 +765,7 @@ local function onPick(player: Actor, payload: unknown): string
 	print(string.format("[NET] Stillpoint pick by %s at (%.2f, %.2f)", Actors.name(player), t.X, t.Z))
 	answerPick(player, "picked")
 	ReplayService:Pick(player, t)
-	endFreeze("pick", t)
+	endFreeze("pick", t, stamp, if stamp then rawTime :: number else nil)
 	return "picked"
 end
 

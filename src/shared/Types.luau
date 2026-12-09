@@ -264,12 +264,16 @@ export type FreezePayload = {
 	hitterRoot: CFrame?, -- R-038 slice 3: where the server holds the human hitter (his root at pressT); nil = a bot hitter
 	reason: string?,
 	duration: number?,
+	endReal: number?, -- R-246: the real time the freeze ended at (a stamped pick: its clamped click time)
 }
 
 -- Client -> server (T-068): the frozen hitter's Stillpoint pick, a floor point in the opponent's court (the client sends
 -- the clicked cell's centre). Untrusted: the server checks sender, time, a finite in-court target and a legal path.
 export type StillpointPickPayload = {
 	target: Vector3,
+	-- R-246: GameClock.realNow() at the click (untrusted: StillpointMath.pickStamp; missing -> unfreeze at receipt). The
+	-- pick's spike broadcast echoes it as requestTime (the hitter's prediction answer).
+	clientTime: number?,
 }
 
 -- Client -> server (T-068 / T-082): the practice opponents on side B, PracticeMath.Opponents ("Off" | "Dummies" | "Bots1" |

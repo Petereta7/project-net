@@ -129,9 +129,9 @@ local ALLOW: { Allow } = {
 	{
 		file = "client/Controllers/StillpointController.luau",
 		call = "os.clock(",
-		max = 8,
+		max = 9,
 		reason = "during the freeze (real time by design): the pick resend / interval gate, the rejected-cell flash, "
-			.. "and the map build's per-frame ms budget",
+			.. "the map build's per-frame ms budget, and R-246's predicted-pick timeout (against pick.sentAt, os.clock)",
 	},
 	{
 		file = "server/Services/BotService.luau",

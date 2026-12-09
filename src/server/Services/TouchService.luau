@@ -1671,7 +1671,8 @@ function TouchService:StillpointSpike(
 	target: Vector3,
 	side: number,
 	power: number,
-	pressT: number
+	pressT: number,
+	requestTime: number? -- R-246: the pick's clientTime, echoed so the hitter's predicted spike is answered
 ): (Trajectory.Trajectory?, string?)
 	local newTraj, why = TouchMath.buildSpikeTo(contact, target, power, side, t)
 	if not newTraj then
@@ -1699,8 +1700,8 @@ function TouchService:StillpointSpike(
 	)
 	-- T-089: the pick starts at the freeze instant; game time stood still, so [t, now] is only the time since the
 	-- unfreeze (nothing in the frozen interval counts). Later entries stay client-requested.
-	if not resolveBlock(player, "Spike", newTraj, t, CFrame.new(Vector3.new(side, 0, 0))) then
-		BallService:SetTrajectory(newTraj, "Spike", Actors.userId(player))
+	if not resolveBlock(player, "Spike", newTraj, t, CFrame.new(Vector3.new(side, 0, 0)), requestTime) then
+		BallService:SetTrajectory(newTraj, "Spike", Actors.userId(player), requestTime)
 	end
 	return newTraj, nil
 end

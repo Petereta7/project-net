@@ -325,6 +325,85 @@ return function(test)
 		end
 	)
 
+	-- R-246 item 5: the deadline at the click. The hitter clicks -3 … +3 frames around untilT; the client sends only a click
+	-- before untilT (StillpointMath.clickTooLate) with its stamp; the server clamps the stamp (pickStamp) and judges late on
+	-- it or on arrival (K3's bound). Every click before untilT -> picked; every click at / after -> late on the client
+	-- (not sent) and late on the server too when sent anyway (a forged client); a forged early stamp gains nothing past
+	-- K3's grace. The delay estimate is this click's uplink or 0.1 above it (a jittery link: this click was quick); in-row
+	-- mutant: late on arrival only -> the quick post-untilT honest-stamp rows are picked.
+	test(
+		"R-246 item 5 window: click -3..+3 frames around untilT x uplink x 30/60/144, stamped deadline",
+		function()
+			local R = 0.25 -- Config.Net.MaxRewind
+			local start = 0
+			local mutantPicks = 0
+			for _, fps in Windows.RATES do
+				local dt = 1 / fps
+				local T = math.round(30 * fps / 60)
+				local untilT = T * dt
+				for _, uplink in { 0, 0.1, 0.2, 0.3 } do
+					for _, extra in { 0, 0.1 } do
+						local grace = StillpointMath.pickGrace(uplink, uplink + extra, R)
+						for _, o in Windows.OFFSETS do
+							local click = (T + o) * dt
+							local arrive = click + uplink
+							local label = string.format(
+								"%d fps uplink %.1f estimate +%.1f %+d frames",
+								fps,
+								uplink,
+								extra,
+								o
+							)
+							local function judge(raw: unknown, arrivalOnly: boolean): string?
+								local stamp = StillpointMath.pickStamp(raw, start, arrive, R)
+								return StillpointMath.pickReason({
+									frozen = arrive < untilT + grace, -- the server's timeout at holdUntil ends the freeze
+									isHitter = true,
+									realNow = arrive,
+									untilT = untilT,
+									grace = grace,
+									stamp = if arrivalOnly then nil else stamp,
+									targetReason = nil,
+									hasPath = true,
+								})
+							end
+							local sent = not StillpointMath.clickTooLate(click, untilT)
+							expect.equal(sent, o < 0, label .. ": sent only before untilT")
+							local honest = judge(click, false)
+							if o < 0 then
+								if uplink <= R then
+									expect.equal(honest, nil, label .. ": a pre-deadline click is picked")
+								end
+							else
+								expect.truthy(
+									honest ~= nil,
+									label .. ": a post-deadline click sent anyway is refused"
+								)
+							end
+							-- a forged early stamp: clamped to arrive - R, never accepted where the unstamped pick isn't
+							if judge(nil, false) ~= nil then
+								expect.truthy(
+									judge(-1e9, false) ~= nil,
+									label .. ": a forged early stamp gains nothing"
+								)
+							end
+							-- the in-row mutant (late on arrival only) picks the quick post-untilT click refused above
+							if o >= 0 and arrive < untilT + grace - 1e-9 then
+								mutantPicks += 1
+								expect.equal(
+									judge(click, true),
+									nil,
+									label .. ": mutant (arrival only) would pick it"
+								)
+							end
+						end
+					end
+				end
+			end
+			expect.truthy(mutantPicks >= 12, `rows where the arrival-only mutant differs ({mutantPicks})`)
+		end
+	)
+
 	-- T-268 K3: the hitter clicks -3 … +3 frames around its countdown's end (untilT); the click reaches the server one
 	-- uplink later (0 / 0.1 / 0.2 / 0.3 s); the server's timeout and "late" both sit at holdUntil = untilT + grace. Exactly
 	-- one outcome; a click before untilT is a spike whenever the uplink fits the grace (<= MaxRewind), and a click at or

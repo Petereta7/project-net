@@ -22,6 +22,9 @@
 -- Pick (server): StillpointMath.pickTargetReason checks the untrusted target, StillpointMath.pickReason orders the
 -- checks (not_frozen, wrong_player, late, malformed / out_of_court, no_path). T-268 K3: "late" is past untilT plus
 -- StillpointMath.pickGrace (the hitter's uplink, capped at MaxRewind), so a click made before the countdown ends counts.
+-- R-246 item 5: the pick carries its click time (`clientTime`, StillpointMath.pickStamp clamps it); a stamped click at /
+-- after untilT is "late" too (the countdown the hitter saw), and the client stops sending once its countdown is over
+-- (StillpointMath.clickTooLate).
 
 local Config = require("./Config")
 local Court = require("./Court")
@@ -97,6 +100,7 @@ export type PickFacts = {
 	realNow: number,
 	untilT: number, -- the pick deadline (the hitter's countdown end)
 	grace: number?, -- T-268 K3: StillpointMath.pickGrace (nil = 0): a pick arriving before untilT + grace is in time
+	stamp: number?, -- R-246: the click's real time (StillpointMath.pickStamp; nil = unstamped: the arrival bound only)
 	targetReason: string?, -- StillpointMath.pickTargetReason (nil = fine)
 	hasPath: boolean, -- TouchMath.buildSpikeTo found a path (only looked at when everything before passed)
 }
@@ -770,8 +774,29 @@ function StillpointMath.pickGrace(shift: number, delay: number?, maxRewind: numb
 	return math.clamp(math.max(s, d, 0), 0, cap)
 end
 
--- First failing pick check, nil = accept. Order: not_frozen, wrong_player, late (realNow >= untilT + grace), the
--- target reason, no_path.
+-- R-246: the untrusted pick stamp (`clientTime`, the client's real server time at the click) -> the real time the
+-- freeze ends at and the deadline is judged on: clamped to [max(freezeStart, realNow - maxRewind), realNow]; nil when
+-- missing / not a finite number (today's receipt behaviour).
+function StillpointMath.pickStamp(
+	raw: unknown,
+	freezeStart: number,
+	realNow: number,
+	maxRewind: number
+): number?
+	if type(raw) ~= "number" or raw ~= raw or raw == math.huge or raw == -math.huge then
+		return nil
+	end
+	local lo = math.min(math.max(freezeStart, realNow - maxRewind), realNow)
+	return math.clamp(raw, lo, realNow)
+end
+
+-- R-246 item 5 (client): a click at / after the countdown's end (untilT, real) is not sent.
+function StillpointMath.clickTooLate(realNow: number, untilT: number): boolean
+	return realNow >= untilT
+end
+
+-- First failing pick check, nil = accept. Order: not_frozen, wrong_player, late (realNow >= untilT + grace, or R-246:
+-- the stamped click at / after untilT), the target reason, no_path.
 function StillpointMath.pickReason(f: PickFacts): string?
 	if not f.frozen then
 		return "not_frozen"
@@ -779,7 +804,7 @@ function StillpointMath.pickReason(f: PickFacts): string?
 	if not f.isHitter then
 		return "wrong_player"
 	end
-	if f.realNow >= f.untilT + (f.grace or 0) then
+	if f.realNow >= f.untilT + (f.grace or 0) or (f.stamp ~= nil and f.stamp >= f.untilT) then
 		return "late"
 	end
 	if f.targetReason then

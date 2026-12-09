@@ -14,6 +14,11 @@
 -- press's game time until pressReal + FreezeTime; the server's freeze absorbs it when its attribute lands (game time
 -- moves to the server's instant then; localNow doesn't move); cancelPrediction drops it (rejected / timeout / reset).
 --
+-- R-246: the Stillpoint pick ends the freeze at the click. Server: GameClock.unfreeze(atReal) (FreezeClock.finishAt: the
+-- validated pick stamp; nil = now). Client: the hitter predicts it at the click (predictUnfreeze: the shown freeze ends
+-- at that real time, game time resumes from it, Changed(false)); cancelUnfreezePrediction shows the freeze again at the
+-- same held instant (Changed(true)); the server's attribute finishing the freeze absorbs it (no Changed).
+--
 -- GameClock.Changed fires (frozen: boolean) on both sides when a freeze starts / ends (client: when the attribute
 -- arrives, or a prediction starts / is cancelled; not when the server's freeze takes over a prediction).
 
@@ -119,15 +124,23 @@ function GameClock.freeze(untilReal: number, lead: number?): (boolean, string?)
 	return ok, reason
 end
 
--- Server: end the running freeze now. Returns the frozen duration (nil if none ran).
-function GameClock.unfreeze(): number?
+-- Server: end the running freeze now, or (R-246) at real time `atReal` (the pick's validated click time; clamped by
+-- FreezeClock.finishAt: never in the future, never before the freeze's start). Returns the frozen duration and the real
+-- time it ended at ((nil, nil) if none ran).
+function GameClock.unfreeze(atReal: number?): (number?, number?)
 	assert(isServer, "GameClock.unfreeze is server-only")
-	local duration = FreezeClock.finish(clock, realNow())
+	local duration, endReal = FreezeClock.finishAt(clock, atReal, realNow())
 	if duration then
 		publish()
 		GameClock.Changed:Fire(false)
 	end
-	return duration
+	return duration, endReal
+end
+
+-- R-246 server: real start of the running freeze (nil when none runs): the pick stamp's lower clamp.
+function GameClock.frozenSince(): number?
+	assert(isServer, "GameClock.frozenSince is server-only")
+	return FreezeClock.startedAt(clock)
 end
 
 -- R-038 client: the local Stillpoint hitter's predicted freeze from its press (game time pressGame, ends at real
@@ -157,6 +170,38 @@ end
 -- no end path is coming (the server never froze), so it doesn't wait for one (FreezePredict.cancelledSince).
 function GameClock.cancelCount(): number
 	return cancels
+end
+
+-- R-246 client: may the hitter's pick predict the release now (the server's freeze is shown, nothing predicted)?
+function GameClock.canPredictUnfreeze(): boolean
+	return not isServer and FreezeMirror.canPredictRelease(mirror, realNow())
+end
+
+-- R-246 client: the hitter's pick clicked at real `atReal`: the shown freeze ends there. true = the clock runs again
+-- (Changed(false) fired); false = refused (canPredictUnfreeze).
+function GameClock.predictUnfreeze(atReal: number): boolean
+	assert(not isServer, "GameClock.predictUnfreeze is client-only")
+	local ok = FreezeMirror.predictRelease(mirror, atReal, realNow(), osNow())
+	if ok then
+		GameClock.Changed:Fire(false)
+	end
+	return ok
+end
+
+-- R-246 client: drop the predicted release (pick rejected / unanswered). true = frozen again at the held instant
+-- (Changed(true) fired); false = nothing predicted, or the server's attribute already ended the freeze.
+function GameClock.cancelUnfreezePrediction(): boolean
+	assert(not isServer, "GameClock.cancelUnfreezePrediction is client-only")
+	local ok = FreezeMirror.cancelRelease(mirror, realNow(), osNow())
+	if ok then
+		GameClock.Changed:Fire(true)
+	end
+	return ok
+end
+
+-- R-246 client: is the pick's release predicted (not yet confirmed by the attribute)?
+function GameClock.isReleasePredicted(): boolean
+	return not isServer and mirror.releaseAt ~= nil
 end
 
 -- R-038 client: is a predicted freeze live (not yet taken over by the server's)?

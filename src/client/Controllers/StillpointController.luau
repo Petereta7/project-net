@@ -19,8 +19,18 @@
 --     (TechniqueResult kind = "pick"); a reject flashes the cell red with the reason under the ring and allows another
 --     click, as does no answer within Ball.PredictionTimeout (StillpointMath pick state).
 --   * A-043 / R-041 / R-042 rules live in StillpointMath.defendersFromPayload (one helper for the client and bots).
+-- R-246: the pick is predicted at the click. The payload carries `clientTime` = GameClock.realNow() at the click; when the
+-- server's freeze is shown (GameClock.canPredictUnfreeze) and the cell has a path (TouchMath.buildSpikeTo from the held
+-- contact at the payload's gameT, the server's builder), BallRenderer:PredictPick draws that spike at once and
+-- GameClock.predictUnfreeze(click) lets the world go; the map and ring hide and the camera tweens back, the state kept.
+-- Accepted -> the spike's echo (requestTime = clientTime) answers it, Net.Freeze inactive removes the map. Rejected / no
+-- answer within Ball.PredictionTimeout -> cancelUnfreezePrediction + CancelPickPrediction: the freeze is shown again,
+-- the ball held at the contact, the map back with today's red cell, and another click allowed. The server's timeout /
+-- left / practice unfreeze while predicted -> its drop path wins (`[NET] Pick prediction lost to the <reason>`). A click
+-- at / after the countdown's end is not sent (StillpointMath.clickTooLate): red cell + `[NET] Pick too late (countdown
+-- over)`; the freeze runs to the server's timeout.
 -- On the unfreeze (GameClock.Changed false, or Net.Freeze { active = false }): everything above is removed and the
--- camera tweens back.
+-- camera tweens back (not on the predicted release's Changed(false): the map waits for the answer).
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.StillpointMapProbe (BindableFunction () -> table?)
 -- returns the last map { cells, blue, red, ms, side, contact } and StillpointCellAt (BindableFunction (x, z) ->
@@ -39,8 +49,10 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local StillpointMath = require(ReplicatedStorage.Shared.StillpointMath)
+local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
+local BallRenderer = require(script.Parent.BallRenderer)
 local CameraController = require(script.Parent.CameraController)
 local InputController = require(script.Parent.InputController)
 local StillpointFx = require(script.Parent.StillpointFx)
@@ -76,6 +88,7 @@ type MapState = {
 	pick: StillpointMath.PickState, -- R-041: idle / waiting / accepted
 	pickCell: Vector3?, -- the last cell sent
 	flashUntil: number, -- os.clock() until the rejected cell flashes red
+	predicted: boolean, -- R-246: our pick's release is predicted (map hidden, waiting for the answer)
 	connections: { RBXScriptConnection },
 }
 
@@ -208,9 +221,52 @@ local function finish()
 	state.gui:Destroy()
 end
 
+-- The map's top-down camera over the opponent's half of a hitter on `side`.
+local function mapView(side: number): CFrame
+	local centre = Vector3.new(-side * Court.halfLength() / 2, Court.FLOOR_Y, 0)
+	local eye = centre + Vector3.new(0, Config.Techniques.Stillpoint.MapHeight, 0)
+	return CFrame.lookAt(eye, centre, Vector3.new(0, 0, -side))
+end
+
+-- R-246: hide / show the map while our pick's release is predicted (the state stays for a reject).
+local function suspend(state: MapState, on: boolean)
+	state.folder.Parent = if on then nil else Workspace
+	state.gui.Enabled = not on
+	CameraController:SetMapView(
+		if on then nil else mapView(state.side),
+		Tune.get("Techniques.Stillpoint.MapTween")
+	)
+end
+
+-- R-246: the predicted pick failed (rejected / no answer): the freeze is shown again, the ball held at the contact,
+-- the map back. Returns true when a prediction was dropped.
+local function dropPrediction(state: MapState, reason: string): boolean
+	if not state.predicted then
+		return false
+	end
+	state.predicted = false
+	if not GameClock.cancelUnfreezePrediction() then
+		return false -- the server's attribute already ended the freeze: its own end path draws the ball
+	end
+	BallRenderer:CancelPickPrediction(state.payload.contactPos, reason)
+	suspend(state, false)
+	print(`[NET] Pick prediction dropped ({reason}): frozen again at the contact`)
+	return true
+end
+
 local function render()
 	local state = map
 	if not state then
+		return
+	end
+	if
+		state.predicted
+		and state.pick.phase == "waiting"
+		and os.clock() - (state.pick.sentAt or 0) > Config.Ball.PredictionTimeout
+	then
+		dropPrediction(state, "timeout") -- the pick state allows another click (canSendPick)
+	end
+	if state.predicted then
 		return
 	end
 	local left = math.max(0, state.payload.untilT - GameClock.realNow())
@@ -249,18 +305,46 @@ local function onClick(input: InputObject, _processed: boolean)
 	if not StillpointMath.canSendPick(state.pick, now, timeout, interval) then
 		return
 	end
+	if state.predicted then
+		return -- R-246: the world already runs on our pick; a second click waits for its answer
+	end
 	local hit = floorPointUnderCursor()
 	local cell = hit and StillpointMath.snapToCell(hit, state.side, state.cellSize)
 	if not cell or state.drawn[cellKey(cell)] == nil then
 		return
 	end
+	local clickReal = GameClock.realNow()
+	if StillpointMath.clickTooLate(clickReal, state.payload.untilT) then
+		-- R-246 item 5: the countdown is over: nothing is sent, the freeze runs to the server's timeout
+		state.pickCell = cell
+		state.flashUntil = os.clock() + PICK_FLASH
+		state.note.Text = "too late"
+		print("[NET] Pick too late (countdown over)")
+		return
+	end
 	StillpointMath.pickSent(state.pick, now)
 	state.pickCell = cell
 	state.note.Text = ""
-	local payload: Types.StillpointPickPayload = { target = cell }
+	local payload: Types.StillpointPickPayload = { target = cell, clientTime = clickReal }
 	Net.StillpointPick():FireServer(payload)
 	StillpointFx:Pick(cell) -- T-194 part 3
 	print(string.format("[NET] Stillpoint pick sent (%.2f, %.2f)", cell.X, cell.Z))
+	-- R-246: predict the release at the click on the map's own path for that cell (the server's builder)
+	local gameT = state.payload.gameT
+	local power = if type(state.payload.power) == "number" then state.payload.power else 1
+	local path = if type(gameT) == "number" and GameClock.canPredictUnfreeze()
+		then TouchMath.buildSpikeTo(state.payload.contactPos, cell, power, state.side, gameT)
+		else nil
+	if path and gameT then
+		BallRenderer:PredictPick(path, clickReal, gameT)
+		if GameClock.predictUnfreeze(clickReal) then
+			state.predicted = true
+			suspend(state, true)
+			print(string.format("[NET] Pick predicted: released at the click (%.3f)", clickReal))
+		else
+			BallRenderer:CancelPickPrediction(state.payload.contactPos, "refused")
+		end
+	end
 end
 
 -- R-041: the server's answer to our pick (Net.TechniqueResult kind = "pick").
@@ -279,6 +363,7 @@ local function onResult(payload: Types.TechniqueResultPayload)
 	if ok then
 		print("[NET] Stillpoint pick accepted")
 	else
+		dropPrediction(state, `rejected {payload.result}`) -- R-246
 		state.flashUntil = os.clock() + PICK_FLASH
 		state.note.Text = `pick rejected: {payload.result}`
 		print(`[NET] Stillpoint pick rejected {payload.result} (click again)`)
@@ -295,12 +380,7 @@ local function begin(payload: Types.FreezePayload)
 	local cellSize = Tune.get("Techniques.Stillpoint.CellSize")
 	-- The camera starts moving at once; the map is computed over a few frames (MapCellsPerFrame cells each) and drawn
 	-- when done. `ms` = compute time only (the frame waits excluded); `frames` = frames it took.
-	local centre = Vector3.new(-side * Court.halfLength() / 2, Court.FLOOR_Y, 0)
-	local eye = centre + Vector3.new(0, Config.Techniques.Stillpoint.MapHeight, 0)
-	CameraController:SetMapView(
-		CFrame.lookAt(eye, centre, Vector3.new(0, 0, -side)),
-		Tune.get("Techniques.Stillpoint.MapTween")
-	)
+	CameraController:SetMapView(mapView(side), Tune.get("Techniques.Stillpoint.MapTween"))
 	local ms, frames, worst = 0, 1, 0
 	local sliceStart = os.clock()
 	local function slice()
@@ -397,6 +477,7 @@ local function begin(payload: Types.FreezePayload)
 		pick = StillpointMath.newPickState(),
 		pickCell = nil,
 		flashUntil = 0,
+		predicted = false,
 		connections = {},
 	}
 	table.insert(state.connections, UserInputService.InputBegan:Connect(onClick))
@@ -412,6 +493,11 @@ local function onFreezeEvent(payload: Types.FreezePayload)
 			task.spawn(begin, payload)
 		end
 	else
+		local state = map
+		if state and state.predicted and payload.reason ~= "pick" then
+			-- R-246: the server ended the freeze another way while our pick was predicted: its drop path wins
+			print(`[NET] Pick prediction lost to the {payload.reason}`)
+		end
 		finish()
 	end
 end
@@ -422,8 +508,8 @@ function StillpointController:Start()
 	Net.Freeze().OnClientEvent:Connect(onFreezeEvent)
 	Net.TechniqueResult().OnClientEvent:Connect(onResult)
 	GameClock.Changed:Connect(function(frozen: boolean)
-		if not frozen then
-			finish()
+		if not frozen and not GameClock.isReleasePredicted() then
+			finish() -- R-246: a predicted release keeps the map (hidden) until the answer
 		end
 	end)
 	RunService:BindToRenderStep(

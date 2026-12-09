@@ -95,6 +95,30 @@ function FreezeClock.finish(c: Clock, t: number): number?
 	return stop - f.start
 end
 
+-- R-246: end the running freeze at real time `atReal` (the Stillpoint pick's click) as seen at real time `now`: a
+-- missing / non-finite `atReal` -> now (today's end at receipt); one in the future -> now; one before the freeze's start
+-- -> the start (finish's clamp, as is one past untilT). Returns (frozen duration, real stop), (nil, nil) if none runs.
+function FreezeClock.finishAt(c: Clock, atReal: number?, now: number): (number?, number?)
+	local f = FreezeClock.active(c)
+	if not f then
+		return nil, nil
+	end
+	local t = if atReal
+			and atReal == atReal
+			and atReal ~= math.huge
+			and atReal ~= -math.huge
+		then math.min(atReal, now)
+		else now
+	local duration = FreezeClock.finish(c, t)
+	return duration, f.stop
+end
+
+-- R-246: real start of the running freeze, nil when none runs.
+function FreezeClock.startedAt(c: Clock): number?
+	local f = FreezeClock.active(c)
+	return if f then f.start else nil
+end
+
 -- Frozen real time inside [a, b] (a <= b), as the clock sees it at real time b.
 function FreezeClock.frozenBetween(c: Clock, a: number, b: number): number
 	local total = 0
