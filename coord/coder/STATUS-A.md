@@ -10826,3 +10826,72 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord + captures only.
 - **Next (A):** re-film the floor rings + check the swirl's spin once C lands Q-216's fix; the 6 T-270 uploads once the human approves the
   handoff folder; else T-268 item 0 slice 2.
+
+### T-268 item 0 slice 2 — serve / spike / set / block at lag 0–0.3: all accepted at 0–0.2; NEW N2 (jump-serve foot fault judged on different take-off X by client and server); the MaxRewind clamp at 0.3 now costs a set and a block their rally (Coder A)
+- **Pick:** A's order: item 0 (slice 1 left serve / set / spike / block at lag 0.1–0.3). No C VFX commit since film pass 5 (b6438497), so no film
+  re-run owed; T-270's library sheets still wait for the human's upload-folder approval. Claim c776ca0.
+- **Session:** one Play Solo in test spike on f7f73b10 (Rojo synced: Studio's BallService 26,810 / TouchService 76,638 / BallChain 3,631
+  bytes = main, `RevertTo` present). Bots1, `autoserve` false, Bot1 passive; human on team A. Input lock ON the whole session (read back
+  true), OFF at the end (read back false); ShiftLock off for the session, back on. The character was placed only by client root placement
+  and driven only by `InputInject` watchers timed off the drawn `workspace.Ball` (no human input). `IncomingReplicationLag` set on BOTH
+  sides per row, 0 on both at the end (read back). `[NET]` lines collected per row from each side's LogService. Studio drew ~60 fps
+  (foreground). Play stopped; nothing edited or saved in Studio; console: no errors.
+- **Matrix (one row each; "reply" = client RTT for the touch; correction = the client's `Reconcile` line):**
+
+  | mechanic | lag 0 | lag 0.1 | lag 0.2 | lag 0.3 |
+  |---|---|---|---|---|
+  | floater serve (`-65.1`, press on the falling ball in the hand sphere) | OK, 0.000 | OK, rewind 0.159, 0.000 | OK, rewind 0.250 (clamped), **0.814** | OK on the server, rewind 0.250 (clamped), contact 1.9 below the hand (inside `HitRadius` + `HitTolerance`), **9.110** |
+  | jump serve (toss, run 9.5, jump, spike at the closest ball) | **N2** (below) | OK, 0.000 (take-off x −61.78) | OK, 0.000 | OK, toss 1.037 + spike **4.055** (clamped) |
+  | spike (vertical set at (−13, 8), full jump) | OK, 0.000 | OK, 0.000 | OK, rewind 0.231, 0.000 | OK on the server, contact y 14.67 vs drawn 16.3, **6.485** |
+  | set forward (ball to (−13, 5.5)) | OK, 0.000 | OK, 0.000 | OK, rewind 0.248, 0.000 | **set into our own net, point B**: contact moved to y 2.15 (drawn 5.5), apex 9.85, **18.534** |
+  | block at the net (root −2.2; ball from (40, 18) v (−50, 20)) | OK, 0.000 | OK, 0.000 | OK, rewind 0.239, 0.000 | **blocked into our own net, point B**: contact (−4.56, 8.97) = 2.4 behind the blocker, under the tape, **11.400** |
+
+  Grep lines over the session: `catch-up` 0, `Contested` 0, `stale` 0, `no_ball` 0, `not_grounded` 0, `(server-resolved, late)` 0, `Touch
+  rejected` 1 (the deliberate foot fault below). Root offsets (`root offset`) 0.00–8.73, all under `RootTrustDistance` 14 (jump touches,
+  the server's interpolated root is ~0.15 s behind: known T-057 design). One `RootReport ... fell back to the server root` at a placement.
+- **Lag 0.3 (one-way past `MaxRewind` 0.25): every touch kind is judged at the clamped t, 0.05 s after the press.** Slice 1 showed it for
+  receives (a `no_ball` near the floor). This slice: a floater 9.1 studs off, a spike 6.5, and two touches that **lose the rally**: the set
+  (contact 3.4 lower → into the net) and the block (contact 2.4 behind the blocker → into our own net). On the player's screen both were
+  clean touches (correction 18.5 / 11.4 studs at the reply). For T4's ruling: at a one-way delay over `MaxRewind`, judging at the clamped t
+  invents a touch the player never made; rejecting it (`stale`) would at least not turn a good set into a point for the other team.
+  Numbers above; no proposal from A beyond flagging it (T4 is B's).
+- **Block at lag 0.2+ (K1 area, not new):** the blocker's client draws a server-launched spike late (first drawn at x 25–29 for a launch
+  at x 40 at lag 0.2 / 0.3, vs x 37.5 at lag 0), so a fast ball (70 studs/s from x 40) gives no time to jump (two misses at lag 0.2). The
+  rows above use a 50 studs/s ball so the press timing is the same at every lag. Audit K1's client prediction is the fix; logged only.
+- **NEW bug N2 (P2; server TouchService history + client ActionController; lane C or B): the jump-serve foot fault is judged on two
+  different take-off X's, so client and server disagree near the baseline, and the server misses take-offs up to ~1 stud inside.**
+  - Rule (GDD 3.10, T-049): the jump serve is legal if the last grounded root X before the contact is behind the baseline (x ≤ −61).
+  - Lag 0, three runs at the line, per-frame traces on both sides:
+
+    | run | true take-off (client RenderStepped: last y 2.97 frame / launch frame) | client `lastGroundedX` | server: X when its history turned `airborne` | client | server | correction |
+    |---|---|---|---|---|---|---|
+    | 1 | −60.83 / −60.76 (0.2 inside: a real fault) | −60.52 | (not traced) | `Foot fault predicted` | **Spike (jump serve) accepted** | 6.753 |
+    | 2 | −61.10 / −61.03 (legal) | −60.80 | −62.28 (server state `Jumping`, root still at y 2.95) | **`Foot fault predicted`** | accepted | 6.680 |
+    | 3 | −59.58 / −59.51 (1.5 inside) | −59.27 | −60.69 | fault | `Serve fault: foot_fault (x = -60.85)` | 0 |
+
+  - **Server:** `record()` (TouchService ~395) carries `groundedX` while `airborne = not stateGrounded or not floorGrounded`. The server's
+    Humanoid state for the player's character turns `Jumping` → `Freefall` about **0.18–0.2 s before** the server's replicated root starts
+    to rise (run 2: `Jumping` at x −62.28 y 2.95, rise from x −61.09), most likely because the state change arrives without the root
+    CFrame's interpolation delay. So `sample.groundedX` is the root ~0.2 s before the take-off: at run-up speed ~6 studs/s during the
+    charge, **~1.2 studs early**. A take-off up to ~1 stud inside the court whose charge started behind the line is accepted (run 1).
+  - **Client:** `ActionController` carries `lastGroundedX` while `FloorMaterial ~= Air`; FloorMaterial keeps the floor for **2–3 frames
+    after the launch** (root already at y 4.7–5.5, vy ~50), so `lastGroundedX` is ~0.25 studs **late**: a legal take-off within ~0.3 of the
+    line is predicted as a foot fault (run 2: the toast "Foot fault" + the drop drawn, then the server's spike arrives, 6.7-stud correction).
+  - Scenario: published game, any ping, a jump server who takes off near the baseline: either the server serves a ball the client drew as
+    a foot fault (the toast, then the ball jumps 6–7 studs onto the spike), or a take-off ~1 stud inside is legal on the server.
+  - Repro: Bots1, rally A, client at the serve spot: BumpStance tap (jump toss), `MoveTo` 9.5 ahead, Jump held 0.36 s pressed 0.0–0.05 s
+    after the toss (take-off lands at x −61.1…−60.8), PrimaryHit held from leaving the floor, released at the closest drawn ball.
+  - Fix direction (for the owner): both sides use one take-off definition from the root's own motion, not a lagging flag: pure
+    `TouchMath.takeoffX(samples)` = the X of the last sample whose root Y ≤ rest + slack and vy ≤ small, before the launch (client: its
+    own per-frame root; server: its history path, or the trusted RootReport's airborne edge per R-073 rather than the Humanoid state).
+    Rows: the three runs above as fixtures (true take-off −60.76 → fault, −61.03 → legal, −59.51 → fault) on both sides; mutant: carry on
+    the Humanoid state / FloorMaterial → the run-2 fixture flips.
+- **Harness notes (no product change):** a floater press fires through `Serve.FireAboveCentre`: pressing at the toss apex whiffs (the hand
+  sphere is root + up 2 + facing 1.3 + right 1.7, the press must come on the falling ball); the drawn ball has no velocity (CFrame-driven), so
+  watchers use position deltas; the K2 serve clock (8 s) faults a serve if the MCP round trip is slow, so the serve watcher waits for
+  `NetServeHold` then presses.
+- **Still owed in item 0:** R-239's live apex row (waits for the human's PhysicsSteppingMethod = Fixed), Clients and Servers 2 / 4 players,
+  fps caps 30 / 144, bots 3 / 6, feint / quick / jump set / set call / dig / dive / Stillpoint / side-out / leave / join, the jitter case.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord only (see the commit's check_all line).
+- **Next (A):** item 0 slice 3 (Stillpoint as hitter / defender + dig / dive at lag 0.1–0.3, then 30 / 144 fps), unless a C VFX commit lands
+  first (film loop) or the human approves the upload folder (T-270's 6 sheets).
