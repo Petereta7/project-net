@@ -103,11 +103,12 @@ local function decoyWorld(): (any, any, any)
 	return w, hit, dec
 end
 
--- the take-off read's contact vs the real one, for every scene that spikes (s, relative to the set)
-local function sceneErrors(): { [string]: number }
+-- the take-off read's contact vs the real one, for every scene that spikes (s, relative to the set); `scenes` defaults
+-- to ThreatScenes.list (T-253 B report: a list of { name, build } for the slowed run-up's twins)
+local function sceneErrors(scenes: { any }?): { [string]: number }
 	local orig = BotBrain.takeoffRead
 	local out: { [string]: number } = {}
-	for _, sc in ThreatScenes.list do
+	for _, sc in scenes or ThreatScenes.list do
 		local rd: { [string]: any } = {}
 		BotBrain.takeoffRead = function(w: any, team: string, h: any, takeoffAt: number): any
 			local pa = orig(w, team, h, takeoffAt)
@@ -161,7 +162,7 @@ return function(rawTest)
 
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. Live twins: the "(slowed run-up)" rows below (T-253 B report, slice 1).
 	test = require("./RunPreSlow")(test, {
 		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)",
 		"A-153(b) mutation: the flat pass reads the quick's contact >= 0.1 s early",
@@ -180,9 +181,14 @@ return function(rawTest)
 
 	local QUICK_BOX_ROW =
 		"A-153(b) flag 1: the middle's Quick meets a box on the read crossing (touch owed to A-151b)"
-	local function quickBoxRow()
+	-- T-253 B report: `build` = another quick scene (ThreatScenes.quickFrom) for the slowed run-up's twins
+	local function quickBoxRow(build: ((any) -> any)?)
 		local r: any = nil
 		Tune.withOverrides({ ["Bot.ThreatRead"] = 1 }, function()
+			if build then
+				r = ThreatScenes.run(build, 60, 14800)
+				return
+			end
 			for _, sc in ThreatScenes.list do
 				if sc.name == "quick" then
 					r = ThreatScenes.run(sc.build, 60, 14800)
@@ -204,15 +210,19 @@ return function(rawTest)
 			`the angled spike crosses off the read crossing: {r.crossZ} vs {r.readCrossZ}`
 		)
 	end
-	test(QUICK_BOX_ROW, quickBoxRow)
+	test(QUICK_BOX_ROW, function()
+		quickBoxRow()
+	end)
 	-- T-234 re-pin pass: the same row on today's Config (the row above keeps its ChargePre234 / JumpPre241 pins); the
 	-- quick scene (tests/ThreatScenes, seed 14800) passes as is.
-	test(`{QUICK_BOX_ROW} (live ball)`, quickBoxRow)
+	test(`{QUICK_BOX_ROW} (live ball)`, function()
+		quickBoxRow()
+	end)
 	-- the flat pass (BotBrain._flatContactForTests) moves the read: on today's Config the hitter's angled spike then
 	-- crosses on the read crossing (2.44 vs -1.33, Dec 7), so the row's third check catches it
 	test("T-234 mutation: the flat pass fails the flag-1 quick box row (live ball)", function()
 		BotBrain._flatContactForTests = true
-		local ok, err = pcall(quickBoxRow)
+		local ok, err = pcall(quickBoxRow, nil)
 		BotBrain._flatContactForTests = false
 		expect.truthy(not ok, "the flat-pass mutant is caught")
 		expect.truthy(string.find(tostring(err), "read crossing", 1, true) ~= nil, tostring(err))
@@ -225,7 +235,7 @@ return function(rawTest)
 	-- read-crossing miss on its own numbers.
 	test("T-234 mutation: the flat pass fails the flag-1 quick box row (live box)", function()
 		BotBrain._flatContactForTests = true
-		local ok, err = pcall(quickBoxRow)
+		local ok, err = pcall(quickBoxRow, nil)
 		local r: any = nil
 		local okRun, errRun = pcall(function()
 			Tune.withOverrides({ ["Bot.ThreatRead"] = 1 }, function()
@@ -246,6 +256,42 @@ return function(rawTest)
 			`the flat pass also puts the spike on the read crossing: {r.crossZ} vs {r.readCrossZ}`
 		)
 	end)
+
+	-- T-253 B report (slice 1): live twins for the RunPreSlow pins above. On the slowed run-up (825e222e) the list's
+	-- "quick" still passes the box row (the `(live ball)` row, unpinned), but the flat pass no longer fails it: the
+	-- slower take-off puts the flat read only 0.017 s early (box top / read gap / angled crossing all kept), so neither
+	-- mutation twin has a scene there. Scan (Dec 8, ThreatScenes.quickFrom, seed 14800, Bot.ThreatRead 1, flag 1):
+	-- the middle's start X 8..20 x Z -3..3 step 0.5 (169 starts read): the take-off read is exact (|read - contact|
+	-- <= 0.001 s) on all of them; 94 pass the box row; the flat pass fails it on 7: (13, -3 / -2.5 / -2 / -1.5) (the
+	-- ball goes over the box first) and (19, -3 / -2.5 / -2) (only the angled crossing lands on the read). The flat
+	-- read is >= 0.1 s early (0.150 s) on 6: (19, 0 / 0.5) and (20, -3 / -2.5 / -2 / -1.5). The twins take each band's
+	-- middle: (19, -2.5) for the box row and its mutant (the same "read crossing" message as the `(live ball)`
+	-- mutant), (20, -2) for the early-read mutant (with the exact read on the same scene).
+	local QUICK_RUN_BOX = ThreatScenes.quickFrom(19, -2.5)
+	local QUICK_RUN_EARLY = { { name = "quick@20,-2", build = ThreatScenes.quickFrom(20, -2) } }
+	test(`{QUICK_BOX_ROW} (slowed run-up)`, function()
+		quickBoxRow(QUICK_RUN_BOX)
+	end)
+	test("T-234 mutation: the flat pass fails the flag-1 quick box row (slowed run-up)", function()
+		BotBrain._flatContactForTests = true
+		local ok, err = pcall(quickBoxRow, QUICK_RUN_BOX)
+		BotBrain._flatContactForTests = false
+		expect.truthy(not ok, "the flat-pass mutant is caught")
+		expect.truthy(string.find(tostring(err), "read crossing", 1, true) ~= nil, tostring(err))
+	end)
+	test(
+		"A-153(b) mutation: the flat pass reads the quick's contact >= 0.1 s early (slowed run-up)",
+		function()
+			local e = sceneErrors(QUICK_RUN_EARLY)["quick@20,-2"]
+			expect.truthy(e ~= nil and math.abs(e) <= 0.01, `the take-off read: read - contact {e}`)
+			BotBrain._flatContactForTests = true
+			local ok, errs = pcall(sceneErrors, QUICK_RUN_EARLY)
+			BotBrain._flatContactForTests = false
+			assert(ok, errs)
+			local f = (errs :: any)["quick@20,-2"]
+			expect.truthy(f ~= nil and f <= -0.1, `flat pass: read - contact {f}`)
+		end
+	)
 
 	test(
 		"A-153(b): a set over the column while the hitter rises is read where the hand comes up to it",

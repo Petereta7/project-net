@@ -4291,3 +4291,28 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   (BodyAnimator's remote touchdown float), plans-changed / full-charge / timing-miss counts, the block-out table.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (351 s; full affected set: 523 passed + 3490 cached + 4 pending = 4017).
   WARN: TASKS header 39.1 KB (Architect).
+
+### T-253 part B report, slice 1: live twins for ThreatRead / TakeoffContact / RunAttack on the slowed run-up; hash 825e222e unchanged (Coder B)
+- **Tests + report only** (no src change; hash 825e222e not moved). Scope: the RunPreSlow pins of ThreatRead (6), TakeoffContact
+  (4) and RunAttack (the 2 without a slice-5 twin). The other specs' RunPreSlow / JumpPre253 / ReadPre254 pins: next report slices.
+- **TakeoffContact (3 twins, flag 1).** On 825e222e the list's "quick" still passes the box row (the `(live ball)` row, unpinned), but
+  the flat pass no longer breaks it (the slower take-off leaves the flat read only 0.017 s early), so both mutants lost their scene.
+  Scan (`ThreatScenes.quickFrom`, seed 14800, X 8..20 x Z -3..3 step 0.5, 169 starts): the take-off read is exact on all; 94 pass the
+  box row; the flat pass fails it on 7 ((13, -3..-1.5): ball over the box; (19, -3..-2): only the angled crossing); the flat read is
+  0.150 s early on 6 ((19, 0 / 0.5), (20, -3..-1.5)). New rows `... (slowed run-up)`: the box row and its flat-pass mutant at
+  (19, -2.5) ("read crossing" message, as the `(live ball)` mutant), the early-read mutant at (20, -2) (with the exact read asserted on
+  the same scene). `sceneErrors` / `quickBoxRow` take an optional scene (default = before).
+- **ThreatRead: the mutant and the ChargedPeak 0 contrast have no live scene.** Scan X 6..26 x Z -5..5 step 1 (231 starts): 124
+  blocked at the default, all by 103, and every one also "Block by 103" under `_cpeakReadOnlyForTests` and at `Bot.ChargedPeak 0`;
+  X 8..18 x Z -3..3 step 0.5 the same (63 blocked, 0 pass either). **For the Architect:** on the slowed run-up the middle's Quick takes
+  off earlier and slower, so the pre-R-184 block options reach it and A-155's narrowed quick gate decides none of these scenes
+  (not a code change; noting it in case `Bot.ChargedPeak` should be re-checked in the T-253 B phase report). The default claim keeps
+  a twin: `R-184 / A-155 ... (slowed run-up)` at (13, -2), plus its mutant row `T-253 B report mutation: on the old run-up
+  (Bot.ChargeSlowRun 0) the (13, -2) Quick beats the block` (Dive by 104). Bot.ThreatRead 0, `_retimeOnlyForTests` and
+  Bot.MinBlockValue 1 do not kill the twin (still blocked by 103): noted in the comment.
+- **RunAttack.** R-109's base row on 825e222e: 4000 plans, 0 mismatches, but 3776 running (bar <= 3500); its live twin is the existing
+  `(live box)` row (now 0.1), unpinned and passing. R-184 item 1: still no live scene (its finder: 802 running sets at the default scale,
+  548 at TimeScale 1, none stepped over >= 2 offsets; the property holds on all). Comment updated.
+- **Mutants:** the twins' own (flat pass x 2, ChargeSlowRun 0) are rows; each fails the twin's claim on its scene (checked by the scans).
+- **Rule 2 / rule 5:** tests only. Studio: nothing owed.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1924 s; affected 28 of 340 specs: 2145 passed + 1874 cached + 4 pending = 4023). WARN: TASKS header 42.3 KB (Architect).

@@ -122,7 +122,8 @@ end
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. T-253 B report (slice 1): the default row's twin is "(slowed run-up)"
+	-- below; the mutant and the contrast have no live scene (the scan is in the twin's comment).
 	test = require("./RunPreSlow")(test, {
 		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked",
 		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked (live ball)",
@@ -455,6 +456,29 @@ return function(test)
 	test(`{NO_PEAK} (live box)`, function()
 		noPeakContrast(QUICK_BOX)
 	end)
+	-- T-253 B report (slice 1): the RunPreSlow pins above (the mutant and the contrast, all three scenes) have no live
+	-- scene on the slowed run-up (825e222e). Scan (Dec 8, ThreatScenes.quickFrom, seed 14800): the middle's start
+	-- X 6..26 x Z -5..5 step 1 (231 starts): 124 blocked at the default, every one of them by 103, and every one is also
+	-- blocked by 103 under the gate mutant and at Bot.ChargedPeak 0 (one block task, "Block by 103"); the closer scan
+	-- X 8..18 x Z -3..3 step 0.5 (143 starts) the same (63 blocked, 0 pass the mutant or the contrast). The middle's
+	-- slowed run-up takes off earlier and slower, so the pre-R-184 options (plan / uncharged peak) reach its Quick and
+	-- the narrowed quick gate decides none of these scenes (reported to the Architect, T-253 B report). The default
+	-- claim keeps a twin on today's run-up: (13, -2) (the live box scene) is still blocked. Its mutant is the old run-up
+	-- (Bot.ChargeSlowRun 0: the middle sprints through its charge): the same Quick then beats the block ("Dive by 104",
+	-- Dec 8); Bot.ThreatRead 0, BotDriver._retimeOnlyForTests and Bot.MinBlockValue 1 all still block it (103).
+	test(`{QUICK_BLOCKED} (slowed run-up)`, function()
+		quickBlockedRow(QUICK_BOX)
+	end)
+	test(
+		"T-253 B report mutation: on the old run-up (Bot.ChargeSlowRun 0) the (13, -2) Quick beats the block",
+		function()
+			local r: any = nil
+			Tune.withOverrides({ ["Bot.ChargeSlowRun"] = 0 }, function()
+				r = run(QUICK_BOX, 60, 1)
+			end)
+			assert(not string.find(r.after or "", "^Block"), `the old run-up: no block touch ({r.after})`)
+		end
+	)
 
 	test("A-147: glideReach is the driver's glide arc; crossSlack signs", function()
 		for _, dt in { 0.05, 0.2, 0.36, 0.5 } do

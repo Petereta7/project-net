@@ -120,6 +120,12 @@ return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a full sprint through the charge, RUNUP of
 	-- run-up; tests/RunPreSlow). The slowed run-up takes off slower and lands shorter, so a hitter at these x now runs
 	-- (or stands) on other sets; the twins on today's run-up are the "(slowed run-up)" rows (scans in their comments).
+	-- T-253 B report (slice 1), the two pins with no "(slowed run-up)" row: R-109's base row on today's run-up keeps
+	-- 4000 plans, 0 mismatches, but runs 3776 of 4000 (the "both kinds" bar is <= 3500); its live twin is the
+	-- `(live box)` row (decided at now 0.1), which runs unpinned and passes on 825e222e. R-184 item 1 still has no
+	-- live scene: its finder (netX 2/3/4/5/6/8 x z -20..20 step 4 x z factor 0.7 / 1 x hitter x -18..-6 step 2, Dec 8)
+	-- gives 802 running sets at the default scale and 548 at TimeScale 1, the running grid steps over >= 2 offsets in
+	-- none of them, and the property (every offset runs, a stepped-over one takes the canonical plan) holds on all.
 	test = require("./RunPreSlow")(test, {
 		"A-077 item 1: default choice never takes a weaker spike (live ball)",
 		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",
