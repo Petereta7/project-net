@@ -264,8 +264,10 @@ end
 -- v_out's screen angle for this viewer; `angle` nil = not aimed).
 -- T-256 part C item 3: a shape drawing a pass-5 sheet (shape.sheet) drops its squash (the painted band is the band) and
 -- takes the sheet's Rotation where its Layout fixes one (the block band along the net).
+-- T-270: `across` = how much of v_out lies across this viewer's screen (FxMath.screenAcross): a Radial layer seen
+-- head-on goes random 0..360 (FxMath.burstRotation).
 export type EmitLook = { squash: { FxMath.Key }, upright: boolean, rotation: { number } }
-function SpikeFxModel.emitLook(layer: FxMath.Layer, shape: Shape?, angle: number?): EmitLook
+function SpikeFxModel.emitLook(layer: FxMath.Layer, shape: Shape?, angle: number?, across: number?): EmitLook
 	local sheet = if shape and shape.sheet then FxMath.sheetLayout(shape.sheet) else nil
 	if sheet and sheet.Rotation then
 		return {
@@ -280,7 +282,7 @@ function SpikeFxModel.emitLook(layer: FxMath.Layer, shape: Shape?, angle: number
 	return {
 		squash = layer.Squash or { { 0, 0 }, { 1, 0 } },
 		upright = false,
-		rotation = FxMath.burstRotation(layer, angle),
+		rotation = FxMath.burstRotation(layer, angle, across),
 	}
 end
 
@@ -428,12 +430,17 @@ function SpikeFxModel.touchView(
 	local burst = layers.burst
 	local graded = layers.sparkle or stage == "remote"
 	local plan: { FxMath.Emit } = {}
-	for _, e in FxMath.plan("Spike", v) do
+	-- T-270: a Same row shows every viewer the toucher's layers (its own-only white core too: tier.white is set for
+	-- them, and the core rides the graded layer, a remote touch's "remote" stage included)
+	local pv: FxMath.Viewer = if tier.same and not v.own
+		then { own = true, impact = v.impact, flash = v.flash, quality = v.quality }
+		else v
+	for _, e in FxMath.plan("Spike", pv) do
 		local name = e.layer.Name
 		local count = e.count
 		local keep
 		if name == "ImpactCore" then
-			keep = tier.white and layers.sparkle
+			keep = tier.white and graded
 		elseif name == "ImpactBurst" then
 			keep = burst and tier.burst
 		elseif name == "ShockRing" then
@@ -480,13 +487,14 @@ function SpikeFxModel.touchView(
 	local star = FxMath.touchSheet(tier.kind, tier.tier, "ImpactBurst")
 	local starLayout = if star then FxMath.sheetLayout(star) else nil
 	local ownCore = starLayout ~= nil and starLayout.OwnCore == true
+	-- T-270: a recipe-counted layer (core / burst / rings) takes its look's Count (N13: star 13 x2); the row-counted
+	-- ones (Sparks, the touch-only layers) keep the row's
 	local looked: { FxMath.Emit } = {}
 	for _, e in plan do
 		if not (ownCore and e.layer.Name == "ImpactCore") then
-			table.insert(
-				looked,
-				{ layer = FxMath.touchLook(tier.kind, e.layer, v.own), at = e.at, count = e.count }
-			)
+			local l = FxMath.touchLook(tier.kind, e.layer, v.own)
+			local count = if ROW_FIELD[e.layer.Name] then e.count else l.Count
+			table.insert(looked, { layer = l, at = e.at, count = count })
 		end
 	end
 	plan = looked

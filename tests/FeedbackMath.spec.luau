@@ -295,7 +295,12 @@ return function(test)
 			expect.truthy(a.size > b.size, `{a.kind} size > {b.kind}`)
 			expect.truthy(a.holdFrames >= b.holdFrames, `{a.kind} hit-stop >= {b.kind}`)
 		end
-		expect.near(tops[1].size, 6.0, 1e-9, "spike perfect: 6.0 studs (T-258 motion_v2; was 5.5, T-256)")
+		expect.near(
+			tops[1].size,
+			12.65,
+			1e-9,
+			"spike perfect: 12.65 studs (T-270 N13; was 6.0, T-258 motion_v2)"
+		)
 		expect.near(tops[2].size, 4.4, 1e-9, "jump serve perfect: 4.4 (the old spike 5.5 x 0.8)")
 		expect.equal(tops[1].sparks, 4, "spike perfect 4 fanned sparks (T-258 v2)")
 		expect.equal(tops[1].linger, 0, "spike perfect: no lingering sparks (T-258 v2)")
@@ -435,14 +440,40 @@ return function(test)
 			expect.near(near.life, rs.good.Remote.Life, 1e-9, "other: Remote.Life 0.18 s")
 			expect.equal(near.sparks, 2, "5 sparks -> 2 (half, rounded down)")
 			expect.equal(mate.sparks, 2, "a teammate's sparks are halved too")
-			-- T-251: the Remote sub-row's fields replace the row's (spike perfect: <= 5 particles, no rings)
+			-- T-251: the Remote sub-row's fields replace the row's; T-270: the spike perfect is a Same row (N13 "others =
+			-- same"): every other viewer gets the own row whole (its own sparks, life, ink, size, alpha, the white core)
 			local top =
 				FeedbackMath.impactTier("Spike", SPIKE_TIER.Top, nil, false, 1) :: FeedbackMath.ImpactTier
-			expect.equal(top.sparks, rs.perfect.Remote.Sparks, "remote spike perfect: Remote.Sparks")
-			expect.truthy(
-				top.burst and not top.ring and not top.floor,
-				"remote spike perfect: the needles, no rings"
-			)
+			local mine = own("Spike", "perfect")
+			expect.equal(rs.perfect.Remote, nil, "T-270: spike perfect has no Remote sub-row")
+			expect.equal(top.tier, "perfect", "remote at Top: the perfect row")
+			for _, f in
+				{
+					"sparks",
+					"life",
+					"ink",
+					"size",
+					"alpha",
+					"white",
+					"burst",
+					"ring",
+					"floor",
+					"scale",
+					"same",
+				}
+			do
+				expect.equal((top :: any)[f], (mine :: any)[f], `T-270 Same: remote spike perfect {f} = own`)
+			end
+			expect.truthy(top.white and top.same, "T-270: the remote viewer gets the white core")
+			for _, mate in { false, true } do
+				local far =
+					FeedbackMath.impactTier("Spike", SPIKE_TIER.Top, nil, false, 80, mate) :: FeedbackMath.ImpactTier
+				expect.near(far.size, mine.size, 1e-9, `T-270 Same: 80 studs off (mate {mate}) the own size`)
+				expect.near(far.alpha, mine.alpha, 1e-9, `T-270 Same: mate {mate} alpha 1`)
+			end
+			-- the hitter's own body flash stays the hitter's; a non-Same row keeps its Remote (spike good x0.55)
+			expect.equal(top.flashFrames, 0, "T-270 Same: no body flash on another viewer's screen")
+			expect.equal(near.same, false, "spike good is not a Same row")
 		end
 	)
 

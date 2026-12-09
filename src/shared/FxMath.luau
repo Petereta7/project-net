@@ -55,6 +55,9 @@ export type Layer = {
 	Squash: { Key }?, -- ParticleEmitter.Squash keys
 	LifetimeRange: { number }?, -- { min, max } of each particle's lifetime (Lifetime = the nominal value)
 	RotSpeed: { number }?, -- T-258 part C slice 3: { min, max } deg/s the quad spins (ParticleEmitter.RotSpeed; nil = 0)
+	-- T-270 part C slice 2 (N13)
+	Radial: boolean?, -- an aimed quad goes random 0..360 head-on (v_out across the screen < Fx.HeadOnAcross)
+	Back: boolean?, -- emitted along -v_out (the N13 ink thrown back against the ball) instead of v_out
 }
 
 -- Who is looking and what is switched on. `own` = the local player made this effect (its spike / its Stillpoint);
@@ -346,7 +349,7 @@ function FxMath.windupPeak(v: Viewer): number
 end
 
 -- Where a layer's emitter sits. Contact layers go back along -vOut (the incoming arm) by Offset, so the burst is
--- behind the ball; floor layers sit on the floor (floorY + Offset) below the contact / torso; the rest on the anchor.
+-- behind the ball (T-270: a negative Offset = ahead along v_out, N13's star 2.7 studs in front of the contact); floor layers sit on the floor (floorY + Offset) below the contact / torso; the rest on the anchor.
 function FxMath.anchorPos(layer: Layer, anchor: Vector3, vOut: Vector3?, floorY: number): Vector3
 	if layer.Along == "Up" then
 		return Vector3.new(anchor.X, floorY + layer.Offset, anchor.Z)
@@ -370,7 +373,7 @@ function FxMath.emitDir(layer: Layer, vOut: Vector3?, netShape: boolean): Vector
 	elseif layer.Along == "Up" then
 		return if layer.Orientation == "VelocityPerpendicular" then -Vector3.yAxis else Vector3.yAxis
 	elseif vOut and vOut.Magnitude > 1e-6 then
-		return vOut.Unit
+		return if layer.Back then -vOut.Unit else vOut.Unit -- T-270: N13's ink thrown back against the ball
 	end
 	return Vector3.yAxis
 end
@@ -569,12 +572,33 @@ function FxMath.screenAngle(camera: CFrame, contact: Vector3, vOut: Vector3?): n
 	return math.deg(math.atan2(dy, dx))
 end
 
+-- T-270 (N13 rule 2.11, the prototype's dScr): how much of v_out lies across the camera's screen: |(d . right, d . up)|
+-- for d = v_out's unit (1 = side-on, 0 = straight at or away from the camera). nil without a v_out.
+function FxMath.screenAcross(camera: CFrame, vOut: Vector3?): number?
+	if vOut == nil or vOut.Magnitude < 1e-6 then
+		return nil
+	end
+	local d = vOut.Unit
+	local x, y = d:Dot(camera.RightVector), d:Dot(camera.UpVector)
+	return math.sqrt(x * x + y * y)
+end
+
 -- T-250: a layer's ParticleEmitter.Rotation { min, max } for one viewer. RotationFrame "VOut" with a screen angle:
 -- the angle (+180 when AxisSign < 0: the needles trail behind the ball) in Rotation's sense (RotationSense), plus the
 -- layer's Rotation range as jitter. Any other layer, or no angle: the layer's Rotation range.
-function FxMath.burstRotation(layer: Layer, angle: number?): { number }
+-- A-270 (3): the screen angle only on a FacingCamera quad (a VelocityPerpendicular ring turns in its own plane around
+-- v_out: a screen angle means nothing there; it keeps its range as plain jitter).
+-- T-270: a Radial layer seen head-on (`across` < Fx.HeadOnAcross: the ball comes at / goes away from the camera) has no
+-- screen direction: random 0..360. `across` nil = not measured (aimed as before).
+function FxMath.burstRotation(layer: Layer, angle: number?, across: number?): { number }
 	local r = layer.Rotation
-	if layer.RotationFrame ~= "VOut" or angle == nil or angle ~= angle then
+	if layer.RotationFrame ~= "VOut" or layer.Orientation ~= "FacingCamera" then
+		return { r[1], r[2] }
+	end
+	if layer.Radial and across ~= nil and across == across and across < fx().HeadOnAcross then
+		return { 0, 360 }
+	end
+	if angle == nil or angle ~= angle then
 		return { r[1], r[2] }
 	end
 	local a = angle + (if (layer.AxisSign or 1) < 0 then 180 else 0)

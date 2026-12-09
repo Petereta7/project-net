@@ -1338,26 +1338,23 @@ local Config = {
 				Spike = {
 					-- T-258 item 2 (motion_v2 spike_perfect): the star 13 v2 (its own white core: no core quad) + 4 fanned
 					-- sparks (+ the own-view ink, next slice); no ring, no floor ring, no lingering sparks
+					-- T-270 part C slice 2 (docs/art/vfx/spike_v2/handoff/spec.md, the human's N13 keeper): the star's
+					-- N13 peak, the white-hot core back (SpikeStar13 OwnCore false), 16 ink tongues; Same = every other
+					-- viewer sees this row exactly as the hitter does (interview "others = same", header rule Dec 8: no
+					-- Remote sub-row, no x0.55, no alpha x Remote, the core and the ink too). The hitter's own body flash
+					-- (FlashFill / FlashFrames) stays the hitter's.
 					perfect = {
 						HoldFrames = 4,
-						Size = 6.0, -- T-258: the v2 star's peak 4.8 -> 5.5 -> 6.0 (was 5.5, T-256)
-						Sparks = 4, -- T-258 (was 5 + Linger 3, T-256 item 2)
-						Ink = 3, -- T-258 item 3 (motion_v2 spike_perfect "ink"): own view only (Remote.Ink 0, R5)
+						Size = 12.65, -- T-270: N13 ImpactBurst peak (was 6.0, T-258 v2)
+						Sparks = 4, -- T-258 (was 5 + Linger 3, T-256 item 2); N13's sparks land in T-270 slice 3
+						Ink = 16, -- T-270: N13 "7 big tongues + 9 flecks" (was 3, own only: T-258 item 3)
 						Life = 0.22, -- T-251 (was 0.25)
 						Alpha = 1,
 						White = true,
 						FlashFill = 0.5,
 						FlashFrames = 2,
 						Burst = true,
-						Remote = {
-							Scale = 0.55,
-							Life = 0.18,
-							Sparks = 4,
-							Ring = false,
-							Floor = false,
-							Linger = 0,
-							Ink = 0, -- T-258 item 3: the ink tells the grade (R5)
-						}, -- T-251: <= 5 particles
+						Same = true, -- T-270 (was Remote { Scale 0.55, Life 0.18, Ink 0 }, T-251 / T-258)
 					}, -- T-188, §3 "Spike perfect"; T-251 "+ the thin ring and the floor ring" (dropped by T-258 v2)
 					good = {
 						HoldFrames = 3,
@@ -4006,7 +4003,8 @@ local Config = {
 			-- Remote = replaced again for every other viewer).
 			Sheets = {
 				Layout = {
-					SpikeStar13 = { Flipbook = "Grid4x4", Mode = "OneShot", OwnCore = true }, -- aimed: +x = ball out (the burst's VOut)
+					-- T-270: N13 draws the white-hot core over star 13 (was OwnCore true, T-258 slice 1)
+					SpikeStar13 = { Flipbook = "Grid4x4", Mode = "OneShot", OwnCore = false }, -- aimed: +x = ball out (the burst's VOut)
 					SpikeStar12 = { Flipbook = "Grid4x4", Mode = "OneShot", OwnCore = true },
 					-- T-258 item 6: v2 is laid out in play order (painting cells 1, 3, 2, 4): OneShot (was Random)
 					BlockBand = { Flipbook = "Grid2x2", Mode = "OneShot", Rotation = { 0, 0 } }, -- along the net
@@ -4020,7 +4018,7 @@ local Config = {
 				},
 				Touch = {
 					Spike = {
-						perfect = { ImpactBurst = "SpikeStar13", Ink = "InkFlecks" }, -- T-258 item 3: the ink own view only (Remote.Ink 0)
+						perfect = { ImpactBurst = "SpikeStar13", Ink = "InkFlecks" }, -- T-258 item 3; T-270: every viewer (a Same row)
 						good = { ImpactBurst = "SpikeStar13" },
 						late = { ImpactBurst = "SpikeStar13" },
 					},
@@ -4054,15 +4052,41 @@ local Config = {
 					-- one ball width (1.9 studs) back along -v_out, ZOffset -2.5 (no aligned -8: the ball stays in front),
 					-- Rotation v_out - 8 deg +- 6 (the art is aimed +6 ccw: 2..14 clockwise), grows 4.8 -> 5.5 -> 6.0;
 					-- the sparks fan 18-40 deg off the ball's line from the same point. Others: 1.0 back, ZOffset -2.
+					-- T-270 part C slice 2 (spike_v2/handoff/spec.md layers 1 / 3 / 13, the human's N13; replaces T-258's
+					-- v2 star 1.9 back): every viewer the same (no Remote). ImpactCore = the white-hot core f0-f3, 2.76
+					-- studs, ZOffset 0.3 for every camera (Aligned false: the ball is "dont_care"). ImpactBurst = star 13
+					-- x2, 2.7 studs AHEAD along v_out (BackOut with a negative Offset; centred on the contact it covered
+					-- 35-42 % of the own screen), v_out's screen angle +-14 counter-clockwise, Radial: a random 0..360
+					-- when the hit comes at / away from the camera (FxMath.burstRotation, Fx.HeadOnAcross). Ink = 16
+					-- dark tongues thrown BACK against the ball (Back: emitted along -v_out, a 0..60 deg cone), each
+					-- turned to -v_out's screen angle +-60 and spinning +-90 deg/s, radial head-on.
 					Spike = {
-						ImpactBurst = {
-							Offset = 1.9,
-							ZOffset = -2.5,
+						ImpactCore = {
 							Aligned = false,
-							Rotation = { 2, 14 },
-							Size = { { 0, 4.8 }, { 0.12, 5.5 }, { 1, 6.0 } },
-							Transparency = { { 0, 0 }, { 0.7, 0 }, { 1, 0.3 } },
-							Remote = { Offset = 1.0, ZOffset = -2 },
+							Lifetime = 0.05,
+							Size = { { 0, 2.76 }, { 1, 2.76 } },
+							Color = { { 0, 255, 255, 255 }, { 1, 255, 224, 244 } },
+							ZOffset = 0.3,
+							LightEmission = 1,
+						},
+						ImpactBurst = {
+							Offset = -2.7, -- BackOut: negative = ahead of the contact along v_out
+							ZOffset = 0.2,
+							Aligned = false,
+							Count = 2,
+							Lifetime = 0.22,
+							Rotation = { -14, 14 },
+							Radial = true,
+							Orientation = "FacingCamera",
+							Size = { { 0, 8.62 }, { 0.15, 10.35 }, { 1, 12.65 } },
+							Color = {
+								{ 0, 255, 255, 255 },
+								{ 0.11, 255, 60, 175 },
+								{ 0.6, 155, 77, 255 },
+								{ 1, 80, 36, 150 },
+							},
+							Transparency = { { 0, 0 }, { 0.55, 0 }, { 0.82, 0.45 }, { 1, 1 } },
+							LightEmission = 0.15,
 						},
 						Sparks = {
 							Offset = 1.9,
@@ -4075,7 +4099,24 @@ local Config = {
 							Size = { { 0, 0.9 }, { 1, 0.3 } },
 							Squash = { { 0, 1 }, { 1, 1 } },
 							LightEmission = 0,
-							Remote = { Offset = 1.0, ZOffset = -2 },
+						}, -- T-270: no Remote (was Offset 1.0 / ZOffset -2 for others); N13's sparks: slice 3
+						Ink = {
+							Offset = 0,
+							Back = true,
+							SpreadDeg = { 0, 60 },
+							Speed = { 9, 16 },
+							Drag = 4,
+							Lifetime = 0.4,
+							LifetimeRange = { 0.24, 0.4 },
+							Rotation = { -60, 60 },
+							AxisSign = -1,
+							Radial = true,
+							RotSpeed = { -90, 90 },
+							Size = { { 0, 4.02 }, { 0.15, 6.9 }, { 1, 2.88 } },
+							Color = { { 0, 31, 11, 24 }, { 1, 31, 11, 24 } },
+							Transparency = { { 0, 0 }, { 0.45, 0.1 }, { 1, 1 } },
+							ZOffset = -0.8,
+							LightEmission = 0,
 						},
 					},
 					-- T-258 item 6 (motion_v2 dive): the dive dust lives 0.3 s, upright on screen
@@ -4137,7 +4178,12 @@ local Config = {
 			-- T-250: ParticleEmitter.Rotation's screen sense: +1 = counter-clockwise, -1 = clockwise (FxMath.burstRotation
 			-- turns the counter-clockwise screen angle of v_out into Rotation with this). Lane A verifies in Studio: frame 1's
 			-- long needle (+x of the cell) must lie along the ball's screen direction; flip it here if it points the mirror way.
-			RotationSense = -1,
+			-- A-270: measured T-265 A 6d71294e: probe at 0 / +-90 / 180, positive = counter-clockwise on screen (was -1).
+			RotationSense = 1,
+			-- T-270 (N13 rule 2.11, the prototype's HEADON): a Radial layer goes random 0..360 when v_out lies less than
+			-- this much across the screen (|(d . right, d . up)|, d = v_out's unit: 1 side-on, 0 straight at / away from
+			-- the camera), where an aimed sprite has no direction (FxMath.screenAcross / burstRotation).
+			HeadOnAcross = 0.35,
 			-- T-194 per-viewer distance compensation: sizes x clamp(|camera - effect| / Ref, 1, Max) (FxMath.distanceComp)
 			DistanceComp = { Ref = 12, Max = 1.4 }, -- T-250 pass 3 TUNE (was 2.0, T-194; the human: "a little too big")
 			-- T-194: a viewer whose camera looks within AlignedAngle of the ball's outgoing direction (own shoulder camera,
@@ -4590,6 +4636,7 @@ local Config = {
 						ZOffset = -3,
 						Rotation = { -20, 20 },
 						RotationFrame = "VOut",
+						RotSpeed = { -90, 90 }, -- R-238 item 2 (motion_v2 "ink"): the flecks spin
 					},
 				} :: { any },
 			},

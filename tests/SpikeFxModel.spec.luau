@@ -520,7 +520,11 @@ return function(test)
 		n = names(e)
 		expect.equal(n.Sparks, 4, "spike perfect: 4 fanned sparks (T-258 v2)")
 		expect.equal(n.Linger, nil, "T-258 v2: no lingering sparks on the spike perfect")
-		expect.equal(n.ImpactCore, nil, "T-258 v2: the star 13 carries its own core (no core quad)")
+		expect.equal(
+			n.ImpactCore,
+			1,
+			"T-270 N13: the white-hot core over star 13 (was none, T-258 v2 OwnCore)"
+		)
 		expect.equal(n.ImpactBurst, nil, "echo: no second burst")
 		expect.equal(
 			names(SpikeFxModel.touchView("echo", tier("Set", 50, "perfect", true), echo, nil, 1, nil, OWN)).Glint,
@@ -552,20 +556,25 @@ return function(test)
 		expect.equal(n.ShockRing, 1, "stuff: the net-plane shock ring (slice 2)")
 		expect.equal(n.FloorRing, nil, "stuff: no floor ring")
 
-		-- remote spike (T-251: the row's Remote sub-row: the needles + Remote.Sparks, no rings, <= 5 particles)
+		-- remote spike perfect (T-270: a Same row, N13 "others = same": the hitter's own layers and counts, the core
+		-- too; was T-251's Remote sub-row: the needles + Remote.Sparks, no core)
 		local r =
 			SpikeFxModel.touchView("remote", tier("Spike", fast, nil, false), predict, nil, 1, 1, REMOTE)
 		n = names(r)
+		local o =
+			names(SpikeFxModel.touchView("echo", tier("Spike", fast, "perfect", true), whole, nil, 1, 1, OWN))
+		for _, name in { "ImpactBurst", "ImpactCore", "Sparks", "Ink", "ShockRing", "FloorRing", "Linger" } do
+			expect.equal(n[name], o[name], `T-270 remote spike perfect {name} = own whole`)
+		end
 		expect.truthy(
-			n.ImpactBurst == 1 and n.ShockRing == nil and n.FloorRing == nil,
-			"remote spike: the needles"
+			n.ImpactBurst == 2 and n.ImpactCore == 1 and n.Ink == 16,
+			"remote: star x2, core, 16 ink"
 		)
-		expect.equal(
-			n.Sparks,
-			(Config.Feedback.Impact.Rows :: any).Spike.perfect.Remote.Sparks,
-			"remote: Remote.Sparks"
+		-- a non-Same remote row keeps its Remote sub-row and never the core (spike good)
+		local rg = names(
+			SpikeFxModel.touchView("remote", tier("Spike", 100, nil, false), predict, nil, 1, 1, REMOTE)
 		)
-		expect.equal(n.ImpactCore, nil, "remote: never the core")
+		expect.equal(rg.ImpactCore, nil, "remote spike good: never the core")
 
 		-- the public marker on a remote receive: T-251, no spark any more (a receive never sparks); the ring only
 		local m = SpikeFxModel.touchView(
@@ -801,19 +810,24 @@ return function(test)
 			return SpikeFxModel.wantsFlash(view, f), core, f ~= nil
 		end
 		local w, core, body = case("echo", tier("Spike", fast, "perfect", true), echo, OWN)
-		-- T-258: the painted stars carry their own white core: the spike perfect / stuff keep only the body flash
-		expect.truthy(
-			w and not core and body,
-			"spike perfect echo in time: body flash, one ask (no core quad)"
-		)
+		-- T-258: the painted stars carry their own white core: the stuff keeps only the body flash. T-270: N13 draws
+		-- the white-hot core over star 13: the spike perfect's core and body flash share the one ask
+		expect.truthy(w and core and body, "spike perfect echo in time: core + body flash, one ask (T-270)")
 		w, core, body = case("echo", tier("Block", fast, "stuff", true), whole, OWN)
 		expect.truthy(w and not core and body, "block stuff: body flash, one ask (no core quad)")
 		w, core, body = case("echo", tier("Spike", fast, "good", true), echo, OWN)
 		expect.truthy(w and not core and body, "spike good: body flash only, still one ask")
 		w = case("predict", tier("Spike", fast, nil, true), predict, OWN)
 		expect.equal(w, false, "predict: no ask")
-		w = case("remote", tier("Spike", fast, nil, false), predict, REMOTE)
-		expect.equal(w, false, "remote spike: no ask")
+		w, core, body = case("remote", tier("Spike", fast, nil, false), predict, REMOTE)
+		-- T-270: the spike perfect is a Same row: another viewer's screen draws the white core too (its own one ask,
+		-- FlashGate on that screen), never the hitter's body flash
+		expect.truthy(
+			w and core and not body,
+			"remote spike perfect: the core, one ask, no body flash (T-270)"
+		)
+		w = case("remote", tier("Spike", 100, nil, false), predict, REMOTE)
+		expect.equal(w, false, "remote spike good: no ask")
 		w = case("echo", tier("Spike", fast, "perfect", true), late, OWN)
 		expect.equal(w, false, "late echo: no ask")
 		expect.equal(SpikeFxModel.wantsFlash(nil, nil), false, "nothing: no ask")
@@ -1056,7 +1070,11 @@ return function(test)
 								end
 							end
 							local tag = `{kind} {g} {speed} {st[1]}`
-							expect.truthy(total <= 12, `{tag}: {total} <= 12 particles`)
+							-- T-270: the N13 spike perfect (a Same row) is over the 12-particle phone target by the
+							-- human's choice ("max effort"; spec.md cost 94 a touch, advisory): its cap is the spec's
+							-- own count; the phone fallback lands in T-270 slice 6
+							local cap = if t and t.same then 94 else 12
+							expect.truthy(total <= cap, `{tag}: {total} <= {cap} particles`)
 							expect.truthy(spk <= 8, `{tag}: {spk} <= 8 sparks`)
 							expect.truthy(rings <= 2, `{tag}: {rings} <= 2 rings`)
 							checked += 1
@@ -1166,7 +1184,7 @@ return function(test)
 			playFn:find("FxMath.screenAngle(camera.CFrame, pos, vOut)", 1, true) ~= nil,
 			"pin: play aims per viewer"
 		)
-		local look = fireFn:find("SpikeFxModel.emitLook(layer, shape, shot.angle)", 1, true)
+		local look = fireFn:find("SpikeFxModel.emitLook(layer, shape, shot.angle, shot.across)", 1, true)
 		local emit = fireFn:find(":Emit(", 1, true)
 		expect.truthy(
 			look ~= nil and emit ~= nil and (look :: number) < (emit :: number),
@@ -1197,9 +1215,9 @@ return function(test)
 		end
 		-- the own screen (whole: the input frame + the graded echo), PER_ACTION.md's "Own view"
 		local OWN_TABLE = {
-			{ "Spike", "perfect", "ImpactBurstx1 Inkx3 Sparksx4" }, -- T-258 v2 + slice 2's own ink
-			{ "Spike", "good", "ImpactBurstx1 Sparksx4" }, -- T-258 v2 (was + Linger 3, 5 sparks)
-			{ "Spike", "late", "ImpactBurstx1" },
+			{ "Spike", "perfect", "ImpactBurstx2 ImpactCorex1 Inkx16 Sparksx4" }, -- T-270 N13: star x2, core, 16 ink
+			{ "Spike", "good", "ImpactBurstx2 Sparksx4" }, -- T-258 v2; T-270: the N13 look's star x2
+			{ "Spike", "late", "ImpactBurstx2" },
 			{ "JumpServe", "perfect", "ImpactBurstx1 Lingerx3 ShockRingx1 Sparksx4" }, -- T-258: star 12's own core
 			{ "JumpServe", "good", "ImpactBurstx1 Lingerx3 Sparksx3" },
 			{ "JumpServe", "late", "ImpactBurstx1" },
@@ -1223,11 +1241,12 @@ return function(test)
 			local got = sig(SpikeFxModel.touchView("echo", t, whole, nil, 1, 1, OWN))
 			expect.equal(got, c[3], `own {c[1]} {c[2]}`)
 		end
-		-- every other player (the remote stage, the speed tier), PER_ACTION.md's "Others"; never a core
+		-- every other player (the remote stage, the speed tier), PER_ACTION.md's "Others"; never a core except on a Same
+		-- row (T-270: the N13 spike perfect, the hitter's own table row)
 		local REMOTE_TABLE = {
-			{ "Spike", ST.Spike.Top, "ImpactBurstx1 Sparksx4" }, -- <= 5 particles
-			{ "Spike", (ST.Spike.Top + ST.Spike.Mid) / 2, "ImpactBurstx1 Sparksx2" },
-			{ "Spike", 0, "ImpactBurstx1" },
+			{ "Spike", ST.Spike.Top, "ImpactBurstx2 ImpactCorex1 Inkx16 Sparksx4" }, -- T-270 Same (was star + 4 sparks)
+			{ "Spike", (ST.Spike.Top + ST.Spike.Mid) / 2, "ImpactBurstx2 Sparksx2" },
+			{ "Spike", 0, "ImpactBurstx2" },
 			{ "JumpServe", ST.Serve.Top, "ImpactBurstx1 Sparksx2" },
 			{ "Serve", 100, "" }, -- T-258 item 6: the float pop is own view only
 			{ "Block", 0, "ShockRingx1", "soft" },
@@ -1250,7 +1269,10 @@ return function(test)
 				for _, e in view.plan do
 					total += e.count
 				end
-				expect.truthy(total <= 5 or c[1] == "Block", `remote {c[1]}: {total} <= 5 particles`)
+				expect.truthy(
+					total <= 5 or c[1] == "Block" or t.same,
+					`remote {c[1]}: {total} <= 5 particles`
+				)
 			end
 		end
 		-- a set never emits a burst or a ring at any tier, stage or viewer; only Spike / JumpServe / stuff (and the
@@ -1338,9 +1360,9 @@ return function(test)
 		}
 		expect.near(
 			rows.Spike.perfect.Size,
-			6.0,
+			12.65,
 			1e-9,
-			"spike perfect 6.0 studs (T-258 motion_v2; was 5.5 PER_ACTION)"
+			"spike perfect 12.65 studs (T-270 N13; was 6.0 T-258 motion_v2)"
 		)
 		expect.near(rows.Serve.perfect.Size, 4.4, 1e-9, "jump serve perfect 4.4 studs")
 		expect.near(rows.Serve.float.Size, 0.9, 1e-9, "float pop 0.9 studs")
@@ -1548,7 +1570,10 @@ return function(test)
 			for i = 0, 240 do
 				peak = math.max(peak, FxMath.aliveAt(v.plan, i / 240))
 			end
-			expect.truthy(peak <= FX.Spike.MaxAlive and peak <= 12, `alive peak {peak} <= 12`)
+			-- T-270: the N13 spike perfect is over the phone budget by the human's choice (spec.md cost 94, advisory;
+			-- its phone fallback: slice 6)
+			local cap = if v == sp then 94 else math.min(FX.Spike.MaxAlive, 12)
+			expect.truthy(peak <= cap, `alive peak {peak} <= {cap}`)
 		end
 		expect.truthy(FxMath.endTime(js.plan) >= hi, "the rig is held until the lingering sparks die")
 
@@ -1664,7 +1689,9 @@ return function(test)
 					if v then
 						for _, e in v.plan do
 							local name = e.layer.Name
-							local want = (c[4] :: any)[name]
+							-- T-270: a remote viewer reads the speed tier: at 200 that is the spike perfect (Same) row
+							local map = if t.same then cases[1][4] else c[4]
+							local want = (map :: any)[name]
 							local sh = v.shapes[name]
 							expect.equal(if sh then sh.sheet else nil, want, `{label}: {name}'s sheet`)
 						end
@@ -1773,21 +1800,21 @@ return function(test)
 			-- touchLook: the own view's star / sparks per motion_v2 spike_perfect, others per spike_remote; the recipe untouched
 			local own = FxMath.touchLook("Spike", burst, true)
 			expect.equal(own.Name, "ImpactBurst", "the merged layer keeps its name (the rig finds it)")
-			expect.near(own.Offset, 1.9, 1e-9, "own: one ball width back along -v_out")
-			expect.near(own.ZOffset, -2.5, 1e-9, "own: ZOffset -2.5")
-			expect.equal(
-				own.Aligned,
-				false,
-				"own: no aligned -8 variant (ZOffset -2.5 from the shoulder camera too)"
-			)
-			expect.equal(own.Rotation[1], 2, "v_out - 8 +- 6 (art +6 ccw): 2")
-			expect.equal(own.Rotation[2], 14, "... 14 clockwise")
-			expect.near(SpikeFxModel.peak(own), 6.0, 1e-9, "grows to 6.0")
-			expect.near(own.Size[1][2], 4.8, 1e-9, "from 4.8")
+			-- T-270 (N13, spec.md layer 3; replaces T-258's v2 star 1.9 back / ZOffset -2.5 / 2..14, others 1.0 back)
+			expect.near(own.Offset, -2.7, 1e-9, "own: N13 star 2.7 AHEAD along v_out (BackOut, negative)")
+			expect.near(own.ZOffset, 0.2, 1e-9, "own: ZOffset 0.2")
+			expect.equal(own.Aligned, false, "own: no aligned -8 variant")
+			expect.equal(own.Rotation[1], -14, "N13: v_out's screen angle -14")
+			expect.equal(own.Rotation[2], 14, "... +14")
+			expect.equal(own.Count, 2, "N13: two drawings")
+			expect.equal(own.Radial, true, "N13: radial head-on")
+			expect.near(SpikeFxModel.peak(own), 12.65, 1e-9, "grows to 12.65")
+			expect.near(own.Size[1][2], 8.62, 1e-9, "from 8.62")
 			local rem = FxMath.touchLook("Spike", burst, false)
-			expect.near(rem.Offset, 1.0, 1e-9, "others: 1.0 back")
-			expect.near(rem.ZOffset, -2, 1e-9, "others: ZOffset -2")
-			expect.near(rem.Rotation[1], 2, 1e-9, "others keep the aim")
+			for _, f in { "Offset", "ZOffset", "Count", "LightEmission", "Lifetime" } do
+				expect.equal((rem :: any)[f], (own :: any)[f], `T-270: others = own ({f})`)
+			end
+			expect.equal(rem.Rotation[1], own.Rotation[1], "others keep the aim")
 			expect.near(burst.Offset, 0.3, 1e-9, "the recipe layer untouched (FxMath.spec row 1)")
 			expect.equal(
 				FxMath.touchLook("Serve", burst, true),
@@ -1808,7 +1835,12 @@ return function(test)
 				"sparks fan 18-40 off the line"
 			)
 			expect.equal(sp.LightEmission, 0, "sparks LightEmission 0")
-			expect.near(sp.Offset, 1.9, 1e-9, "the sparks start at the star")
+			expect.near(sp.Offset, 1.9, 1e-9, "the sparks start 1.9 back (N13's sparks: slice 3)")
+			expect.equal(
+				FxMath.touchLook("Spike", sparks, false).Offset,
+				sp.Offset,
+				"T-270: others = own (sparks)"
+			)
 			local lo, hi = FxMath.lifetimeRange(sp)
 			expect.truthy(lo < hi and hi <= 0.22 + 1e-9, "sparks 0.12-0.22 s")
 
@@ -1835,19 +1867,34 @@ return function(test)
 			for _, g in { "perfect", "good", "late" } do
 				local v = SpikeFxModel.touchView("echo", tierOf("Spike", 200, g, true), whole, nil, 1, 1, OWN)
 				local b = layerIn(v, "ImpactBurst") :: FxMath.Layer
-				expect.near(b.Offset, 1.9, 1e-9, `own spike {g}: the star 1.9 back`)
+				expect.near(b.Offset, -2.7, 1e-9, `own spike {g}: the star 2.7 ahead (T-270)`)
 				local p = SpikeFxModel.props(b, { own = true, dist = 10, aligned = true, mul = 1 })
-				expect.near(p.zOffset, -2.5, 1e-9, `own spike {g}: aligned camera -> ZOffset -2.5`)
-				expect.equal(layerIn(v, "ImpactCore"), nil, `own spike {g}: no core quad (the star's own)`)
+				expect.near(p.zOffset, 0.2, 1e-9, `own spike {g}: aligned camera -> ZOffset 0.2 (T-270)`)
+				-- T-270: N13 draws the white-hot core over star 13 on the perfect (the White row) only
+				expect.equal(
+					layerIn(v, "ImpactCore") ~= nil,
+					g == "perfect",
+					`own spike {g}: core on perfect only`
+				)
 			end
+			local core = layerIn(
+				SpikeFxModel.touchView("echo", tierOf("Spike", 200, "perfect", true), whole, nil, 1, 1, OWN),
+				"ImpactCore"
+			) :: FxMath.Layer
+			expect.near(SpikeFxModel.peak(core), 2.76, 1e-9, "N13 core 2.76 studs")
+			expect.near(FxMath.lifetime(core), 0.05, 1e-9, "N13 core 0.05 s (f0-f3)")
+			local cp = SpikeFxModel.props(core, { own = true, dist = 10, aligned = true, mul = 1 })
+			expect.near(cp.zOffset, 0.3, 1e-9, "N13 core ZOffset 0.3 for the aligned own camera too")
+			expect.equal(core.LightEmission, 1, "N13 core additive")
 			local rv =
 				SpikeFxModel.touchView("remote", tierOf("Spike", 200, nil, false), whole, nil, 1, 1, REMOTE)
 			expect.near(
 				(layerIn(rv, "ImpactBurst") :: FxMath.Layer).Offset,
-				1.0,
+				-2.7,
 				1e-9,
-				"remote: the star 1.0 back"
+				"remote: the star 2.7 ahead too (T-270 Same)"
 			)
+			expect.truthy(layerIn(rv, "ImpactCore") ~= nil, "remote: the N13 core (T-270 Same)")
 			local fv = SpikeFxModel.touchView("echo", tierOf("Serve", 50, nil, true), whole, nil, 1, nil, OWN)
 			expect.near(
 				(layerIn(fv, "ImpactBurst") :: FxMath.Layer).Offset,
@@ -1861,51 +1908,22 @@ return function(test)
 				"item 6: the float pop is own view only"
 			)
 
-			-- geometry (motion_v2 spike_perfect: the hitter's camera 14 studs behind, pitch 14; v_out 30 deg down): the
-			-- star sits 1.9 back; at the contact frame the ball's front is nearer than the star's quad (ZOffset -2.5,
-			-- depth + 2.5 as Roblox and motion_preview sort it); on frames +1..+6 at 150 and 194 studs/s (MaxSpeed) the ball
-			-- leaves the star's centre on screen every frame, on the v_out side.
+			-- geometry (T-270 N13, replaces T-258's "the ball in front of the star"; the interview: ball "dont_care"):
+			-- the star sits 2.7 studs ahead of the contact ON the ball's out line, so it blooms along the hit
 			local contact = Vector3.new(0, 9.5, 0)
 			local vOut = Vector3.new(0.866, -0.5, 0).Unit
-			local pitch = math.rad(14)
-			local camPos = contact + Vector3.new(-math.cos(pitch), math.sin(pitch), 0) * 14
-			local cam = CFrame.lookAt(camPos, contact)
 			local star = FxMath.anchorPos(own, contact, vOut, 0)
 			expect.near(
-				(star - (contact - vOut * 1.9)).Magnitude,
+				(star - (contact + vOut * 2.7)).Magnitude,
 				0,
 				1e-6,
-				"anchorPos: 1.9 back along -v_out"
+				"anchorPos: 2.7 ahead along v_out"
 			)
-			local look = cam.LookVector
-			local quadDepth = (star - camPos):Dot(look) - own.ZOffset
-			expect.truthy(
-				(contact - camPos):Dot(look) - 0.9375 < quadDepth,
-				"frame 0: the ball in front of the star"
-			)
-			local function screen(p: Vector3): Vector3
-				local d = p - camPos
-				local z = d:Dot(look)
-				return Vector3.new(d:Dot(cam.RightVector) / z, d:Dot(cam.UpVector) / z, 0)
-			end
-			local s0, sv = screen(star), screen(contact + vOut) - screen(contact)
-			for _, speed in { 150, 194 } do
-				local last = (screen(contact) - s0).Magnitude
-				for k = 1, 6 do
-					local t = k / 60
-					local ball = contact + vOut * speed * t - Vector3.new(0, 0.5 * 29.4 * t * t, 0)
-					local d = screen(ball) - s0
-					expect.truthy(
-						d.Magnitude > last,
-						`{speed} studs/s frame +{k}: the ball moves off the star's centre`
-					)
-					expect.truthy(d:Dot(sv) > 0, `{speed} studs/s frame +{k}: on the v_out side`)
-					last = d.Magnitude
-				end
-			end
-			local rot = FxMath.burstRotation(own, 30)
-			expect.near(rot[1], FX.RotationSense * 30 + 2, 1e-9, "aimed: v_out's screen angle + 2")
+			local rot = FxMath.burstRotation(own, 30, 1)
+			expect.near(rot[1], FX.RotationSense * 30 - 14, 1e-9, "aimed: v_out's screen angle - 14")
 			expect.near(rot[2], FX.RotationSense * 30 + 14, 1e-9, "... + 14")
+			local radial = FxMath.burstRotation(own, 30, 0.2)
+			expect.truthy(radial[1] == 0 and radial[2] == 360, "head-on (across 0.2 < 0.35): radial 0..360")
 
 			-- item 1: a Random sheet = one static random cell; OneShot sheets / own sheets play through
 			local glint = FxMath.layer("Touch", "Glint") :: FxMath.Layer
@@ -1924,7 +1942,7 @@ return function(test)
 			local band = SpikeFxModel.sheetDraw(ring, { sheet = "BlockBand" })
 			expect.equal(band.mode, "OneShot", "item 6: the v2 band plays OneShot (laid out in play order)")
 			expect.equal(band.random, false, "the band is not Random")
-			expect.equal(FX.Sheets.Layout.SpikeStar13.OwnCore, true, "star 13 carries its core")
+			expect.equal(FX.Sheets.Layout.SpikeStar13.OwnCore, false, "T-270 N13: the core quad over star 13")
 			expect.equal(FX.Sheets.Layout.SpikeStar12.OwnCore, true, "star 12 carries its core")
 
 			-- item 6: the dive dust 0.3 s, upright; the trail alpha-blended
@@ -2092,13 +2110,18 @@ return function(test)
 				"SpikeFx: paletteSeq cached per layer table"
 			)
 
-			-- item 3: the ink, own spike perfect only (R5: never on a remote spike, never on good / late)
+			-- item 3: the ink on the spike perfect only, never on good / late. T-270 N13: 16 tongues (was 3) and every
+			-- viewer the same (was own only, R5: the human's "others = same" replaces it)
 			local ink = FxMath.layer("Touch", "Ink") :: FxMath.Layer
-			expect.equal(SpikeFxModel.sparkFan(ink), 3, "the rig fans 3 ink emitters (the largest Ink row)")
+			expect.equal(
+				SpikeFxModel.sparkFan(ink),
+				16,
+				"the rig fans 16 ink emitters (the largest Ink row, T-270)"
+			)
 			for _, g in { "perfect", "good", "late" } do
 				local v = SpikeFxModel.touchView("echo", tierOf("Spike", 200, g, true), whole, nil, 1, 1, OWN)
 				local e = layerIn(v, "Ink")
-				expect.equal(if e then e.count else 0, if g == "perfect" then 3 else 0, `own spike {g}: ink`)
+				expect.equal(if e then e.count else 0, if g == "perfect" then 16 else 0, `own spike {g}: ink`)
 			end
 			for _, speed in { 0, 120, 160, 200 } do
 				local v = SpikeFxModel.touchView(
@@ -2110,7 +2133,13 @@ return function(test)
 					1,
 					REMOTE
 				)
-				expect.equal(layerIn(v, "Ink"), nil, `remote spike @ {speed}: no ink (R5)`)
+				local e = layerIn(v, "Ink")
+				local top = speed >= (Config.Feedback.Impact.Speed :: any).Spike.Top
+				expect.equal(
+					if e then e.count else 0,
+					if top then 16 else 0,
+					`remote spike @ {speed}: ink on perfect`
+				)
 			end
 			local predict = FeedbackMath.confirmLayers("predict")
 			expect.equal(
@@ -2139,18 +2168,36 @@ return function(test)
 				true,
 				"one static splat each"
 			)
-			expect.near(si.layer.Offset, 1.9, 1e-9, "spike ink: behind the star")
-			expect.near(si.layer.ZOffset, -3, 1e-9, "spike ink: ZOffset -3")
-			expect.near(SpikeFxModel.peak(si.layer) * sview.shapes.Ink.mul, 1.4, 1e-9, "spike ink: 1.4 studs")
-			local ilo, ihi = FxMath.lifetimeRange(si.layer)
-			expect.truthy(math.abs(ilo - 0.18) < 1e-9 and math.abs(ihi - 0.25) < 1e-9, "ink 0.18-0.25 s")
-			local irot = FxMath.burstRotation(si.layer, 30)
-			expect.near(irot[1], FX.RotationSense * 30 - 20, 1e-9, "ink turned to v_out - 20")
-			expect.near(irot[2], FX.RotationSense * 30 + 20, 1e-9, "... + 20")
-			local spikeInk = FeedbackMath.impactColors(si.layer.Color :: any, "Spike", false)
+			-- T-270 N13 (spec.md layer 13): on the contact, thrown BACK against the ball in a 0..60 deg cone at 9-16
+			-- studs/s, 4.02 -> 6.9 -> 2.88 studs, 0.24-0.4 s, dark #1F0B18 (no palette role: kept), ZOffset -0.8,
+			-- turned to -v_out's screen angle +-60, spinning +-90 deg/s, radial head-on
+			local il = si.layer
+			expect.near(il.Offset, 0, 1e-9, "spike ink: on the contact")
+			expect.equal(il.Back, true, "spike ink: thrown back")
+			local vo = Vector3.new(0.866, -0.5, 0).Unit
+			expect.near((FxMath.emitDir(il, vo, false) + vo).Magnitude, 0, 1e-9, "emitDir = -v_out")
 			expect.truthy(
-				spikeInk[1][2] == 255 and spikeInk[1][3] == 95 and spikeInk[1][4] == 200,
-				"spike ink #FF5FC8"
+				il.SpreadDeg ~= nil and il.SpreadDeg[1] == 0 and il.SpreadDeg[2] == 60,
+				"0..60 deg cone"
+			)
+			expect.truthy(il.Speed ~= nil and il.Speed[1] == 9 and il.Speed[2] == 16, "9-16 studs/s")
+			expect.near(il.ZOffset, -0.8, 1e-9, "spike ink: ZOffset -0.8")
+			expect.near(SpikeFxModel.peak(il) * sview.shapes.Ink.mul, 6.9, 1e-9, "spike ink: 6.9 studs peak")
+			local ilo, ihi = FxMath.lifetimeRange(il)
+			expect.truthy(math.abs(ilo - 0.24) < 1e-9 and math.abs(ihi - 0.4) < 1e-9, "ink 0.24-0.4 s")
+			local irot = FxMath.burstRotation(il, 30, 1)
+			expect.near(irot[1], FX.RotationSense * (30 + 180) - 60, 1e-9, "ink turned to -v_out - 60")
+			expect.near(irot[2], FX.RotationSense * (30 + 180) + 60, 1e-9, "... + 60")
+			local ir0 = FxMath.burstRotation(il, 30, 0.1)
+			expect.truthy(ir0[1] == 0 and ir0[2] == 360, "ink radial head-on")
+			expect.truthy(
+				il.RotSpeed ~= nil and il.RotSpeed[1] == -90 and il.RotSpeed[2] == 90,
+				"ink spins +-90"
+			)
+			local spikeInk = FeedbackMath.impactColors(il.Color :: any, "Spike", true)
+			expect.truthy(
+				spikeInk[1][2] == 31 and spikeInk[1][3] == 11 and spikeInk[1][4] == 24,
+				"spike ink #1F0B18 (kept by the palette)"
 			)
 			-- the stuff's ink is public: own 2, others 2 at the Remote Scale, block blue
 			for _, isLocal in { true, false } do
@@ -2312,19 +2359,31 @@ return function(test)
 			nil,
 			"LowQuality: not a LowQuality layer"
 		)
-		-- only the take-off spins: the recipe layers and every touch's look have no RotSpeed (the receive keeps one Rotation)
+		-- R-238 item 2: only the ink and the take-off swirl spin: the recipe's other layers and every other touch look
+		-- have no RotSpeed (the receive keeps one Rotation); the ink spins -90..90 (motion_v2 "ink", N13 too)
 		for _, kind in { "Spike", "Touch" } do
 			for _, l in FxMath.layers(kind) do
-				expect.equal(l.RotSpeed, nil, `{kind}.{l.Name}: no RotSpeed`)
+				if l.Name == "Ink" then
+					local r = l.RotSpeed :: { number }
+					expect.truthy(
+						r ~= nil and r[1] == -90 and r[2] == 90,
+						"Touch.Ink: RotSpeed -90..90 (R-238)"
+					)
+				else
+					expect.equal(l.RotSpeed, nil, `{kind}.{l.Name}: no RotSpeed`)
+				end
 			end
 		end
 		for rows, byLayer in FX.Sheets.Look do
 			for name, look in byLayer do
-				if rows ~= "Takeoff" then
+				if rows ~= "Takeoff" and name ~= "Ink" then
 					expect.equal(look.RotSpeed, nil, `Look.{rows}.{name}: no RotSpeed`)
 				end
 			end
 		end
+		-- the stuff's ink inherits the recipe's spin (its look sets none)
+		local stuffInk = FxMath.touchLook("Block", FxMath.layer("Touch", "Ink") :: FxMath.Layer, true)
+		expect.truthy(stuffInk.RotSpeed ~= nil and stuffInk.RotSpeed[2] == 90, "stuff ink spins too (R-238)")
 
 		-- once per take-off: two jumps through the animator's real edge rules at 30 / 60 / 144 fps. Remote: the
 		-- PreSimulation edge only; local: the Jumping event on the release frame, before or after PreSimulation.

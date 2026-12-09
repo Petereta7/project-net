@@ -3559,3 +3559,88 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (232 s; cache + affected full: 285 passed + 3856 cached + 3 pending =
   4144). The first run failed on `LateReceivePredict` R-171 row 2's old inline-text pin, which is now updated. Studio: skipped (lane C).
 - **Pick:** lane C order: R-243 → T-270 port (slice 2).
+
+### T-270 part C slice 2 + A-270 (T-265 C) + R-238 item 2 — DONE (Coder C)
+- **What (N13 on today's particle layers, `docs/art/vfx/spike_v2/handoff/spec.md` layers 1 / 3 / 13; values checked against the live
+  Config, every key re-homed: the spec's snippets wrote BackStar into `Look.Spike.ImpactBurst` too, so BackStar waits for slice 3):**
+  - **ImpactCore (the white-hot core) is back on the spike perfect:** `Sheets.Layout.SpikeStar13.OwnCore` true → false (star 12 keeps its
+    own). `Look.Spike.ImpactCore`: 2.76 studs, white → #FFE0F4, 0.05 s, ZOffset 0.3, LightEmission 1, `Aligned = false` (the ball is
+    "dont_care", so the shoulder camera gets 0.3, not −8).
+  - **ImpactBurst = star 13 ×2**, 2.7 studs **ahead** along v_out (BackOut with Offset −2.7; `anchorPos` comment says so), screen angle
+    ±14, 8.62 → 10.35 → 12.65 studs, the spec's colour / alpha keys, ZOffset 0.2, LightEmission 0.15, 0.22 s. `touchView` now takes a look's
+    `Count` for the recipe-counted layers (core / burst / rings); Sparks and the touch-only layers keep the row's count.
+  - **Radial head-on (N13 rule 2.11, the prototype's `dScr < 0.35`):** new `FxMath.screenAcross(camera, vOut)` = |(d·right, d·up)|; new
+    layer flag `Radial`; `burstRotation(layer, angle, across)` → 0..360 when `across < Fx.HeadOnAcross` (0.35). SpikeFx computes `across`
+    per viewer at the contact and passes it through `emitLook`.
+  - **Ink = 16 dark tongues thrown back** (`Look.Spike.Ink`): new layer flag `Back` (`emitDir` → −v_out), on the contact, a 0..60° cone, 9–16
+    studs/s, Drag 4, 4.02 → 6.9 → 2.88 studs, 0.24–0.4 s, #1F0B18 (no palette role, so it is kept), ZOffset −0.8, `AxisSign −1` + Rotation
+    ±60 (turned to −v_out like the prototype), RotSpeed ±90, radial head-on. Row `Ink` 3 → 16 (the rig fans 16 emitters).
+  - **Same for every viewer:** new row flag `Rows.Spike.perfect.Same = true` (Remote sub-row removed). `FeedbackMath.impactTier`: a Same row
+    ignores Remote, has scale and alpha 1 and the white core for every viewer, plus `tier.same`. The hitter's own body flash and the holds
+    stay per viewer. `touchView` filters a Same row's plan as the own view, so the OwnOnly core shows to others too; the core rides the
+    graded layer, including the remote stage. A remote viewer asks its own `FlashGate` once for it (R-224 path). `Look.Spike` has no
+    Remote. Row `Size` 6.0 → 12.65, so `mul` = 1 at charge 1. This replaces T-258's R5 "the ink tells the grade, own only": the human's
+    "others = same" is newer. A remote viewer still gets the perfect row only from the speed tier (R5's grade privacy is unchanged).
+  - **A-270 (T-265 C), folded in:** the N13 star is aimed, so it needs the measured sense.
+    - (1) `RotationSense` −1 → **1**.
+    - (3) `burstRotation` applies the screen angle only when `Orientation == "FacingCamera"`.
+    - (2) is superseded for the spike look by N13's symmetric ±14 (the art's +x = ball out). The base ImpactBurst ±12 is unchanged.
+    - T-265's remaining piece is A's re-shoot.
+  - **R-238 item 2, folded in:** the base `Touch.Ink` gets `RotSpeed = { -90, 90 }`, so the stuff's ink spins too. Row 20 now reads "only
+    the ink and the take-off swirl spin".
+  - Good / late spikes take the same Look (star ×2, 2.7 ahead) at their own row sizes. They get no core and no ink.
+- **Cost:** the spike perfect is now 2 + 1 + 16 + 4 = 23 particles a touch for every viewer, over the 12-particle phone rows by the human's
+  choice. The spec's advisory total is 94. The two budget rows (13, 16) cap a Same row at 94 instead of 12 / MaxAlive. The phone fallback
+  is slice 6; no other cut.
+- **Rows:**
+  - `FxMath.spec` row 17 (new):
+    - A-270's 12 measured ball directions: the drawn axis within 15° for the needle and star 13;
+    - a VelocityPerpendicular VOut ring keeps its own range;
+    - `screenAcross` cases;
+    - radial at across 0 / 0.34 but not at 0.35 / 0.9, with nil / NaN staying aimed and a non-Radial layer staying aimed head-on;
+    - Offset −2.7 = 2.7 ahead;
+    - `Back` = −v_out, and a net shape wins.
+  - `FeedbackMath.spec`:
+    - the remote spike perfect equals own on sparks / life / ink / size / alpha / white / burst / rings / scale / same;
+    - at 80 studs (mate or not), size and alpha equal own;
+    - no body flash for others;
+    - spike good is not Same.
+  - `SpikeFxModel.spec` rows 11–20 re-pinned to N13:
+    - the per-action own / remote tables;
+    - the core 2.76 / 0.05 s / ZOffset 0.3 for the aligned camera;
+    - the star 2.7 ahead on the out line and ±14, radial head-on;
+    - the ink's back cone / speed / size / life / rotation / spin / colour;
+    - remote ink on perfect only;
+    - the remote core plus one flash ask;
+    - the `emitLook(..., shot.across)` pin.
+  - `Config.spec`: `Sheets.Look.*.Rotation` is a signed angle.
+  - **Mutants** (`.cache/t270s2-mut.py`, 12, all killed, sources restored):
+    - r1 sense −1;
+    - r2 the FacingCamera gate removed;
+    - r3 Radial ignored;
+    - r4 `Back` ignored;
+    - s1 Same ignored in team scale / alpha;
+    - s1b Same ignored in the sparks;
+    - s2 Same ignored in white;
+    - s3 the look's Count ignored;
+    - s4 the core gated on sparkle only;
+    - s5 the plan without the Same own filter;
+    - s6 SpikeFx not passing `across`;
+    - s7 the ink's RotSpeed dropped.
+    - Dropped as equivalent: "Remote read on a Same row" (the row has no Remote any more).
+- **Hash:** client presentation only; `lune run tools/default_hash` → **80b02373** (inputs 6ad177850452), unchanged.
+- **Owed (lane A, film loop on this commit):**
+  - FxStage spike perfect own / side30 / floor / floor_noball at 60 fps;
+  - the star 2.7 ahead, aimed along the ball's screen path (sense +1: T-265's re-shoot), radial from the floor camera;
+  - the core on f0–f3 for own and others;
+  - the ink thrown back and spinning;
+  - others see the same size;
+  - flash gate on 3 spikes in 1 s.
+  - The stuff's ink now spins (R-238).
+- **Not in this slice:** BackStar / CoolStreaks / ThornRing / FloorRing / Droplets / Sparks / GlowPuffs / Glints on the new sheets (s3),
+  the beam layers (s4), Ribbon v2 + HeadGlow (s5), the phone fallback (s6).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2073 s; full: 348 of 348 specs reached; 3973 passed + 170 cached + 3
+  pending = 4146). The first run failed at stylua (row 20's wrap); fixed. `default_hash --record` refreshed the record's sha (hash
+  80b02373 unchanged). Studio: skipped (lane C).
+- **Pick:** lane C order: R-243 done → T-270 port slice 2. A-270 and R-238 item 2 ride along because the N13 star and ink need them.
+  Next: T-270 s3 (the new sheets, with fallbacks until A's uploads), then A-267.

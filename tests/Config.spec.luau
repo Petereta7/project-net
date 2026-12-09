@@ -107,6 +107,14 @@ return function(test)
 				or path == "Anim.Fx.AlignedZOffset"
 				-- T-250: ParticleEmitter.Rotation's screen sense (-1 = clockwise), a sign
 				or path == "Anim.Fx.RotationSense"
+				-- T-270 / A-270: a touch look's Rotation is a signed screen angle around v_out's (N13 star -14..14, ink
+				-- -60..60)
+				or (string.sub(path, 1, 20) == "Anim.Fx.Sheets.Look." and string.find(
+					path,
+					".Rotation.",
+					1,
+					true
+				) ~= nil)
 				-- T-202: the receive zones' heights are signed offsets from the root (the low zone is below the hips)
 				or path == "Anim.ReceiveContact.LowY"
 				-- T-202 part 2b: the receive zone keys are delta poses (signed joint angles)

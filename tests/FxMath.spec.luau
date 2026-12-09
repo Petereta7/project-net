@@ -54,6 +54,11 @@
 --   (m5) lifetime() not scaling the Fades layers with Spike.Life: row 8 fails.
 --   (m6) sparkDirs polar range from 0 (a filled cone, a spark on the ball's line): row 10 fails.
 --   (m7) distanceComp without the lower clamp (close effects shrink): row 2 fails.
+-- T-270 part C slice 2 / A-270 (row 17): the measured sense +1 (A's 12 ball screen directions: the drawn axis = the
+--   mid rotation, counter-clockwise, within 15 deg, needle + stars 12 / 13); the screen angle only on FacingCamera quads;
+--   screenAcross (the prototype's dScr) and the radial head-on rule (< Fx.HeadOnAcross 0.35); a negative BackOut Offset
+--   = ahead along v_out; Back = emitted along -v_out. Mutants (.cache/t270s2-mut.py, each seen failing then reverted):
+--   (r1) RotationSense -1; (r2) the FacingCamera gate removed; (r3) Radial ignored; (r4) Back ignored in emitDir.
 -- A-275 mutations (Coder C, 2026-12-09, each seen failing then reverted): (f1) emitFace Front everywhere: row 16 fails;
 --   (f2) applyFace writing only a Back face (no write for Front, the pooled emitter keeps Back): row 16b fails; (f3)
 --   SpikeFx.place without its FxMath.applyFace call: row 16b's wiring pin fails.
@@ -1079,6 +1084,91 @@ return function(test)
 					`{path}: {fn}...) writes the face on every emit (FxMath.applyFace)`
 				)
 			end
+		end
+	)
+
+	test(
+		"17. A-270 / T-270: sense +1 on A's 12 directions, the camera-facing gate, radial head-on, ahead / back",
+		function()
+			-- A-270 (1): Rotation is counter-clockwise on screen (T-265 A 6d71294e); the drawn long axis of a sheet whose
+			-- cell +x is the ball out (needle, stars 12 / 13: their Rotation ranges are symmetric) is the range's middle
+			expect.equal(FX.RotationSense, 1, "A-270: sense +1")
+			local function wrap(a: number): number
+				return (a + 180) % 360 - 180
+			end
+			local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
+			local star13 = FxMath.touchLook("Spike", burst, true)
+			local MEASURED =
+				{ -79.3, 178.1, 1.9, 43.0, 90.0, -15.1, 174.1, 10.5, -28.3, -161.3, -18.7, -69.1 }
+			for _, l in { burst, star13 } do
+				expect.near(
+					l.Rotation[1] + l.Rotation[2],
+					0,
+					1e-9,
+					`{l.Name}: symmetric jitter (cell +x = ball out)`
+				)
+				for _, ang in MEASURED do
+					local r = FxMath.burstRotation(l, ang, 1)
+					local drawn = (r[1] + r[2]) / 2 -- counter-clockwise (sense +1 measured)
+					expect.truthy(
+						math.abs(wrap(drawn - ang)) <= 15,
+						`{l.Name} @ {ang}: drawn {drawn} within 15 deg`
+					)
+				end
+			end
+			-- A-270 (3): a VOut quad that is not camera-facing keeps its own range (a ring turns around v_out in its plane)
+			local ring = table.clone(FxMath.layer("Spike", "ShockRing") :: FxMath.Layer) :: any
+			ring.RotationFrame = "VOut"
+			ring.Rotation = { 0, 360 }
+			for _, ang in MEASURED do
+				local r = FxMath.burstRotation(ring, ang, 1)
+				expect.truthy(r[1] == 0 and r[2] == 360, `VelocityPerpendicular ring @ {ang}: its own range`)
+			end
+			-- T-270: screenAcross = |(d . right, d . up)| (1 side-on, 0 at / away from the camera)
+			local cam = CFrame.lookAt(Vector3.new(0, 5, 0), Vector3.new(0, 5, -10))
+			expect.near(FxMath.screenAcross(cam, Vector3.new(1, 0, 0)) :: number, 1, 1e-6, "side-on 1")
+			expect.near(FxMath.screenAcross(cam, Vector3.new(0, 0, 3)) :: number, 0, 1e-9, "at the camera 0")
+			expect.near(FxMath.screenAcross(cam, Vector3.new(0, 0, -3)) :: number, 0, 1e-9, "away 0")
+			expect.near(
+				FxMath.screenAcross(cam, Vector3.new(0, 1, -1)) :: number,
+				math.sqrt(0.5),
+				1e-6,
+				"45 deg"
+			)
+			expect.equal(FxMath.screenAcross(cam, nil), nil, "no v_out: nil")
+			expect.equal(FxMath.screenAcross(cam, Vector3.zero), nil, "zero v_out: nil")
+			-- radial head-on on Radial layers only, at < HeadOnAcross (0.35); nil / NaN across = aimed as before
+			expect.equal(FX.HeadOnAcross, 0.35, "N13 HEADON 0.35")
+			for _, c in { { 0, true }, { 0.34, true }, { 0.35, false }, { 0.9, false } } do
+				local r = FxMath.burstRotation(star13, 40, c[1])
+				local radial = r[1] == 0 and r[2] == 360
+				expect.equal(radial, c[2], `star 13 across {c[1]}: radial {c[2]}`)
+			end
+			local nr = FxMath.burstRotation(star13, 40, nil)
+			expect.near(nr[1], 26, 1e-9, "across nil: aimed")
+			local nn = FxMath.burstRotation(star13, 40, 0 / 0)
+			expect.near(nn[1], 26, 1e-9, "across NaN: aimed")
+			local plain = FxMath.burstRotation(burst, 40, 0)
+			expect.near(plain[1], 40 + burst.Rotation[1], 1e-9, "a non-Radial layer stays aimed head-on")
+			-- a negative BackOut Offset sits ahead along v_out (N13's star 2.7 in front of the contact)
+			local c0, vo = Vector3.new(2, 9, -3), Vector3.new(0.6, -0.8, 0)
+			expect.near(
+				(FxMath.anchorPos(star13, c0, vo, 0) - (c0 + vo.Unit * 2.7)).Magnitude,
+				0,
+				1e-6,
+				"2.7 ahead"
+			)
+			-- Back: emitted along -v_out (the N13 ink); a layer without it along v_out
+			local back = table.clone(burst) :: any
+			back.Back = true
+			expect.near((FxMath.emitDir(back, vo, false) + vo.Unit).Magnitude, 0, 1e-9, "Back: -v_out")
+			expect.near((FxMath.emitDir(burst, vo, false) - vo.Unit).Magnitude, 0, 1e-9, "default: v_out")
+			expect.near(
+				(FxMath.emitDir(back, vo, true) - Vector3.xAxis).Magnitude,
+				0,
+				1e-9,
+				"a net shape wins"
+			)
 		end
 	)
 end

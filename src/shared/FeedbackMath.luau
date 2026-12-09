@@ -235,6 +235,9 @@ export type ImpactTier = {
 	linger: number, -- the forward sparks that outlive the burst
 	ink: number, -- T-258 item 3: the ink flecks (own spike perfect, public stuff)
 	scale: number, -- this viewer's size factor on the row (1 own; the Remote Scale, after the MinPixels floor)
+	-- T-270: the row's Same (every viewer sees the own view: N13 spike perfect); the views draw its own-only layers
+	-- (the white core) for everyone
+	same: boolean,
 }
 
 -- Which row table and which palette a touch kind uses. Feint: the set's soft rows in the spike's colours (an attack
@@ -322,8 +325,11 @@ function FeedbackMath.impactTier(
 	end
 	local row = ((imp.Rows :: any)[rowsName] :: any)[tier]
 	-- T-251: every other player sees the row's Remote sub-row (its fields over the row's; Scale x Size); a row without
-	-- one keeps T-188's Remote / Teammate scale
-	local rem = if isLocal then nil else row.Remote
+	-- one keeps T-188's Remote / Teammate scale. T-270: a Same row (N13 spike perfect, "others = same") is drawn for
+	-- every viewer as for the toucher: no Remote, scale / alpha 1, the white core; the toucher's own body flash and the
+	-- holds stay per viewer.
+	local same = row.Same == true
+	local rem = if isLocal or same then nil else row.Remote
 	local function field(name: string): any
 		if rem ~= nil and rem[name] ~= nil then
 			return rem[name]
@@ -335,7 +341,7 @@ function FeedbackMath.impactTier(
 		local n = field(name)
 		return if type(n) == "number" and n == n then math.max(math.floor(n), 0) else 0
 	end
-	local teamScale = if isLocal then 1 elseif teammate then imp.Teammate else imp.Remote
+	local teamScale = if isLocal or same then 1 elseif teammate then imp.Teammate else imp.Remote
 	local scale = if rem ~= nil and rem.Scale ~= nil then rem.Scale else teamScale
 	local size = row.Size * scale
 	local d = if dist == dist then math.max(dist, 0) else 0
@@ -362,12 +368,14 @@ function FeedbackMath.impactTier(
 		holdFrames = hold,
 		spikerHold = spikerHold,
 		size = size,
-		sparks = if isLocal or (rem ~= nil and rem.Sparks ~= nil)
+		sparks = if isLocal
+				or same
+				or (rem ~= nil and rem.Sparks ~= nil)
 			then field("Sparks")
 			else math.floor(row.Sparks * imp.RemoteSparks),
 		life = field("Life"),
 		alpha = row.Alpha * teamScale,
-		white = isLocal and row.White == true,
+		white = (isLocal or same) and row.White == true,
 		flashFill = if flash then row.FlashFill else 1,
 		flashFrames = if flash then row.FlashFrames else 0,
 		bothHold = row.BothHold == true,
@@ -383,6 +391,7 @@ function FeedbackMath.impactTier(
 		linger = count("Linger"),
 		ink = count("Ink"),
 		scale = if row.Size > 0 then size / row.Size else scale,
+		same = same,
 	}
 end
 

@@ -224,6 +224,7 @@ type Shot = {
 	dist: number,
 	aligned: boolean,
 	angle: number?, -- T-250: v_out's screen angle for this viewer at the contact (FxMath.screenAngle; nil = not aimed)
+	across: number?, -- T-270: how much of v_out lies across this viewer's screen (FxMath.screenAcross; head-on = radial)
 	mul: number,
 	palette: string,
 	white: boolean,
@@ -314,7 +315,7 @@ local function fire(bank: Bank, slot: number, emit: FxMath.Emit)
 	local colour = paletteSeq(layer, shot.palette, shot.white)
 	-- slice 2: a squashed (flat / band) burst is drawn upright; T-250: the layer's own squash (needle sparks) and the
 	-- burst aimed along v_out's screen angle. Every emit sets these (the rigs are pooled).
-	local look = SpikeFxModel.emitLook(layer, shape, shot.angle)
+	local look = SpikeFxModel.emitLook(layer, shape, shot.angle, shot.across)
 	local squash = numberSeqSigned(look.squash)
 	local orientation = if look.upright
 		then Enum.ParticleOrientation.FacingCameraWorldUp
@@ -327,7 +328,7 @@ local function fire(bank: Bank, slot: number, emit: FxMath.Emit)
 	local flipbook = (Enum.ParticleFlipbookLayout :: any)[draw.flipbook]
 	local mode = (Enum.ParticleFlipbookMode :: any)[draw.mode]
 	local speed = layer.Speed or { 0, 0 }
-	local spin = layer.RotSpeed or { 0, 0 } -- T-258 part C slice 3: only the take-off swirl spins (pooled: every emit)
+	local spin = layer.RotSpeed or { 0, 0 } -- T-258 slice 3 / R-238: the take-off swirl and the ink spin (pooled: every emit)
 	for i, e in em.emitters do
 		apply(e, p)
 		if alpha < 1 then
@@ -387,6 +388,7 @@ local function play(
 		dist = dist,
 		aligned = FxMath.isAligned(look, vOut),
 		angle = if camera then FxMath.screenAngle(camera.CFrame, pos, vOut) else nil, -- T-250 (per viewer, R5: after contact)
+		across = if camera then FxMath.screenAcross(camera.CFrame, vOut) else nil, -- T-270 (N13: radial head-on)
 		mul = mul,
 		palette = if view then view.palette else "Spike",
 		white = if view then view.white else true,
