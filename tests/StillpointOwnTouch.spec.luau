@@ -126,8 +126,8 @@ return function(test)
 	end
 
 	test("R-142 source: CheckSpikeContact calls the helper with oneVsOne(), no inline own check", function()
-		local body =
-			functionBody("src/server/Services/TouchService.luau", "function TouchService:CheckSpikeContact")
+		-- R-241: CheckSpikeContact's checks run in spikeContactAt (inside the view at t)
+		local body = functionBody("src/server/Services/TouchService.luau", "local function spikeContactAt(")
 		expect.truthy(
 			string.find(
 				body,

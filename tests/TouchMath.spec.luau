@@ -1,9 +1,11 @@
 --!strict
 -- TouchMath (T-015). Real Config: Receive short 12 / long 39 (T-040) / arc 16 (T-032), receive box 9.2 x 1.6 x 6 centred, tilt -30 (T-037); ball radius 0.75.
 
+local BallChain = require("../src/shared/BallChain")
 local BallSim = require("../src/shared/BallSim")
 local FLOOR_Y = BallSim.floorContactY() -- T-141: the ball centre on the floor (= the radius, 0.75 before)
 local Config = require("../src/shared/Config")
+local TechniqueMath = require("../src/shared/TechniqueMath")
 local TouchMath = require("../src/shared/TouchMath")
 local Trajectory = require("../src/shared/Trajectory")
 local Tune = require("../src/shared/Tune")
@@ -1120,6 +1122,226 @@ return function(test)
 					string.find(body, "replacing()", 1, true) ~= nil,
 					`{fn} settles a held fault first`
 				)
+			end
+		end
+	)
+
+	-- R-241: the Stillpoint activation is judged in the same view as a TouchRequest, and startFreeze reverts the live
+	-- ball to the path live at the press (BallChain.revertTarget / revert, BallService:RevertTo) before it reads it.
+	local function chainState(traj: Trajectory.Trajectory, landed: boolean?): any
+		return { traj = traj, plan = BallSim.plan(traj), landed = landed == true }
+	end
+
+	test(
+		"R-241: a Stillpoint press 0.01 s before a net hit, arriving 0.24 s later, is accepted and the freeze holds the pre-net path",
+		function()
+			local pre = Trajectory.new(Vector3.new(-10, 6, 0), Vector3.new(30, 6, 0), T0, nil, G)
+			local preState = chainState(pre)
+			local netTime = preState.plan.netTime :: number
+			expect.truthy(netTime ~= nil, "the ball hits the net")
+			local bounce = chainState(BallSim.netBounce(pre, netTime))
+			bounce.prior, bounce.eventTime = preState, netTime
+			local t = netTime - 0.01
+			local arrival = t + 0.24
+			-- CheckSpikeContact in the view at t: the pre-net path, ending at the net hit -> accepted
+			local seen, endTime = BallChain.viewed(bounce, t, arrival)
+			expect.truthy(seen == preState, "judged on the pre-net path")
+			expect.equal(endTime, netTime, "which ends at the net hit")
+			expect.equal(
+				TouchMath.touchWindowReason(
+					t,
+					pre.t0,
+					math.min(preState.plan.landTime, endTime :: number),
+					pre.t0
+				),
+				nil,
+				"accepted"
+			)
+			-- in-row mutant: no view in CheckSpikeContact (the live bounce) -> refused (stale: the bounce starts after t)
+			local noView = BallChain.viewed(bounce, nil, arrival)
+			expect.truthy(noView == bounce, "mutant (no view): the bounce")
+			expect.equal(
+				TouchMath.touchWindowReason(t, bounce.traj.t0, bounce.plan.landTime, bounce.traj.t0),
+				"stale",
+				"mutant (no view): refused"
+			)
+			-- RevertTo(pressT): the pre-net path is live again, same p0 / v0 / t0, its chain link cut
+			local target, ev = BallChain.revertTarget(bounce, t, arrival)
+			expect.truthy(target == preState, "reverts to the pre-net path")
+			expect.equal(ev, netTime, "the event undone")
+			local live = BallChain.revert(bounce, target)
+			expect.truthy(live.traj.p0 == pre.p0 and live.traj.v0 == pre.v0, "same p0 / v0")
+			expect.equal(live.traj.t0, pre.t0, "same t0")
+			expect.equal(live.prior, nil, "no prior")
+			expect.equal(live.eventTime, nil, "no event time")
+			-- the freeze re-issues it d = now - pressT later (Retime): the net hit moves past now, the ball at the press
+			local d = arrival - t
+			local shifted = TechniqueMath.shiftTrajectory(live.traj, d)
+			expect.truthy(
+				(BallSim.plan(shifted).netTime :: number) > arrival,
+				"the re-issued path's net hit is ahead"
+			)
+			expect.truthy(
+				(Trajectory.positionAt(shifted, arrival) - Trajectory.positionAt(pre, t)).Magnitude < 1e-6,
+				"held where the hitter pressed"
+			)
+			-- at or after the event: judged on the bounce as today, no revert
+			for _, tt in { netTime, netTime + 0.05 } do
+				local s2 = chainState(BallSim.netBounce(pre, netTime))
+				s2.prior, s2.eventTime = chainState(pre), netTime
+				expect.truthy(BallChain.viewed(s2, tt, netTime + 0.1) == s2, `t {tt - netTime}: the bounce`)
+				expect.equal(
+					BallChain.revertTarget(s2, tt, netTime + 0.1),
+					nil,
+					`t {tt - netTime}: no revert`
+				)
+			end
+			-- no chain: a no-op
+			expect.equal(BallChain.revertTarget(chainState(pre), t, arrival), nil, "no chain: no-op")
+			expect.equal(BallChain.revertTarget(nil, t, arrival), nil, "no ball: no-op")
+		end
+	)
+
+	test(
+		"R-241: a Stillpoint press before an antenna crossing undoes the held fault (it never fires)",
+		function()
+			local pre = Trajectory.new(Vector3.new(-20, 10, 30), Vector3.new(30, 25, 0), T0, nil, G)
+			local preState = chainState(pre)
+			expect.equal(preState.plan.faultReason, "Antenna", "antenna fault")
+			local faultTime = preState.plan.faultTime :: number
+			local function dropState(): any
+				local drop = chainState(BallSim.dropAt(pre, faultTime), true)
+				drop.prior, drop.eventTime = preState, faultTime
+				drop.pendingLanded = { reason = "Antenna" }
+				return drop
+			end
+			local t = faultTime - 0.01
+			local arrival = t + 0.24
+			local drop = dropState()
+			expect.equal(BallChain.undoneWhat(drop), "antenna fault", "log names the antenna fault")
+			local target = BallChain.revertTarget(drop, t, arrival)
+			expect.truthy(target == preState, "accepted on the pre-crossing path")
+			local live = BallChain.revert(drop, target)
+			expect.equal(drop.pendingLanded, nil, "the held fault is dropped: no Landed ever fires")
+			expect.truthy(live == preState and not live.landed, "the pre-crossing ball is live")
+			-- in-row mutant: no view (the landed drop) -> GetLiveTrajectory nil -> no_ball
+			local noView = BallChain.viewed(dropState(), nil, arrival)
+			expect.truthy(noView.landed, "mutant (no view): the landed drop = no_ball")
+			-- after the crossing: the drop, no revert, the fault stays held
+			local d2 = dropState()
+			expect.equal(
+				BallChain.revertTarget(d2, faultTime + 0.01, arrival),
+				nil,
+				"after the crossing: no revert"
+			)
+			expect.truthy(d2.pendingLanded ~= nil, "the fault still fires")
+			-- a fault already fired (landed, nothing pending) is never re-opened
+			local d3 = dropState()
+			d3.pendingLanded = nil
+			expect.equal(BallChain.revertTarget(d3, t, arrival), nil, "rally over: no revert")
+		end
+	)
+
+	test("R-241 item 2: a view set by one thread is ignored by a replacement on another", function()
+		local pre = Trajectory.new(Vector3.new(-20, 10, 30), Vector3.new(30, 25, 0), T0, nil, G)
+		local preState = chainState(pre)
+		local faultTime = preState.plan.faultTime :: number
+		local drop = chainState(BallSim.dropAt(pre, faultTime), true)
+		drop.prior, drop.eventTime = preState, faultTime
+		drop.pendingLanded = { reason = "Antenna" }
+		local t = faultTime - 0.01
+		local now = t + 0.2
+		-- the judging thread sets the view and (say) yields inside judge
+		local viewT: number?, viewThread: thread? = nil, nil
+		local judging = coroutine.create(function()
+			viewT, viewThread = t, coroutine.running()
+			expect.truthy(
+				BallChain.viewApplies(viewT, viewThread, coroutine.running()),
+				"applies on its own thread"
+			)
+			coroutine.yield()
+		end)
+		coroutine.resume(judging)
+		-- step() on another thread replaces the drop (BallService.replacing): it must see the live state
+		local function replacingOn(threadCheck: boolean): (boolean, boolean)
+			local seenT = if threadCheck
+				then (if BallChain.viewApplies(viewT, viewThread, coroutine.running()) then viewT else nil)
+				else viewT
+			local seen = BallChain.viewed(drop, seenT, now)
+			local undo = seen ~= drop and seen ~= nil
+			return undo, not undo -- (false undo line, the held fault fires)
+		end
+		local undo, fires = replacingOn(true)
+		expect.truthy(not undo and fires, "other thread: no undo line, the held fault fires")
+		local mUndo, mFires = replacingOn(false)
+		expect.truthy(mUndo and not mFires, "mutant (no thread check): the false undo + the fault dropped")
+		expect.truthy(not BallChain.viewApplies(nil, viewThread, viewThread), "no t: no view")
+		expect.truthy(not BallChain.viewApplies(t, nil, coroutine.running()), "no thread: no view")
+		coroutine.resume(judging)
+	end)
+
+	test(
+		"R-241 wiring: CheckSpikeContact judged in the view; startFreeze reverts before reading; thread check",
+		function()
+			local fs = require("@lune/fs")
+			local touch = fs.readFile("src/server/Services/TouchService.luau")
+			local ball = fs.readFile("src/server/Services/BallService.luau")
+			local tech = fs.readFile("src/server/Services/TechniqueService.luau")
+			local function body(src: string, fn: string): string
+				local i = string.find(src, fn, 1, true) :: number
+				expect.truthy(i ~= nil, fn)
+				return string.sub(src, i, string.find(src, "\nend\n", i, true) :: number)
+			end
+			expect.truthy(
+				string.find(
+					body(touch, "function TouchService:CheckSpikeContact("),
+					"BallService:ViewAt(t)\n\tlocal ok, accepted, reason, anchor, velocity = pcall(spikeContactAt, player, request, t)\n\tBallService:ViewAt(nil)",
+					1,
+					true
+				) ~= nil,
+				"CheckSpikeContact: view set, judged, cleared on every exit"
+			)
+			local sf = body(tech, "local function startFreeze(")
+			local r = string.find(sf, "BallService:RevertTo(pressT)", 1, true)
+			local g = string.find(sf, "BallService:GetLiveTrajectory()", 1, true)
+			expect.truthy(r ~= nil and g ~= nil and r < g, "startFreeze: RevertTo before GetLiveTrajectory")
+			expect.truthy(
+				string.find(
+					body(ball, "function BallService:ViewAt("),
+					"viewThread = if t ~= nil then coroutine.running() else nil",
+					1,
+					true
+				) ~= nil,
+				"ViewAt stores the thread"
+			)
+			expect.truthy(
+				string.find(
+					body(ball, "local function viewTime("),
+					"BallChain.viewApplies(viewT, viewThread, coroutine.running())",
+					1,
+					true
+				) ~= nil,
+				"the view applies on its thread only"
+			)
+			expect.truthy(
+				string.find(body(ball, "local function viewed("), "viewTime()", 1, true) ~= nil,
+				"viewed() reads viewTime()"
+			)
+			local rep = body(ball, "local function replacing(")
+			expect.truthy(
+				string.find(rep, "viewTime()", 1, true) ~= nil
+					and string.find(rep, "viewT ~= nil", 1, true) == nil,
+				"replacing() reads viewTime(), not the raw viewT"
+			)
+			local rv = body(ball, "function BallService:RevertTo(")
+			for _, s in
+				{
+					"BallChain.revertTarget(live, t, GameClock.now())",
+					"BallChain.revert(live, target)",
+					"broadcast()",
+				}
+			do
+				expect.truthy(string.find(rv, s, 1, true) ~= nil, `RevertTo: {s}`)
 			end
 		end
 	)

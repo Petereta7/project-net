@@ -4628,3 +4628,35 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   1 v N alone + idle (the ServeClock point). No Studio here.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (affected 163 of 348 specs, 2291 s; WARN TASKS header 63.3 KB,
   Architect's). Next in B: **B2** (Stillpoint holds humans at their newest RootReport).
+
+### R-241 — FIXED (Coder B)
+- **Item 1 (the Stillpoint activation judged in the same view):** `TouchService:CheckSpikeContact` now runs its checks
+  (toss rule, own touch, `spikeContact`) in a new local `spikeContactAt`, wrapped in `BallService:ViewAt(t)` / `pcall` /
+  `ViewAt(nil)` exactly as `onTouchRequest`. A press from before a net bounce / tape / antenna crossing (within
+  `Net.MaxRewind`) is judged on the path that was live at t, same as a `TouchRequest` Spike.
+  - **`BallService:RevertTo(t)`**: if the path live at t is an older one of the chain, it becomes the live path again
+    (its `prior` / `eventTime` cleared, the replaced live state's held antenna fault dropped, `requestTime` cleared so
+    clients take it like a bounce), logs `[NET] Stillpoint at t %.3f before the <net / tape event | antenna fault> at
+    %.3f: event undone (T-268 T2)`, broadcasts; otherwise a no-op (returns false).
+  - **`TechniqueService.startFreeze`** calls `BallService:RevertTo(pressT)` first, before `GetLiveTrajectory()`;
+    `Retime` then re-issues that path d = now − pressT later, so the net hit moves ahead and the ball is held where the
+    hitter pressed (row checks both).
+- **Item 2 (the view confined to its thread):** `ViewAt(t)` also stores `viewThread = coroutine.running()` (nil with t
+  nil); `viewed()` and `replacing()` read the view only through `viewTime()` = `BallChain.viewApplies(viewT, viewThread,
+  coroutine.running())`.
+- **New pure `src/shared/BallChain.luau`:** the chain logic moved out of BallService so it can be tested offline:
+  `chainOf`, `viewed`, `viewApplies`, `undoneWhat`, `revertTarget`, `revert`. BallService's behaviour for T2 is
+  unchanged (same pathIndexAt walk, same "never re-open a finished rally" rule).
+- **Rows (`tests/TouchMath.spec`, 4 new, beside the T2 rows):** a press at `netTime − 0.01` arriving 0.24 s later is
+  accepted on the pre-net path; after the revert the live path is the pre-net one (same p0 / v0 / t0, no prior); the
+  Retime'd path's net hit is ahead of now and the held ball is at the press point. At or after the event it's judged on
+  the bounce with no revert; no chain / no ball is a no-op. In-row mutant: no view → `stale` on the bounce (the review
+  expected `no_ball`; on a net bounce it's `stale` because the bounce starts after t. On the antenna drop it's `no_ball`).
+  Antenna: a press before the crossing is accepted, the held fault is dropped and never fires; after the crossing, no
+  revert and the fault stays held; a fault that already fired is never re-opened. Item 2: a view set by one coroutine
+  (yielded mid-judge) is ignored by a replacement on another thread (no undo line, the held fault fires); in-row mutant
+  without the thread check → the false undo plus the dropped fault. Wiring pins: CheckSpikeContact's view / pcall /
+  clear, `RevertTo` before `GetLiveTrajectory` in `startFreeze`, `ViewAt` stores the thread, `viewTime` /
+  `viewed` / `replacing` (no raw `viewT ~= nil`), `RevertTo`'s calls.
+- **Source mutants (run, then restored):** `viewApplies` without the thread check → 1 FAIL (item 2 row);
+  `revert` keeping `pendingLanded` → 1 FAIL (antenna row); `revertTarget` without the "already live" check → 2 FAIL.

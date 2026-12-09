@@ -1552,6 +1552,31 @@ function TouchService:HandleRequest(player: Actor, payload: unknown): string
 	return onTouchRequest(player, payload)
 end
 
+-- R-241: CheckSpikeContact's checks at the rewound t, inside BallService's view at t. (true, nil, anchor, velocity)
+-- or (false, reason).
+local function spikeContactAt(
+	player: Actor,
+	request: Request,
+	t: number
+): (boolean, string?, CFrame?, Vector3?)
+	local liveKind, liveToucher = BallService:GetLiveTouch()
+	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, Actors.userId(player), "Spike")
+	if tossReason then
+		return false, tossReason
+	end
+	local ownReason = TouchMath.stillpointOwnReason(liveKind, liveToucher, Actors.userId(player), oneVsOne()) -- R-142
+	if ownReason then
+		return false, ownReason
+	end
+	local contact, reason = spikeContact(player, request, t)
+	if not contact then
+		return false, reason
+	end
+	-- R-150: the velocity from the reports up to t (the one stamped just after the press hasn't arrived yet)
+	local anchor, velocity = TechniqueMath.hitterAnchor(contact.root, RootReportService:VelocityAt(player, t))
+	return true, nil, anchor, velocity
+end
+
 -- T-067 (Stillpoint activation): is a spike by this player legal right now? `payload` = { clientTime: number,
 -- root: CFrame? } (untrusted; same rules as a TouchRequest). Runs the spike checks without hitting: the toss rule,
 -- live ball, root_mismatch, not_airborne, out_of_range, plus own_touch (the live ball's last toucher is this player).
@@ -1584,21 +1609,18 @@ function TouchService:CheckSpikeContact(
 		return false, pre
 	end
 	local t = TouchMath.rewindTime(request.clientTime, now())
-	local liveKind, liveToucher = BallService:GetLiveTouch()
-	local tossReason = TouchMath.tossTouchReason(liveKind, liveToucher, Actors.userId(player), "Spike")
-	if tossReason then
-		return false, tossReason
+	-- R-241: judged on the path that was live at t, as a TouchRequest (T-268 T2): a press from before a net bounce /
+	-- tape / antenna crossing (within Net.MaxRewind) sees the ball before the event. TechniqueService.startFreeze then
+	-- reverts to that path (BallService:RevertTo). The view is cleared on every exit.
+	BallService:ViewAt(t)
+	local ok, accepted, reason, anchor, velocity = pcall(spikeContactAt, player, request, t)
+	BallService:ViewAt(nil)
+	if not ok then
+		error(accepted, 0)
 	end
-	local ownReason = TouchMath.stillpointOwnReason(liveKind, liveToucher, Actors.userId(player), oneVsOne()) -- R-142
-	if ownReason then
-		return false, ownReason
-	end
-	local contact, reason = spikeContact(player, request, t)
-	if not contact then
+	if not accepted then
 		return false, reason
 	end
-	-- R-150: the velocity from the reports up to t (the one stamped just after the press hasn't arrived yet)
-	local anchor, velocity = TechniqueMath.hitterAnchor(contact.root, RootReportService:VelocityAt(player, t))
 	return true, nil, t, anchor, velocity
 end
 

@@ -36,6 +36,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local DebugGate = require(script.Parent.Parent.DebugGate)
+local BallChain = require(ReplicatedStorage.Shared.BallChain)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -101,32 +102,20 @@ local remote: RemoteEvent
 -- T-268 T2: while TouchService judges one request (BallService:ViewAt), the rewound time `t` it is judged at; the
 -- Get* readers then return the path that was live at t (viewed()). nil outside a request.
 local viewT: number? = nil
+-- R-241 item 2: the thread that set the view; the view applies only on it (BallChain.viewApplies), so if anything
+-- inside a judged request ever yields, step() on another thread still sees the live ball.
+local viewThread: thread? = nil
 
--- T-268 T2: the chain from the live state back through every event-replaced path (newest first), and its event times
--- (times[k] = the event that replaced chain[k + 1] by chain[k]).
-local function chainOf(state: BallState): ({ BallState }, { number })
-	local chain, times = { state }, {}
-	local s = state
-	while s.prior and s.eventTime do
-		table.insert(times, s.eventTime)
-		s = s.prior
-		table.insert(chain, s)
-	end
-	return chain, times
+-- R-241 item 2: the view's t when it applies on the running thread, else nil.
+local function viewTime(): number?
+	return if BallChain.viewApplies(viewT, viewThread, coroutine.running()) then viewT else nil
 end
 
 -- T-268 T2: the state the Get* readers see, and the time it ends at (nil = its own plan): the live state, or inside a
--- viewed request the path that was live at the request's t (BallSim.pathIndexAt). A rally already over (landed with
--- nothing pending) is never re-opened.
+-- viewed request the path that was live at the request's t (BallChain.viewed / BallSim.pathIndexAt). A rally already
+-- over (landed with nothing pending) is never re-opened.
 local function viewed(): (BallState?, number?)
-	local state = current
-	local t = viewT
-	if not state or t == nil or (state.landed and not state.pendingLanded) then
-		return state, nil
-	end
-	local chain, times = chainOf(state)
-	local k = BallSim.pathIndexAt(times, t, GameClock.now())
-	return chain[k], if k > 1 then times[k - 1] else nil
+	return BallChain.viewed(current, viewTime(), GameClock.now())
 end
 -- T-203 item 3 (A-192): each player's last graded touch time (GameClock, the touch's own t), for the public bit's
 -- anti-mash only (FeedbackMath.publicMash). Cleared on leave.
@@ -254,15 +243,16 @@ local function replacing()
 		return
 	end
 	local seen: BallState?, endTime: number? = old, nil
-	if viewT ~= nil then
+	local t = viewTime() -- R-241 item 2: only the judging thread's view
+	if t ~= nil then
 		seen, endTime = viewed()
 	end
 	if seen ~= old and seen ~= nil then
 		print(
 			string.format(
 				"[NET] Touch at t %.3f before the %s at %.3f: event undone (T-268 T2)",
-				viewT :: number,
-				if old.pendingLanded then "antenna fault" else "net / tape event",
+				t :: number,
+				BallChain.undoneWhat(old),
 				endTime or 0
 			)
 		)
@@ -461,8 +451,35 @@ end
 -- T-268 T2: TouchService judges one request at rewound time `t` (nil = done): until cleared, the live readers
 -- (GetLiveTrajectory / GetLiveTouch / GetSpikeLost / IsServerResolved) return the path that was live at t, and a
 -- SetTrajectory from that request undoes the net / tape / antenna events after it.
+-- R-241 item 2: the view belongs to the calling thread (nil t clears both).
 function BallService:ViewAt(t: number?)
 	viewT = t
+	viewThread = if t ~= nil then coroutine.running() else nil
+end
+
+-- R-241 item 1 (the Stillpoint activation, TechniqueService.startFreeze, before it reads the live path): if the path
+-- live at the press `t` is an older one of the chain (a net / tape / antenna event since t, within Net.MaxRewind),
+-- make it the live path again: the events since are undone (log line), a held antenna fault never fires, and it is
+-- broadcast like a bounce (no requestTime: no contact effects; Retime re-issues it right after). Otherwise a no-op.
+-- Returns whether it reverted.
+function BallService:RevertTo(t: number): boolean
+	local live = current
+	local target, endTime = BallChain.revertTarget(live, t, GameClock.now())
+	if not live or not target then
+		return false
+	end
+	print(
+		string.format(
+			"[NET] Stillpoint at t %.3f before the %s at %.3f: event undone (T-268 T2)",
+			t,
+			BallChain.undoneWhat(live),
+			endTime or 0
+		)
+	)
+	current = BallChain.revert(live, target)
+	target.requestTime = nil
+	broadcast()
+	return true
 end
 
 -- T-023: the touch kind and toucher (UserId, nil for launches) of the live trajectory; nil when no ball is in play.

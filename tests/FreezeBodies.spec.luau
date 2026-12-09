@@ -193,8 +193,8 @@ return function(test)
 	end)
 
 	test("R-150 source: CheckSpikeContact takes the velocity backward from t, no t + half sample", function()
-		local check =
-			functionBody("src/server/Services/TouchService.luau", "function TouchService:CheckSpikeContact")
+		-- R-241: the checks run in spikeContactAt, inside CheckSpikeContact's view at t
+		local check = functionBody("src/server/Services/TouchService.luau", "local function spikeContactAt(")
 		expect.truthy(
 			has(check, "TechniqueMath.hitterAnchor(contact.root, RootReportService:VelocityAt(player, t))"),
 			"the velocity is RootReportService:VelocityAt"
@@ -403,7 +403,9 @@ return function(test)
 				"src/server/Services/TouchService.luau",
 				"function TouchService:CheckSpikeContact"
 			)
-			expect.truthy(has(check, "TechniqueMath.hitterAnchor("), "CheckSpikeContact builds the anchor")
+			-- R-241: built in spikeContactAt (judged in the view at t), returned by CheckSpikeContact
+			local at = functionBody("src/server/Services/TouchService.luau", "local function spikeContactAt(")
+			expect.truthy(has(at, "TechniqueMath.hitterAnchor("), "CheckSpikeContact builds the anchor")
 			expect.truthy(has(check, "return true, nil, t, anchor, velocity"), "and returns it")
 			local svc = "src/server/Services/TechniqueService.luau"
 			local req = functionBody(svc, "local function onRequest(")
