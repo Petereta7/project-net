@@ -10994,7 +10994,7 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Harness:** live Tune `Stillpoint.FreezeTime` 6 (clamped from 10) + `Cooldown` 1 for the pick run, both reset (read back 2 / 90).
   The pick needs the lock off for one click (no pick bridge; the lock blocks real clicks): `user_mouse_input` to an invisible Frame at
   the cell's viewport point.
-- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord / captures only (check_all below).
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** `lune run tools/check_all` PASS (all 7; 1040 passed + 3101 cached); coord / captures only.
 - **Next (A):** R-243's Studio rows once C lands it; the 6 T-270 uploads when the human approves the folder; else item 0 slice 4.
 
 ### T-268 lane A item 0 slice 4 — B2's freeze-hold lag row (Coder A)
@@ -11210,3 +11210,37 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (80b02373). **Checks:** see the commit's check_all line.
 - **Next (A):** R-245's runs at lag 0 / 0.1 once B lands it; R-246's rows once C lands it; the film of C's T-270 slice 2 when it lands;
   R-247 / R-248 / R-249 rows once landed; the 6 T-270 uploads when the human approves the folder; otherwise item 0 slice 6.
+
+### T-256 part A item 2 — film loop pass 7 on T-270 part C slice 2 (f1ecd6b1): core, star 13, radial head-on, same-for-every-viewer and the good grade PASS; NEW N8 (look): the ink tongues fly back at the own shoulder camera and cover the contact for ~0.2 s, ~6x the stage's ink area (Coder A)
+- **Pick:** the film loop re-runs after every C VFX commit, ahead of the item-0 slices; C landed T-270 slice 2 (f1ecd6b1) after K3's rows.
+  Claim 0febb370. Skill: vfx-designer (NET), `stepcap.py` recue + `qa.py net`.
+- **Session:** test spike Play Solo on 0febb370, Rojo synced (Config 332549 / FxMath 23995 / FeedbackMath 29443 / SpikeFxModel 28647 /
+  SpikeFx 34299 bytes = disk). Input lock ON, HUD hidden, `HitboxVisuals` off; at the end FxStage `reset`, GUIs back, `HitboxVisuals` true,
+  lock OFF (read back false), Play stopped. Console: no client errors from our code (one SettingsDebug usage error from my own
+  `"get"` call; the DataStore Studio-access line). Nothing edited or saved in Studio. Studio drew ~60 fps this time (max |t_actual − t| 0.007 s).
+- **Takes** (`coord/coder/captures/film/2026-12-09/pass7/`, README has one verdict line per strip; 0 … 0.4 s at 15 fps from the contact):
+  - **Spike perfect, side30: PASS.** White core on f0, the magenta star 13 ahead along the hit on f1, dark ink thrown back f2–f4, gone by 0.4 s.
+  - **Remote spike perfect, side30: PASS ("same for every viewer").** Same core / star / ink as own: magenta peak 2.00 vs 1.52 %,
+    ink 1.02 vs 0.77 % of the screen above the plate (mirrored contact, slightly different camera). The core shows to the remote viewer.
+  - **Floor (head-on, from behind the net): PASS radial.** f1's star rays go all round the contact (`screenAcross` < 0.35), core on f0.
+  - **Good grade, side30: PASS.** Star ×2 only, no core, no ink.
+  - **Own (shoulder camera): N8, below.** The star's long arm reads lower-right of the contact on f1 (the spike's screen direction from
+    the right shoulder), but most of it is behind the ink.
+- **qa.py net:** PASS on all 5 (flash rate ≤ 2 starts / s, no red, freeze PASS, peaks in the first quarter). Flash area 3.28 / 4.28 / 9.71 /
+  3.31 % on side30 / remote / floor / good; **own: flash_area WARN 14.2 %** (rule < 11.1 %).
+- **NEW N8 (look, P3, for the Architect / the human): the spike's ink dominates the own view.** `Look.Spike.Ink` throws 16 tongues back
+  along −v_out at 9–16 studs/s, i.e. toward the hitter's own shoulder camera (12 studs behind the root). The contact is a few studs from the camera, and the ink grows
+  to 6.9 studs, so on f1–f3 it is a black cloud of up to 6.3 % of the screen (near-black pixels above the plate; the qa bbox 227 × 203 px,
+  area 15 %), and the magenta star is mostly hidden behind it. Against the human's stage clips, sampled at the same 15 fps:
+  near-black peak **own 6.3 % vs 1.1 %**, side30 0.77 vs 0.17 %, floor 2.6 vs ~0 %; in every view the game's ink area is 4–6× the stage's.
+  A likely cause: the spec's prose says "7 big tongues + 9 flecks" but `spec.json` gives one size curve (4.02 → 6.9 → 2.88) for all 16, and
+  C followed the json, so the game draws 16 big tongues. Another likely cause: the stage's own camera sits far behind the contact
+  (`stage_N13_own_reference_strip.jpg`). Options (the Architect's / human's call, not changed here): 7 tongues at today's size + 9 flecks at ~1/3, and/or a
+  near-camera fade on the ink (like the HeadGlow's last 9 studs).
+- **Also seen:** the FxStage remote stand-in is `none` (no dummy in `Workspace.NetDummies` with practice opponents off), so the remote
+  strip has no hitter at the contact; FxStage `camera own` under the input lock is still the lock's free camera (Q-214's note), so own takes
+  use a hand-built shoulder camera. Every staged spike still flies into the net (R-247; the post-contact ball / trail takes wait for it).
+- **Not filmed:** 60 fps real-time clips (stepcap 15 fps steps only), side10 / side60, quality 1, the late grade, the jump serve.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** `lune run tools/check_all` PASS (all 7; 1040 passed + 3101 cached); coord / captures only.
+- **Next (A):** R-245's runs when B lands it; R-246's rows when C lands it; R-247's floor-camera + trail re-film when C lands it; the
+  film loop after T-270 s3; else item 0 slice 6.
