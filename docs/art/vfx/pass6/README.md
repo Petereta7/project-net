@@ -11,7 +11,7 @@ The human paints greyscale strips with ChatGPT, using the prompts the Architect 
 | File | What | Status |
 |---|---|---|
 | `receive_stroke_net_strip.png` (1024 × 256) | The receive swirl's stroke texture. U runs along the stroke: tail (thin) at u = 0, head at u = 1; the bright leading edge is on top. Worn by the 3–4 arc strip meshes of the receive swirl. | Painted 8:0x PM Dec 8, deskewed 2.2°, converted. **A: upload as Image.** |
-| `air_stroke_net_strip.png` | The jump take-off swirl's thin wind stroke. | Waiting for the human's painting. |
+| `air_stroke_net_strip.png` (1024 × 256) | The jump take-off swirl's wind stroke: 2–3 hair-thin braided threads, tail at u = 0, tip at u = 1. Worn by the 2–3 thin strips rising around the legs. Conversion keeps specks ≥ 4 px (thin threads), rim 1 px; the alpha survives 8× mip down (max 255). | Painted 8:1x PM Dec 8, deskewed 0.35°, converted. **A: upload as Image.** |
 
 The `.json` beside each file holds its conversion settings.
 
