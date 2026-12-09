@@ -11039,3 +11039,62 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord only (check_all below).
 - **Next (A):** R-243's Studio rows once C lands it; the 6 T-270 uploads when the human approves the folder; then the film of C's T-270
   port; else item 0 slice 5 (30 / 144 fps caps, feint / quick / jump set, Stillpoint as defender after T-266).
+
+### T-268 lane A item 0 slice 5 — feint + quick spike at lag 0–0.3, 30 fps rows for spike / feint / set / receive / block / quick: all accepted, 0.000 at lag ≤ 0.1 (any fps) and at 60 fps lag 0.2; NEW N5 (P3): at 30 fps the rewind is about one frame longer, so the MaxRewind clamp already bites at lag 0.2 (spike 1.1, block 4.5 studs); a quick set from the server is drawn for only ~0.05 s before contact at lag 0.2 (Coder A)
+- **Pick:** A's order line: R-243's Studio rows wait on C (claimed 2045aef6, not landed); T-270's 6 uploads **still refused** (retried
+  `dots_net_2x2.png` from the handoff folder: "not inside a directory approved for uploads"; HUMAN.md line stands); no C VFX commit since
+  film pass 6. So item 0 slice 5. Claim 726238a6.
+- **Session:** one Play Solo in test spike on 726238a6 (Rojo running). Bots1, `autoserve` false, Bot1 passive, parked at (40, 3, −20).
+  Input lock ON the whole session, OFF at the end (read back false); ShiftLock off, back on (read back true). The character was placed by
+  client root placement and driven only by `InputInject` watchers timed off the drawn `workspace.Ball`. `IncomingReplicationLag` set on
+  BOTH sides per row, 0 on both at the end (read back). 30 fps = a RenderStepped spin cap (measured 30.0–30.7 per row); uncapped Studio
+  drew 60.3–60.9. Console: 0 client errors, 1 server error (DataStore `StudioAccessToApisNotAllowed` for PlayerSettings_v1: Studio's own
+  API-access setting, not ours). Play stopped; nothing edited or saved in Studio.
+- **144 fps: not run.** Studio drew 60 and `UserGameSettings.FramerateCap` is not writable from a script ("lacking capability
+  RobloxScript"); 144 needs Studio's framerate setting or the human's real client (owed, with the 2-client rows).
+- **Rows** (hitter root (−4.3, 3, 0) facing +X, vertical toss p0 (−3, 8, 0) v0 (0, 46, 0), Jump at the drawn apex, PrimaryHit from leaving
+  the floor, released at the closest drawn ball; feint = BumpStance tapped while the charge runs and the ball is within 6 studs; quick =
+  the hitter jumps first and the server launches p0 (−10, 7, 0) v0 (28, 31, 0) when it sees his root above y 5, i.e. a set that reaches
+  the hand in ~0.3 s; set = SetForward held from the launch, released at drawn y 6.2 (root (−14.3, 3, 0), ball dropped from (−13, 14, 0));
+  receive = stance + full charge, released at drawn y 4.0 (root (−20, 3, 0), ball from (−18.7, 12, 0)); block = root (−2.2, 3, 0), ball
+  from (40, 18, 0) v (−50, 20, 0), Jump at drawn x < 24 (20 at lag 0.2), block held while airborne):
+
+  | row | fps | lag | server rewind | contact vs drawn | correction | reply |
+  |---|---|---|---|---|---|---|
+  | feint | 60 | 0 | 0.033 | 12.79 = 12.79 | 0.000 | 0.064 |
+  | feint | 60 | 0.1 | 0.132 | 12.73 = 12.73 | 0.000 | 0.265 |
+  | feint | 60 | 0.2 | 0.248 | 12.71 = 12.71 | 0.000 | 0.481 |
+  | feint | 60 | 0.3 | 0.250 (clamped) | **8.94 vs 12.76** | **9.484** (lands the same (12.20, 0) point: the feint aims at a landing point) | 0.666 |
+  | quick spike | 60 | 0 | 0.034 | (−1.37, 13.57) = drawn | 0.000 | 0.066 |
+  | quick spike | 60 | 0.1 | 0.149 | (−1.39, 13.56) = drawn | 0.000 | 0.266 |
+  | quick spike | 60 | 0.2 (×2) | 0.234 / 0.230 | (−2.70, 12.96) / (−2.62, 13.00) = drawn | 0.000 / 0.000 | 0.465 |
+  | spike | 30 | 0.1 | 0.198 | 12.69 = 12.69 | 0.000 | 0.335 |
+  | feint | 30 | 0.1 | 0.160 | 12.59 = 12.59 | 0.000 | 0.268 |
+  | set forward (charge 0.89) | 30 | 0.1 | 0.196 | 5.77 = 5.77 | 0.000 | 0.335 |
+  | receive (charge 1.00) | 30 | 0.1 | 0.163 | y 3.19 (drawn 3.09 at the release frame) | 0.000 | 0.268 |
+  | block | 30 | 0.1 | 0.171 | (−0.06, 12.57) | 0.000 | 0.295 |
+  | quick spike | 30 | 0.1 | 0.162 | (−0.80, 13.78) = drawn | 0.000 | 0.302 |
+  | spike | 30 | 0.2 | **0.250 (clamped)** | **12.22 vs 12.70** | **1.111** | 0.501 |
+  | block | 30 | 0.2 | **0.250 (clamped)** | (−0.94, 11.92), then the tape | **4.522** | 0.497 |
+
+  Every touch accepted (no `Touch rejected`, no whiff once the harness timing was right; one early feint run released after the ball had
+  left the sphere: `Spike whiff: landed`, a harness timing slip, re-run). Grep lines over the session: `catch-up` 0, `Contested` 0,
+  `stale` 0, `no_ball` 0, `not_grounded` 0, `(server-resolved, late)` 0. Root offsets 0.00–8.19 (all < `RootTrustDistance` 14; jump
+  touches read the interpolated server root, the known T-057 design).
+- **NEW N5 (P3, the MaxRewind clamp at low fps):** the server's rewind is one-way + (send − entry time), and at 30 fps the entry time is
+  interpolated up to one 33 ms frame before the send. So the same lag rewinds ~0.03–0.05 s more at 30 fps (lag 0.1: spike 0.198 / set 0.196
+  at 30 vs 0.150 / 0.163 at 60), and at lag 0.2 a 30 fps player already hits `MaxRewind` 0.25: the spike is judged 0.48 lower (1.1-stud
+  correction), the block 4.5 studs off and onto the tape (still a point here). At 60 fps lag 0.2 the same rows rewind 0.231–0.248 and
+  correct 0.000 (slice 2 + this slice). Same family as slices 1–4's lag-0.3 clamp, but it reaches the "lag 0.2 + 30 fps" condition T-268's
+  "Done when" names. Proposed (Architect's call, T4 is B's): size `MaxRewind` for one-way + one frame at the lowest fps we support (0.2 +
+  1/30 + the replication step ≈ 0.28–0.3), or accept and note it.
+- **Note (inherent, not a bug): a quick set the server launches is drawn late by the one-way delay.** The hitter's client first drew the
+  set (−10, 7) → hand at (−3.55, 12.48), i.e. 6.5 studs into its ~7.6-stud flight, ~0.05 s before contact at lag 0.2 (drawn 0.28 s at
+  lag 0, 0.20 s at lag 0.1). The touch was still accepted with 0.000 because the harness jumped on a timer; a human at lag 0.2 who times his
+  swing off the drawn ball cannot hit a ~0.3 s quick from a bot / remote setter. No fix possible without predicting the setter (K1 area);
+  for the human's quick-tempo feel at high ping.
+- **Not run:** 144 fps (above), jump set / set call / dig in the block window / wipe (next slice), Clients and Servers, the jitter case,
+  R-243's rows (C not landed), Stillpoint as defender (T-266 not landed).
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** `[check_all] PASS: all 7 checks (373 s; cache + affected 6 of 348 specs)`.
+- **Next (A):** R-243's Studio rows once C lands it; the 6 T-270 uploads when the human approves the folder; then the film of C's T-270
+  port; else item 0 slice 6 (jump set, set call, wipe, a dig in the block window, bots 3 / 6).
