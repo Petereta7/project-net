@@ -3,7 +3,8 @@
 - **Last reviewed commit:** 78457b1 (scheduled 7:0x PM Dec 8; coder range f2a66b4..78457b1: C e85a78d T-259 C + 73dbd0f T-261 item 0, B a7a5329 T-253 B remote press speed, claims 4d568af / 5315f82; the live 6:39 / 7:00 PM check-ins had accepted both on CI success 73dbd0f; re-read in full here: clean; Q-209 → A-265) — earlier: f2a66b4 (scheduled 6:1x PM Dec 8), 135924b (scheduled 5:2x PM Dec 8), d0424d2 (live 4:37 PM Dec 8) — older: `archive/STATE-notes-dec6.md`
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
-- **Next task ID:** T-267
+- **Next task ID:** T-268
+- **Lesson (7:5x PM Dec 8, the human caught it):** every Adopt / Adapt row in an analysis must get a task ID or a "done in <commit>" in the same commit; the ribbon row in VFX_DESIGNER_ANALYSIS §3 had neither for a whole day (→ T-267). Audit the other rows of that table at the next quiet check-in.
 - **Next review ID:** R-238
 - **Next answer ID:** A-266
 - **Next run-request ID:** X-012
