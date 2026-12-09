@@ -1,0 +1,75 @@
+{
+ "source": "ink_flecks_r2.png",
+ "kind": "grey",
+ "in_layout": "2x2",
+ "mode": "random",
+ "layout": "2x2",
+ "fit": "member",
+ "norm": "sheet",
+ "pad": 24,
+ "alpha": [
+  0.05,
+  0.16,
+  0.8
+ ],
+ "value": [
+  0.58,
+  0.12,
+  0.92
+ ],
+ "bands": 3,
+ "rim": 0.0,
+ "rim_tone": 0.12,
+ "backing": 0.0,
+ "ink": true,
+ "hidden": "bleed",
+ "cells": [
+  {
+   "cell": 1,
+   "source_cell": 1,
+   "rotate": 0.0,
+   "scale": 1.197
+  },
+  {
+   "cell": 2,
+   "source_cell": 2,
+   "rotate": 0.0,
+   "scale": 1.197
+  },
+  {
+   "cell": 3,
+   "source_cell": 3,
+   "rotate": 0.0,
+   "scale": 1.197
+  },
+  {
+   "cell": 4,
+   "source_cell": 4,
+   "rotate": 0.0,
+   "scale": 1.197
+  }
+ ],
+ "argv": [
+  "--in",
+  "/tmp/claude-0/-home-claude-project-net/2387ce08-0144-5f9d-a0c5-19c0186e6ea0/scratchpad/vfxd/net_paint/ink_flecks_r2.png",
+  "--in-layout",
+  "2x2",
+  "--mode",
+  "random",
+  "--kind",
+  "grey",
+  "--ink",
+  "--alpha-shape",
+  "gamma",
+  "--alpha",
+  "0.05,0.16,0.8",
+  "--small-px",
+  "8",
+  "--rim",
+  "0",
+  "--hidden",
+  "bleed",
+  "--out",
+  "/home/claude/project-net/docs/art/vfx/pass5/ink_flecks_net_2x2_v3.png"
+ ]
+}

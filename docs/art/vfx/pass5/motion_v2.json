@@ -195,7 +195,7 @@
     },
     {
      "Name": "ink",
-     "Texture": "ink_flecks_net_2x2_v2.png",
+     "Texture": "ink_flecks_net_2x2_v3.png",
      "FlipbookLayout": "Grid2x2",
      "FlipbookMode": "Random",
      "Lifetime": [
@@ -478,7 +478,7 @@
     },
     {
      "Name": "ink",
-     "Texture": "ink_flecks_net_2x2_v2.png",
+     "Texture": "ink_flecks_net_2x2_v3.png",
      "FlipbookLayout": "Grid2x2",
      "FlipbookMode": "Random",
      "Lifetime": [
@@ -1117,7 +1117,7 @@
     },
     {
      "Name": "ink",
-     "Texture": "ink_flecks_net_2x2_v2.png",
+     "Texture": "ink_flecks_net_2x2_v3.png",
      "FlipbookLayout": "Grid2x2",
      "FlipbookMode": "Random",
      "Lifetime": [

@@ -144,3 +144,7 @@ get back to 2.
 - **Use:** it replaces the interim thump ring for **receive** (own view, 1.6 → 2.4 studs, 0.24 s) and **receive_remote** (× 0.6, 0.22 s). Both are set in `motion_v2.json` and rendered in `motion_v2/receive*`.
 - **No quad spin:** the swirl is painted into the flipbook, so the quad stays still (RotSpeed 0).
 - **Thump ring v2:** stays as the jump take-off swirl.
+
+### Re-paint: ink flecks v3 (5:2x PM Dec 8)
+
+`ink_flecks_net_2x2_v3.png` is the human's re-paint, made after the art review found v1/v2 were "the same webbed blob" four times. It has four different splats: a teardrop with droplets, a dry-brush streak, three blots and a torn splat. Same v2 ink conversion; PASS. `motion_v2.json`'s ink layers (spike perfect own view, stuff block) now use v3, re-rendered. **Lane A: upload v3** (one Image). C uses v3 instead of v2.
