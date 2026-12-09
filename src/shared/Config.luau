@@ -4258,13 +4258,17 @@ local Config = {
 			-- its nearest drawn segment (FxMath.trailNearFade): hidden within Near studs, full past Near + Span (N13.luau's
 			-- head-glow numbers); the faded transparency is rebuilt only when the factor moves by more than Step.
 			NearFade = { Near = 3, Span = 6, Step = 0.02 }, -- R-253 TUNE (Near, Span)
-			-- T-271 (FxKit, src/client/Fx/FxKit.luau + shared/FxKitCore): Studio test use only. true (or Workspace attribute
-			-- NetFxDeterministic = true) collapses every random range of an FxKit effect to its midpoint (kit.rand / kit.range,
-			-- Lifetime / Speed / Rotation / RotSpeed, SpreadAngle 0, FlipbookStartRandom off) and sets Workspace
-			-- NetFxDeterministicAck = true, so the skill's parity diff knows the game honours it. Never true in a build.
+			-- T-271 (FxKit = docs/art/vfx/fxkit/FxKit.luau byte for byte, A-283; the game's opts: src/client/Fx/FxKitHost):
+			-- Studio test use only. true (or, in Studio, Workspace attribute NetFxDeterministic = true) collapses every
+			-- random range of an FxKit play to its midpoint (README §3: kit.rand / kit.range / kit.spread, emitter Lifetime /
+			-- Speed / Rotation / RotSpeed / FlipbookFramerate, SpreadAngle 0, FlipbookStartRandom off, envelopes 0) and sets
+			-- Workspace NetFxDeterministicAck = true, so the skill's parity diff knows the game honours it. Never true in a build.
 			Deterministic = false,
 			Kit = {
-				MaxLife = 3, -- T-271, s: an FxKit effect whose Look never says it is over is stopped at this clock (safety)
+				MaxLife = 3, -- T-271, s: the latest e FxStage `step` / `snapshot` may pin (a Look ends at its own N.Done)
+				-- A-283: a Look's texture key (`Tex = "star"` in its N) -> uploaded content id; "" or missing = not
+				-- uploaded (the kit skips that layer and lists it in the snapshot's missingTextures). Filled by item 2.
+				Textures = {},
 			},
 			-- T-271: each Look's numbers (src/client/Fx/Looks/<Name>.luau reads Config.Anim.Fx.Looks.<Name>); the Look file
 			-- and this block come from the skill's export byte for byte (sha256 rows). Empty until item 2 (Looks/Spike).

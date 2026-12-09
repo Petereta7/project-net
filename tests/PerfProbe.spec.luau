@@ -253,6 +253,23 @@ return function(test)
 		end
 	)
 
+	test(
+		"wiring: FxKitHost steps the reference kit through PerfProbe.wrap, never kit.connect (T-271 A-283)",
+		function()
+			local host = (fs.readFile("src/client/Fx/FxKitHost.luau"):gsub("\r", ""))
+			expect.truthy(
+				string.find(
+					host,
+					'RunService.PreRender:Connect(PerfProbe.wrap("FxKit.step", k.step))',
+					1,
+					true
+				) ~= nil,
+				"wrapped PreRender"
+			)
+			expect.equal(string.find(host, ".connect()", 1, true), nil, "kit.connect is not called")
+		end
+	)
+
 	test("wiring: every per-frame handler in src/client + src/server goes through PerfProbe.wrap", function()
 		local checked = 0
 		local function walk(path: string)
@@ -264,6 +281,9 @@ return function(test)
 					string.sub(name, -5) == ".luau"
 					and name ~= "PerfProbeController.luau"
 					and name ~= "PerfProbeService.luau"
+					-- T-271 A-283: the reference kit byte for byte (docs/art/vfx/fxkit); its kit.connect is never
+					-- called in the game: FxKitHost steps it through a PerfProbe.wrap'd PreRender (pinned below)
+					and p ~= "src/client/Fx/FxKit.luau"
 				then
 					local src = fs.readFile(p)
 					local bad = unwrapped(src)

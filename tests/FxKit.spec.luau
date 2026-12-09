@@ -1,528 +1,524 @@
 --!strict
--- T-271 item 1 (Coder C): FxKit, the game-owned VFX runtime every Look runs on (docs/art/vfx/SKILL_V23_PLAN.md). The
--- pure half is shared/FxKitCore; these rows drive it with fake instances (a table per instance, engine defaults per
--- class) and pin the client binding (src/client/Fx/FxKit.luau).
---  1. property bag: a pooled emitter that drew LightInfluence 0 / Rate 0 / Enabled false / a Parent, re-acquired with
---     only { Rate = 5 }, reads the engine defaults for everything else (LightInfluence 1, Enabled true, Parent = home)
---     and Rate 5; the bag (snapshot) holds only Rate; a new Part is parked (tracked) and acquired with no bag reads
---     the engine defaults (Anchored false, Transparency 0, CanCollide true); Parent is written last
---  2. the effect clock + beats at 30 / 60 / 144 fps: ctx.clock = seconds since play; every beat fires exactly once,
---     never early, < 1 frame late, ties in insertion order; a beat added inside a beat at an earlier e fires on the
---     same step; the update sees the same clock; update -> false or clock > MaxLife stops the effect and frees its
---     instances
---  3. freeze: freeze(e) pins every live effect at e (beats <= e fire, none after), freeze(nil) resumes from e (no
---     jump); an effect started while frozen starts at e
---  4. the deterministic switch: on -> kit.rand / kit.range give the midpoint, the bag's Lifetime / Speed / Rotation /
---     RotSpeed collapse to their midpoint, SpreadAngle -> zero, FlipbookStartRandom false (first write and kit.set);
---     off -> host.random is used and the values are written as given; read once per effect
---  5. pooling: two overlapping effects make two emitters; after both end a third effect reuses one (made stays 2);
---     kit.release frees one early; stopAll empties every pool's live count; kit.set / kit.emit on an instance another
---     effect owns is ignored
---  6. opt-outs: mode = none (ImpactEffects off) / fallback (Reduce Motion, quality <= LowQuality, NaN) / look;
---     kit.flash asks the host once per effect (R-224) and keeps the answer; a refused flash stays refused
---  7. recorder: snapshot lists every live instance (effect id, clock, class, name, effective bag, emit count,
---     describe), the missing texture keys (kit.tex of an unknown key -> "" + listed) and per-class pool counts
---  8. Config + wiring pins: Config.Anim.Fx.Deterministic false, Kit.MaxLife 3, Looks a table; FxKit.luau reads
---     NetFxDeterministic and sets NetFxDeterministicAck, asks FlashGate.tryStart, gates on ImpactEffects / ReduceMotion /
---     LowQuality, steps on RenderStepped only while an effect is live, uses GameClock (not os.clock)
+-- T-271 item 1 (A-283, Coder C): the game's FxKit is docs/art/vfx/fxkit/FxKit.luau byte for byte; these rows run the
+-- real file under Lune's roblox library (tests/FxKitLune: real Instances, a fresh DataModel per kit, a seeded Random
+-- stand-in, `now` / `camera` / `emit` injected as README §2 allows) against README §2's guarantees, and pin the game's
+-- opts (src/client/Fx/FxKitHost + shared/FxKitOpts).
+--  0. 1:1: sha256(src/client/Fx/FxKit.luau) = README's FxKit sha256 = sha256 of the reference copy (byte for byte)
+--  1. property bag: a pooled emitter that drew Rate 0 / LightInfluence 0 / Enabled false / a Texture, re-acquired with
+--     only { Rate = 5 }, reads every other listed property at the engine default (a fresh instance's) and Rate 5,
+--     and no instance is made for it; a property name outside FxKit.CLASSES is an error naming it
+--  2. one clock at 30 / 60 / 144 fps: the contact frame runs at exactly e = 0, update(e) = seconds since the play, each
+--     beat fires once on the first frame with e >= t (never early, < 1 frame late), same-frame beats in declared order;
+--     the play ends past N.Done and its instances go back to the pool
+--  3. setClock: setClock(e) pins every play at e (a play started while pinned starts at e, a pinned play never ends,
+--     beats <= e fire once); setClock(nil) runs on from e with no jump
+--  4. deterministic switch: opts.deterministic -> rand / randInt / range / spread midpoints, emitter Lifetime / Speed
+--     collapsed, SpreadAngle zero, FlipbookStartRandom false, Size envelopes 0, Workspace NetFxDeterministicAck true;
+--     Workspace NetFxDeterministic honoured only with watchWorkspace; off -> the seeded stream (same seed, same draws)
+--  5. pooling: two overlapping plays make two emitters; a later play reuses them (created stays); prewarm(look, 2) then
+--     two plays create nothing; two layers with one name in a Look is an error
+--  6. opt-outs: impact false -> (nil, "impact-off"), build not run; reduce motion / low quality -> (nil, "fallback"),
+--     onFallback(look, args, "reduce-motion" | "low-quality"); flash off / reduce flashing / a refused gate -> the
+--     { flash = true } layer is muted (not under the holder, kit.emit emits nothing) and the gate is asked once per play
+--  7. recorder: the snapshot's format / look / e / frame / props / texture KEY / missingTextures / emitted / emits;
+--     two snapshots of the same state are the same text
+--  8. FxKitOpts: viewer (only `== true` is on; lowQuality = quality <= LowQuality or NaN), textures (strings kept, ""
+--     kept, others dropped), canonical (README §5's text: sorted keys, %.10g, arrays)
+--  9. pins: FxKitHost passes textures / viewer / flashGate / onFallback / deterministic / watchWorkspace = record =
+--     IsStudio and steps on a PerfProbe.wrap'd PreRender; Config.Anim.Fx.Deterministic false, Kit.Textures a table; FxKitCore retired
 --
--- Mutants (run by hand, T-271 STATUS-C): (m1) acquire without the reset loop -> row 1 fails; (m2) collapse returning
--- the value unchanged -> row 4 fails; (m3) beats fired on `e <= clock` without the 1 us slack -> row 2 fails (a
--- beat on a real-time frame boundary is a frame late); (m4) kit.flash not caching -> row 6 fails; (m5) freeze(nil) without the t0 shift -> row 3.
+-- Mutants (run by hand, T-271 A-283 STATUS-C, .cache/t271a283-mut.py): (m1) FxKitOpts.viewer lowQuality without the
+-- NaN test -> row 8; (m2) viewer impact `~= false` -> row 8; (m3) FxKitHost record = true -> row 9; (m4) one byte of
+-- src FxKit.luau changed -> row 0; (m5) canonical with %.6g -> row 8.
 
 local fs = require("@lune/fs")
+local serde = require("@lune/serde")
 local Config = require("../src/shared/Config")
-local FxKitCore = require("../src/shared/FxKitCore")
+local FxKitOpts = require("../src/shared/FxKitOpts")
+local FxKitLune = require("./FxKitLune")
 local expect = require("./expect")
 
 local FX = (Config.Anim :: any).Fx
 
-local DEFAULTS: { [string]: { [string]: any } } = {
-	ParticleEmitter = {
-		Enabled = true,
-		Rate = 20,
-		LightInfluence = 1,
-		LightEmission = 0,
-		Texture = "",
-		ZOffset = 0,
-	},
-	Beam = { Enabled = true, Width0 = 1, Width1 = 1, LightInfluence = 0 },
-	Part = {
-		Anchored = false,
-		Transparency = 0,
-		CanCollide = true,
-		CanQuery = true,
-		CanTouch = true,
-		Size = "4,1,2",
-	},
-	Attachment = { Visible = false },
-}
-
-local function range(a: number, b: number): any
-	return { Min = a, Max = b, kind = "range" }
+local function text(path: string): string
+	return (fs.readFile(path):gsub("\r", ""))
 end
 
-type FakeHost = FxKitCore.Host & {
-	log: { string },
-	rolls: number,
-	flashAsks: number,
-	flashAnswer: boolean,
-	det: boolean,
-	detReads: number,
-}
-
-local function newHost(): FakeHost
-	local homeObj = { Name = "home" }
-	local terrain = { Name = "Terrain" }
-	local host: any = {
-		log = {},
-		rolls = 0,
-		flashAsks = 0,
-		flashAnswer = true,
-		det = false,
-		detReads = 0,
+-- A kit on a fresh DataModel with an injected clock: returns the kit, the loaded env and a clock setter.
+local function newKit(opts: { [string]: any }?): (any, any, (number) -> (), { any })
+	local L = FxKitLune.load()
+	local t = { now = 100 }
+	local emitted: { any } = {}
+	local o: { [string]: any } = {
+		now = function(): number
+			return t.now
+		end,
+		camera = function(): CFrame
+			return CFrame.new(0, 5, 20)
+		end,
+		emit = function(em: any, n: number)
+			table.insert(emitted, { em.Name, n })
+		end,
 	}
-	local function inst(className: string): any
-		local store: any = {}
-		for k, v in DEFAULTS[className] or {} do
-			store[k] = v
-		end
-		return setmetatable({ store = store }, {
-			__index = store,
-			__newindex = function(_t, k, v)
-				table.insert(host.log, className .. "." .. tostring(k))
-				store[k] = v
-			end,
-		})
+	for k, v in opts or {} do
+		o[k] = v
 	end
-	host.create = function(className: string): any
-		local o = inst(className)
-		o.store.Parent = if className == "Attachment" then terrain else homeObj
-		return o
-	end
-	host.pristine = function(className: string): any
-		return inst(className)
-	end
-	host.home = function(className: string): any
-		return if className == "Attachment" then terrain else homeObj
-	end
-	host.emit = function(o: any, n: number)
-		rawset(o, "emitted", (rawget(o, "emitted") or 0) + n)
-	end
-	host.clear = function(o: any, _className: string)
-		rawset(o, "cleared", true)
-	end
-	host.range = range
-	host.zero2 = function(): any
-		return "zero2"
-	end
-	host.random = function(): number
-		host.rolls += 1
-		return 0.25
-	end
-	host.tex = function(key: string): string?
-		return if key == "Known" then "rbxassetid://1" else nil
-	end
-	host.flashOk = function(): boolean
-		host.flashAsks += 1
-		return host.flashAnswer
-	end
-	host.deterministic = function(): boolean
-		host.detReads += 1
-		return host.det
-	end
-	host.describe = function(o: any, className: string): any
-		return { class = className, name = o.Name }
-	end
-	host.homeObj = homeObj
-	return host :: FakeHost
+	local kit = L.FxKit.new(o)
+	return kit, L, function(v: number)
+		t.now = v
+	end, emitted
 end
 
--- A Look from a build function (update optional).
-local function look(build: (ctx: any, kit: any) -> any): any
-	return { build = build }
+local function look(name: string, N: { [string]: any }, build: (ctx: any, kit: any) -> (number) -> ()): any
+	return { name = name, N = N, build = build, fallback = { name = name .. "Rows" } }
 end
 
-return function(test)
-	test("1. property bag: engine defaults + the bag, whatever the instance drew before", function()
-		local host = newHost()
-		local rt = FxKitCore.new(host, 3)
-		local parentAtt
-		local first = FxKitCore.play(
-			rt,
-			look(function(_ctx, kit)
-				parentAtt = kit.attachment("A", {})
-				kit.emitter("Ink", { LightInfluence = 0, Rate = 0, Enabled = false, Parent = parentAtt })
-				return nil
-			end),
-			{},
-			0
-		)
-		local em = first.owned[2]
-		expect.equal(em.LightInfluence, 0)
-		expect.equal(em.Parent, parentAtt)
-		FxKitCore.stop(rt, first)
-		expect.equal(em.Enabled, false, "parked")
-		expect.equal(rawget(em, "cleared"), true, "parking clears drawn particles")
+local ARGS = { contact = Vector3.new(0, 10, 0), velocity = Vector3.new(0, -30, -60), own = true }
 
-		local second = FxKitCore.play(
-			rt,
-			look(function(_ctx, kit)
-				kit.emitter("Spark", { Rate = 5 })
-				return nil
-			end),
-			{},
-			1
-		)
-		local em2 = second.owned[1]
-		expect.equal(em2, em, "pooled: the same instance")
-		expect.equal(em2.LightInfluence, 1, "reset to the engine default")
-		expect.equal(em2.Enabled, true, "park undone")
-		expect.equal(em2.Parent, (host :: any).homeObj, "Parent back home")
-		expect.equal(em2.Rate, 5)
-		expect.equal(em2.Name, "Spark")
-		local snap = FxKitCore.snapshot(rt)
-		local props = snap.instances[1].props
-		local keys = {}
-		for k in props do
-			table.insert(keys, k)
-		end
-		expect.equal(#keys, 1, "the bag is only what the Look wrote")
-		expect.equal(props.Rate, 5)
-
-		-- a new Part: parked through the tracking, so a bag-less acquire reads the defaults
-		local third = FxKitCore.play(
-			rt,
-			look(function(_ctx, kit)
-				kit.part("P", nil)
-				return nil
-			end),
-			{},
-			2
-		)
-		local part = third.owned[1]
-		expect.equal(part.Anchored, false)
-		expect.equal(part.Transparency, 0)
-		expect.equal(part.CanCollide, true)
-
-		-- Parent written last
-		table.clear(host.log)
-		FxKitCore.play(
-			rt,
-			look(function(_ctx, kit)
-				local a = kit.attachment("A2", {})
-				kit.beam("B", { Parent = a, Width0 = 2, Width1 = 3, LightInfluence = 0 })
-				return nil
-			end),
-			{},
-			3
-		)
-		local beamWrites = {}
-		for _, line in host.log do
-			if string.sub(line, 1, 5) == "Beam." then
-				table.insert(beamWrites, line)
-			end
-		end
-		expect.equal(beamWrites[#beamWrites], "Beam.Parent")
+return function(test: any)
+	test("0. 1:1: the game's FxKit.luau is the reference byte for byte (README sha256)", function()
+		local readme = text("docs/art/vfx/fxkit/README.md")
+		local want = string.match(readme, "`FxKit%.luau` sha256 `(%x+)`")
+		expect.truthy(want ~= nil and #want == 64, "README names the FxKit sha256")
+		local got = serde.hash("sha256", fs.readFile(FxKitLune.PATH))
+		expect.equal(got, want, "src/client/Fx/FxKit.luau sha256")
+		expect.equal(fs.readFile(FxKitLune.PATH), fs.readFile(FxKitLune.REFERENCE), "byte for byte")
 	end)
 
-	test("2. effect clock + beats at 30 / 60 / 144 fps", function()
+	test("1. property bag: every listed property reset to the engine default on re-acquire", function()
+		local kit, L, setNow = newKit({ textures = { dots = "rbxassetid://1" } })
+		local fresh = L.roblox.Instance.new("ParticleEmitter")
+		kit.play(
+			look("A", { Done = 0.1 }, function(_ctx, k)
+				k.emitter("E", { Rate = 0, LightInfluence = 0, Enabled = false, Texture = k.tex("dots") })
+				return function(_e) end
+			end),
+			ARGS
+		)
+		setNow(101)
+		kit.step() -- A ends (kept for snapshot until the next play)
+		local made = kit.stats().created
+		local em: any = nil
+		kit.play(
+			look("B", { Done = 0.1 }, function(_ctx, k)
+				em = k.emitter("E", { Rate = 5 })
+				return function(_e) end
+			end),
+			ARGS
+		)
+		expect.equal(kit.stats().created, made, "reused from the pool, nothing made")
+		expect.equal(em.Rate, 5)
+		for _, prop in L.FxKit.CLASSES.ParticleEmitter do
+			if prop ~= "Rate" then
+				local ok, def = pcall(function()
+					return (fresh :: any)[prop]
+				end)
+				if ok then
+					expect.truthy(em[prop] == def, `{prop} back at the engine default`)
+				end
+			end
+		end
+		local ok, err = pcall(function()
+			kit.play(
+				look("C", {}, function(_ctx, k)
+					k.emitter("X", { Ratee = 1 })
+					return function(_e) end
+				end),
+				ARGS
+			)
+		end)
+		expect.truthy(
+			not ok and string.find(tostring(err), "ParticleEmitter.Ratee", 1, true) ~= nil,
+			tostring(err)
+		)
+	end)
+
+	test("2. one clock at 30 / 60 / 144 fps: e = 0 at contact, beats once, ends past Done", function()
 		for _, fps in { 30, 60, 144 } do
-			local dt = 1 / fps
-			local host = newHost()
-			local rt = FxKitCore.new(host, 3)
-			local fired: { [string]: { number } } = {}
-			local order = {}
-			local updates = {}
-			local BEATS = { a = 0, b = 0.05, c = 0.1, d = 0.1, e = 0.4 }
-			local effect = FxKitCore.play(
-				rt,
-				look(function(ctx, kit)
-					for _, name in { "a", "b", "c", "d", "e" } do
-						kit.onBeat(BEATS[name], function(clock)
-							fired[name] = fired[name] or {}
-							table.insert(fired[name], clock)
-							table.insert(order, name)
-							if name == "b" then
-								kit.onBeat(0.01, function(c2) -- added late, earlier e: fires on this step
-									fired.late = { c2 }
-									table.insert(order, "late")
-								end)
-							end
+			local kit, _L, setNow = newKit()
+			local fired: { { number } } = {}
+			local seen: { number } = {}
+			local BEATS = { 0, 0.05, 0.1, 0.1, 0.25 }
+			local t0 = 100
+			kit.play(
+				look("Clock", { Done = 0.3 }, function(_ctx, k)
+					k.emitter("E", { Rate = 0 })
+					for i, b in BEATS do
+						k.onBeat(b, function()
+							table.insert(fired, { i, #seen })
 						end)
 					end
-					return function(clock)
-						expect.equal(clock, ctx.clock, "update sees ctx.clock")
-						table.insert(updates, clock)
-						return clock < 0.5
+					return function(e)
+						table.insert(seen, e)
 					end
 				end),
-				{},
-				10
+				ARGS
 			)
-			local frame = 0
-			local alive = true
-			while alive do
-				alive = FxKitCore.step(rt, effect, 10 + frame * dt)
-				frame += 1
-				expect.truthy(frame < 1000, "ends")
+			expect.equal(seen[1], 0, `{fps}: the contact frame at exactly e = 0`)
+			expect.equal(#fired, 1, `{fps}: the beat at 0 fired on the contact frame`)
+			local f = 0
+			while kit.stats().live > 0 and f < 200 do
+				f += 1
+				setNow(t0 + f / fps)
+				kit.step()
 			end
-			for name, e in BEATS do
-				local f = fired[name]
-				expect.truthy(f and #f == 1, `{fps} fps: beat {name} fired once`)
-				expect.truthy(f[1] >= e - 1e-6, `{fps} fps: {name} never early (1 us float slack)`)
-				expect.truthy(f[1] < e + dt, `{fps} fps: {name} < 1 frame late`)
+			expect.truthy(f < 200, `{fps}: the play ended`)
+			expect.truthy(
+				(f - 1) / fps <= 0.3 + 1e-9 and f / fps > 0.3,
+				`{fps}: ended on the first frame past Done`
+			)
+			expect.equal(#fired, #BEATS, `{fps}: every beat once`)
+			for n, entry in fired do
+				expect.equal(entry[1], n, `{fps}: declared order`)
+				local b = BEATS[entry[1]]
+				local e = seen[entry[2] + 1] -- the update that ran on the beat's frame
+				expect.truthy(e >= b - 1e-6 and e < b + 1 / fps, `{fps}: beat {b} on frame e {e}`)
 			end
-			expect.truthy(fired.late ~= nil, "late beat fired")
-			expect.equal(order[1], "a")
-			local ci, di = table.find(order, "c"), table.find(order, "d")
-			expect.truthy(ci and di and ci < di, "ties in insertion order")
-			expect.equal(order[table.find(order, "b") :: number + 1], "late", "same step, right after b")
-			expect.equal(#rt.live, 0, "stopped")
-			expect.equal(#effect.owned, 0)
-			expect.truthy(updates[#updates] >= 0.5, "update -> false ends it")
-		end
-		-- MaxLife
-		local rt = FxKitCore.new(newHost(), 0.2)
-		local effect = FxKitCore.play(
-			rt,
-			look(function(_ctx, kit)
-				kit.emitter("E", {})
-				return function()
-					return true
-				end
-			end),
-			{},
-			0
-		)
-		expect.equal(FxKitCore.step(rt, effect, 0.1), true)
-		expect.equal(FxKitCore.step(rt, effect, 0.21), false, "past MaxLife")
-		expect.equal(rt.pools.ParticleEmitter.live, 0)
-	end)
-
-	test("3. freeze pins the clock; unfreeze resumes from e", function()
-		local rt = FxKitCore.new(newHost(), 3)
-		local seen = {}
-		local fired = {}
-		local L = look(function(_ctx, kit)
-			kit.onBeat(0.1, function()
-				table.insert(fired, 0.1)
-			end)
-			kit.onBeat(0.2, function()
-				table.insert(fired, 0.2)
-			end)
-			return function(clock)
-				table.insert(seen, clock)
-				return true
+			for i = 2, #seen do
+				expect.near(seen[i], (i - 1) / fps, 1e-9, `{fps}: update e = seconds since the contact`)
 			end
-		end)
-		local effect = FxKitCore.play(rt, L, {}, 0)
-		FxKitCore.freeze(rt, 0.15, 1)
-		FxKitCore.stepAll(rt, 5)
-		FxKitCore.stepAll(rt, 9)
-		expect.equal(seen[#seen], 0.15)
-		expect.equal(seen[#seen - 1], 0.15)
-		expect.equal(#fired, 1, "beats <= e only")
-		FxKitCore.freeze(rt, nil, 9)
-		FxKitCore.stepAll(rt, 9)
-		expect.near(seen[#seen], 0.15, 1e-9, "no jump at the resume")
-		FxKitCore.stepAll(rt, 9.1)
-		expect.near(seen[#seen], 0.25, 1e-9)
-		expect.equal(#fired, 2)
-		expect.equal(effect.alive, true)
-		-- started while frozen
-		FxKitCore.freeze(rt, 0.3, 20)
-		local ctx = {}
-		FxKitCore.play(rt, L, ctx, 20)
-		expect.equal(ctx.clock, 0.3)
-	end)
-
-	test("4. the deterministic switch", function()
-		for _, det in { true, false } do
-			local host = newHost()
-			host.det = det
-			local rt = FxKitCore.new(host, 3)
-			local r, rg, em
-			local effect = FxKitCore.play(
-				rt,
-				look(function(_ctx, kit)
-					r = kit.rand(2, 6)
-					rg = kit.range(1, 3)
-					em = kit.emitter("E", {
-						Lifetime = range(0.2, 0.4),
-						Speed = range(10, 30),
-						Rotation = range(-90, 90),
-						RotSpeed = range(-60, 0),
-						SpreadAngle = "spread",
-						FlipbookStartRandom = true,
-						Rate = 0,
-					})
-					kit.set(em, { Speed = range(4, 8) })
-					return nil
+			expect.equal(kit.stats().pooled, 0, `{fps}: the latest play is kept for snapshot()`)
+			kit.play(
+				look("Next", {}, function(_ctx, _k)
+					return function(_e) end
 				end),
-				{},
-				0
+				ARGS
 			)
-			expect.equal(host.detReads, 1, "read once per effect")
-			expect.equal(effect.det, det)
-			if det then
-				expect.equal(r, 4)
-				expect.equal(rg.Min, 2)
-				expect.equal(rg.Max, 2)
-				expect.near(em.Lifetime.Min, 0.3, 1e-12)
-				expect.equal(em.Lifetime.Max, em.Lifetime.Min)
-				expect.equal(em.Speed.Min, 6, "kit.set collapses too")
-				expect.equal(em.Speed.Max, 6)
-				expect.equal(em.Rotation.Min, 0)
-				expect.equal(em.RotSpeed.Max, -30)
-				expect.equal(em.SpreadAngle, "zero2")
-				expect.equal(em.FlipbookStartRandom, false)
-				expect.equal(host.rolls, 0)
-			else
-				expect.equal(r, 3, "host.random 0.25")
-				expect.equal(rg.Min, 1)
-				expect.equal(rg.Max, 3)
-				expect.equal(em.Lifetime.Min, 0.2)
-				expect.equal(em.Speed.Max, 8)
-				expect.equal(em.SpreadAngle, "spread")
-				expect.equal(em.FlipbookStartRandom, true)
-				expect.equal(host.rolls, 1)
-			end
-			expect.equal(em.Rate, 0, "other props as given")
+			expect.equal(kit.stats().pooled, 1, `{fps}: the ended play's emitter record back in the pool`)
 		end
 	end)
 
-	test("5. pooling", function()
-		local rt = FxKitCore.new(newHost(), 3)
-		local L = look(function(_ctx, kit)
-			kit.emitter("E", { Rate = 0 })
-			return nil
-		end)
-		local e1 = FxKitCore.play(rt, L, {}, 0)
-		local e2 = FxKitCore.play(rt, L, {}, 0)
-		expect.equal(rt.pools.ParticleEmitter.made, 2)
-		expect.equal(rt.pools.ParticleEmitter.live, 2)
-		local foreign = e1.owned[1]
-		FxKitCore.stop(rt, e1)
-		FxKitCore.stop(rt, e2)
-		local e3 = FxKitCore.play(rt, L, {}, 1)
-		expect.equal(rt.pools.ParticleEmitter.made, 2, "reused")
-		expect.equal(rt.pools.ParticleEmitter.live, 1)
-		-- kit.release early + foreign writes ignored
-		local kept
-		local e4 = FxKitCore.play(
-			rt,
-			look(function(_ctx, kit)
-				local a = kit.emitter("A", {})
-				kept = kit.emitter("B", {})
-				kit.release(a)
-				local owner = e3.owned[1]
-				kit.set(owner, { Rate = 99 })
-				kit.emit(owner, 5)
-				return nil
-			end),
-			{},
-			1
-		)
-		expect.equal(#e4.owned, 1)
-		expect.equal(e4.owned[1], kept)
-		expect.equal(e3.owned[1].Rate, 0, "another effect's instance is not ours to set")
-		expect.equal(rawget(e3.owned[1], "emitted"), nil)
-		expect.truthy(foreign ~= nil)
-		FxKitCore.stopAll(rt)
-		expect.equal(#rt.live, 0)
-		for _, pool in rt.pools do
-			expect.equal(pool.live, 0)
-		end
-	end)
-
-	test("6. opt-outs: mode + one flash ask per effect", function()
-		expect.equal(FxKitCore.mode(false, 10, false, 3), "none")
-		expect.equal(FxKitCore.mode(true, 10, true, 3), "fallback")
-		expect.equal(FxKitCore.mode(true, 3, false, 3), "fallback")
-		expect.equal(FxKitCore.mode(true, 0 / 0, false, 3), "fallback")
-		expect.equal(FxKitCore.mode(true, 4, false, 3), "look")
-		for _, answer in { true, false } do
-			local host = newHost()
-			host.flashAnswer = answer
-			local rt = FxKitCore.new(host, 3)
-			local got = {}
-			FxKitCore.play(
-				rt,
-				look(function(_ctx, kit)
-					table.insert(got, kit.flash())
-					host.flashAnswer = not answer
-					table.insert(got, kit.flash())
-					table.insert(got, kit.flash())
-					return nil
+	test("3. setClock pins every play at e; a play started pinned starts there; nil runs on", function()
+		for _, fps in { 30, 60, 144 } do
+			local kit, _L, setNow = newKit()
+			local seen: { number } = {}
+			local fired = 0
+			kit.setClock(0.1)
+			kit.play(
+				look("Pin", { Done = 0.2 }, function(_ctx, k)
+					k.onBeat(0.05, function()
+						fired += 1
+					end)
+					k.onBeat(0.5, function()
+						fired += 100
+					end)
+					return function(e)
+						table.insert(seen, e)
+					end
 				end),
-				{},
-				0
+				ARGS
 			)
-			expect.equal(host.flashAsks, 1, "asked once")
-			for _, g in got do
-				expect.equal(g, answer)
+			expect.equal(seen[1], 0.1, `{fps}: started pinned at e`)
+			for f = 1, 60 do
+				setNow(100 + f / fps)
+				kit.step()
 			end
+			expect.equal(seen[#seen], 0.1, `{fps}: still pinned after a second of real time`)
+			expect.equal(kit.stats().live, 1, `{fps}: a pinned play never ends`)
+			expect.equal(fired, 1, `{fps}: the beat <= e once, none after`)
+			kit.setClock(0.5) -- past Done, pinned: still alive, the 0.5 beat fires
+			kit.step()
+			expect.equal(fired, 101)
+			expect.equal(kit.stats().live, 1)
+			kit.setClock(0.15)
+			kit.step()
+			kit.setClock(nil)
+			setNow(100 + 61 / fps)
+			kit.step()
+			expect.near(seen[#seen], 0.15 + 1 / fps, 1e-9, `{fps}: runs on from e, no jump`)
 		end
 	end)
 
-	test("7. recorder", function()
-		local rt = FxKitCore.new(newHost(), 3)
-		local effect = FxKitCore.play(
-			rt,
-			look(function(_ctx, kit)
-				local a = kit.attachment("Anchor", {})
-				local em = kit.emitter("Star", { Texture = kit.tex("Known"), Parent = a })
-				kit.emitter("Ghost", { Texture = kit.tex("NotUploaded") })
-				kit.emit(em, 13)
-				kit.emit(em, 2)
-				return nil
+	test("4. the deterministic switch (README §3) and the ack", function()
+		local kit, L = newKit({ deterministic = true })
+		local NumberSequence, NumberSequenceKeypoint =
+			L.roblox.NumberSequence, L.roblox.NumberSequenceKeypoint
+		expect.equal(kit.deterministic(), true)
+		expect.equal(L.workspace:GetAttribute("NetFxDeterministicAck"), true, "ack set")
+		local got: { [string]: any } = {}
+		kit.play(
+			look("Det", {}, function(_ctx, k)
+				got.rand = k.rand(2, 4)
+				got.randInt = k.randInt(1, 4)
+				got.range = k.range(1, 3)
+				got.spread = k.spread(30, 10)
+				got.em = k.emitter("E", {
+					Lifetime = NumberRange.new(0.2, 0.4),
+					Speed = NumberRange.new(10, 30),
+					SpreadAngle = Vector2.new(20, 20),
+					FlipbookStartRandom = true,
+					Size = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 1, 0.5),
+						NumberSequenceKeypoint.new(1, 2, 0.5),
+					}),
+				})
+				return function(_e) end
 			end),
-			{},
-			0
+			ARGS
 		)
-		FxKitCore.step(rt, effect, 0.05)
-		local snap = FxKitCore.snapshot(rt)
-		expect.equal(#snap.instances, 3)
-		local star = snap.instances[2]
-		expect.equal(star.effect, effect.id)
-		expect.equal(star.clock, 0.05)
-		expect.equal(star.class, "ParticleEmitter")
-		expect.equal(star.name, "Star")
-		expect.equal(star.props.Texture, "rbxassetid://1")
-		expect.equal(star.props.Parent, "Anchor")
-		expect.equal(star.count, 15)
-		expect.equal(star.describe.name, "Star")
-		expect.equal(snap.instances[3].props.Texture, "")
-		expect.equal(#snap.missingTextures, 1)
-		expect.equal(snap.missingTextures[1], "NotUploaded")
-		expect.equal(snap.pools.ParticleEmitter.made, 2)
-		expect.equal(snap.pools.ParticleEmitter.live, 2)
-		expect.equal(snap.pools.Attachment.made, 1)
+		expect.equal(got.rand, 3)
+		expect.equal(got.randInt, 2)
+		expect.equal(got.range, NumberRange.new(2))
+		expect.equal(got.spread, Vector2.zero)
+		expect.equal(got.em.Lifetime, NumberRange.new(0.3))
+		expect.equal(got.em.Speed, NumberRange.new(20))
+		expect.equal(got.em.SpreadAngle, Vector2.zero)
+		expect.equal(got.em.FlipbookStartRandom, false)
+		expect.equal(got.em.Size.Keypoints[1].Envelope, 0, "envelopes 0")
+		expect.equal(got.em.Size.Keypoints[2].Value, 2, "values kept")
+
+		-- the Workspace attribute: honoured with watchWorkspace, ignored without
+		local k2, L2 = newKit({ watchWorkspace = true })
+		expect.equal(k2.deterministic(), false)
+		L2.workspace:SetAttribute("NetFxDeterministic", true)
+		expect.equal(k2.deterministic(), true, "re-read at the call")
+		expect.equal(L2.workspace:GetAttribute("NetFxDeterministicAck"), true)
+		L2.workspace:SetAttribute("NetFxDeterministic", nil)
+		expect.equal(k2.deterministic(), false)
+		expect.equal(L2.workspace:GetAttribute("NetFxDeterministicAck"), nil, "ack cleared")
+		local k3, L3 = newKit({ watchWorkspace = false })
+		L3.workspace:SetAttribute("NetFxDeterministic", true)
+		expect.equal(k3.deterministic(), false, "a live game ignores the attribute")
+
+		-- off: the seeded stream (N.Seed), the same draws for the same seed
+		local draws: { { number } } = {}
+		for run = 1, 2 do
+			local k4 = newKit()
+			draws[run] = {}
+			k4.play(
+				look("Rand", { Seed = 11 }, function(_ctx, k)
+					for i = 1, 4 do
+						draws[run][i] = k.rand(0, 10)
+					end
+					return function(_e) end
+				end),
+				ARGS
+			)
+		end
+		expect.equal(serde.encode("json", draws[1]), serde.encode("json", draws[2]), "same seed, same take")
+		expect.truthy(draws[1][1] ~= draws[1][2], "draws move along the stream")
 	end)
 
-	test("8. Config + wiring pins (client FxKit)", function()
-		expect.equal(FX.Deterministic, false)
-		expect.equal(FX.Kit.MaxLife, 3)
-		expect.equal(type(FX.Looks), "table")
-		local src = string.gsub(fs.readFile("src/client/Fx/FxKit.luau"), "\r", "")
-		local function has(needle: string, why: string)
-			expect.truthy(string.find(src, needle, 1, true) ~= nil, why)
-		end
-		has('GetAttribute("NetFxDeterministic")', "reads the Workspace switch")
-		has('SetAttribute("NetFxDeterministicAck"', "acks it")
-		has("FX.Deterministic == true", "Config switch")
-		has("FlashGate.tryStart()", "flash via FlashGate")
-		has('ClientSettings.get("ImpactEffects") == true', "ImpactEffects gate")
-		has('ClientSettings.get("ReduceMotion") == true', "Reduce Motion gate")
-		has("FX.LowQuality", "quality gate")
-		has("RunService.RenderStepped:Connect", "frame loop")
-		has("stepConn:Disconnect()", "disconnected when idle")
-		has("FxKitCore.new(host, FX.Kit.MaxLife)", "MaxLife from Config")
-		expect.truthy(string.find(src, "os.clock", 1, true) == nil, "GameClock, not os.clock")
-		local core = string.gsub(fs.readFile("src/shared/FxKitCore.luau"), "\r", "")
+	test("5. pooling: overlap makes, later plays reuse, prewarm makes ahead, one name per layer", function()
+		local kit, _L, setNow = newKit()
+		local L1 = look("P", { Done = 0.2 }, function(_ctx, k)
+			k.emitter("E", { Rate = 0 })
+			return function(_e) end
+		end)
+		kit.play(L1, ARGS)
+		setNow(100.1)
+		kit.play(L1, ARGS)
+		local made = kit.stats().created
+		expect.equal(made, 4, "two emitters + their attachments")
+		setNow(101)
+		kit.step()
+		kit.play(L1, ARGS)
+		setNow(102)
+		kit.step()
+		kit.play(L1, ARGS)
+		expect.equal(kit.stats().created, made, "reused")
+
+		local k2 = newKit()
+		k2.prewarm(L1, 2)
+		local warm = k2.stats().created
+		expect.equal(warm, 4)
+		k2.play(L1, ARGS)
+		k2.play(L1, ARGS)
+		expect.equal(k2.stats().created, warm, "prewarmed: two plays create nothing")
+
+		local ok, err = pcall(function()
+			k2.play(
+				look("Dup", {}, function(_ctx, k)
+					k.emitter("E", {})
+					k.emitter("E", {})
+					return function(_e) end
+				end),
+				ARGS
+			)
+		end)
 		expect.truthy(
-			string.find(core, "os.clock", 1, true) == nil and string.find(core, "math.random", 1, true) == nil
+			not ok and string.find(tostring(err), 'two ParticleEmitter named "E"', 1, true) ~= nil,
+			tostring(err)
 		)
+	end)
+
+	test("6. opt-outs: impact off, fallback reasons, muted flash layers, the gate once per play", function()
+		local built = 0
+		local L1 = look("O", {}, function(_ctx, k)
+			built += 1
+			local core = k.emitter("Core", { Rate = 0 }, nil, { flash = true })
+			local body = k.emitter("Body", { Rate = 0 })
+			k.emit(core, 3)
+			k.emit(body, 2)
+			return function(_e) end
+		end)
+		local vin: { [string]: any } = {}
+		local fallbacks: { { any } } = {}
+		local asked = 0
+		local gate = true
+		local kit, L, _setNow, emitted = newKit({
+			viewer = function(_own)
+				return vin
+			end,
+			onFallback = function(lk, args, reason)
+				table.insert(fallbacks, { lk, args, reason })
+			end,
+			flashGate = function()
+				asked += 1
+				return gate
+			end,
+		})
+		vin = { impact = false }
+		local id, why = kit.play(L1, ARGS)
+		expect.equal(id, nil)
+		expect.equal(why, "impact-off")
+		expect.equal(built, 0, "nothing built")
+		for _, case in
+			{ { { reduceMotion = true }, "reduce-motion" }, { { lowQuality = true }, "low-quality" } }
+		do
+			vin = case[1]
+			local id2, why2 = kit.play(L1, ARGS)
+			expect.equal(id2, nil)
+			expect.equal(why2, "fallback")
+			local last = fallbacks[#fallbacks]
+			expect.equal(last[1], L1, "the Look handed over")
+			expect.equal(last[2], ARGS)
+			expect.equal(last[3], case[2])
+		end
+		expect.equal(built, 0)
+		expect.equal(asked, 0, "the gate is not asked for a play that does not run")
+
+		local holder = L.workspace:FindFirstChild("FxKit")
+		for _, case in
+			{
+				{ vin = {}, gate = true, muted = false, asks = 1 },
+				{ vin = { flash = false }, gate = true, muted = true, asks = 0 },
+				{ vin = { reduceFlashing = true }, gate = true, muted = true, asks = 0 },
+				{ vin = {}, gate = false, muted = true, asks = 1 },
+			}
+		do
+			vin, gate = case.vin, case.gate
+			table.clear(emitted)
+			local before = asked
+			local id3, why3 = kit.play(L1, ARGS)
+			expect.truthy(id3 ~= nil and why3 == "played")
+			expect.equal(asked - before, case.asks, "the gate asked once, only when flash is wanted")
+			local snap = serde.decode("json", kit.snapshot())
+			local core = snap.instances[1]
+			expect.equal(core.name, "Core")
+			expect.equal(core.muted, case.muted)
+			expect.equal(core.emitted, if case.muted then 0 else 3)
+			expect.equal(snap.instances[2].name, "Body")
+			expect.equal(snap.instances[2].emitted, 2, "the body always emits")
+			local coreAt = holder:FindFirstChild("CoreAt")
+			expect.equal(coreAt ~= nil, not case.muted, "a muted layer is not under the holder")
+			expect.equal(#emitted, if case.muted then 1 else 2)
+			kit.stop()
+		end
+	end)
+
+	test("7. recorder: the snapshot fields and the same text for the same state", function()
+		local kit, _L, setNow =
+			newKit({ textures = { dots = "rbxassetid://42", gone = "" }, deterministic = true })
+		local L1 = look("Rec", { Done = 1, Seed = 3 }, function(_ctx, k)
+			local em = k.emitter("Dots", { Rate = 0, Texture = k.tex("dots"), LightInfluence = 0 })
+			k.tex("gone")
+			k.onBeat(0.1, function()
+				k.emit(em, 4)
+			end)
+			return function(_e) end
+		end)
+		kit.play(L1, {
+			contact = ARGS.contact,
+			velocity = ARGS.velocity,
+			own = true,
+			kind = "Spike",
+			grade = "perfect",
+		})
+		setNow(100.1)
+		kit.step()
+		kit.setClock(0.1)
+		local a = kit.snapshot()
+		local b = kit.snapshot()
+		expect.equal(a, b, "same state, same text")
+		local s = serde.decode("json", a)
+		expect.equal(s.format, "net-fxkit-props/1")
+		expect.equal(s.look, "Rec")
+		expect.equal(s.e, 0.1)
+		expect.equal(s.frame, 6)
+		expect.equal(s.seed, 3)
+		expect.equal(s.deterministic, true)
+		expect.equal(s.frozen, true)
+		expect.equal(s.ctx.kind, "Spike")
+		expect.equal(s.ctx.grade, "perfect")
+		expect.equal(serde.encode("json", s.missingTextures), '["gone"]')
+		local em = s.instances[1]
+		expect.equal(em.kind, "emitter")
+		expect.equal(em.class, "ParticleEmitter")
+		expect.equal(em.texture, "dots", "the key, not the id")
+		expect.equal(em.props.LightInfluence, 0)
+		expect.equal(em.props.Rate, 0)
+		expect.equal(em.emitted, 4)
+		expect.equal(serde.encode("json", em.emits), "[[0.1,4]]")
+		expect.equal(#s.instances, 1, "the emitter's attachment rides its record (world.at)")
+		expect.equal(#em.world.at, 12)
+	end)
+
+	test("8. FxKitOpts: viewer, textures, canonical", function()
+		local on = { impact = true, flash = true, reduceFlashing = true, reduceMotion = true }
+		local v = FxKitOpts.viewer(on, 5, FX.LowQuality)
+		expect.equal(v.impact and v.flash and v.reduceFlashing and v.reduceMotion, true)
+		local off =
+			FxKitOpts.viewer({ impact = "true", flash = 1, reduceFlashing = nil, reduceMotion = false }, 5, 2)
+		expect.equal(
+			off.impact or off.flash or off.reduceFlashing or off.reduceMotion,
+			false,
+			"only == true is on"
+		)
+		for _, case in
+			{ { 1, 2, true }, { 2, 2, true }, { 3, 2, false }, { 10, 2, false }, { 0 / 0, 2, true } }
+		do
+			expect.equal(
+				FxKitOpts.viewer({}, case[1], case[2]).lowQuality,
+				case[3],
+				`quality {case[1]} vs {case[2]}`
+			)
+		end
+		local t = FxKitOpts.textures({ star = "rbxassetid://9", floor = "", bad = 5 } :: any)
+		expect.equal(t.star, "rbxassetid://9")
+		expect.equal(t.floor, "")
+		expect.equal(t.bad, nil)
+		expect.equal(next(FxKitOpts.textures(nil)), nil)
+		expect.equal(
+			FxKitOpts.canonical({ b = { 1, 2.5, 1 / 3 }, a = { z = true, y = "s" }, c = 1e-7 }),
+			'{"a":{"y":"s","z":true},"b":[1,2.5,0.3333333333],"c":1e-07}'
+		)
+	end)
+
+	test("9. pins: the host's opts, Config, FxKitCore retired", function()
+		local host = text("src/client/Fx/FxKitHost.luau")
+		for _, line in
+			{
+				"textures = FxKitOpts.textures(FX.Kit.Textures),",
+				"viewer = viewer,",
+				"flashGate = FlashGate.tryStart,",
+				"onFallback = onFallback,",
+				"deterministic = FX.Deterministic == true,",
+				"local studio = RunService:IsStudio()",
+				"watchWorkspace = studio,",
+				"record = studio,",
+				'RunService.PreRender:Connect(PerfProbe.wrap("FxKit.step", k.step))',
+				'impact = ClientSettings.get("ImpactEffects"),',
+				'flash = ClientSettings.get("FlashEffects"),',
+				'reduceFlashing = ClientSettings.get("ReduceFlashing"),',
+				'reduceMotion = ClientSettings.get("ReduceMotion"),',
+				"}, quality(), FX.LowQuality)",
+			}
+		do
+			expect.truthy(string.find(host, line, 1, true) ~= nil, `FxKitHost: {line}`)
+		end
+		expect.equal(FX.Deterministic, false, "never true in a build")
+		expect.equal(type(FX.Kit.Textures), "table")
+		expect.equal(fs.isFile("src/shared/FxKitCore.luau"), false, "the 04c995ce skeleton is retired")
 	end)
 end

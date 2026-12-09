@@ -459,4 +459,38 @@ function FxStageMath.stepArg(e: unknown, maxLife: number): (number?, string?)
 	return e, nil
 end
 
+-- T-271 (A-283): FxStage `snapshot { frames? }`'s frames (60 fps frame numbers since the contact; README §4's default
+-- f0 / f6 / f12 / f24). Each a whole number in [0, maxLife x 60]; nil = the default. Returns (frames, nil) or
+-- (nil, error).
+FxStageMath.SNAPSHOT_FRAMES = { 0, 6, 12, 24 }
+
+function FxStageMath.snapshotFrames(frames: unknown, maxLife: number): ({ number }?, string?)
+	if frames == nil then
+		return table.clone(FxStageMath.SNAPSHOT_FRAMES), nil
+	end
+	local why = `snapshot: frames must be a list of whole 60 fps frames in [0, {maxLife * 60}]`
+	if type(frames) ~= "table" then
+		return nil, why
+	end
+	local list = frames :: { any }
+	if #list == 0 then
+		return nil, why
+	end
+	local out: { number } = {}
+	for i, f in list do
+		if
+			type(i) ~= "number"
+			or type(f) ~= "number"
+			or f ~= f
+			or f < 0
+			or f > maxLife * 60
+			or f % 1 ~= 0
+		then
+			return nil, why
+		end
+		out[i] = f
+	end
+	return out, nil
+end
+
 return FxStageMath

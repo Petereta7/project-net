@@ -4008,3 +4008,52 @@ ball's own distance. This removes A's N14 slab on the floor (receiver) lens. Cli
   staged touch -> `step` 0.1 / 0.2 -> `snapshot` returns JSON (0 instances until item 2 registers a Look: the dump is
   empty today, which is the expected result). **Next (C):** item 2 when `docs/art/vfx/fxkit/` lands; else item 4
   (`tools/fx_schema`).
+
+### T-271 item 1 again (A-283: the reference kit byte for byte) + item 3 re-mapped — DONE (Coder C)
+- **`src/client/Fx/FxKit.luau` = `docs/art/vfx/fxkit/FxKit.luau` byte for byte** (sha256 `a86cda58…`, the README's).
+  It passes our stylua / selene / luau-lsp strict / compile gate as is: **no line of the reference needed changing.**
+  The 04c995ce skeleton is retired: `src/shared/FxKitCore.luau` deleted, nothing else used it.
+- **The game's opts, `src/client/Fx/FxKitHost.luau` (new, the one place the kit is made, README §5):** `textures` =
+  `Config.Anim.Fx.Kit.Textures` (new, `{}`: item 2 fills it); `viewer` = ClientSettings ImpactEffects / FlashEffects /
+  ReduceFlashing / ReduceMotion (T-257's key; nil today = off) + `SavedQualityLevel <= Config.Anim.Fx.LowQuality`;
+  `flashGate` = `FlashGate.tryStart`; `onFallback` = the Look's `fallback.name` looked up in `FxKitHost.setFallback`
+  (item 2 registers "SpikeRows"); `deterministic` = `Config.Anim.Fx.Deterministic`; `watchWorkspace` = `record` =
+  `RunService:IsStudio()`. The pure part (viewer, textures, README §5's `canonical`) is `src/shared/FxKitOpts.luau`.
+  - **One deviation from README §5's snippet, not in the kit:** the host does NOT call `kit.connect()`; it connects
+    `RunService.PreRender:Connect(PerfProbe.wrap("FxKit.step", k.step))` (README §2: "or call kit.step() from your own
+    render step"). Reason: our PerfProbe.spec wiring rule (every per-frame handler goes through PerfProbe.wrap) flagged
+    the kit's `kit.connect` line. PerfProbe.spec now exempts `src/client/Fx/FxKit.luau` (the line is never called) and
+    pins the host's wrapped connection instead. **Architect:** if you'd rather the kit accept a wrapper (e.g.
+    `kit.connect(wrap?)`), that is a kit change on your side; nothing here needs it.
+- **Item 3 on the reference (README §4):** FxStage `step { e }` = `stepArg` -> `kit.setClock(e); kit.step()` (returns
+  `{ e, frozen, live = kit.stats().live }`); `snapshot { frames? }` = README §4's loop exactly (`{ format = "net-props/1",
+  source = "kit", fps = 60, frames }`, default frames 0 / 6 / 12 / 24 via the new pure `FxStageMath.snapshotFrames`:
+  whole frames in [0, MaxLife x 60]), then the clock goes back to what `step` left (the pinned e, or running) instead of
+  always `setClock(nil)`, so a `step` pin survives a snapshot. `reset` = `kit.setClock(nil); kit.stop()`.
+  `Kit.MaxLife` now only bounds `step` / `snapshot` (a Look ends at its own `N.Done`; the reference has no safety stop).
+- **Rows.** `tests/FxKitLune.luau` (new) runs the real kit file under Lune's roblox library: real Instances, a fresh
+  DataModel per kit, a seeded LCG `Random` stand-in (Lune has none), `now` / `camera` / `emit` injected per README §2.
+  `tests/FxKit.spec.luau` (rewritten, 10 rows): 0 sha256 = README's and byte-equal to the reference; 1 property bag
+  (every listed ParticleEmitter property back at a fresh instance's default on re-acquire, nothing made; an unlisted
+  name errors naming it); 2 clock + beats at 30 / 60 / 144 fps (e = 0 at contact, once, declared order, < 1 frame late,
+  ends on the first frame past Done, record back in the pool at the next play); 3 setClock (start pinned, never ends
+  while pinned, nil runs on with no jump); 4 deterministic switch (README §3 table, ack set / cleared, the attribute only
+  with watchWorkspace, same seed same draws); 5 pooling (overlap, reuse, prewarm, duplicate name errors); 6 opt-outs
+  (impact-off, both fallback reasons with the Look + args, flash muted for flash off / reduce flashing / refused gate,
+  the gate asked once and only when wanted, muted emitter not under the holder and emits nothing); 7 recorder fields
+  (texture key not id, missingTextures, emits log, identical text twice); 8 FxKitOpts; 9 host pins.
+  `tests/FxStageKit271.spec.luau` rows 4–5 re-aimed: the capture loop on the real kit (snapshot `e` / `frame` / the
+  Look's write per frame at 30 / 60 / 144 fps, the snapshot op's frames then back to the pin, resume), snapshotFrames
+  bounds, controller pins for the new bodies.
+- **Mutants** (`.cache/t271a283-mut.py`, 7/7 killed, sources restored): m1 lowQuality without NaN -> FxKit 8; m2
+  impact `~= false` -> 8; m3 host `record = true` -> 9; m4 one byte of the kit -> 0; m5 canonical `%.6g` -> 8; m6
+  snapshotFrames without the whole-frame test -> FxStageKit271 4; m7 snapshot restoring `nil` instead of the pin -> 5.
+- **Checks:** `lune run tools/check_all` -> **PASS**, all 7 checks (344 s, full: 356 of 356 specs). Fixes on the way: one stylua reflow; luau-lsp: `#frames` on
+  `unknown` and an optional fallback assignment (both mine, fixed); test_all: PerfProbe wiring (above).
+- **Hash:** 80b02373, **measured** (`tools/default_hash`, inputs 47561c11f0f2): Config changed only in comments + the
+  new cosmetic `Kit.Textures`.
+- **Studio (owed, lane A):** README §7's first-run list on the real engine: `FxKit.new` `skipped` is empty or expected;
+  FxStage `step { e = 0 }` -> `snapshot` returns `net-props/1` with `frames` (the latest play is null until item 2 plays
+  a Look: an empty `instances` is the expected result today); `NetFxDeterministic` set in Studio -> the Ack appears at
+  the next play. **Next (C):** item 2 (`Looks/Spike.luau` byte for byte + `Config.Anim.Fx.Looks.Spike` + canonical sha
+  row + registration at the spike contact + "SpikeRows" fallback).

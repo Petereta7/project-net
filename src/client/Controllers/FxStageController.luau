@@ -20,12 +20,14 @@
 --   * "sequence", { list?, gap?, remote? }: list = { { kind, grade? }, ... } (default every kind at its default grade,
 --     FxStageMath.ORDER), gap s after each contact (default 1.2). Yields until done; returns { contacts = { s from the
 --     start, as scheduled }, measured = { s from the start, GameClock } } for qa.py net --touches.
---   * "step", { e? } (T-271 item 3): pins every FxKit effect clock (ctx.clock, seconds since its contact) at e, for
---     frame-exact capture: live effects jump there, effects started while pinned start there; e = nil runs them on from
---     where they were pinned. e in [0, Config.Anim.Fx.Kit.MaxLife]. Returns { e, frozen, live = instances }. Only FxKit
---     Looks have this clock: today's SpikeFx particle rows and engine-simulated particles keep real time.
---   * "snapshot": the FxKit recorder's dump (every live instance with its effective properties, the skill's props.json
---     shape) as { snapshot = <table>, json = <string> }.
+--   * "step", { e? } (T-271 item 3, A-283): kit.setClock(e); kit.step() on the game's FxKit (FxKitHost): every play's
+--     effect clock (ctx.clock, seconds since its contact) pinned at e for frame-exact capture; plays started while
+--     pinned start there; a pinned clock never ends a play; e = nil runs them on from where they were pinned. e in
+--     [0, Config.Anim.Fx.Kit.MaxLife]. Returns { e, frozen, live = plays }. Only FxKit Looks have this clock: today's
+--     SpikeFx particle rows and engine-simulated particles keep real time.
+--   * "snapshot", { frames? } (A-283, README §4): { format = "net-props/1", source = "kit", fps = 60, frames = {
+--     kit.snapshot() decoded at each frame } }, frames default 0 / 6 / 12 / 24 (FxStageMath.snapshotFrames); the clock
+--     goes back to what `step` left it at (pinned e, or running).
 --   * "reset": removes the practice ball, clears the effects (FxKit's too, its clock unpinned), gives the camera back,
 --     puts the stand-in back.
 -- Lab park (T-271 item 3): with Workspace NetFxLab = true on the server (Studio / engine test only), BotService and
@@ -54,7 +56,7 @@ local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local BallRenderer = require(script.Parent.BallRenderer)
 local CameraController = require(script.Parent.CameraController)
 local SpikeFx = require(script.Parent.SpikeFx)
-local FxKit = require(script.Parent.Parent.Fx.FxKit)
+local FxKitHost = require(script.Parent.Parent.Fx.FxKitHost)
 
 local FxStageController = {}
 
@@ -63,6 +65,7 @@ local STAND_IN_ID = -269 -- the stand-in toucher's id (never a real UserId)
 local OWN_PITCH = -8 -- deg: the own camera's pitch at a staged touch
 
 local lastContact: Vector3? = nil
+local pinned: number? = nil -- A-283: the e `step` pinned the kit's clock at (nil = running)
 local lastOut: Vector3? = nil
 local lastPath: Trajectory.Trajectory? = nil -- T-270: the last touch's outgoing path (the floor camera rides it)
 local standIn: Model? = nil
@@ -263,31 +266,47 @@ local function sequence(args: Args): { [string]: any }
 	return { contacts = contacts, measured = measured }
 end
 
--- T-271 item 3: pin (or run on) every FxKit effect clock.
+-- T-271 item 3 (A-283): pin (or run on) every FxKit play's effect clock (README §4).
 local function step(args: Args): { [string]: any }
 	local e, err = FxStageMath.stepArg(args.e, (Config.Anim.Fx :: any).Kit.MaxLife)
 	if err then
 		return { error = err }
 	end
-	FxKit.freeze(e)
-	local live = #FxKit.snapshot().instances
+	local kit = FxKitHost.get()
+	kit.setClock(e)
+	kit.step()
+	pinned = e
+	local live = kit.stats().live
 	print(`[NET] FxStage step {if e then string.format("%.4f", e) else "resume"} ({live} live)`)
 	return { e = e, frozen = e ~= nil, live = live }
 end
 
--- T-271 item 3: the recorder's dump, as a table and as JSON (props.json for the skill's net_props_diff).
-local function snapshot(): { [string]: any }
-	local snap = FxKit.snapshot()
-	local ok, json = pcall(HttpService.JSONEncode, HttpService, snap)
-	print(`[NET] FxStage snapshot ({#snap.instances} instances)`)
-	return { snapshot = snap, json = if ok then json else nil, jsonError = if ok then nil else tostring(json) }
+-- T-271 item 3 (A-283): the recorder at each frame, the skill's props.json (README §4) for net_props_diff.
+local function snapshot(args: Args): { [string]: any }
+	local frames, err = FxStageMath.snapshotFrames(args.frames, (Config.Anim.Fx :: any).Kit.MaxLife)
+	if err then
+		return { error = err }
+	end
+	local kit = FxKitHost.get()
+	local out = { format = "net-props/1", source = "kit", fps = 60, frames = {} :: { any } }
+	for _, f in frames :: { number } do
+		kit.setClock(f / 60)
+		kit.step()
+		table.insert(out.frames, HttpService:JSONDecode(kit.snapshot()))
+	end
+	kit.setClock(pinned) -- back to what `step` left (pinned e, or running on)
+	kit.step()
+	print(`[NET] FxStage snapshot ({#out.frames} frames)`)
+	return out
 end
 
 local function reset(): { [string]: any }
 	BallRenderer:RemovePracticeBall()
 	SpikeFx:ClearAll("stage")
-	FxKit.freeze(nil) -- T-271 item 3: unpinned before the stop, so nothing resumes frozen
-	FxKit.stopAll()
+	local kit = FxKitHost.get()
+	kit.setClock(nil) -- T-271 item 3: unpinned before the stop, so nothing resumes frozen
+	kit.stop()
+	pinned = nil
 	CameraController:SetExternal(nil)
 	BallRenderer:SetStageHidden(false) -- T-270
 	local rig, home = standIn, standInHome
@@ -305,9 +324,7 @@ local OPS: { [string]: (Args) -> { [string]: any } } = {
 	camera = camera,
 	sequence = sequence,
 	step = step,
-	snapshot = function(_args: Args)
-		return snapshot()
-	end,
+	snapshot = snapshot,
 	reset = function(_args: Args)
 		return reset()
 	end,
