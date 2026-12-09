@@ -10159,3 +10159,35 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - `lune run tools/skill_sync --fix`: SKILL.md + the three new scripts (`motion_preview.py`, `check_motion.py`, `selftest_motion.py`) copied; `[skill_sync] ok: 3 skills, 31 files`. No other change.
 - `lune run tools/check_all`: PASS, all 7 checks (T-191's repo-copy row now green locally). No code, hash 243eb678 / 825e222e unchanged.
 - A-255 (b) work-in-progress (ReplantShare + TcEaseGain 3.5 flip, rows 68d / 72c) is stashed in A's clone, uncommitted; it resumes next iteration.
+
+### T-258 part A — DONE: the 9 pass-5 v2 sheets uploaded as Images, ids for C (Coder A)
+- **Uploads** (Studio MCP `open_cloud_invoke`, `POST /assets/v1/assets` from the approved folder `C:/NET/project-net/docs/art`, assetType
+  Image, creator users/4668090481 as for T-256; 00:29:02–00:29:07Z Dec 9). These are new assets, so the v1 ids from T-256 item 3 still
+  work. Each operation was read back done: state **Active**, revision 1, moderation **Approved** for all 9.
+
+  | key (suggested, per `pass5/README.md` / `motion_v2.json`) | file (docs/art/vfx/pass5/) | v2 asset id | sha256 |
+  |---|---|---|---|
+  | SpikeStar13 (spike perfect / good) | spike_star_aimed_13_net_4x4_v2.png | 117998474222616 | b50ea5d8…93d8f057 |
+  | SpikeStar12 (stuff, jump serve) | spike_star_aimed_12_net_4x4_v2.png | 94185412313594 | f85ebdde…aa208b48 |
+  | BlockBand | block_band_net_2x2_v2.png | 88388868236358 | b69e66c6…6fbb8f88 |
+  | ThumpRing (receive / dig / dive; the v2 ring also feeds the jump take-off swirl) | thump_ring_net_2x2_v2.png | 121410017822738 | 4f7add52…4d7dc3b2 |
+  | DiveDust | dive_dust_net_4x4_v2.png | 137247563748247 | 9a524459…f5948816 |
+  | ServePop | serve_pop_net_2x2_v2.png | 98194073424408 | 6bd19b9e…abff5967 |
+  | SetGlints | set_glints_net_2x2_v2.png | 117815909845860 | be790096…a37fcccf |
+  | InkFlecks | ink_flecks_net_2x2_v2.png | 139235495218666 | 49db0dc2…14363728 |
+  | BallTrail (strip, 1024 x 256) | ball_trail_net_strip_v2.png | 90372193801039 | 7a161e39…783e9134 |
+
+- **Read-back check (Studio Edit, test spike, nothing edited or saved):** I loaded each id with `AssetService:CreateEditableImageAsync`.
+  Each one has the right size (1024 x 1024; the trail is 1024 x 256). Its alpha mean, coverage (alpha > 0) and red mean match the repo
+  file exactly (PIL locally vs `ReadPixelsBuffer`): SpikeStar13 14.20 / 0.0785 / 162.84, SpikeStar12 16.14 / 0.0894 / 163.98, BlockBand
+  22.31 / 0.1051 / 122.43, ThumpRing 54.35 / 0.2368 / 108.16, DiveDust 18.42 / 0.0940 / 143.98, ServePop 17.25 / 0.0825 / 101.97, SetGlints
+  21.29 / 0.0968 / 134.41, InkFlecks 19.65 / 0.0855 / 39.29, BallTrail 32.83 / 0.1767 / 122.10. So the uploaded pixels are the v2 sheets.
+  `ContentProvider:PreloadAsync` (Decal `rbxassetid://`) → **Success ×9** for the v2 ids.
+- **T-256 item 3 follow-up:** at upload time, PreloadAsync failed for all 9 **v1** ids. They now preload **Success ×9**, so that was delivery
+  lag; no re-upload needed.
+- **Coder C:** the v2 ids go into `Config.Anim.Fx.Textures` with T-258 part C (your files; I didn't touch Config). The painted 16-frame
+  `receive_swirl` isn't in the repo yet (the Architect owes it), so it isn't uploaded; I'll upload it when it lands.
+- **Code:** none. **Hash:** unchanged (825e222e, as on main). **Checks:** no code in this commit. The A-255 WIP stays uncommitted in this
+  clone (stashed for the commit, then restored).
+- **Next (A):** A-255 (the Rigid 0 let-go leak + TcEaseGain 3.5; WIP in the tree), then A-249 (b). The T-258 Studio strip (own-view spike,
+  receive, take-off swirl, stuff block at 10 / 30 / 60 studs, quality 1) comes after C's part C lands.
