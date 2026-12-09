@@ -24,7 +24,8 @@
 --                  also what makes the first valid request win within one trajectory). R-044: when t was earlier
 --                  than the winning touch's t0, "[NET] Contested: ..." is logged with both times.
 --   no_character   no character / root part / history
---   not_grounded   the character was in the air at t
+--   not_grounded   the character was in the air at t: the server's sample AND the player's own reported flag at t
+--                  (T-268 T5, receiveGrounded; bots: the sample only)
 --   not_in_stance  the client has not reported bump stance (Net.ActionState.bumpStance)
 --   out_of_range   T-021/R-006: the ball path over [t - Net.HitSweepTime, t + Net.HitSweepTime] (TouchMath.
 --                  serverSweepSegment; not before the trajectory's t0) misses
@@ -628,13 +629,30 @@ local function logRootOffset(player: Actor, kind: string, offset: number?)
 	end
 end
 
+-- T-268 T5: is `player` on the ground for a receive at t? The server's history sample as today, else the player's
+-- own reported airborne flag at t (RootReportService:FlagsAt, stamped on the client's clock with its root). Bots: their
+-- exact sample only (no reports; hash unchanged). TouchMath.receiveGroundedAt -> (grounded, "server" | "press" | nil).
+local function receiveGrounded(player: Actor, t: number, sample: Sample): (boolean, string?)
+	local pressAirborne: boolean? = nil
+	if not sample.grounded and not Actors.isBot(player) then
+		pressAirborne = RootReportService:FlagsAt(player, t)
+	end
+	return TouchMath.receiveGroundedAt(pressAirborne, sample.grounded)
+end
+
 local function receive(player: Actor, request: Request, t: number): string
 	local traj, sample, reason = liveBallAndSample(player, t)
 	if not traj or not sample then
 		return reject(player, request, reason or "no_ball")
 	end
-	if not sample.grounded then
+	local grounded, groundedHow = receiveGrounded(player, t, sample)
+	if not grounded then
 		return reject(player, request, "not_grounded")
+	end
+	if groundedHow == "press" then
+		print(
+			string.format("[NET] Receive grounded=press (server sample airborne) by %s", Actors.name(player))
+		)
 	end
 	if not PlayerStateService:IsInBumpStance(player) then
 		return reject(player, request, "not_in_stance")

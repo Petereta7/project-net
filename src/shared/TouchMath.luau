@@ -2548,6 +2548,24 @@ function TouchMath.serveTossGroundedAt(
 	return ok, how, false
 end
 
+-- T-268 T5: the receive's ground check: today's server sample, else the PRESS sample (never stricter than today).
+-- `serverGrounded` = the server's own history sample at the request's rewound t (the permissive state-or-FloorMaterial
+-- flag; it trails a client-owned character's landing by the uplink + interpolation, so a receive pressed on the frames
+-- right after a landing was refused `not_grounded`) -> (true, "server") as today. Else `pressAirborne` = the player's
+-- own reported airborne flag at t (RootReportService:FlagsAt: the client's TouchMath.airborneState read on the same
+-- frame as its root, R-245; permissive across a report pair like the server's samples) == false -> (true, "press").
+-- nil (no fresh report, a bot) or true -> (false, nil) = `not_grounded`. The flag alone, as BlockResolve's airborneAt:
+-- no height ray (the client's touchdown-frame root can sit ~0.9 above rest, R-064, which a ray margin would refuse).
+function TouchMath.receiveGroundedAt(pressAirborne: boolean?, serverGrounded: boolean): (boolean, string?)
+	if serverGrounded then
+		return true, "server"
+	end
+	if pressAirborne == false then
+		return true, "press"
+	end
+	return false, nil
+end
+
 -- R-064 Pass (R-033 touchdown rows): a toss that fails serveTossGrounded is re-checked on later server frames while
 -- t − startedAt ≤ wait (Serve.TossLandBuffer). The client sends a pending toss on its touchdown frame, and its root
 -- there is up to ~0.9 studs (more at 30 fps) above rest, while the server's Humanoid state can still be Freefall,

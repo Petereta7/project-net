@@ -4813,3 +4813,31 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   later: the toss stands, the log says `grounded=press`; the lag-0 control unchanged.
 - **Hash 80b02373 unchanged (measured:** `tools/default_hash`, inputs 132494654e85). The two stale 0.57 comments (T-263 note) were already fixed (`BotBrain.luau:5065` / `HUDMath.luau:195` say 0.45, was 0.57).
 - **check_all PASS** (all 7 checks; 3851 passed + 311 cached + 3 pending = 4165).
+
+### T-268 T5 — DONE (Coder B)
+- **A receive pressed right after a landing is judged on the player's own reported flag at the press when the server's
+  sample at t still has the character in the air (never stricter than today).**
+  - **Pure helper `TouchMath.receiveGroundedAt(pressAirborne?, serverGrounded)` -> `(ok, how)`:** the server's history
+    sample at t passes as today -> `(true, "server")`; else the reported airborne flag at t == false -> `(true, "press")`;
+    nil (no fresh report, a bot) or true -> `(false, nil)` = `not_grounded`.
+  - **`TouchService.receiveGrounded(player, t, sample)`:** for a human whose sample fails, `RootReportService:FlagsAt(player,
+    t)` (the client's `TouchMath.airborneState` on the same frame as its root, R-245; permissive across a report pair).
+    Bots: their exact sample only (hash unchanged). `receive()` calls it in place of `if not sample.grounded`, before the
+    stance check; a press-rescued receive logs `[NET] Receive grounded=press (server sample airborne) by <name>`.
+  - **No height ray (audit's "or"):** the flag alone, as BlockResolve's `airborneAt`. A ray on a client-reported root adds
+    no trust (the client sends both), and R-064 records touchdown-frame roots up to ~0.9 studs above rest, which the 0.5
+    `AirborneHeightMargin` would refuse on exactly the rows this fixes. Architect: say if you want the ray anyway.
+- **Rows (new `tests/ReceiveLanding.spec`, 4):** synthetic client streams (lowest jump under g 196.2, reports <= 60 Hz +
+  edges): **receive 0 / 1 / 3 / 6 frames after touchdown × uplink 0.05 / 0.1 / 0.2 × 30 / 60 / 144 fps × 3 phases (108
+  rows) -> grounded**; the server-sample-only check (today; modelled as the copy landing uplink + 0.1 s interpolation
+  late) refuses **102 of 108**, every one rescued by `how = "press"`, the rest `"server"`; mid-jump / 1 / 2 frames before
+  touchdown (81 rows) -> the report says air -> refused as today; the full server × {nil, true, false} grid + a stale
+  stream (nil) -> today's result; wiring pins (humans only and only when the sample fails, `FlagsAt(player, t)`, no
+  `now()`, call -> reject -> stance order, the old check gone, the log).
+- **Source mutants (run, restored): 6 / 6 killed:** server-only (today), nil report passes, airborne report passes, press
+  checked first (how), flag read at `now()`, bots read reports.
+- **Studio (owed lane A, item 0, class G):** at `IncomingReplicationLag` 0.1 / 0.2, jump, land, receive on the touchdown
+  frame / 1-3 frames after: accepted (no `not_grounded`; the log says `grounded=press` where the server copy was still up);
+  lag-0 control unchanged; a receive pressed mid-jump still refused.
+- **Hash 80b02373 unchanged (measured:** `tools/default_hash`, inputs 7e419d10286e).
+- **check_all PASS** (all 7 checks; 2977 passed + 1189 cached + 3 pending = 4169).
