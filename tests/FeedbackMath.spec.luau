@@ -452,6 +452,7 @@ return function(test)
 					"sparks",
 					"life",
 					"ink",
+					"inkFleck", -- A-279
 					"size",
 					"alpha",
 					"white",
@@ -465,6 +466,13 @@ return function(test)
 				expect.equal((top :: any)[f], (mine :: any)[f], `T-270 Same: remote spike perfect {f} = own`)
 			end
 			expect.truthy(top.white and top.same, "T-270: the remote viewer gets the white core")
+			-- A-279: spec.md layer 13's "7 big tongues + 9 flecks" (was the export's merged 16), every viewer alike
+			expect.truthy(
+				mine.ink == 7 and mine.inkFleck == 9 and top.ink == 7 and top.inkFleck == 9,
+				"A-279: own and remote spike perfect: 7 tongues + 9 flecks"
+			)
+			expect.equal(own("Spike", "good").inkFleck, 0, "A-279: spike good draws no flecks")
+			expect.equal(own("Block", "stuff").inkFleck, 0, "A-279: the stuff keeps its 2 ink, no flecks")
 			for _, mate in { false, true } do
 				local far =
 					FeedbackMath.impactTier("Spike", SPIKE_TIER.Top, nil, false, 80, mate) :: FeedbackMath.ImpactTier

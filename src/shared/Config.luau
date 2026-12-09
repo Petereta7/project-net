@@ -1350,7 +1350,8 @@ local Config = {
 						HoldFrames = 4,
 						Size = 12.65, -- T-270: N13 ImpactBurst peak (was 6.0, T-258 v2)
 						Sparks = 4, -- T-258 (was 5 + Linger 3, T-256 item 2); N13's sparks land in T-270 slice 3
-						Ink = 16, -- T-270: N13 "7 big tongues + 9 flecks" (was 3, own only: T-258 item 3)
+						Ink = 7, -- A-279: N13's "7 big tongues" (spec.md layer 13; was 16 = the export's merged row, T-270)
+						InkFleck = 9, -- A-279: N13's "+ 9 flecks" at a third of the tongue size (Sheets.Look.Spike.InkFleck)
 						Life = 0.22, -- T-251 (was 0.25)
 						Alpha = 1,
 						White = true,
@@ -4021,7 +4022,8 @@ local Config = {
 				},
 				Touch = {
 					Spike = {
-						perfect = { ImpactBurst = "SpikeStar13", Ink = "InkFlecks" }, -- T-258 item 3; T-270: every viewer (a Same row)
+						-- T-258 item 3; T-270: every viewer (a Same row); A-279: the flecks draw the same sheet (budget unchanged)
+						perfect = { ImpactBurst = "SpikeStar13", Ink = "InkFlecks", InkFleck = "InkFlecks" },
 						good = { ImpactBurst = "SpikeStar13" },
 						late = { ImpactBurst = "SpikeStar13" },
 					},
@@ -4060,7 +4062,7 @@ local Config = {
 					-- studs, ZOffset 0.3 for every camera (Aligned false: the ball is "dont_care"). ImpactBurst = star 13
 					-- x2, 2.7 studs AHEAD along v_out (BackOut with a negative Offset; centred on the contact it covered
 					-- 35-42 % of the own screen), v_out's screen angle +-14 counter-clockwise, Radial: a random 0..360
-					-- when the hit comes at / away from the camera (FxMath.burstRotation, Fx.HeadOnAcross). Ink = 16
+					-- when the hit comes at / away from the camera (FxMath.burstRotation, Fx.HeadOnAcross). Ink = 7 (A-279; + 9 InkFleck)
 					-- dark tongues thrown BACK against the ball (Back: emitted along -v_out, a 0..60 deg cone), each
 					-- turned to -v_out's screen angle +-60 and spinning +-90 deg/s, radial head-on.
 					Spike = {
@@ -4116,6 +4118,25 @@ local Config = {
 							Radial = true,
 							RotSpeed = { -90, 90 },
 							Size = { { 0, 4.02 }, { 0.15, 6.9 }, { 1, 2.88 } },
+							Color = { { 0, 31, 11, 24 }, { 1, 31, 11, 24 } },
+							Transparency = { { 0, 0 }, { 0.45, 0.1 }, { 1, 1 } },
+							ZOffset = -0.8,
+							LightEmission = 0,
+						},
+						-- A-279 (spec.md layer 13 "+ 9 flecks"): the tongues' look at a third of the size
+						InkFleck = {
+							Offset = 0,
+							Back = true,
+							SpreadDeg = { 0, 60 },
+							Speed = { 9, 16 },
+							Drag = 4,
+							Lifetime = 0.4,
+							LifetimeRange = { 0.24, 0.4 },
+							Rotation = { -60, 60 },
+							AxisSign = -1,
+							Radial = true,
+							RotSpeed = { -90, 90 },
+							Size = { { 0, 1.34 }, { 0.15, 2.3 }, { 1, 0.96 } }, -- TUNE A-279: provisional until the prototype's cues\N13.luau gives the fleck size
 							Color = { { 0, 31, 11, 24 }, { 1, 31, 11, 24 } },
 							Transparency = { { 0, 0 }, { 0.45, 0.1 }, { 1, 1 } },
 							ZOffset = -0.8,
@@ -4618,6 +4639,33 @@ local Config = {
 						-- turned to v_out +- 20; alpha-blended (a body). The 2nd Size value (0.3 / 0.2 envelope) is dropped:
 						-- every particle draws the same curve. Dropped first by the sheet budget (SpikeFxModel.sheetBudget).
 						Name = "Ink",
+						Texture = "Puff", -- the layer's own sheet until InkFlecks is mapped (Sheets.Touch)
+						Flipbook = "Grid2x2",
+						Orientation = "FacingCamera",
+						Anchor = "Contact",
+						Along = "BackOut",
+						Offset = 1.9,
+						EmitAt = 0,
+						Lifetime = 0.25,
+						LifetimeRange = { 0.18, 0.25 },
+						Count = 3,
+						Speed = { 5, 10 },
+						SpreadDeg = { 20, 50 }, -- off v_out
+						Drag = 8,
+						Comp = true,
+						Size = { { 0, 1.4 }, { 1, 0.9 } },
+						Color = { { 0, 255, 95, 200 }, { 1, 255, 95, 200 } }, -- #FF5FC8 (the spike Mid: recoloured per palette)
+						Transparency = { { 0, 0 }, { 0.6, 0 }, { 1, 1 } },
+						LightEmission = 0,
+						ZOffset = -3,
+						Rotation = { -20, 20 },
+						RotationFrame = "VOut",
+						RotSpeed = { -90, 90 }, -- R-238 item 2 (motion_v2 "ink"): the flecks spin
+					},
+					{
+						-- A-279 (spec.md layer 13 "7 big tongues + 9 flecks"): the flecks, the same base fields as Ink (their look:
+						-- Sheets.Look.Spike.InkFleck); spike perfect only (Rows InkFleck), dropped with the ink by the sheet budget
+						Name = "InkFleck",
 						Texture = "Puff", -- the layer's own sheet until InkFlecks is mapped (Sheets.Touch)
 						Flipbook = "Grid2x2",
 						Orientation = "FacingCamera",

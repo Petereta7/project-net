@@ -383,10 +383,21 @@ function SpikeFxModel.mainLayer(tier: FeedbackMath.ImpactTier, own: boolean?): F
 end
 
 -- T-251 slice 2: each touch-only layer's count on the ImpactTier
-local TOUCH_COUNT = { Glint = "glints", Puff = "puffs", Dust = "dust", Linger = "linger", Ink = "ink" } -- T-258: Ink
+-- T-258: Ink; A-279: InkFleck
+local TOUCH_COUNT =
+	{ Glint = "glints", Puff = "puffs", Dust = "dust", Linger = "linger", Ink = "ink", InkFleck = "inkFleck" }
 -- ... and its row field (SpikeFxModel.sparkFan)
-local ROW_FIELD =
-	{ Sparks = "Sparks", Glint = "Glints", Puff = "Puffs", Dust = "Dust", Linger = "Linger", Ink = "Ink" }
+local ROW_FIELD = {
+	Sparks = "Sparks",
+	Glint = "Glints",
+	Puff = "Puffs",
+	Dust = "Dust",
+	Linger = "Linger",
+	Ink = "Ink",
+	InkFleck = "InkFleck",
+}
+-- T-258 part C item 7 / A-279: the layers the sheet budget drops first (the ink: the tongues and the flecks)
+local INK = { Ink = true, InkFleck = true }
 
 -- T-258 part C item 7 (pass5/README.md "Budget"): the most flipbook sheets one touch may draw on this graphics quality
 -- (Config.Anim.Fx.SheetBudget: Max at quality <= Quality; nil = no cap above it). The stuff block runs 3 (star 12, the
@@ -503,7 +514,7 @@ function SpikeFxModel.touchView(
 	if budget and SpikeFxModel.sheetCount(plan, shapes) > budget then
 		local kept: { FxMath.Emit } = {}
 		for _, e in plan do
-			if e.layer.Name ~= "Ink" then
+			if not INK[e.layer.Name] then
 				table.insert(kept, e)
 			end
 		end

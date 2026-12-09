@@ -3671,7 +3671,7 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Mutants** (`.cache/r247-mut.py`, both killed, source restored):
   - m12: the old Spike contact (9.5 / from 7) → row 13 fails;
   - m13: the old JumpServe layout (10 / from 5) → row 13 fails.
-- **NEW N8 (for the Architect, not fixed):** the staged **Block stuff** is planned into the net too: contact x −0.5 → crosses x = 0
+- **NEW N9 (for the Architect, not fixed; A used N8 in 2dfd5577):** the staged **Block stuff** is planned into the net too: contact x −0.5 → crosses x = 0
   at y 9.28 (`netPos`), so every stuff film shows the ball bouncing off the net instead of dropping on the hitter's side. Row 13
   exempts Block as the review asks (side only; `BallSim.plan`'s landPos ignores the net). The stage would print the new warning on
   every stuff. A real stuff block meets the ball over the net (hands across x = 0); moving the staged contact to x > 0 interacts
@@ -3680,6 +3680,34 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Owed (lane A):**
   - `camera floor` on the staged Spike: the ball comes head-on and passes the lens (the Feint bar);
   - re-film the spike and jump-serve takes whose trail / post-contact layers were judged on the bounce (with T-270 slice 2's clips).
-- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (1876 s; affected 40 of 348 specs; 1358 passed + 2788 cached + 1
+- **Checks:** `lune run tools/check_all` → PASS before the rebase: all 7 checks (1876 s; affected 40 of 348 specs; 1358 passed + 2788 cached + 1
   unaffected + 3 pending = 4150). Studio: skipped (lane C).
 - **Pick:** lane C order: T-270 s2 (pushed above) → R-247. Next: T-270 s3.
+
+### A-279 — DONE (Coder C)
+- **What:** the spike perfect's ink follows spec.md layer 13's prose ("7 big tongues + 9 flecks"), not the export's merged row of 16.
+  - `Config.Feedback.Impact.Rows.Spike.perfect`: **`Ink` 16 → 7**, new **`InkFleck = 9`** (no other row carries it; the stuff keeps
+    its `Ink = 2`). `Look.Spike.Ink` unchanged (4.02 → 6.9 → 2.88 studs).
+  - New touch layer **`InkFleck`** in `Layers.Touch` right after `Ink` (the same base fields). `Sheets.Touch.Spike.perfect.InkFleck =
+    "InkFlecks"` (the same sheet: the sheet count stays 2). `Sheets.Look.Spike.InkFleck` = the `Look.Spike.Ink` fields with Size
+    `{ 0, 1.34 } { 0.15, 2.3 } { 1, 0.96 }` (`-- TUNE A-279: provisional until ... cues\N13.luau`).
+  - `FeedbackMath.ImpactTier.inkFleck` = `count("InkFleck")`, carried like `ink` (a Same row: the remote equals own).
+  - `SpikeFxModel`: `TOUCH_COUNT` / `ROW_FIELD` carry `InkFleck` (sparkFan fans 9 fleck emitters, Ink 7); the sheet budget drops
+    both ink layers (`INK` set). `SpikeFx` builds the rig from `FxMath.layers("Touch")`, so no client edit.
+  - Particles per spike perfect: 2 + 1 + 7 + 9 + 4 = **23** (a row).
+- **Rows:** `SpikeFxModel.spec` 11 (remote spike perfect: Ink 7 + InkFleck 9 = own whole), 15 (own / remote tables
+  `InkFleckx9 Inkx7`), 16 (the touch layers list), 17 (the fleck draws InkFlecks), 19 (sparkFan 7 / 9; own perfect 7 + 9, good / late
+  0; remote by speed 7 + 9 on perfect; the flecks wait for the echo; fleck peak 2.3, < tongue / 2.9, back along −v_out, ±90 spin,
+  radial head-on, 0.24–0.4 s, #1F0B18; every other row and every Remote sub-row: no InkFleck; 23 particles; both kept at the budget
+  quality; the budget drops both (source pin)), 20 (InkFleck spins like Ink). `FeedbackMath.spec`: `inkFleck` in the Same field list,
+  own = remote = 7 + 9, spike good 0, stuff 0.
+- **Mutants** (`.cache/a279-mut.py`, all killed, source restored): fleck size = tongue size → row 19; `Ink` left at 16 → rows 11 / 15
+  / 19; InkFleck own-only (missing from the Same remote) → rows 11 / 15 / 19.
+- **Owed (lane A):** film pass 8 per A-279 (own / side30 / floor, stepcap 0–0.4 s, near-black ≤ 2.2 % f1–f3, star readable on f1,
+  `flash_area` < 11.1 %).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (1896 s; 3983 passed + 180 cached + 0 unaffected + 3 pending = 4166).
+  Default hash: not measured (check_all WARN: the tree is unmeasured since 5ed0d0e8, also for B's TouchMath / TechniqueMath); this
+  change is only `Config.Feedback.Impact` / `Config.Anim.Fx` read by the client's FX views, no sim input, so not stated. Studio:
+  skipped (lane C).
+- **Pick:** lane C order: R-247 (done) → A-279. Next: T-270 s3.
+- **Also in this commit:** last iteration's STATUS fix (my R-247 entry's "NEW N8" → N9, since A's 2dfd5577 used N8).

@@ -563,12 +563,14 @@ return function(test)
 		n = names(r)
 		local o =
 			names(SpikeFxModel.touchView("echo", tier("Spike", fast, "perfect", true), whole, nil, 1, 1, OWN))
-		for _, name in { "ImpactBurst", "ImpactCore", "Sparks", "Ink", "ShockRing", "FloorRing", "Linger" } do
+		for _, name in
+			{ "ImpactBurst", "ImpactCore", "Sparks", "Ink", "InkFleck", "ShockRing", "FloorRing", "Linger" }
+		do
 			expect.equal(n[name], o[name], `T-270 remote spike perfect {name} = own whole`)
 		end
 		expect.truthy(
-			n.ImpactBurst == 2 and n.ImpactCore == 1 and n.Ink == 16,
-			"remote: star x2, core, 16 ink"
+			n.ImpactBurst == 2 and n.ImpactCore == 1 and n.Ink == 7 and n.InkFleck == 9,
+			"remote: star x2, core, 7 ink tongues + 9 flecks (A-279)"
 		)
 		-- a non-Same remote row keeps its Remote sub-row and never the core (spike good)
 		local rg = names(
@@ -1215,7 +1217,7 @@ return function(test)
 		end
 		-- the own screen (whole: the input frame + the graded echo), PER_ACTION.md's "Own view"
 		local OWN_TABLE = {
-			{ "Spike", "perfect", "ImpactBurstx2 ImpactCorex1 Inkx16 Sparksx4" }, -- T-270 N13: star x2, core, 16 ink
+			{ "Spike", "perfect", "ImpactBurstx2 ImpactCorex1 InkFleckx9 Inkx7 Sparksx4" }, -- T-270 N13; A-279: 7 + 9 ink
 			{ "Spike", "good", "ImpactBurstx2 Sparksx4" }, -- T-258 v2; T-270: the N13 look's star x2
 			{ "Spike", "late", "ImpactBurstx2" },
 			{ "JumpServe", "perfect", "ImpactBurstx1 Lingerx3 ShockRingx1 Sparksx4" }, -- T-258: star 12's own core
@@ -1244,7 +1246,7 @@ return function(test)
 		-- every other player (the remote stage, the speed tier), PER_ACTION.md's "Others"; never a core except on a Same
 		-- row (T-270: the N13 spike perfect, the hitter's own table row)
 		local REMOTE_TABLE = {
-			{ "Spike", ST.Spike.Top, "ImpactBurstx2 ImpactCorex1 Inkx16 Sparksx4" }, -- T-270 Same (was star + 4 sparks)
+			{ "Spike", ST.Spike.Top, "ImpactBurstx2 ImpactCorex1 InkFleckx9 Inkx7 Sparksx4" }, -- T-270 Same; A-279 7 + 9
 			{ "Spike", (ST.Spike.Top + ST.Spike.Mid) / 2, "ImpactBurstx2 Sparksx2" },
 			{ "Spike", 0, "ImpactBurstx2" },
 			{ "JumpServe", ST.Serve.Top, "ImpactBurstx1 Sparksx2" },
@@ -1403,11 +1405,15 @@ return function(test)
 			local _, hi = FxMath.lifetimeRange(l)
 			expect.truthy(hi <= 0.4 + 1e-9, `{l.Name}: <= 0.4 s`)
 			-- T-256 item 3: LightEmission > 0 only on the glints / sparks; the bodies alpha-blended
-			if l.Name == "Puff" or l.Name == "Dust" or l.Name == "Ink" then
+			if l.Name == "Puff" or l.Name == "Dust" or l.Name == "Ink" or l.Name == "InkFleck" then
 				expect.equal(l.LightEmission, 0, `{l.Name}: a body, LightEmission 0`)
 			end
 		end
-		expect.equal(table.concat(names, " "), "Glint Puff Dust Linger Ink", "the four layers + T-258's ink")
+		expect.equal(
+			table.concat(names, " "),
+			"Glint Puff Dust Linger Ink InkFleck",
+			"the four layers + T-258's ink + A-279's flecks"
+		)
 		local glint = FxMath.layer("Touch", "Glint") :: FxMath.Layer
 		local puff = FxMath.layer("Touch", "Puff") :: FxMath.Layer
 		local dust = FxMath.layer("Touch", "Dust") :: FxMath.Layer
@@ -1648,7 +1654,13 @@ return function(test)
 			end
 			local whole = FeedbackMath.wholeLayers()
 			local cases = {
-				{ "Spike", 200, "perfect", { ImpactBurst = "SpikeStar13", Ink = "InkFlecks" } }, -- T-258 slice 2: own ink
+				-- T-258 slice 2: own ink; A-279: the flecks on the same sheet
+				{
+					"Spike",
+					200,
+					"perfect",
+					{ ImpactBurst = "SpikeStar13", Ink = "InkFlecks", InkFleck = "InkFlecks" },
+				},
 				{ "Spike", 200, "good", { ImpactBurst = "SpikeStar13" } },
 				{ "Spike", 200, "late", { ImpactBurst = "SpikeStar13" } },
 				{ "JumpServe", 200, "perfect", { ImpactBurst = "SpikeStar12" } },
@@ -2115,13 +2127,21 @@ return function(test)
 			local ink = FxMath.layer("Touch", "Ink") :: FxMath.Layer
 			expect.equal(
 				SpikeFxModel.sparkFan(ink),
-				16,
-				"the rig fans 16 ink emitters (the largest Ink row, T-270)"
+				7,
+				"the rig fans 7 ink emitters (the largest Ink row: A-279's 7 tongues)"
 			)
+			local fleck = FxMath.layer("Touch", "InkFleck") :: FxMath.Layer
+			expect.equal(SpikeFxModel.sparkFan(fleck), 9, "the rig fans 9 fleck emitters (A-279)")
 			for _, g in { "perfect", "good", "late" } do
 				local v = SpikeFxModel.touchView("echo", tierOf("Spike", 200, g, true), whole, nil, 1, 1, OWN)
 				local e = layerIn(v, "Ink")
-				expect.equal(if e then e.count else 0, if g == "perfect" then 16 else 0, `own spike {g}: ink`)
+				expect.equal(if e then e.count else 0, if g == "perfect" then 7 else 0, `own spike {g}: ink`)
+				local f = layerIn(v, "InkFleck")
+				expect.equal(
+					if f then f.count else 0,
+					if g == "perfect" then 9 else 0,
+					`own spike {g}: flecks`
+				)
 			end
 			for _, speed in { 0, 120, 160, 200 } do
 				local v = SpikeFxModel.touchView(
@@ -2137,8 +2157,14 @@ return function(test)
 				local top = speed >= (Config.Feedback.Impact.Speed :: any).Spike.Top
 				expect.equal(
 					if e then e.count else 0,
-					if top then 16 else 0,
+					if top then 7 else 0,
 					`remote spike @ {speed}: ink on perfect`
+				)
+				local f = layerIn(v, "InkFleck")
+				expect.equal(
+					if f then f.count else 0,
+					if top then 9 else 0,
+					`remote spike @ {speed}: flecks on perfect (A-279: remote = own)`
 				)
 			end
 			local predict = FeedbackMath.confirmLayers("predict")
@@ -2157,6 +2183,22 @@ return function(test)
 				),
 				nil,
 				"the ink waits for the graded echo (it tells the grade)"
+			)
+			expect.equal(
+				layerIn(
+					SpikeFxModel.touchView(
+						"predict",
+						tierOf("Spike", 200, "perfect", true),
+						predict,
+						nil,
+						1,
+						1,
+						OWN
+					),
+					"InkFleck"
+				),
+				nil,
+				"the flecks wait for the graded echo too"
 			)
 			local sv =
 				SpikeFxModel.touchView("echo", tierOf("Spike", 200, "perfect", true), whole, nil, 1, 1, OWN)
@@ -2199,6 +2241,55 @@ return function(test)
 				spikeInk[1][2] == 31 and spikeInk[1][3] == 11 and spikeInk[1][4] == 24,
 				"spike ink #1F0B18 (kept by the palette)"
 			)
+			-- A-279 (spec.md layer 13 "7 big tongues + 9 flecks"): the 9 flecks are the tongues' look at a third of the
+			-- size (peak 2.3 vs 6.9), on the same InkFlecks sheet, thrown back along -v_out, spinning +-90, radial head-on
+			local sf = layerIn(sv, "InkFleck") :: FxMath.Emit
+			expect.equal(sf.count, 9, "spike perfect: 9 flecks")
+			expect.equal(sview.shapes.InkFleck.sheet, "InkFlecks", "the flecks: the same ink sheet")
+			local fl = sf.layer
+			expect.near(
+				SpikeFxModel.peak(fl) * sview.shapes.InkFleck.mul,
+				2.3,
+				1e-9,
+				"spike flecks: 2.3 studs peak (a third of the tongues)"
+			)
+			expect.truthy(
+				SpikeFxModel.peak(fl) * 2.9 < SpikeFxModel.peak(il),
+				"the flecks are about a third of the tongues, never tongue size"
+			)
+			expect.equal(fl.Back, true, "spike flecks: thrown back")
+			expect.near((FxMath.emitDir(fl, vo, false) + vo).Magnitude, 0, 1e-9, "flecks: emitDir = -v_out")
+			expect.truthy(
+				fl.RotSpeed ~= nil and fl.RotSpeed[1] == -90 and fl.RotSpeed[2] == 90,
+				"flecks spin +-90"
+			)
+			local fr0 = FxMath.burstRotation(fl, 30, 0.1)
+			expect.truthy(fr0[1] == 0 and fr0[2] == 360, "flecks radial head-on")
+			local flo, fhi = FxMath.lifetimeRange(fl)
+			expect.truthy(math.abs(flo - 0.24) < 1e-9 and math.abs(fhi - 0.4) < 1e-9, "flecks 0.24-0.4 s")
+			local spikeFleck = FeedbackMath.impactColors(fl.Color :: any, "Spike", true)
+			expect.truthy(
+				spikeFleck[1][2] == 31 and spikeFleck[1][3] == 11 and spikeFleck[1][4] == 24,
+				"spike flecks #1F0B18"
+			)
+			-- every other row: no flecks (the field lives on the spike perfect only; the stuff keeps its 2 ink)
+			for rowsName, byTier in rows do
+				for tierName, row in byTier do
+					local want = if rowsName == "Spike" and tierName == "perfect" then 9 else nil
+					expect.equal(row.InkFleck, want, `Rows.{rowsName}.{tierName}.InkFleck`)
+					expect.equal(
+						row.Remote and row.Remote.InkFleck,
+						nil,
+						`Rows.{rowsName}.{tierName}: no Remote InkFleck`
+					)
+				end
+			end
+			-- particles per spike perfect: 2 stars + 1 core + 7 tongues + 9 flecks + 4 sparks = 23 (A-279)
+			local sn = 0
+			for _, e in sview.plan do
+				sn += e.count
+			end
+			expect.equal(sn, 23, "spike perfect: 23 particles")
 			-- the stuff's ink is public: own 2, others 2 at the Remote Scale, block blue
 			for _, isLocal in { true, false } do
 				local v = SpikeFxModel.touchView(
@@ -2261,8 +2352,15 @@ return function(test)
 			local sp = at(q, "Spike", "perfect")
 			expect.equal(SpikeFxModel.sheetCount(sp.plan, sp.shapes), 2, "spike perfect: star + ink = 2")
 			expect.truthy(
-				layerIn(sp, "Ink") ~= nil,
-				`quality {q}: the spike perfect keeps its ink (2 sheets)`
+				layerIn(sp, "Ink") ~= nil and layerIn(sp, "InkFleck") ~= nil,
+				`quality {q}: the spike perfect keeps its ink + flecks (2 sheets: they share InkFlecks)`
+			)
+			-- A-279: "drop the ink first" drops both ink layers (the stuff never draws flecks; pinned on the source)
+			local model = fs.readFile("src/shared/SpikeFxModel.luau"):gsub("\r", "")
+			expect.truthy(
+				string.find(model, "local INK = { Ink = true, InkFleck = true }", 1, true) ~= nil
+					and string.find(model, "if not INK[e.layer.Name] then", 1, true) ~= nil,
+				"the sheet budget drops the tongues and the flecks"
 			)
 			expect.truthy(
 				layerIn(at(q + 1, "Block", "stuff"), "Ink") ~= nil,
@@ -2363,11 +2461,11 @@ return function(test)
 		-- have no RotSpeed (the receive keeps one Rotation); the ink spins -90..90 (motion_v2 "ink", N13 too)
 		for _, kind in { "Spike", "Touch" } do
 			for _, l in FxMath.layers(kind) do
-				if l.Name == "Ink" then
+				if l.Name == "Ink" or l.Name == "InkFleck" then -- A-279: the flecks spin like the tongues
 					local r = l.RotSpeed :: { number }
 					expect.truthy(
 						r ~= nil and r[1] == -90 and r[2] == 90,
-						"Touch.Ink: RotSpeed -90..90 (R-238)"
+						`Touch.{l.Name}: RotSpeed -90..90 (R-238)`
 					)
 				else
 					expect.equal(l.RotSpeed, nil, `{kind}.{l.Name}: no RotSpeed`)
@@ -2376,7 +2474,7 @@ return function(test)
 		end
 		for rows, byLayer in FX.Sheets.Look do
 			for name, look in byLayer do
-				if rows ~= "Takeoff" and name ~= "Ink" then
+				if rows ~= "Takeoff" and name ~= "Ink" and name ~= "InkFleck" then
 					expect.equal(look.RotSpeed, nil, `Look.{rows}.{name}: no RotSpeed`)
 				end
 			end

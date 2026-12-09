@@ -233,7 +233,8 @@ export type ImpactTier = {
 	puffs: number, -- the receive's sideways puffs
 	dust: number, -- the dive's floor puffs
 	linger: number, -- the forward sparks that outlive the burst
-	ink: number, -- T-258 item 3: the ink flecks (own spike perfect, public stuff)
+	ink: number, -- T-258 item 3: the ink flecks (own spike perfect, public stuff); A-279: the spike's 7 tongues
+	inkFleck: number, -- A-279: the spike perfect's 9 small flecks (N13 "+ 9 flecks"; a Same row: every viewer)
 	scale: number, -- this viewer's size factor on the row (1 own; the Remote Scale, after the MinPixels floor)
 	-- T-270: the row's Same (every viewer sees the own view: N13 spike perfect); the views draw its own-only layers
 	-- (the white core) for everyone
@@ -390,6 +391,7 @@ function FeedbackMath.impactTier(
 		dust = count("Dust"),
 		linger = count("Linger"),
 		ink = count("Ink"),
+		inkFleck = count("InkFleck"), -- A-279
 		scale = if row.Size > 0 then size / row.Size else scale,
 		same = same,
 	}
