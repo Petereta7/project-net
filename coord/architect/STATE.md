@@ -16,6 +16,7 @@
   - **Skill v2.2 (7:2x AM Dec 9, sent to the human):** vfx-lab mode (rojo-built copy of the game + test spike's lighting dump; FxStage paths / cameras; the game effect off during prototype takes), the deterministic switch, `net_parity.py` + `netfilm.py --parity`, export records mode / build / lighting. The working copy is `scratchpad/skillv22` (newest).
   - **VFX 1:1 rule (human 10:0x AM Dec 9):** look-dev effects are ported 1:1 in EVERYTHING (layers, draw order, textures, curves, timing, placement, effective property values incl. defaults), proven by three checks: the code literal check, the runtime property snapshot diff, and the look parity diff; deviations only with his OK (TASKS header).
   - **Sound is PARKED** (human, 8:3x PM Dec 8).
+- **Lesson (10:2x AM Dec 9, the human had to spell it out):** when the human makes or approves something with a tool (a look-dev effect, a painting, a measurement), the default downstream job is **faithful reproduction**, never reinterpretation: hand the lanes the source artefact (code, file, numbers) and a check that proves the copy, from the start. Anticipate the obvious intent of a tool he paid for ("the point of the vfx skill is to do the heavy lifting") instead of waiting for him to say it; when a handoff loses information, fix the handoff format at once.
 - **Next review ID:** R-254
 - **Next answer ID:** A-283
 - **Next run-request ID:** X-012
