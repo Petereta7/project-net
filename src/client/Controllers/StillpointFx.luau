@@ -84,7 +84,7 @@ local function makeEmitter(layer: Layer): Emitter
 	local speed = layer.Speed or { 0, 0 }
 	e.Speed = NumberRange.new(speed[1], speed[2])
 	e.SpreadAngle = Vector2.zero
-	e.EmissionDirection = Enum.NormalId.Front -- the attachment's look vector (+Y for the floor layers)
+	e.EmissionDirection = Enum.NormalId.Front -- the attachment's look vector (A-275: FxMath.applyFace per emit)
 	e.Orientation = (Enum.ParticleOrientation :: any)[layer.Orientation]
 	if layer.Flipbook == "Grid4x4" then
 		e.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
@@ -128,6 +128,8 @@ local function play(what: string, pos: Vector3, own: boolean)
 				else CFrame.new(at)
 			local p = SpikeFxModel.props(layer, { own = own, aligned = false })
 			local e = em.emitter
+			-- A-275: SpFloor / the pick ripple draw face-up only with EmissionDirection Back (written on every emit)
+			FxMath.applyFace({ e }, layer, Enum.NormalId)
 			e.Size = numberSeq(p.size)
 			e.Transparency = numberSeq(
 				if layer.Flash

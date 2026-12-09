@@ -140,7 +140,7 @@ local function makeEmitter(layer: Layer, parent: Attachment): ParticleEmitter
 	e.Speed = NumberRange.new(speed[1], speed[2])
 	e.Drag = layer.Drag or 0
 	e.SpreadAngle = Vector2.zero
-	e.EmissionDirection = Enum.NormalId.Front -- the attachment's look vector (set per contact)
+	e.EmissionDirection = Enum.NormalId.Front -- the attachment's look vector (A-275: FxMath.applyFace per emit)
 	e.Orientation = (Enum.ParticleOrientation :: any)[layer.Orientation]
 	e.LockedToPart = layer.Locked == true
 	if layer.Flipbook == "Grid4x4" then
@@ -249,6 +249,8 @@ local function place(em: Emitter, shot: Shot, fan: number, shape: SpikeFxModel.S
 	local dir = FxMath.emitDir(layer, shot.vOut, shape ~= nil and shape.net == true)
 	local up = if math.abs(dir.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
 	em.attachment.WorldCFrame = CFrame.lookAt(pos, pos + dir, up)
+	-- A-275: the visible face of a floor-flat ring comes from EmissionDirection (Back), written on every emit (pooled)
+	FxMath.applyFace(em.emitters, layer, Enum.NormalId)
 	local spread = if shape and shape.spread then shape.spread else layer.SpreadDeg
 	if spread then
 		local dirs = FxMath.sparkDirs(dir, fan, spread[1], spread[2])

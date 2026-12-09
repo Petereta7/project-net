@@ -359,11 +359,11 @@ function FxMath.anchorPos(layer: Layer, anchor: Vector3, vOut: Vector3?, floorY:
 	return anchor
 end
 
--- A-273 (Q-213's Studio probe): the direction a layer's emitter points (its attachment's look). A VelocityPerpendicular
--- particle shows only the face against its velocity, so a floor-flat ring (Along "Up" + VelocityPerpendicular) emits
--- DOWN (-Y) to face the camera above; every other floor layer (the dive's FacingCamera dust) keeps flying up (+Y). A
+-- A-273: the direction a layer's emitter points (its attachment's look). A floor-flat ring (Along "Up" +
+-- VelocityPerpendicular) looks DOWN (-Y); every other floor layer (the dive's FacingCamera dust) keeps flying up (+Y). A
 -- net shape (a block's net-plane ring / sparks) points along the net's normal (+X, the net plane is X = 0); the rest
--- along v_out (+Y without one).
+-- along v_out (+Y without one). A-275 (Q-216's four-combo probe): the ring's VISIBLE face comes from EmissionDirection
+-- (FxMath.emitFace), not from this look's sign.
 function FxMath.emitDir(layer: Layer, vOut: Vector3?, netShape: boolean): Vector3
 	if netShape then
 		return Vector3.xAxis
@@ -373,6 +373,23 @@ function FxMath.emitDir(layer: Layer, vOut: Vector3?, netShape: boolean): Vector
 		return vOut.Unit
 	end
 	return Vector3.yAxis
+end
+
+-- A-275 (Q-216's four-combo probe on the game's rig): a flat VelocityPerpendicular quad draws face-up only with
+-- EmissionDirection Back, whatever the look's sign. So the floor-flat layers (Along "Up" + VelocityPerpendicular: Spike
+-- FloorRing, the take-off swirl, Stillpoint SpFloor, the pick ripple) emit Back (they drift up at Speed <= 0.05, i.e.
+-- stay on the floor); every other layer Front (along the attachment's look, as before).
+function FxMath.emitFace(layer: Layer): "Front" | "Back"
+	return if layer.Along == "Up" and layer.Orientation == "VelocityPerpendicular" then "Back" else "Front"
+end
+
+-- A-275: write the layer's face on every emitter of this emit. Called on EVERY emit, never once at build time: pooled
+-- emitters are shared between looks (the R-237 / R-238 rule). `normalId` = Enum.NormalId (a plain table in the specs).
+function FxMath.applyFace(emitters: { any }, layer: Layer, normalId: any)
+	local face = normalId[FxMath.emitFace(layer)]
+	for _, e in emitters do
+		e.EmissionDirection = face
+	end
 end
 
 -- Unit directions for a hollow cone of n sparks around dir, minDeg..maxDeg off it (Roblox's SpreadAngle has no

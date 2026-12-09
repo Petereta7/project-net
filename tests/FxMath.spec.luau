@@ -54,12 +54,16 @@
 --   (m5) lifetime() not scaling the Fades layers with Spike.Life: row 8 fails.
 --   (m6) sparkDirs polar range from 0 (a filled cone, a spark on the ball's line): row 10 fails.
 --   (m7) distanceComp without the lower clamp (close effects shrink): row 2 fails.
+-- A-275 mutations (Coder C, 2026-12-09, each seen failing then reverted): (f1) emitFace Front everywhere: row 16 fails;
+--   (f2) applyFace writing only a Back face (no write for Front, the pooled emitter keeps Back): row 16b fails; (f3)
+--   SpikeFx.place without its FxMath.applyFace call: row 16b's wiring pin fails.
 
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 
 local Config = require("../src/shared/Config")
 local FxMath = require("../src/shared/FxMath")
+local StillpointFxModel = require("../src/shared/StillpointFxModel")
 local TouchMath = require("../src/shared/TouchMath")
 local Tune = require("../src/shared/Tune")
 local TuneList = require("../src/shared/TuneList")
@@ -934,7 +938,8 @@ return function(test)
 		)
 	end)
 	test(
-		"16. A-273: floor-flat rings emit DOWN, the floor dust UP (FxMath.emitDir), and no ring visibly sinks",
+		"16. A-273 / A-275: floor-flat rings look DOWN with EmissionDirection Back (FxMath.emitFace), the floor dust UP"
+			.. " Front, every other layer Front, and no ring visibly sinks",
 		function()
 			-- Q-213's probe: a VelocityPerpendicular particle shows only the face against its velocity, so a ring lying on the
 			-- floor must move down (-Y) to face the camera above. Rule on every recipe layer, every Sheets.Look merge (own +
@@ -942,7 +947,14 @@ return function(test)
 			-- other Along "Up" layer (the dive's FacingCamera dust) => emitDir.Y > 0 (it flies up and out, never into the floor).
 			local rings: { [string]: boolean } = {}
 			local others: { [string]: boolean } = {}
+			local backs: { [string]: boolean } = {}
 			local function check(l: FxMath.Layer, label: string)
+				-- A-275 (Q-216's probe): Back exactly for Along "Up" + VelocityPerpendicular, Front for every other layer
+				local flat = l.Along == "Up" and l.Orientation == "VelocityPerpendicular"
+				expect.equal(FxMath.emitFace(l), if flat then "Back" else "Front", `{label}: emitFace`)
+				if flat then
+					backs[l.Name] = true
+				end
 				if l.Along ~= "Up" then
 					return
 				end
@@ -980,6 +992,25 @@ return function(test)
 			expect.truthy(rings.FloorRing == true, "the spike floor ring (and the take-off) is checked")
 			expect.truthy(rings.SpFloor == true, "the Stillpoint floor ring is checked")
 			expect.truthy(others.Dust == true, "the dive's floor dust is checked")
+			-- A-275: the pick ripple (SpFloor's copy) is the fourth floor-flat layer
+			local pick = StillpointFxModel.pickLayer()
+			check(pick, "Stillpoint pick ripple")
+			expect.equal(FxMath.emitFace(pick), "Back", "the pick ripple emits Back")
+			local backList: { string } = {}
+			for name in backs do
+				table.insert(backList, name)
+			end
+			table.sort(backList)
+			expect.equal(
+				table.concat(backList, ","),
+				"FloorRing,SpFloor,SpPick",
+				"Back on exactly the floor-flat layers (spike floor ring = the take-off swirl's base, SpFloor, the pick)"
+			)
+			expect.equal(
+				FxMath.emitFace(FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer),
+				"Front",
+				"burst Front"
+			)
 			-- the other branches: a net shape along the net's normal (even for a floor layer), v_out, +Y without one
 			local ring = FxMath.layer("Spike", "FloorRing") :: FxMath.Layer
 			expect.equal(FxMath.emitDir(ring, nil, true), Vector3.xAxis, "a net shape emits along +X")
@@ -1002,6 +1033,50 @@ return function(test)
 					src:find("at + Vector3.yAxis", 1, true) == nil
 						and src:find('"Up" then Vector3.yAxis', 1, true) == nil,
 					`{path}: no inline +Y for a floor layer`
+				)
+			end
+		end
+	)
+	test(
+		"16b. A-275: the face is written on every emit, so a pooled emitter never keeps a floor ring's Back",
+		function()
+			local NORMAL = { Front = "Front", Back = "Back" } -- stands in for Enum.NormalId
+			local ring = FxMath.layer("Spike", "FloorRing") :: FxMath.Layer
+			local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
+			-- one pooled rig: the attachment's emitter + two spark children, all built Front
+			local pool = {
+				{ EmissionDirection = "Front" },
+				{ EmissionDirection = "Front" },
+				{ EmissionDirection = "Front" },
+			}
+			FxMath.applyFace(pool, ring, NORMAL)
+			for i, e in pool do
+				expect.equal(e.EmissionDirection, "Back", `floor-ring emit: emitter {i} Back`)
+			end
+			FxMath.applyFace(pool, burst, NORMAL)
+			for i, e in pool do
+				expect.equal(
+					e.EmissionDirection,
+					"Front",
+					`burst emit on the same pool: emitter {i} back to Front`
+				)
+			end
+			FxMath.applyFace(pool, StillpointFxModel.pickLayer(), NORMAL)
+			expect.equal(pool[1].EmissionDirection, "Back", "the pick ripple then Back again")
+			-- wiring: both controllers write the face per emit, inside the emit path (SpikeFx.place, StillpointFx.play)
+			for path, fn in
+				{
+					["src/client/Controllers/SpikeFx.luau"] = "local function place(",
+					["src/client/Controllers/StillpointFx.luau"] = "local function play(",
+				}
+			do
+				local src = fs.readFile(path):gsub("\r", "")
+				local at = src:find(fn, 1, true)
+				expect.truthy(at ~= nil, `{path} has {fn}`)
+				local body = src:sub(at :: number, (src:find("\nend\n", at :: number, true) or #src))
+				expect.truthy(
+					body:find("FxMath.applyFace(", 1, true) ~= nil,
+					`{path}: {fn}...) writes the face on every emit (FxMath.applyFace)`
 				)
 			end
 		end

@@ -3492,3 +3492,28 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   unaffected + 3 pending = 4133). The first run failed at stylua on row 12's wrap; fixed. Studio: skipped (lane C).
 - **Pick:** lane C order: A-274 done → T-270 (the first VFX item). Next: T-270 s2. A-267 and R-238 item 2 are small, so they can go
   in between if A's film is waiting.
+
+### A-275 — DONE (Coder C)
+- **What:** Q-216's probe answer. A flat `VelocityPerpendicular` quad draws face-up only with `EmissionDirection = Back`.
+  - New pure `FxMath.emitFace(layer)`: `"Back"` exactly for `Along = "Up"` + `Orientation = "VelocityPerpendicular"` (Spike `FloorRing` =
+    the take-off swirl's base, Stillpoint `SpFloor`, the pick ripple `SpPick`), `"Front"` for every other layer.
+  - New `FxMath.applyFace(emitters, layer, Enum.NormalId)` writes it on every emitter of the emit (the attachment's own + the spark
+    children). `SpikeFx.place` (every impact / take-off emit) and `StillpointFx.play` (activation, pick, release) call it on **every
+    emit**, so a pooled emitter never keeps another look's face.
+  - `emitDir` unchanged; its comment now says the look is -Y and the visible face comes from `emitFace`. The build-time `Front` stays as
+    the default. Row 16's `Speed` max <= 0.05 cap is kept (with Back the rings drift up under 0.05 studs/s, so they stay on the floor).
+- **Rows (`tests/FxMath.spec.luau`):**
+  - row 16 (extended): `emitFace` over every recipe layer, every `Sheets.Look` merge (own + remote), the take-off look and the pick
+    ripple. Back is on exactly `FloorRing,SpFloor,SpPick`; `ImpactBurst` and the dive dust are Front.
+  - row 16b (new, the pool row): three pooled emitters, a floor-ring emit → all Back, then a burst emit on the same pool → all Front,
+    then the pick → Back. A wiring pin checks that `SpikeFx`'s `place` body and `StillpointFx`'s `play` body each call `FxMath.applyFace(`.
+  - Mutants, each seen failing then reverted (`.cache/a275-*.bak`):
+    - f1: `emitFace` Front everywhere → rows 16 + 16b fail;
+    - f2: `applyFace` writes only Back (a pooled emitter keeps it) → 16b fails;
+    - f3: `SpikeFx.place` without the call → 16b's pin fails.
+- **Hash:** client presentation only (the sim never reads `Anim.Fx` or the emitters). No Config / TuneList edit; measured: `80b02373 -> 80b02373` (sim inputs unchanged).
+- **Owed (lane A, film):** the take-off swirl, the spike floor ring, SpFloor and the pick ripple from `top`, `floor` and a low side angle.
+  Also check A-273's spin sense with Back: if it reads mirrored, the fix is a `RotSpeed` sign flip on those layers (a note to me).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (290 s; affected 43 of 348 specs; 523 passed + 3611 cached + 1
+  unaffected + 3 pending = 4138). Studio: skipped (lane C).
+- **Pick:** lane C order: A-275 FIRST → R-243 (major, next) → T-270 s2.
