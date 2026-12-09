@@ -11268,3 +11268,29 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **R-244's dive row** (a diving defender held at the dive root during a bot Stillpoint freeze) is **still owed**. This session ran the serve rows only, and it needs its own Bots6 + `stillpoint always` setup (slice 4 route).
 - **Code:** none. **Hash:** none of mine; B measured 80b02373 unchanged at cd34b4b8, and check_all warns that the recorded hash predates B's src change (not re-recorded here). **Checks:** check_all PASS (7 checks, 6 of 349 specs affected).
 - **Next (A):** R-246's rows once C lands it → R-247's floor-camera spike + trail re-film once C lands it (the film loop goes first after any C VFX commit) → R-244's dive row + R-248 / R-249 lag rows once landed → item 0 slice 6.
+
+### R-249 Studio rows — PASS: a floater toss followed by a jump that takes off 1 / 3 / 6 frames after the press stands at lag 0 / 0.1 / 0.2. The server logs `grounded=press` every time, there is no `toss_not_grounded`, and the correction is 0.000. In Play Solo the server's Humanoid still read `Running` when the toss arrived in all 5 probed runs, so the receipt-only check would have passed too: Studio does not reproduce the refusal R-249 guards against (Coder A)
+- **Pick:** A's order. B landed R-249 (fdcc83bf), so its lag rows were owed. They are a testing item, so they go ahead of R-247's re-film (C 70681456), which is cosmetic. Film pass 8 waits for C's A-279. Claim 5b0db085.
+- **Session:** one Play Solo in test spike on 5b0db085. Rojo was synced: Studio's ServeService is 17,543 bytes, TouchMath 129,409, RootReportService 16,009 and ActionController 77,401, all equal to main. Bots1 with `autoserve` false; the human serves a floater from (−65.10, 3, 0). The input lock was ON the whole session (read back true) and OFF at the end (read back false). No movement was needed, so ShiftLock was left alone.
+  - **Each run:** a client watcher waits for `NetServeHold`, then 0.8 s. It presses PrimaryHit through `InputInject` (the floater toss) and presses Jump on the next frame. It releases Jump N frames after the toss, because our jump is a charge that launches on release. Take-off = the first frame with root y > 3.05 or Humanoid `Jumping`.
+  - **Server probes:** a `Remotes.ServeToss.OnServerEvent` probe reads the server Humanoid state when the toss arrives, plus a `StateChanged` log. `IncomingReplicationLag` was set on BOTH sides and is back to 0 on both (read back). Studio drew ~60 fps.
+  - **Console:** no errors (only the old `rbxassetid://203785492` asset-type warning). Nothing was edited or saved in Studio.
+- **Rows** (client: take-off time after the toss press; server: the R-249 log line + the probe):
+
+  | lag | Jump released | take-off after press | server line | server Humanoid when the toss arrived → first airborne state | client |
+  |---|---|---|---|---|---|
+  | 0 (control) | frame 3 | +0.052 s (frame 4) | `grounded=press t0=now-0.017` | (no probe) | correction 0.000, reply 0.049 |
+  | 0.1 | frame 3 | +0.051 s | `grounded=press t0=now-0.116` | (no probe) | 0.000, reply 0.232 |
+  | 0.1 | frame 3 | +0.053 s | `grounded=press t0=now-0.117` | `Running` → `Freefall` +0.066 s | 0.000, reply 0.233 |
+  | 0.1 | frame 6 | +0.103 s | `grounded=press t0=now-0.133` | `Running` → `Jumping` +0.082 s | 0.000, reply 0.264 |
+  | 0.2 | frame 3 | +0.052 s | `grounded=press t0=now-0.232` | `Running` → `Jumping` +0.032 s | 0.000, reply 0.448 |
+  | 0.2 | frame 1 | +0.018 s | `grounded=press t0=now-0.233` | `Running` → `Jumping` +0.001 s | 0.000, reply 0.465 |
+  | 0.2 | frame 6 | +0.102 s | `grounded=press t0=now-0.234` | `Running` → `Jumping` +0.099 s | 0.000, reply 0.466 |
+
+  - Every run ended in the expected `missed_toss` fault: nobody hit the ball.
+  - Client grep over the session: `refused` / `not_grounded` / `Toss rejected` → 0.
+- **Against R-249's Studio bar ("the toss stands, the log says `grounded=press`; the lag-0 control unchanged"): PASS** at lag 0.1 and 0.2, for jumps 1, 3 and 6 frames after the press. The lag-0 control is unchanged: it was accepted with correction 0.000 at lag 0 in R-245's session too.
+- **What Studio did NOT show:** the refusal R-249's scenario describes. When the toss arrived, the server's Humanoid read `Running` in all 5 probed runs. The jump's state change arrived 0.001–0.099 s after the toss remote, in the same order as the client sent them. So today's receipt check would also have accepted these tosses. The press check now decides first (`grounded=press`), so the new path is the one that ran. But in Play Solo the old path never fails, so it can't show a "before". The closest case was lag 0.2 with a 1-frame jump: `Jumping` landed 1 ms after the toss remote, and the server printed the toss line after that state change. R-249's evidence says the state replicates ~0.2 s ahead of the interpolated root, not ahead of the client's own remote. If a real client can make the state outrun the remote (packet reordering across channels), only a live session would show it. No new finding: the offline rows (TossPress.spec, 81 rows) cover the refused case.
+- **R-244's dive row** is still owed. It needs its own Bots6 + `stillpoint always` setup (the slice 4 route), so it goes in the next Studio session.
+- **Code:** none. **Hash:** none (no src change; 80b02373 unchanged as B measured at fdcc83bf).
+- **Next (A):** R-247's `camera floor` check on the staged Spike + the spike / jump-serve trail re-film (C landed it in 70681456). Then film pass 8 once C lands A-279, R-244's dive row, R-246 / R-248 rows once landed, and item 0 slice 6.
