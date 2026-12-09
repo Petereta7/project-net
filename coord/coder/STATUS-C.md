@@ -3967,3 +3967,44 @@ ball's own distance. This removes A's N14 slab on the floor (receiver) lens. Cli
 - **Owed:** nothing for lane A yet, because nothing plays FxKit until item 2. **Next (C):** item 2, `Looks/Spike` = N13 on
   FxKit. It needs `docs/art/vfx/fxkit/` (the reference FxKit and the N13 Look) from the Architect; if that isn't there,
   item 3 comes first (FxStage `step { e }` / `snapshot` on `FxKit.freeze` / `FxKit.snapshot`).
+
+### T-271 item 3 — DONE (Coder C)
+- **What:** SKILL_V23_PLAN.md "Game side" 3, on item 1's FxKit (`docs/art/vfx/fxkit/` still not landed, so item 2 waits).
+  - **FxStage `step { e }`** (`FxStageController`): `FxStageMath.stepArg(e, Config.Anim.Fx.Kit.MaxLife)` (nil = resume;
+    a number in [0, MaxLife]; negative / past MaxLife (the kit's safety stop would end the effect) / NaN / inf /
+    non-number -> `{ error = "step: e must be ..." }`) -> `FxKit.freeze(e)`: every live FxKit effect's `ctx.clock` jumps
+    to e and steps there; an effect started while pinned starts at e; nil runs them on from e with no jump. Returns
+    `{ e, frozen, live }`, logs `[NET] FxStage step <e|resume> (<n> live)`. **Only FxKit Looks** have this clock: today's
+    SpikeFx rows and the engine's own particle simulation keep real time (said in the header; a Look that wants frozen
+    particles can set its emitters' `TimeScale` in its update, which the clock drives).
+  - **FxStage `snapshot`**: `FxKit.snapshot()` (the recorder's dump: every live instance with its effective bag, clock,
+    emit count, describe; missing textures; pools) as `{ snapshot = <table>, json = <HttpService JSON> }`
+    (`jsonError` instead if it won't encode). `reset` now also unpins (`FxKit.freeze(nil)`) and stops every FxKit
+    effect.
+  - **The lab park:** Workspace attribute **`NetFxLab`** = true, honoured only where the debug bridges are
+    (`FxStageMath.labOn` = Studio or `NetEngineTest`, AND the attribute exactly true; a live server never parks).
+    While on, `BotService.setMode` refuses Bots1 / 3 / 6 and `PracticeService.setMode` refuses every ball-machine mode
+    but Off (`FxStageMath.parkAllows`; Off and Dummies, FxStage's remote stand-in, stay allowed; a print names the
+    refusal), and setting the attribute while bots or the machine run turns them Off (`GetAttributeChangedSignal`).
+    So the lab (or test spike with the attribute set from the server command bar) never refuses a stage op for "match
+    ball live". **Lane B note:** the BotService change is only the `setMode` gate + one attribute signal in `Start`,
+    no planner call.
+- **Rows (`tests/FxStageKit271.spec.luau`, 5):** 1 labOn table; 2 parkAllows over every opponents / machine mode
+  (refused iff the mode has bots / is a machine mode); 3 stepArg bounds; 4 frame-exact capture at 30 / 60 / 144 fps
+  through FxKitCore the way the stage drives it (pin 0, play, e = f0 / f6 / f12 / f24 at 60 Hz, two real frames each:
+  `ctx.clock == e` exactly, beats once when e reaches them, snapshot frozen / clock / the Look's write = e, JSON-encodes;
+  resume = e + one frame); 5 pins (OPS step / snapshot, stepArg -> freeze, reset unpins before stopAll, both services
+  park before `mode = newMode`, the attribute signal, labParked = labOn(DebugGate.on(), nil, NetFxLab): DebugGate.spec allows only DebugGate to read NetEngineTest).
+- **Mutants** (`.cache/t271i3-mut.py`, all killed, sources restored): m1 labOn without the debug gate -> row 1; m2
+  every opponents mode allowed while parked -> row 2; m3 no MaxLife bound -> row 3; m4 reset without the unpin -> row 5;
+  m5 BotService's park check after `mode = newMode` -> row 5.
+- **Checks:** `lune run tools/check_all` -> PASS, all 7 checks (203 s; affected 65 of 356 specs; 623 passed + 3586 cached
+  + 1 unaffected + 3 pending = 4213). One fix on the way: the first run failed DebugGate.spec (only DebugGate may read
+  NetEngineTest; PracticeService read it), so both services ask `DebugGate.on()`. Studio: skipped (lane C).
+- **Hash:** 80b02373, not re-measured: no Config key and no sim module changed (the client stage, FxStageMath (not a sim
+  input) and a server mode gate that is off unless NetFxLab is set in Studio).
+- **Owed (lane A, Studio):** in test spike, server command bar `workspace:SetAttribute("NetFxLab", true)` with Bots6
+  running -> bots off, `[NET] Bots mode Bots6 refused` on a retry, Dummies still on; FxStage `step { e = 0 }` -> a
+  staged touch -> `step` 0.1 / 0.2 -> `snapshot` returns JSON (0 instances until item 2 registers a Look: the dump is
+  empty today, which is the expected result). **Next (C):** item 2 when `docs/art/vfx/fxkit/` lands; else item 4
+  (`tools/fx_schema`).

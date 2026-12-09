@@ -31,6 +31,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Court = require(ReplicatedStorage.Shared.Court)
+local FxStageMath = require(ReplicatedStorage.Shared.FxStageMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PracticeMath = require(ReplicatedStorage.Shared.PracticeMath)
 local RoleRules = require(ReplicatedStorage.Shared.RoleRules)
@@ -38,6 +39,7 @@ local Signal = require(ReplicatedStorage.Shared.Signal)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local Tune = require(ReplicatedStorage.Shared.Tune)
 local Types = require(ReplicatedStorage.Shared.Types)
+local DebugGate = require(script.Parent.Parent.DebugGate)
 local BallService = require(script.Parent.BallService)
 local OwnerService = require(script.Parent.OwnerService)
 local ReplayService = require(script.Parent.ReplayService)
@@ -175,8 +177,17 @@ local function launch()
 end
 
 -- Returns false if the mode is invalid or practice is disabled.
+-- T-271 item 3: the vfx lab parks the match (Workspace NetFxLab, Studio / engine test only; FxStageMath.labOn).
+local function labParked(): boolean
+	return FxStageMath.labOn(DebugGate.on(), nil, Workspace:GetAttribute(FxStageMath.LAB_ATTRIBUTE)) -- the gate, then NetFxLab
+end
+
 local function setMode(player: Player, newMode: unknown): boolean
 	if not Config.Practice.Enabled or not PracticeMath.isMode(newMode) then
+		return false
+	end
+	if not FxStageMath.parkAllows(labParked(), "machine", newMode :: string) then
+		print(`[NET] Practice mode {newMode} refused: the lab parks the match ({FxStageMath.LAB_ATTRIBUTE})`)
 		return false
 	end
 	if target then
@@ -277,6 +288,13 @@ function PracticeService:Start()
 	createMachine()
 	Workspace:SetAttribute(PracticeMath.MODE_ATTRIBUTE, mode)
 	Net.PracticeCommand().OnServerEvent:Connect(onCommand)
+	-- T-271 item 3: the lab attribute set while the machine runs turns it Off.
+	Workspace:GetAttributeChangedSignal(FxStageMath.LAB_ATTRIBUTE):Connect(function()
+		local who = target
+		if labParked() and mode ~= "Off" and who then
+			setMode(who, "Off")
+		end
+	end)
 	BallService.Landed.Event:Connect(function()
 		if mode ~= "Off" then
 			nextLaunchAt = now() + Tune.get("Practice.Interval")

@@ -426,4 +426,37 @@ function FxStageMath.refusal(w: StageWorld): string?
 	return nil
 end
 
+-- T-271 item 3: the lab parks the match. Workspace attribute NetFxLab exactly true, honoured only where the debug
+-- bridges are (Studio, or the engine-test attribute: a live game server never parks by a stray attribute). While it is
+-- on, the server refuses every mode that would put a match ball in the air (bots modes with bots, any ball-machine mode
+-- but Off) and turns a running one Off when it is set, so FxStage is never refused for "match ball live". The dummies
+-- (FxStage's remote stand-in) stay allowed.
+FxStageMath.LAB_ATTRIBUTE = "NetFxLab"
+
+function FxStageMath.labOn(isStudio: boolean, engineAttribute: unknown, labAttribute: unknown): boolean
+	return FxStageMath.allowed(isStudio, engineAttribute) and labAttribute == true
+end
+
+-- May the server switch to `requested` now? kind "opponents" (BotService: Off / Dummies / Bots1 / Bots3 / Bots6) or
+-- "machine" (PracticeService's modes). Not parked: always.
+function FxStageMath.parkAllows(parked: boolean, kind: string, requested: string): boolean
+	if not parked or requested == "Off" then
+		return true
+	end
+	return kind == "opponents" and requested == "Dummies"
+end
+
+-- T-271 item 3: FxStage `step { e }`'s argument. nil = resume (the effect clocks run on from where they were pinned);
+-- a number in [0, maxLife] = pin every FxKit effect clock at e s since its contact (past maxLife the kit's safety stop
+-- would end the effect). Returns (e, nil) or (nil, error); resume is (nil, nil).
+function FxStageMath.stepArg(e: unknown, maxLife: number): (number?, string?)
+	if e == nil then
+		return nil, nil
+	end
+	if type(e) ~= "number" or e ~= e or e < 0 or e > maxLife then
+		return nil, `step: e must be a number in [0, {maxLife}] s (or nil to resume)`
+	end
+	return e, nil
+end
+
 return FxStageMath

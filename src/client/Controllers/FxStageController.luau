@@ -20,7 +20,17 @@
 --   * "sequence", { list?, gap?, remote? }: list = { { kind, grade? }, ... } (default every kind at its default grade,
 --     FxStageMath.ORDER), gap s after each contact (default 1.2). Yields until done; returns { contacts = { s from the
 --     start, as scheduled }, measured = { s from the start, GameClock } } for qa.py net --touches.
---   * "reset": removes the practice ball, clears the effects, gives the camera back, puts the stand-in back.
+--   * "step", { e? } (T-271 item 3): pins every FxKit effect clock (ctx.clock, seconds since its contact) at e, for
+--     frame-exact capture: live effects jump there, effects started while pinned start there; e = nil runs them on from
+--     where they were pinned. e in [0, Config.Anim.Fx.Kit.MaxLife]. Returns { e, frozen, live = instances }. Only FxKit
+--     Looks have this clock: today's SpikeFx particle rows and engine-simulated particles keep real time.
+--   * "snapshot": the FxKit recorder's dump (every live instance with its effective properties, the skill's props.json
+--     shape) as { snapshot = <table>, json = <string> }.
+--   * "reset": removes the practice ball, clears the effects (FxKit's too, its clock unpinned), gives the camera back,
+--     puts the stand-in back.
+-- Lab park (T-271 item 3): with Workspace NetFxLab = true on the server (Studio / engine test only), BotService and
+-- PracticeService refuse every mode that serves a match ball and turn a running one Off (FxStageMath.parkAllows), so
+-- the stage is never refused for "match ball live" in the lab.
 -- Refusals (R-240, FxStageMath.refusal): touch / remote return { error = "match ball live" } while the match ball's
 -- server path is in flight (a bot rally) and { error = "holding the serve ball" } while we hold it; nothing moves then.
 -- Nothing is sent to the server through remotes (the practice ball is client-only); place() moves our character, which
@@ -30,18 +40,21 @@
 -- R-247: touch / remote also print FxStageMath.netWarning once when the outgoing path (an override's `from` / `aim` /
 -- `speed`) is planned into the net / tape / antenna ("[NET] FxStage <kind>: the outgoing path hits the net at (x, y, z)").
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local CameraMath = require(ReplicatedStorage.Shared.CameraMath)
+local Config = require(ReplicatedStorage.Shared.Config)
 local FxStageMath = require(ReplicatedStorage.Shared.FxStageMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Trajectory = require(ReplicatedStorage.Shared.Trajectory)
 local BallRenderer = require(script.Parent.BallRenderer)
 local CameraController = require(script.Parent.CameraController)
 local SpikeFx = require(script.Parent.SpikeFx)
+local FxKit = require(script.Parent.Parent.Fx.FxKit)
 
 local FxStageController = {}
 
@@ -250,9 +263,31 @@ local function sequence(args: Args): { [string]: any }
 	return { contacts = contacts, measured = measured }
 end
 
+-- T-271 item 3: pin (or run on) every FxKit effect clock.
+local function step(args: Args): { [string]: any }
+	local e, err = FxStageMath.stepArg(args.e, (Config.Anim.Fx :: any).Kit.MaxLife)
+	if err then
+		return { error = err }
+	end
+	FxKit.freeze(e)
+	local live = #FxKit.snapshot().instances
+	print(`[NET] FxStage step {if e then string.format("%.4f", e) else "resume"} ({live} live)`)
+	return { e = e, frozen = e ~= nil, live = live }
+end
+
+-- T-271 item 3: the recorder's dump, as a table and as JSON (props.json for the skill's net_props_diff).
+local function snapshot(): { [string]: any }
+	local snap = FxKit.snapshot()
+	local ok, json = pcall(HttpService.JSONEncode, HttpService, snap)
+	print(`[NET] FxStage snapshot ({#snap.instances} instances)`)
+	return { snapshot = snap, json = if ok then json else nil, jsonError = if ok then nil else tostring(json) }
+end
+
 local function reset(): { [string]: any }
 	BallRenderer:RemovePracticeBall()
 	SpikeFx:ClearAll("stage")
+	FxKit.freeze(nil) -- T-271 item 3: unpinned before the stop, so nothing resumes frozen
+	FxKit.stopAll()
 	CameraController:SetExternal(nil)
 	BallRenderer:SetStageHidden(false) -- T-270
 	local rig, home = standIn, standInHome
@@ -269,6 +304,10 @@ local OPS: { [string]: (Args) -> { [string]: any } } = {
 	remote = remote,
 	camera = camera,
 	sequence = sequence,
+	step = step,
+	snapshot = function(_args: Args)
+		return snapshot()
+	end,
 	reset = function(_args: Args)
 		return reset()
 	end,
@@ -288,7 +327,9 @@ function FxStageController:Start()
 	fn.OnInvoke = function(op: unknown, args: unknown): { [string]: any }
 		local handler = if type(op) == "string" then OPS[op] else nil
 		if handler == nil then
-			return { error = "FxStage(op: touch | remote | camera | sequence | reset, args)" }
+			return {
+				error = "FxStage(op: touch | remote | camera | sequence | step | snapshot | reset, args)",
+			}
 		end
 		local ok, result = pcall(handler, if type(args) == "table" then args :: Args else {})
 		if not ok then

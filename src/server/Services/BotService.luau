@@ -119,6 +119,7 @@ local DecisionParity = require(ReplicatedStorage.Shared.DecisionParity)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
+local FxStageMath = require(ReplicatedStorage.Shared.FxStageMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local JumpMath = require(ReplicatedStorage.Shared.JumpMath)
 local JumpSetTally = require(ReplicatedStorage.Shared.JumpSetTally)
@@ -2893,8 +2894,17 @@ end
 
 -- Modes ------------------------------------------------------------------------------------------------------------
 
+-- T-271 item 3: the vfx lab parks the match (Workspace NetFxLab, Studio / engine test only; FxStageMath.labOn).
+local function labParked(): boolean
+	return FxStageMath.labOn(DebugGate.on(), nil, Workspace:GetAttribute(FxStageMath.LAB_ATTRIBUTE)) -- the gate, then NetFxLab
+end
+
 local function setMode(player: Player?, newMode: PracticeMath.Opponents, spectate: boolean?)
 	if not Config.Practice.Enabled then
+		return
+	end
+	if not FxStageMath.parkAllows(labParked(), "opponents", newMode) then
+		print(`[NET] Bots mode {newMode} refused: the lab parks the match ({FxStageMath.LAB_ATTRIBUTE})`)
 		return
 	end
 	autopilotOffAll("bots mode " .. newMode) -- R-126
@@ -3575,6 +3585,12 @@ function BotService:Start()
 	end)
 	TouchService:SetOneVsOne(function(): boolean
 		return teamSize == 1 -- R-142: Bots1, the same rule as Rules.applyTouch's oneVsOne
+	end)
+	-- T-271 item 3: the lab attribute set while bots play turns them Off (the dummies stay).
+	Workspace:GetAttributeChangedSignal(FxStageMath.LAB_ATTRIBUTE):Connect(function()
+		if labParked() and PracticeMath.botCount(mode) > 0 then
+			setMode(state.owner, "Off")
+		end
 	end)
 	BallService.Changed:Connect(onChanged)
 	BallService.Taped:Connect(onTaped)
