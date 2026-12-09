@@ -1393,7 +1393,7 @@ return function(test)
 			local n = string.find(sf, "local liveNow = GameClock.now()", 1, true)
 			local r = string.find(sf, "BallService:RevertTarget(pressT, liveNow)", 1, true)
 			local g = string.find(sf, "revertTraj or BallService:GetLiveTrajectory()", 1, true)
-			local f = string.find(sf, "GameClock.freeze(untilT, shift)", 1, true)
+			local f = string.find(sf, "GameClock.freeze(holdUntil, shift)", 1, true) -- T-268 K3: the hold end
 			local c = string.find(sf, "BallService:RevertTo(pressT, liveNow)", 1, true)
 			local rt = string.find(sf, "Retime(", 1, true)
 			expect.truthy(n and r and n < r, "startFreeze: the planned now read first")

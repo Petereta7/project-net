@@ -328,6 +328,89 @@ return function(test)
 		expect.equal(StillpointMath.pickTargetReason("x", SIDE_A), "malformed", "not a Vector3")
 	end)
 
+	-- T-268 K3: the pick deadline counts the hitter's uplink. pickGrace = clamp(max(press shift, delay estimate), 0,
+	-- MaxRewind); "late" is realNow >= untilT + grace, so a click made before the countdown's end arrives in time.
+	test("T-268 K3: pickGrace and the late bound with the hitter's uplink", function()
+		local R = Config.Net.MaxRewind
+		expect.equal(StillpointMath.pickGrace(0, nil, R), 0, "no lag, no estimate: 0")
+		expect.near(StillpointMath.pickGrace(0.12, nil, R), 0.12, 1e-9, "press shift alone")
+		expect.near(StillpointMath.pickGrace(0.05, 0.12, R), 0.12, 1e-9, "the larger: the estimate")
+		expect.near(StillpointMath.pickGrace(0.15, 0.1, R), 0.15, 1e-9, "the larger: the press shift")
+		expect.near(StillpointMath.pickGrace(0.25, 0.3, R), R, 1e-9, "capped at MaxRewind (lag 0.3)")
+		expect.near(StillpointMath.pickGrace(math.huge, nil, R), R, 1e-9, "+inf capped")
+		expect.equal(StillpointMath.pickGrace(0 / 0, nil, R), 0, "NaN shift: 0")
+		expect.near(StillpointMath.pickGrace(0 / 0, 0.1, R), 0.1, 1e-9, "NaN shift, estimate kept")
+		expect.equal(StillpointMath.pickGrace(-1, -2, R), 0, "negative: 0")
+		expect.equal(StillpointMath.pickGrace(0.1, 0.1, 0 / 0), 0, "NaN cap: 0")
+		-- the audit's case: L 0.12, a click 0.1 s before the countdown's end arrives 0.02 s after it
+		local untilT, L = 12, 0.12
+		local grace = StillpointMath.pickGrace(L, L, R)
+		local function reason(realNow: number, g: number?): string?
+			return StillpointMath.pickReason({
+				frozen = true,
+				isHitter = true,
+				realNow = realNow,
+				untilT = untilT,
+				grace = g,
+				targetReason = nil,
+				hasPath = true,
+			})
+		end
+		expect.equal(reason(untilT - 0.1 + L, grace), nil, "click 0.1 s left at L 0.12: in time")
+		expect.equal(reason(untilT - 1e-3 + L, grace), nil, "click on the last ms: in time")
+		expect.equal(reason(untilT + grace, grace), "late", "at untilT + grace: late")
+		expect.equal(reason(untilT + grace + 0.05, grace), "late", "past it: late")
+		-- mutant (today's deadline, no grace): the same click is refused
+		expect.equal(reason(untilT - 0.1 + L, nil), "late", "mutant (grace ignored): the audit's refusal")
+		expect.equal(reason(untilT - 0.1 + L, 0), "late", "mutant (grace 0): refused")
+		-- the grace never helps a click made after the countdown at the estimated uplink
+		expect.equal(reason(untilT + 0.01 + L, grace), "late", "a click after the countdown: late")
+	end)
+
+	-- T-268 K3 wiring: the server holds the clock until holdUntil = untilT + pickGrace(d, the hitter's delay estimate),
+	-- judges "late" with the same grace, times out at holdUntil, and keeps untilT (the countdown) in Net.Freeze.
+	test("T-268 K3 wiring: TechniqueService grace / holdUntil, RootReportService:Delay", function()
+		local fs = require("@lune/fs")
+		local tech = fs.readFile("src/server/Services/TechniqueService.luau")
+		local rrs = fs.readFile("src/server/Services/RootReportService.luau")
+		local function body(src: string, fn: string): string
+			local i = string.find(src, fn, 1, true) :: number
+			expect.truthy(i ~= nil, fn)
+			return string.sub(src, i, string.find(src, "\nend\n", i, true) :: number)
+		end
+		local function has(src: string, needle: string, label: string)
+			expect.truthy(string.find(src, needle, 1, true) ~= nil, label)
+		end
+		local sf = body(tech, "local function startFreeze(")
+		local g = string.find(sf, "StillpointMath.pickGrace(", 1, true)
+		local f = string.find(sf, "GameClock.freeze(holdUntil, shift)", 1, true)
+		expect.truthy(g and f and g < f, "startFreeze: the grace before the freeze, which holds to holdUntil")
+		has(
+			sf,
+			"if Actors.isBot(player) then nil else RootReportService:Delay(player)",
+			"humans: the delay estimate"
+		)
+		has(
+			sf,
+			"Config.Net.MaxRewind\n\t)\n\tlocal holdUntil = untilT + grace",
+			"capped; holdUntil = untilT + grace"
+		)
+		has(sf, "grace = grace,\n\t\tholdUntil = holdUntil,", "the state keeps both")
+		expect.equal(select(2, string.gsub(sf, "GameClock%.freeze%(", "")), 1, "one freeze call")
+		-- Net.Freeze keeps the countdown's untilT (not the hold end)
+		has(sf, "\t\tuntilT = untilT,\n\t\tside = state.side,", "Net.Freeze untilT = the pick deadline")
+		local pick = body(tech, "local function onPick(")
+		has(pick, "grace = if state then state.grace else 0", "onPick: late judged with the grace")
+		local step = body(tech, "local function step(")
+		has(step, "GameClock.realNow() >= state.holdUntil", "step: the timeout at holdUntil")
+		expect.truthy(
+			string.find(step, "state.untilT", 1, true) == nil,
+			"step: not at untilT (the old bound)"
+		)
+		local d = body(rrs, "function RootReportService:Delay(")
+		has(d, "state.delay", "Delay reads the HistoryStamp estimate")
+	end)
+
 	-- R-041: a straight path 0.10 stud outside a grounded receiver's x1 receive box (ball radius included), along the
 	-- box's largest axis: red with hitbox x1, blue once the receiver's Zone is active at the freeze instant.
 	test("coverage: a receiver in Zone covers a path 0.10 stud outside its x1 box", function()

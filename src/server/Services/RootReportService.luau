@@ -124,6 +124,13 @@ function RootReportService:LeanAt(actor: any, t: number): number?
 	return if state then HistoryStamp.leanAt(state, t, limits()) else nil
 end
 
+-- T-268 K3: the one-way delay estimate of `actor`'s connection (HistoryStamp.noteDelay, seconds), nil = none yet (a bot,
+-- no report received). The Stillpoint pick grace reads it (StillpointMath.pickGrace).
+function RootReportService:Delay(actor: any): number?
+	local state = states[actor]
+	return if state then state.delay else nil
+end
+
 -- R-073: the newest accepted report's clientTime of `actor`, nil = none (a bot, no reports, a fallback).
 function RootReportService:NewestTime(actor: any): number?
 	local state = states[actor]

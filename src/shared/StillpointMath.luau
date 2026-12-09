@@ -20,7 +20,8 @@
 -- (JumpMath.rootAt, the floated jump's gravity); grounded defenders stay where they stand.
 --
 -- Pick (server): StillpointMath.pickTargetReason checks the untrusted target, StillpointMath.pickReason orders the
--- checks (not_frozen, wrong_player, late, malformed / out_of_court, no_path).
+-- checks (not_frozen, wrong_player, late, malformed / out_of_court, no_path). T-268 K3: "late" is past untilT plus
+-- StillpointMath.pickGrace (the hitter's uplink, capped at MaxRewind), so a click made before the countdown ends counts.
 
 local Config = require("./Config")
 local Court = require("./Court")
@@ -94,7 +95,8 @@ export type PickFacts = {
 	frozen: boolean, -- a freeze is running
 	isHitter: boolean, -- the sender is the frozen hitter
 	realNow: number,
-	untilT: number,
+	untilT: number, -- the pick deadline (the hitter's countdown end)
+	grace: number?, -- T-268 K3: StillpointMath.pickGrace (nil = 0): a pick arriving before untilT + grace is in time
 	targetReason: string?, -- StillpointMath.pickTargetReason (nil = fine)
 	hasPath: boolean, -- TouchMath.buildSpikeTo found a path (only looked at when everything before passed)
 }
@@ -756,8 +758,20 @@ function StillpointMath.pickTarget(target: unknown, side: number, cellSize: numb
 	return centre, nil
 end
 
--- First failing pick check, nil = accept. Order: not_frozen, wrong_player, late (realNow >= untilT), the target
--- reason, no_path.
+-- T-268 K3: how long past the pick deadline (untilT) the server still takes the hitter's pick and holds the clock: the
+-- hitter's uplink, the larger of the press's measured rewind `shift` (TechniqueMath.freezeShift's d) and the
+-- connection's one-way delay estimate (`delay`, RootReportService:Delay; nil = none), capped at `maxRewind`. A click
+-- made before the countdown ends arrives by untilT + its uplink. Non-finite / negative inputs count as 0 (a NaN shift
+-- never widens the window); +inf is capped.
+function StillpointMath.pickGrace(shift: number, delay: number?, maxRewind: number): number
+	local s = if shift == shift then shift else 0
+	local d = if delay and delay == delay then delay else 0
+	local cap = if maxRewind == maxRewind then math.max(maxRewind, 0) else 0
+	return math.clamp(math.max(s, d, 0), 0, cap)
+end
+
+-- First failing pick check, nil = accept. Order: not_frozen, wrong_player, late (realNow >= untilT + grace), the
+-- target reason, no_path.
 function StillpointMath.pickReason(f: PickFacts): string?
 	if not f.frozen then
 		return "not_frozen"
@@ -765,7 +779,7 @@ function StillpointMath.pickReason(f: PickFacts): string?
 	if not f.isHitter then
 		return "wrong_player"
 	end
-	if f.realNow >= f.untilT then
+	if f.realNow >= f.untilT + (f.grace or 0) then
 		return "late"
 	end
 	if f.targetReason then

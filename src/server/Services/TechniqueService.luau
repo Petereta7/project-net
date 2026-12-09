@@ -23,8 +23,11 @@
 -- on or the T-068 practice dummies are out), every character root is anchored with its velocities stored, Net.Freeze { active = true, hitterId, contactPos,
 -- untilT, pressT = t, shift = d } goes to everyone, `[NET] Stillpoint freeze by <name> at (x, y, z)`.
 -- T-268 B2: each player's root is held at his newest RootReport carried to the freeze (holdRoots), not the server's copy.
+-- T-268 K3: the clock holds (GameClock.freeze) until holdUntil = untilT + grace, grace = StillpointMath.pickGrace(d, the
+-- hitter's RootReportService:Delay, MaxRewind): a pick clicked before the countdown's end (untilT, unchanged in Net.Freeze)
+-- still arrives in time across the hitter's uplink. The timeout and "late" are judged at holdUntil.
 --
--- Unfreeze (endFreeze): at untilT ("timeout") or when the hitter leaves / dies / respawns ("left"): GameClock.unfreeze,
+-- Unfreeze (endFreeze): at holdUntil ("timeout") or when the hitter leaves / dies / respawns ("left"): GameClock.unfreeze,
 -- every root unanchored with its velocities restored (and network ownership handed back), then the spike is lost: the
 -- ball drops straight down from contactPos (BallSim.dropAt at the freeze instant, same kind / toucher, no touch
 -- counted) and BallService:SetSpikeLost(hitter) makes TouchService refuse that player's spike on it. Net.Freeze
@@ -103,7 +106,9 @@ type FreezeState = {
 	contactPos: Vector3,
 	gameT: number, -- the game instant the world holds
 	pressT: number, -- R-203: the rewound press time (the pick's Zone power and stamina cost read the Zone here)
-	untilT: number, -- real server time
+	untilT: number, -- real server time: the pick deadline (the hitter's countdown end, Net.Freeze untilT)
+	grace: number, -- T-268 K3: StillpointMath.pickGrace (the hitter's uplink, <= MaxRewind)
+	holdUntil: number, -- T-268 K3: untilT + grace, real: the clock holds and picks are taken until then
 	side: number, -- T-068: X sign of the hitter's court
 	power: number, -- T-068: the pick's spike power
 	traj: Trajectory.Trajectory, -- R-039: the frozen live trajectory (only this one is dropped)
@@ -435,7 +440,14 @@ local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, ancho
 		Tune.get("Techniques.Stillpoint.FreezeTime"),
 		Config.Net.MaxRewind
 	)
-	local ok, why = GameClock.freeze(untilT, shift)
+	-- T-268 K3: the clock holds past the pick deadline by the hitter's uplink (capped at MaxRewind)
+	local grace = StillpointMath.pickGrace(
+		shift,
+		if Actors.isBot(player) then nil else RootReportService:Delay(player),
+		Config.Net.MaxRewind
+	)
+	local holdUntil = untilT + grace
+	local ok, why = GameClock.freeze(holdUntil, shift)
 	if not ok then
 		return why or "frozen"
 	end
@@ -464,6 +476,8 @@ local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, ancho
 		gameT = gameT,
 		pressT = pressT,
 		untilT = untilT,
+		grace = grace,
+		holdUntil = holdUntil,
 		side = side,
 		power = TouchService:StillpointPower(player, pressT), -- R-203: the Zone at the press, not at gameT (arrival)
 		traj = traj,
@@ -495,13 +509,14 @@ local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, ancho
 	end
 	print(
 		string.format(
-			"[NET] Stillpoint freeze by %s at (%.2f, %.2f, %.2f) until +%.2f s (press %.3f s before)",
+			"[NET] Stillpoint freeze by %s at (%.2f, %.2f, %.2f) until +%.2f s (press %.3f s before; pick grace %.3f s)",
 			Actors.name(player),
 			contactPos.X,
 			contactPos.Y,
 			contactPos.Z,
 			untilT - GameClock.realNow(),
-			shift
+			shift,
+			grace
 		)
 	)
 	local payload: Types.FreezePayload = {
@@ -643,6 +658,7 @@ local function onPick(player: Actor, payload: unknown): string
 		isHitter = state ~= nil and state.hitter == player,
 		realNow = real,
 		untilT = if state then state.untilT else 0,
+		grace = if state then state.grace else 0, -- T-268 K3
 		targetReason = targetReason,
 		hasPath = false,
 	}
@@ -664,7 +680,7 @@ end
 
 local function step()
 	local state = freeze
-	if state and GameClock.realNow() >= state.untilT then
+	if state and GameClock.realNow() >= state.holdUntil then -- T-268 K3: the same bound as pickReason's "late"
 		endFreeze("timeout")
 	end
 end

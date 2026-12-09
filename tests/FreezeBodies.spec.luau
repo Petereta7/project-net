@@ -534,7 +534,7 @@ return function(test)
 			expect.truthy(has(hold, "if not h.wasAnchored"), "a root someone else anchored stays put")
 			local start = functionBody(svc, "local function startFreeze(")
 			local a = string.find(start, "local liveNow = GameClock.now()", 1, true)
-			local b = string.find(start, "GameClock.freeze(untilT, shift)", 1, true)
+			local b = string.find(start, "GameClock.freeze(holdUntil, shift)", 1, true) -- T-268 K3: the hold end
 			local c = string.find(start, "held = holdRoots(liveNow)", 1, true)
 			local e = string.find(start, "anchorHitter(state.held, player, anchor, anchorVel)", 1, true)
 			expect.truthy(a and b and a < b, "liveNow read before the freeze moves game time")

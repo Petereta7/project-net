@@ -324,4 +324,87 @@ return function(test)
 			end
 		end
 	)
+
+	-- T-268 K3: the hitter clicks -3 … +3 frames around its countdown's end (untilT); the click reaches the server one
+	-- uplink later (0 / 0.1 / 0.2 / 0.3 s); the server's timeout and "late" both sit at holdUntil = untilT + grace. Exactly
+	-- one outcome; a click before untilT is a spike whenever the uplink fits the grace (<= MaxRewind), and a click at or
+	-- after untilT is lost. Mutant: grace 0 (the old deadline) loses the pre-deadline clicks at lag > 0.
+	test("T-268 K3 window: pick clicked around the countdown's end x uplink x timeout @30/60/144", function()
+		local R = 0.25 -- Config.Net.MaxRewind
+		for _, fps in Windows.RATES do
+			local dt = 1 / fps
+			local T = math.round(30 * fps / 60)
+			local untilT = T * dt
+			for _, uplink in { 0, 0.1, 0.2, 0.3 } do
+				for _, mutant in { false, true } do
+					local grace = if mutant then 0 else StillpointMath.pickGrace(uplink, uplink, R)
+					local holdUntil = untilT + grace
+					for _, o in Windows.OFFSETS do
+						for _, pickFirst in { true, false } do
+							-- the click lands in the first server frame at or after its arrival (frame index, no float drift)
+							local landF = math.ceil(T + o + uplink / dt - 1e-6)
+							local frozen = true
+							local outcomes: { string } = {}
+							for f = 0, T + math.ceil((R + 0.4) / dt) do
+								local now = f * dt
+								local function heartbeat()
+									if frozen and now >= holdUntil then
+										frozen = false
+										table.insert(outcomes, "lost")
+									end
+								end
+								local function pick()
+									if f ~= landF then
+										return
+									end
+									local reason = StillpointMath.pickReason({
+										frozen = frozen,
+										isHitter = true,
+										realNow = now,
+										untilT = untilT,
+										grace = grace,
+										targetReason = nil,
+										hasPath = true,
+									})
+									if reason == nil then
+										frozen = false
+										table.insert(outcomes, "spike")
+									end
+								end
+								if pickFirst then
+									pick()
+									heartbeat()
+								else
+									heartbeat()
+									pick()
+								end
+							end
+							local label = string.format(
+								"%d fps uplink %.1f %+d frames%s, pick %s",
+								fps,
+								uplink,
+								o,
+								if mutant then " (mutant grace 0)" else "",
+								if pickFirst then "first" else "after the timeout check"
+							)
+							expect.equal(#outcomes, 1, label .. ": one outcome")
+							local inTime = landF * dt < holdUntil - 1e-9
+							expect.equal(outcomes[1], if inTime then "spike" else "lost", label)
+							if not mutant and o < 0 and uplink <= R then
+								expect.equal(outcomes[1], "spike", label .. ": a pre-deadline click counts")
+							end
+							if o >= 0 and not mutant then
+								-- a click at / after the countdown's end can still land inside the grace only when
+								-- the real uplink is shorter than the estimate; here they're equal, so it's lost
+								expect.equal(outcomes[1], "lost", label .. ": a post-deadline click is lost")
+							end
+							if mutant and o < 0 and uplink >= 3 * dt then
+								expect.equal(outcomes[1], "lost", label .. ": the old deadline drops it")
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
 end

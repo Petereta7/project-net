@@ -4707,3 +4707,40 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Hash:** none (server request path; MatchSim doesn't run startFreeze); `tools/default_hash.txt` record refreshed (80b02373 unchanged, inputs e3910865c65a, as check_all asked).
 - **Checks:** `lune run tools/check_all` PASS (all 7; affected 51 of 348 specs).
 - **Owed (lane A):** nothing new; R-241's Stillpoint-before-a-net-hit lag row in item 0 covers the accepted path.
+
+### T-268 lane B item K3 — DONE (Coder B)
+- **Audit K3 (the pick deadline ignored the hitter's uplink; A measured it in item 0 slice 3: 1.75 s usable at lag 0.2+):**
+  verified on main: the server judged `late` at `realNow >= untilT` and timed out at `untilT`, so a click made with less than
+  one uplink left on the hitter's countdown was refused or arrived after the timeout.
+- **Fix (server only; the audit's first direction):** new pure `StillpointMath.pickGrace(shift, delay, maxRewind)` =
+  clamp(max(the press's measured rewind d, the connection's one-way delay estimate), 0, MaxRewind) (NaN / negative -> 0, +inf
+  capped). New `RootReportService:Delay(actor)` (the HistoryStamp EWMA; nil for bots / no reports). `startFreeze` computes
+  `grace` (bots: d only) and `holdUntil = untilT + grace`, and `GameClock.freeze(holdUntil, shift)` holds the clock until
+  then; the state keeps `grace` / `holdUntil`. `PickFacts.grace` (optional, nil = 0): `late` = `realNow >= untilT + grace`;
+  `onPick` passes `state.grace`; `step()` times out at `state.holdUntil` (the same bound, so pick × timeout stay exclusive).
+  **Net.Freeze `untilT` is unchanged** (the pick deadline the hitter's countdown shows). Effect: the server holds about
+  FreezeTime of real time again (FreezeTime − d + grace, = FreezeTime when grace = d); every client's mirror thaws at the
+  published hold end, so no client clock steps; the game-time timeline is unchanged (a freeze's real length isn't game time).
+  The freeze log line adds `pick grace x.xxx s`.
+- **Rows:** `StillpointMap.spec` "T-268 K3: pickGrace and the late bound": the grace table (shift / estimate / larger / cap at
+  lag 0.3 / inf / NaN / negative / NaN cap) + the audit case (L 0.12, a click with 0.1 s left arrives in time; last ms in time;
+  at untilT + grace late) + in-row mutants (grace nil / 0 -> the audit's refusal). `InputWindows.spec` "T-268 K3 window": click
+  −3 … +3 frames around the countdown's end × uplink 0 / 0.1 / 0.2 / 0.3 × pick-before / after the timeout check @ 30 / 60 / 144:
+  exactly one outcome; every pre-deadline click within MaxRewind is a spike, every post-deadline click is lost; the grace-0
+  mutant loses the pre-deadline clicks at lag. Wiring pin (`StillpointMap.spec`): pickGrace before `GameClock.freeze(holdUntil,
+  shift)` (one freeze call), humans read `RootReportService:Delay`, MaxRewind cap, state keeps grace / holdUntil, Net.Freeze
+  `untilT = untilT`, onPick grace, step at holdUntil (not untilT), Delay reads `state.delay`. R-241 (TouchMath) and B2
+  (FreezeBodies) pins follow the renamed freeze call.
+- **Source mutants (run, restored): 7 / 7 killed:** pickReason without grace (StillpointMap + InputWindows), no MaxRewind cap,
+  estimate ignored, step back at untilT, onPick grace 0, freeze back to untilT.
+- **Hash:** measured 80b02373, unchanged (`lune run tools/default_hash --record`, inputs e52e0c462542): MatchSim's freeze has no
+  press rewind and its bot picks land ≤ untilT − 0.1, so the grace never decides a sim pick.
+- **Checks:** `lune run tools/check_all` PASS (all 7; affected 159 of 348 specs).
+- **For Coder C (client, not done here):** `StillpointController.onClick` doesn't stop clicks after its countdown reaches 0, so a
+  click after untilT is still sent (the server refuses it unless the real uplink beat the estimate). A pick stamp
+  (`clientTime`) would let the server use the click time instead of the arrival; left out (anti-exploit deferred; the grace is
+  bounded by MaxRewind).
+- **Owed (lane A, item 0):** Stillpoint as hitter at lag 0.1 / 0.2 / 0.3: a pick clicked with ≤ 0.1 s left on the countdown ->
+  `picked`; the freeze log's `pick grace`; the unfreeze `(timeout)` after ~FreezeTime (was 1.85 / 1.75 s), no clock step on
+  the other client.
+- Next in B: **T5** (receive after landing: stamped RootReport airborne).
