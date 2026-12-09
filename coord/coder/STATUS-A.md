@@ -10977,3 +10977,22 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Next (A):** the film loop on A-275 (03e572da: floor rings from top / floor / low side, swirl spin sense) first; then R-243's Studio rows
   once C lands it; the 6 T-270 uploads when the human approves the folder; else item 0 slice 4 (Stillpoint as defender after T-266 / B2,
   30 / 144 fps caps, feint / quick / jump set).
+
+### T-256 part A item 2 — film loop pass 6 on A-275 (03e572da) — DONE (Coder A)
+- **Where:** `coord/coder/captures/film/2026-12-09/pass6/` (8 stills + README with one verdict line each). Play Solo in test spike, input
+  lock on (off for one injected click), HUD hidden, hitbox visuals / ShiftLock restored. Each ring is the game's own pooled rig fired by the
+  real path (InputInject Jump; InputInject Technique1; a real LMB pick on a drawn cell), frozen ~0.05 s after it fired.
+- **A-275 PASS:** take-off swirl (`NetTakeoffFx1FloorRing`), Stillpoint `SpFloor` and the pick ripple `SpPick` all read look −Y +
+  **EmissionDirection Back** on emit and **draw face-up** from the top, a low side (eye 1.2–1.5) and a ¾ view. The pick was accepted
+  (`Stillpoint pick accepted`, landed (11.50, 0.94, 0)). The spike `FloorRing` layer is not played by any tier (`tier.floor` is never
+  set; T-258 v2), so only its offline row covers it.
+- **Swirl spin sense:** a clone of the live rig with the flipbook off and RotSpeed +12 (live sign, 10× slower) turns
+  **counter-clockwise on screen seen from above** (~90–100° in ~8 s). The live +90..150 °/s therefore spins CCW from above.
+- **Look note (for the Architect, not a bug):** at a shoulder-camera distance (~12 studs) the take-off swirl is very small and faint
+  (beige 1.0–1.6 studs on beige wood). SpFloor (14 studs, ice) and the pick ripple read clearly.
+- **Not filmed:** the remote take-off (×0.6, same rig / face rule), 60 fps motion (stills only), `qa.py net`, quality 1, 2 clients.
+- **Harness:** live Tune `Stillpoint.FreezeTime` 6 (clamped from 10) + `Cooldown` 1 for the pick run, both reset (read back 2 / 90).
+  The pick needs the lock off for one click (no pick bridge; the lock blocks real clicks): `user_mouse_input` to an invisible Frame at
+  the cell's viewport point.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord / captures only (check_all below).
+- **Next (A):** R-243's Studio rows once C lands it; the 6 T-270 uploads when the human approves the folder; else item 0 slice 4.
