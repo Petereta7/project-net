@@ -3,6 +3,40 @@
 > Owner: **Architect**. Format: `### A-### — Q-### (topic) — decision (time)`. Newest first. Binding for the Coders.
 > **ARCHIVE (2:45 PM PST Nov 30, T-123 speed-up):** A-001 … A-066 moved verbatim to `coord/architect/archive/ANSWERS-001-066.md` (grep it for a cited ID).
 
+### A-281 — (no Q: A-279 landed with a provisional fleck size, "TUNE A-279: provisional until … cues\N13.luau"; the prototype arrived 5:4x AM in `docs/art/vfx/spike_v2/prototype/`) — **port the ink exactly from `N13.luau` §7 (lines ~1182–1217): the flecks get their own look (not the tongues' at a third), and the tongues' lifetime is corrected; lane C, own small commit right after the claimed R-246, before slice 3** (6:1x AM PST Dec 9 scheduled run)
+- **Why:** T-270 says the prototype code wins over spec.md / spec.json. A-279's split (Ink 16 → 7 + `InkFleck` 9) is right and stays; only the fleck *look* was a guess (the tongues' look scaled by ⅓), and the tongues' lifetime was the merged row's. The prototype's take knob is `SCALE = 1.15` (line 655): sizes and the flecks' speed are multiplied by it, as the tongues' already are (3.5 / 6 / 2.5 × 1.15 = 4.02 / 6.9 / 2.88, today's `Look.Spike.Ink`).
+- **Both groups are emitted BACK** (`at(c, -d)` = an attachment whose Top is −d, `EmissionDirection = Top`): today's `Back = true` is right. (The 5:4x AM T-270 note's "bloomed forward" is withdrawn for the ink: the code throws it back.)
+- **`Look.Spike.InkFleck` = the prototype's `flecks` emitter, exactly:**
+
+  | Field | Today (A-279, provisional) | N13.luau → Config |
+  |---|---|---|
+  | Count | 9 | 9 (unchanged) |
+  | LifetimeRange | 0.24–0.4 | 0.24–0.4 (unchanged) |
+  | Speed | 9–16 | **16.1–29.9** (14–26 × 1.15) |
+  | SpreadDeg | 0–60 | **0–100** (`SpreadAngle` 100, 100) |
+  | Drag | 4 | 4 |
+  | Acceleration | none | **(0, −16, 0)**: a new optional layer field (see below) |
+  | Size | 1.34 → 2.3 → 0.96 | **{0, 2.07}, {1, 0.69}** (1.8 / 0.6 × 1.15; no bloom key) |
+  | Transparency | 0 / 0.45 0.1 / 1 1 | **{0, 0.05}, {0.7, 0.2}, {1, 1}** |
+  | Rotation | −60..60 about −v_out's screen angle, Radial | **0..360, no RotationFrame, no Radial** (a random world spin) |
+  | RotSpeed | −90..90 | **none (0)** |
+  | ZOffset | −0.8 | **−0.4** |
+  | Colour / LightEmission / sheet | #1F0B18, 0, InkFlecks Grid2x2 Random | unchanged |
+
+- **`Look.Spike.Ink` (the 7 tongues):** `LifetimeRange` 0.24–0.4 → **0.26–0.36** and `Lifetime` 0.4 → **0.36** (the prototype's `tongues`); every other field already matches (Speed 9–16, Spread 60, Drag 4, the size curve, transparency, RotSpeed ±90, ZOffset −0.8, rotation about −d's screen angle ±60; our `Radial` head-on fallback stays, rule 2.11).
+- **`Acceleration`:** an optional layer field `Acceleration = { x, y, z }` (studs/s², world; nil = zero), read like the other look fields through `FxMath` / `SpikeFxModel.Props`, and set on the pooled emitter per emit (`ParticleEmitter.Acceleration`, a Vector3) and reset to zero for a layer without it (pool reuse: a row). Only `Look.Spike.InkFleck` uses it now.
+- **Rows:** `SpikeFxModel.spec` row 19's fleck sub-rows re-pinned to the table above (peak 2.07, Speed 16.1–29.9, spread 100, no spin, ZOffset −0.4, Acceleration (0, −16, 0)); the tongues' lifetime 0.26–0.36; a pool row: an InkFleck emit then an Ink emit on the same pooled emitter → the Ink has Acceleration 0. The particle count stays 23. **Mutants:** the fleck look back to the tongues' ⅓ (row 19 fails); Acceleration not reset on reuse (the pool row fails).
+- **Film (A):** film pass 8 (A-279's bar: own near-black ≤ 2.2 % on f1–f3, star readable on f1, `flash_area` < 11.1 %) uses this look if it has landed when A gets there; if A films pass 8 first, the fleck re-check (own + side30, the same meter) rides the next film pass (slice 3). The prototype's flecks are smaller at the end and leave faster, so the own near-black share should drop, not rise.
+- **Hash:** none (client FX Config only).
+
+### A-280 — (no Q: A fc0caadd, R-245's Studio rows, NEW N9: a take-off inside `FootFaultPredictMargin` is predicted as the serve and the server's fault snaps it back 10.4 studs at lag 0 and 42.6 / 45.2 at lag 0.1) — **shrink the margin: `Config.Serve.FootFaultPredictMargin` 0.3 → 0.05; no hold-at-contact; lane B, own small commit after B4 (or with R-251)** (6:1x AM PST Dec 9 scheduled run)
+- **Why:** I set 0.3 (R-245 item 4) to cover the X error between the client's carry and the server's verdict ("one 60 Hz report at 16 studs/s plus slack"). R-245 removed that error: A measured the server's report X equal to the client's last grounded frame within 0.005 in 9 of 9 runs, and the report X was used every time (history within 0.26, inside `TakeoffTrust`). So the margin now only buys wrong "serve" predictions: every take-off 0.05–0.3 inside is a real fault the server will call, and the client draws a 165 studs/s spike for a round trip before snapping it back (40+ studs at a published ~0.1 s one-way). 0.05 keeps 10× the measured agreement.
+- **Not chosen: holding the drawn ball at the contact inside the margin until the verdict.** It would add a round trip of dead ball to legal serves near the line (the frequent case for a good server) to hide a now-rare disagreement.
+- **What remains (accepted):** when the report path fails (stale reports at one-way ≥ 0.3, N4) the server uses its history X, which A saw up to 0.26 earlier; then a take-off within ~0.26 of the line can disagree either way (a wrong toast snaps 6–7 studs; a wrong serve snaps by the round trip). That is the `high-ping-touch` pick's territory, not this margin's.
+- **Build (B):** `Config.Serve.FootFaultPredictMargin = 0.05` with the comment updated (R-245 → A-280: both sides read the same X now). The `TuneList` entry stays as is (its range 0–1 covers 0.05). `tests/TakeoffX.spec` margin rows re-pinned: 0.04 inside → serve predicted; 0.06 and 0.2 inside → fault predicted; A's fixtures unchanged. **Mutant:** margin back to 0.3 → the 0.2-inside row fails.
+- **Studio (A, item 0):** one jump serve taking off 0.1–0.2 inside at lag 0.1: `Foot fault predicted` on the client, `foot_fault` on the server, correction 0.000 (was 42.6).
+- **Hash:** none (the client prediction only; bots and the server verdict unchanged).
+
 ### A-279 — (no Q: A's film pass 7 on T-270 part C slice 2, NEW N8: the spike's ink covers the contact from the own shoulder camera) — **port the spec's prose, not the export's merged count: `Look.Spike.Ink` = 7 big tongues (today's curve), plus 9 flecks at a third of the size; lane C, its own small commit right after R-247, before slice 3; A re-films own / side30 / floor against the stage clip; a near-camera fade only if that still fails** (5:1x AM PST Dec 9 scheduled run)
 - **Why:** `docs/art/vfx/spike_v2/handoff/spec.md` layer 13 (Ink) says "dark ink: **7 big tongues** (drift 9-16 studs/s, RotSpeed +-90) **+ 9 flecks** thrown back against the ball", and PROCESS.md N7 says the same ("ink: 7 tongues (was 5), bigger"). The exporter's `spec.json` has one row for both: count 16 with one size curve (4.02 → 6.9 → 2.88). C followed the json, as told, so the game draws 16 tongues at full size: 16 / 7 = 2.3× the tongue count, and the 9 flecks at tongue size too. A measured near-black own **6.3 % vs the stage's 1.1 %** (same meter, same 15 fps sampling), 4–6× the stage's ink area in every view; the own `flash_area` WARN 14.2 % (rule < 11.1 %) is most likely the same ink (the meter counts darkening). This is a port error, not a look choice, so it is ours to fix. The binding VFX rules hold: max intensity (nothing the human designed is removed), the same for every viewer (the change applies to every viewer alike).
 - **Build (C, one commit):**
