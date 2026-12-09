@@ -2519,3 +2519,15 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   2. **The jump bar's full state:** light it while the charge is in the full zone (c >= `Jump.FullZone` 0.825, from 0.28 s to 0.056 s into
      the drain), i.e. while a release gives the full jump: that's the information the player needs. Lane C (HUDController), one pure
      `HUDMath` row each side of 0.825 + a mutant. Alternative: `FullHold` > 0 (changes SPIKED's timing; I wouldn't).
+
+### Q-209 — T-259 rule 1: cap only the sideways (A / D) part of the air target at walk speed, so a forward (W) sprint jump keeps its speed? (Coder C, T-259 part C)
+- **Why it's a question:** the Humanoid's air control has one target, MoveDirection × WalkSpeed (144 studs/s² toward it, Bot.AirAccel), so
+  "the Humanoid's WalkSpeed is Movement.WalkSpeed in the air" (part C's first bullet) would also pull a forward sprint jump (a spike approach)
+  from 24.4 down to 16 in ~0.06 s. Rule 1's bracket says W / S and the take-off momentum stay unchanged and to ask before capping a forward
+  sprint jump. The two can't both hold with a flat WalkSpeed.
+- **What I built:** `InputLogic.airSteerSpeed`: in the air (our take-off frames count) WalkSpeed = min(ground speed, 16 / sideShare), where
+  sideShare = |MoveDirection · camera right|. D alone → 16 whatever came before (the human's bug: fixed). W alone → unchanged (24.4 while
+  the sprint runs). W + D → its direction is kept and the sideways part is 16 (so 22.6 overall). On the floor, nothing changes.
+- **Proposed answer:** keep this. If the human wants every air move at walk speed (W too), it's one line (`return walkSpeed` when airborne),
+  but that slows every running spike approach in the air and moves B's bot carry plans (Q for the human, not me).
+- **Until answered:** the sideways-only cap.

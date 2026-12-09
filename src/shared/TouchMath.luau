@@ -678,8 +678,18 @@ function TouchMath.airLeanCap(fallFor: number): number
 	return Tune.get("Block.LeanFallDecay") ^ (60 * fallFor)
 end
 
--- T-255 part C item 3 (SPIKED client dump: the air lean for every airborne player; was T-109's instant lean, blockers
--- only): one frame of the client's lean (ActionController, every frame, before the block sweep). In the air, A only /
+-- T-259 part C (human 6:0x PM Dec 8: "tilting only happens when u are holding block"): the A / D keys the air lean
+-- reads this frame: as held while block is held, else neither (so the roll stays where it is and the fall cap squares
+-- it; a spike, set or plain jump never rolls).
+function TouchMath.airLeanKeys(aHeld: boolean, dHeld: boolean, blockHeld: boolean): (boolean, boolean)
+	if not blockHeld then
+		return false, false
+	end
+	return aHeld, dHeld
+end
+
+-- T-255 part C item 3 (SPIKED client dump: the air lean; T-259: only while block is held, ActionController passes the
+-- keys through airLeanKeys): one frame of the client's lean (ActionController, every frame, before the block sweep). In the air, A only /
 -- D only rolls the body toward that side at Block.LeanRate deg/s; neither or both keeps the roll where it is (a key
 -- release does not undo it). The roll never passes Block.AirLeanAngle (airLeanMax in lean units), and while `falling` (the root moving down) the
 -- cap shrinks (airLeanCap), so the body is squared up by landing. On the ground: upright at once. `dt` = this frame's
@@ -791,7 +801,7 @@ end
 -- from each accepted RootReport, a bot's from bot.blockLean); every client's remote path (BodyAnimator's whole-body
 -- roll, the visualizer's box) and a replay read it back. Value = the lean (within +-1.2, not 0), or nil when upright, so an
 -- upright body leaves no attribute. `airborne` false (the report's own flag) forces upright: a lean only exists in the
--- air. T-255 part C item 3: every airborne player leans, so a released block no longer forces upright (`_blockHeld`
+-- air. T-255 part C item 3 / T-259: a lean rolls only while block is held but outlives a release, so a released block no longer forces upright (`_blockHeld`
 -- is kept for the callers' flags; was: blockHeld false -> nil). Reading an untrusted attribute = TouchMath.historyLean.
 TouchMath.LEAN_ATTRIBUTE = "NetBlockLean"
 function TouchMath.netBlockLean(side: unknown, _blockHeld: boolean?, airborne: boolean?): number?
@@ -804,7 +814,7 @@ end
 
 -- R-088 (client gate): the lean a remote rig / box is drawn with. NetBlockLean (RootReport) may still be set on the
 -- frame a rig lands, so a lean is drawn only while the rig is airborne; on the ground it is upright (0). T-255 part C
--- item 3: every airborne player leans, so the replicated pose no longer gates it (was: NetPose "Block" only).
+-- item 3 / T-259: a lean outlives a block release, so the replicated pose no longer gates it (was: NetPose "Block" only).
 -- `attr` is untrusted (TouchMath.historyLean).
 function TouchMath.remoteLean(attr: unknown, airborne: boolean): number
 	if not airborne then

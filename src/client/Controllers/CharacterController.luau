@@ -784,6 +784,15 @@ local function update(frameDt: number?)
 			Tune.get("Jump.ChargeSlowPerFrame")
 		)
 	end
+	-- T-259 part C: in the air (our take-off frames count) A / D steer at walking speed, never the sprint speed the jump
+	-- started with; W / S keep theirs. On landing the floor branch above sets the ground speed again.
+	local cam = workspace.CurrentCamera
+	h.WalkSpeed = InputLogic.airSteerSpeed(
+		h.WalkSpeed,
+		Tune.get("Movement.WalkSpeed"),
+		if cam then InputLogic.sideShare(h.MoveDirection, cam.CFrame.RightVector) else 1, -- no camera: walk speed
+		not onFloor
+	)
 	if charging and not grounded then
 		charging = false -- walked off a ledge mid-charge
 		jumpPending = true -- T-072 (e): still held -> charges on landing

@@ -62,7 +62,7 @@
 --
 -- T-109 part 2 block lean: the A / D keys (and the Left / Right arrows, PlayerModule's other strafe keys) are also tracked
 -- as "side" holds, no new binding: InputController:IsSideHeld("A" | "D"). ActionController leans the block toward the
--- held side (TouchMath.airLeanTrack; T-255 part C item 3: every airborne player, not only a blocker). Movement itself stays with PlayerModule (the glide = the normal air control).
+-- held side (TouchMath.airLeanTrack; T-259: only while block is held, TouchMath.airLeanKeys). Movement itself stays with PlayerModule (the glide = the normal air control, aimed at walk speed sideways in the air: InputLogic.airSteerSpeed, T-259).
 -- Same gates as the actions (InputGate: the lock, chat focus); released with everything else (focus loss, the lock).
 -- Harness (Studio, with the lock on): InputInject:Fire("SideA" | "SideD", isDown) holds a side as if A / D were held
 -- (the glide still comes from Humanoid:Move, as for every injected movement).

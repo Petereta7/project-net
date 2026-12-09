@@ -120,7 +120,7 @@ add("Feint", "Feint.MaxLandingDistanceFromNet", 0.25)
 add("Block", "Block.ReflectSpeedMultiplier", 0.03)
 add("Block", "Block.DownAngle", 1)
 add("Block", "Block.LeanAngle", 1, 0, 45, "Lean angle (deg)") -- T-109 (the lean unit; the bots' instant side)
-add("Block", "Block.AirLeanAngle", 1, 0, 45, "Air lean angle (deg)") -- T-255 part C item 3: every airborne player
+add("Block", "Block.AirLeanAngle", 1, 0, 45, "Air lean angle (deg)") -- T-255 part C item 3; T-259: only while block is held in the air
 add("Block", "Block.LeanRate", 50, 0, 2000, "Air lean rate (deg/s)") -- T-255 part C item 3
 add("Block", "Block.LeanFallDecay", 0.01, 0.5, 1, "Air lean fall decay (per frame)") -- T-255 part C item 3
 

@@ -665,6 +665,36 @@ function InputLogic.sprintNow(
 	return want and (wasSprinting or (grounded and not jumpCharging))
 end
 
+-- T-259 part C (human 6:0x PM Dec 8: "holding a and d in the air is always walking speed"): the share of the move
+-- input that is sideways (A / D): |moveDir . right| over the move's horizontal length, `right` = the camera's right
+-- (PlayerModule builds MoveDirection from the camera, so A / D lie along it). 0 for no move / a non-finite input.
+function InputLogic.sideShare(moveDir: Vector3, right: Vector3): number
+	local m = Vector3.new(moveDir.X, 0, moveDir.Z)
+	local r = Vector3.new(right.X, 0, right.Z)
+	local ml, rl = m.Magnitude, r.Magnitude
+	if not (ml > 1e-6 and rl > 1e-6) or ml ~= ml or rl ~= rl then
+		return 0
+	end
+	return math.clamp(math.abs(m:Dot(r)) / (ml * rl), 0, 1)
+end
+
+-- T-259 part C: the Humanoid's WalkSpeed (= the air control's target speed along MoveDirection) this frame. On the floor
+-- it is `groundSpeed` (walk / sprint / stance / the charge slowdown, as before). In the air the sideways part of the
+-- target is never above `walkSpeed`: speed = min(groundSpeed, walkSpeed / sideShare), so D alone steers at walk speed
+-- whatever you did before the jump (was: a sprint jump glided at sprint speed), W alone keeps its speed (the forward
+-- sprint jump is not capped; Q-209), and a diagonal keeps its direction with the sideways part at walk speed.
+function InputLogic.airSteerSpeed(
+	groundSpeed: number,
+	walkSpeed: number,
+	sideShareNow: number,
+	airborne: boolean
+): number
+	if not airborne or sideShareNow <= 1e-6 then
+		return groundSpeed
+	end
+	return math.min(groundSpeed, walkSpeed / sideShareNow)
+end
+
 -- T-255 part C (1e, SPIKED: no V start in the air or while charging a jump): is Recharge on this frame? On the floor only
 -- (as before), and it can't start while our jump charge runs (the charge carries on; was: V cancelled the charge).
 function InputLogic.rechargeNow(

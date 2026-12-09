@@ -1357,12 +1357,14 @@ local function stepBuffers()
 	if stepRoot then
 		lastGroundedX = TouchMath.carryGroundedX(lastGroundedX, stepRoot.Position.X, airborne()) -- R-168
 	end
-	-- T-255 part C item 3: the air lean this frame (every airborne player: A / D roll the body, the cap shrinks while
-	-- falling, upright on the ground; was T-109's instant side while blocking), before the block sweep.
+	-- T-255 part C item 3 / T-259 part C: the air lean this frame (A / D roll the body only while block is held in the
+	-- air; a block release keeps the roll and the fall cap squares it; upright on the ground), before the block sweep.
+	local leanA, leanD =
+		TouchMath.airLeanKeys(InputController:IsSideHeld("A"), InputController:IsSideHeld("D"), st.blockHeld)
 	blockLean = TouchMath.airLeanTrack(
 		blockLean,
-		InputController:IsSideHeld("A"),
-		InputController:IsSideHeld("D"),
+		leanA,
+		leanD,
 		airborne(),
 		stepRoot ~= nil and stepRoot.AssemblyLinearVelocity.Y < 0,
 		gameNow - gameFrameStart,
@@ -1477,8 +1479,8 @@ function ActionController:IsBlockActive(): boolean
 	return blockActiveNow(root)
 end
 
--- T-109 part 2: the air lean (a fraction of Block.LeanAngle: -1 = full A, 0 = upright, +1 = full D; T-255 part C item 3,
--- every airborne player), as the Block request and RootReport send it, and the game time its direction began (nil while
+-- T-109 part 2: the air lean (a fraction of Block.LeanAngle: -1 = full A, 0 = upright, +1 = full D; T-255 part C item 3 /
+-- T-259: rolled only while block is held, kept after a release), as the Block request and RootReport send it, and the game time its direction began (nil while
 -- upright). BodyAnimator rolls the body by it; the visualizer rolls the block box.
 function ActionController:GetBlockLean(): (number, number?)
 	return blockLean.side, blockLean.at

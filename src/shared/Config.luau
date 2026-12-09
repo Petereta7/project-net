@@ -338,7 +338,7 @@ local Config = {
 		MaxNetDistance = 4, -- GDD 3.7, studs from net plane (root part X)
 		DownAngle = 30, -- T-023 TUNE, degrees below horizontal the blocked ball leaves at
 		LeanAngle = 25, -- T-109 TUNE (GDD 3.7, human 9:10 PM Nov 28), degrees: the lean's unit (a lean of 1 = this roll) and the bots' instant full side (BotService / BotDriver, B's: they move to AirLeanAngle with their own hash move)
-		AirLeanAngle = 30, -- T-255 part C item 3 (SPIKED client dump), degrees: the most a player's air lean rolls toward a held A / D (TouchMath.airLeanTrack; the block box rolls with the body; a full lean = 30 / LeanAngle = 1.2). Was LeanAngle 25, blockers only, instant (T-109)
+		AirLeanAngle = 30, -- T-255 part C item 3 (SPIKED client dump), degrees: the most a player's air lean rolls toward a held A / D while block is held (T-259; TouchMath.airLeanTrack; the block box rolls with the body; a full lean = 30 / LeanAngle = 1.2). Was LeanAngle 25, blockers only, instant (T-109)
 		LeanRate = 600, -- T-255 part C item 3, degrees / s the air lean rolls while A only / D only is held (0 -> AirLeanAngle 30 in 0.05 s); a release keeps the roll
 		LeanFallDecay = 0.95, -- T-255 part C item 3, while falling the roll's cap = AirLeanAngle x this ^ (60 x seconds falling) (frame-rate free), so the body is square by landing
 		WipeCarry = 0.8, -- T-023 TUNE, wipe: horizontal velocity = incoming horizontal x this

@@ -162,6 +162,20 @@ return function(test)
 		-- T-255 part C item 3: every airborne player (not only a blocker), falling from the root's vertical speed
 		expect.truthy(string.find(track, "TouchMath.airLeanTrack(", 1, true) ~= nil)
 		expect.truthy(string.find(track, "st.blockHeld and airborne()", 1, true) == nil, "no block gate")
+		-- T-259 part C: the keys reach the lean only while block is held (TouchMath.airLeanKeys; rows in AirSteer259.spec)
+		expect.truthy(
+			string.find(
+				track,
+				'TouchMath.airLeanKeys(InputController:IsSideHeld("A"), InputController:IsSideHeld("D"), st.blockHeld)',
+				1,
+				true
+			) ~= nil,
+			"the keys gated by block held"
+		)
+		expect.truthy(
+			string.find(track, "blockLean,\n\t\tleanA,\n\t\tleanD,", 1, true) ~= nil,
+			"the gated keys are tracked"
+		)
 		expect.truthy(string.find(track, "AssemblyLinearVelocity.Y < 0", 1, true) ~= nil, "falling")
 		expect.truthy(string.find(track, "gameNow - gameFrameStart", 1, true) ~= nil, "the frame's dt")
 		-- tracked before the block sweep runs in the same frame

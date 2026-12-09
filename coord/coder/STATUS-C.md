@@ -3117,3 +3117,37 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   the push. This slice wires the v2 ids, and the next slice swaps those 5 ids with the receive (item 4). The rebase also brought A-255
   (client pose) and B's test-only report slices, with no overlap with these files. I pushed on CI's full suite, not a fresh local re-run
   (the local full run took 39 min under load). My question became **Q-205** because A took Q-204 meanwhile.
+
+### T-259 part C — DONE (Coder C)
+- **Rule 1 (A / D in the air at walking speed):** new pure `InputLogic.sideShare(moveDir, cameraRight)` (the sideways share of the move
+  input) and `InputLogic.airSteerSpeed(groundSpeed, walkSpeed, sideShare, airborne)`. CharacterController sets
+  `h.WalkSpeed = airSteerSpeed(...)` every frame, after the floor branch (walk / sprint / stance / recharge) and the charge slowdown, with
+  airborne = `not onFloor` (our own take-off frames count as air). In the air the sideways part of the Humanoid's target is never above
+  `Movement.WalkSpeed`: D alone → 16 after a sprint (was 24.4, the human's bug). On landing, the floor branch sets the ground speed again on
+  that frame. With no camera, it falls back to walk speed.
+  - **W / S are not capped (Q-209):** a flat WalkSpeed 16 in the air would also pull every forward sprint jump (spike approaches, B's carry
+    plans) from 24.4 to 16 in ~0.06 s, and rule 1's bracket says to ask first. So W alone keeps its speed, and W + D keeps its direction
+    with the sideways part at 16. If the human wants W capped too, it's a one-line change.
+- **Rule 2 (the tilt only while holding block):** new pure `TouchMath.airLeanKeys(a, d, blockHeld)`. ActionController's `stepBuffers`
+  gives the lean the A / D keys only while `st.blockHeld`. A spike / set / plain jump never rolls. A block release mid-air keeps the roll,
+  and the fall cap (0.95^(60 t)) squares it; landing is upright. `airLeanTrack` itself (600°/s, 30°, decay) is unchanged, and so are the
+  network / remote paths (a lean still outlives a release). Comments in Config / TuneList / InputController / ActionController / TouchMath
+  are updated ("every airborne player" → only while block is held).
+- **Rows** (`tests/AirSteer259.spec.luau`, 11, each at 30 / 60 / 144 where it's timed; air control simulated at `Bot.AirAccel` 144
+  studs/s² toward MoveDirection × WalkSpeed): the sideShare table (float32 tolerance); the airSteerSpeed table (floor unchanged, D → 16,
+  W → 24.4, diagonal sideways = 16, never above the ground speed); a sprint jump with D → settles at 16 ± 0.1 by (24.4 − 16) / 144 s + 1
+  frame and never back above; W keeps 24.4, W + D keeps its direction; a block jump with D → 30° on the 0.05 s frame (not before) and
+  sideways 16; spike / plain jumps with D (rising and falling) → 0 roll, and the roll starts exactly on the block press frame at −3 … +3
+  frames; a block release keeps 30° and then follows 30 × 0.95^(60 t) to the frame, upright on landing; source rows (the call
+  after the charge slowdown, `not onFloor`, `airLeanKeys` in stepBuffers). BlockLeanClient's wiring row now also pins the gated keys.
+- **Mutants:** 4 / 4 killed (`.cache/t259-mut.py`, each restored): airSteerSpeed returning the ground speed (the air target left at
+  sprint), airLeanKeys ignoring block (the lean on non-block jumps), ActionController passing the raw A / D keys, airborne = `not grounded`
+  (take-off frames at sprint speed).
+- **Not touched:** bots (part B: BotDriver / BotBrain air steering, the bots' lean scope, Bot.BlockGlide); the server (it already judges any
+  lean ≤ 1.2; less lean is a subset).
+- **Owed (lane A / the human, real client):** a sprint jump with D held glides at walk speed; a block jump tilts, a spike / plain jump
+  doesn't; a forward sprint jump still carries (Q-209).
+- **Hash:** `lune run tools/default_hash` on this tree = **825e222e**, the same as main (client input only; the sim reads neither helper).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (188 s; cache + affected full). The first run caught my own source pin,
+  which stylua's one-line call broke; it's fixed, and the 4 mutants were re-run after the fix (all still killed). CI runs the full
+  suite on push. Studio: skipped (lane C); the real-client check is owed to lane A / the human. **Q-209** asked (W not capped; proposed: keep).
