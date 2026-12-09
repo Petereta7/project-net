@@ -136,6 +136,10 @@ local function toPayload(state: BallState): Types.BallTrajectoryPayload
 		serverResolved = state.serverResolved,
 		spike = state.spike,
 		freezeDrop = state.freezeDrop,
+		-- R-243: a path that replaced another at a net / tape / antenna event (a touch from before it may still undo
+		-- it): the toucher's client keeps its prediction over it. A touch, launch, serve, freeze drop and RevertTo's
+		-- re-issued path (chain cut) send nil.
+		undoable = if state.prior ~= nil and state.eventTime ~= nil then true else nil,
 	}
 end
 
@@ -185,6 +189,10 @@ local function land(state: BallState, pos: Vector3, isIn: boolean, time: number)
 	BallService.Landed:Fire(pos, isIn, side, reason)
 end
 
+-- T-268 T2 / R-243: the path a net bounce / tape / antenna drop replaced and the event time, linked on the new state
+-- before it is broadcast (so its payload says `undoable`).
+type Chain = { prior: BallState, eventTime: number }
+
 -- Forward declared: fault() replaces the trajectory with the drop.
 local setState: (
 	traj: Trajectory,
@@ -197,7 +205,8 @@ local setState: (
 	serverResolved: boolean?,
 	spike: Types.ResolvedSpikePayload?,
 	freezeDrop: boolean?,
-	grade: TouchMath.TimingGrade?
+	grade: TouchMath.TimingGrade?,
+	chain: Chain?
 ) -> ()
 
 local function fault(state: BallState, pos: Vector3, reason: LandedReason, time: number)
@@ -215,13 +224,24 @@ local function fault(state: BallState, pos: Vector3, reason: LandedReason, time:
 		)
 	)
 	local drop = BallSim.dropAt(state.traj, time)
-	setState(drop, state.kind, state.toucher, state.touchTime, drop.t0, nil, state.serve)
+	-- T-268 T2: the rally ends like a landing, LandingGrace after the crossing (step / settle), unless a touch from
+	-- before the crossing undoes it meanwhile (chained before the broadcast, R-243).
+	setState(
+		drop,
+		state.kind,
+		state.toucher,
+		state.touchTime,
+		drop.t0,
+		nil,
+		state.serve,
+		nil,
+		nil,
+		nil,
+		nil,
+		{ prior = state, eventTime = time }
+	)
 	local dropped = current :: BallState
 	dropped.landed = true -- the drop is visual only
-	-- T-268 T2: the rally ends like a landing, LandingGrace after the crossing (step / settle), unless a touch from
-	-- before the crossing undoes it meanwhile.
-	dropped.prior = state
-	dropped.eventTime = time
 	dropped.pendingLanded = { pos = pos, side = side, reason = reason }
 end
 
@@ -273,7 +293,8 @@ function setState(
 	serverResolved: boolean?,
 	spike: Types.ResolvedSpikePayload?,
 	freezeDrop: boolean?,
-	grade: TouchMath.TimingGrade?
+	grade: TouchMath.TimingGrade?,
+	chain: Chain?
 )
 	replacing()
 	current = {
@@ -289,6 +310,8 @@ function setState(
 		serverResolved = serverResolved,
 		spike = spike,
 		freezeDrop = freezeDrop,
+		prior = if chain then chain.prior else nil,
+		eventTime = if chain then chain.eventTime else nil,
 	}
 	broadcast(grade)
 end
@@ -545,16 +568,6 @@ function BallService:DebugLaunch(p0: Vector3, v0: Vector3, curves: { Types.Curve
 	BallService:SetTrajectory(traj, launchKind)
 end
 
--- T-268 T2: link the state that just replaced `old` at an event (net bounce / tape) to it, for a late touch from
--- before the event (viewed()).
-local function chainEvent(old: BallState, eventTime: number)
-	local live = current
-	if live and live ~= old then
-		live.prior = old
-		live.eventTime = eventTime
-	end
-end
-
 local function step()
 	local state = current
 	if state and state.pendingLanded and BallSim.landingFinal(state.eventTime :: number, GameClock.now()) then
@@ -585,9 +598,13 @@ local function step()
 			state.touchTime,
 			netTime,
 			nil,
-			state.serve
+			state.serve,
+			nil,
+			nil,
+			nil,
+			nil,
+			{ prior = state, eventTime = netTime } -- T-268 T2, linked before the broadcast (R-243)
 		)
-		chainEvent(state, netTime)
 		return
 	end
 
@@ -611,9 +628,13 @@ local function step()
 			state.touchTime,
 			tapeTime,
 			nil,
-			state.serve
+			state.serve,
+			nil,
+			nil,
+			nil,
+			nil,
+			{ prior = state, eventTime = tapeTime } -- T-268 T2, linked before the broadcast (R-243)
 		)
-		chainEvent(state, tapeTime)
 		local live = current
 		if live then
 			BallService.Taped:Fire(old, live.traj)

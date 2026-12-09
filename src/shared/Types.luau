@@ -62,6 +62,10 @@ export type BallTrajectoryPayload = {
 	-- (FeedbackMath.publicPerfect): teammates and spectators draw the tiny public marker after the contact. nil
 	-- otherwise. Untrusted on the client: anything but `true` is false.
 	perfect: boolean?,
+	-- R-243: true on a net bounce / tape / antenna drop that replaced another path (T-268 T2: a touch from before the
+	-- event may still undo it); nil otherwise. The toucher's client keeps its pending prediction over it
+	-- (Reconcile.keepPrediction). Server -> client: anything but `true` is false.
+	undoable: boolean?,
 }
 
 -- R-062: the spike / feint a server-resolved block stopped (fields as in BallTrajectoryPayload).

@@ -3517,3 +3517,45 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (290 s; affected 43 of 348 specs; 523 passed + 3611 cached + 1
   unaffected + 3 pending = 4138). Studio: skipped (lane C).
 - **Pick:** lane C order: A-275 FIRST → R-243 (major, next) → T-270 s2.
+
+### R-243 — FIXED (Coder C)
+- **What:** the toucher's client no longer drops its pending prediction when a net / tape / antenna event that its own touch may undo
+  (T-268 T2) arrives first. No more "another touch won" correction followed by a "Remote <kind>: catch-up" on its own screen.
+  - **Server (`BallService`):** `toPayload` sends `undoable = true` when `state.prior ~= nil and state.eventTime ~= nil`, and nil
+    otherwise. **A change from the review's fix text, which wasn't enough on its own:** `prior` / `eventTime` used to be linked *after*
+    `setState` had already broadcast (`chainEvent(state, netTime)` after the net bounce's `setState`, and `dropped.prior = state` after the
+    antenna drop's). So the live broadcast would always have sent nil. `setState` now takes a trailing `chain: { prior, eventTime }?` and
+    links it before `broadcast(grade)`. The net bounce, the tape and the antenna drop pass it, and `chainEvent` is gone. Server
+    behaviour is the same (same fields, set a few lines earlier). `RevertTo` still sends nil (`BallChain.revert` cuts the chain). So do
+    touches, launches, serves and freeze drops (no chain).
+  - **Types:** `BallTrajectoryPayload.undoable: boolean?`.
+  - **Pure:** `Reconcile.keepPrediction(isOurAnswer, t0, startAt, undoable)` = `not isOurAnswer and (t0 < startAt - SAME_TIME_EPSILON or
+    undoable == true)`. `SAME_TIME_EPSILON` moved to `Reconcile`. `BallRenderer.onTrajectory`'s pending branch calls it and prints
+    `[NET] Holding prediction over an undoable <kind> event at t0 %.3f (T-268 T2)` once per held payload (only when it is held *because*
+    it is undoable).
+  - **Exits (class D), all through code that already existed:** `authoritative = track` is set before the hold (pinned), so our answer
+    → today's blend; `TouchRejected` / `PredictionTimeout` → `cancelPrediction` → blend to the newest event path. A second undoable
+    payload → held too. Another player's touch / a launch → today's paths.
+- **Rows (`tests/Reconcile.spec.luau`):**
+  - table: {our answer, undoable event, launch / serve, another touch, `undoable = false`} × t0 at startAt −2 / −1 / 0 / +1 / +3 frames at
+    30 / 60 / 144 fps.
+  - pins: N1 (undoable at +1 frame → keep); answer / another touch at +1 → take; a junk `"true"` string → take; the epsilon.
+  - wiring: the pending branch calls `keepPrediction` after `authoritative = track`, and no inline test is left; `toPayload` writes
+    `undoable`; `setState` links `prior` before `broadcast(grade)`; net / tape / antenna pass the chain; no `chainEvent(` is left.
+  - updated pins: `TouchMath.spec` T-268 T2 wiring (chained through `setState`) and `LateReceivePredict.spec` R-171 row 2 (the drawn-start
+    test is now the `keepPrediction` call).
+  - **Mutants**, each seen failing then reverted (`.cache/r243_*.bak`):
+    - (a) drop `or undoable == true` → 2 rows fail;
+    - (a2) `undoable ~= nil` → 2 fail (`false` / junk);
+    - (b) `toPayload` without the field → the wiring pin fails;
+    - (c) `setState` without the `prior` link → the wiring pin fails;
+    - (d) `BallRenderer` passes nil for `undoable` → the wiring pin fails.
+- **Hash:** `lune run tools/default_hash` → **80b02373** (inputs c3a54efd695f; Types.luau + B's TechniqueMath since the 67b4f5a2 record),
+  unchanged; not re-recorded.
+- **Owed (lane A, Studio, class G):** A's repro at lag 0.2 (ball (−8, 4, 0) v (15, 16, 0), receive at drawn x > −1.5) → `Reconcile
+  Receive: correction` ≤ 3 studs, a `Holding prediction over an undoable` line, and no "another touch won" / "Remote Receive: catch-up".
+  Also one rejected row: an out-of-range press just before a net bounce → the drawn ball joins the bounce within 1 frame of `Prediction
+  cancelled (rejected …)`. Lag 0 control unchanged.
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (232 s; cache + affected full: 285 passed + 3856 cached + 3 pending =
+  4144). The first run failed on `LateReceivePredict` R-171 row 2's old inline-text pin, which is now updated. Studio: skipped (lane C).
+- **Pick:** lane C order: R-243 → T-270 port (slice 2).

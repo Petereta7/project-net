@@ -123,7 +123,6 @@ local MARKER_LIFT = 0.03 -- above the floor/lines so it doesn't z-fight
 local SHADOW_COLOR = Color3.fromRGB(0, 0, 0)
 local SHADOW_THICKNESS = 0.03
 local SHADOW_LIFT = 0.03
-local SAME_TIME_EPSILON = 1e-6 -- s, server t0 vs our clientTime
 -- R-008: the earliest entry time sent for a path is this far after its t0 (the server calls t <= t0 stale).
 local AFTER_START_EPSILON = 1e-3 -- s
 local NET_X = 0 -- the net plane (Court.sideOf)
@@ -627,8 +626,20 @@ local function onTrajectory(payload: Types.BallTrajectoryPayload?)
 	-- with clock skew it can be slightly before our clientTime). R-062: or our spike that the server blocked.
 	local isOurAnswer = payload.requestTime == p.clientTime
 		or (spike ~= nil and spike.requestTime == p.clientTime)
-	if not isOurAnswer and payload.t0 < p.startAt - SAME_TIME_EPSILON then
-		return -- older than our touch (e.g. a net bounce broadcast in transit): keep drawing the prediction
+	if Reconcile.keepPrediction(isOurAnswer, payload.t0, p.startAt, payload.undoable) then
+		-- older than our touch (e.g. a net bounce broadcast in transit), or (R-243) a net / tape / antenna event our
+		-- touch may still undo on the server (T-268 T2): keep drawing the prediction. `authoritative` is already this
+		-- payload, so a reject / timeout (cancelPrediction) blends to it.
+		if payload.undoable == true and payload.t0 >= p.startAt - Reconcile.SAME_TIME_EPSILON then
+			print(
+				string.format(
+					"[NET] Holding prediction over an undoable %s event at t0 %.3f (T-268 T2)",
+					payload.kind,
+					payload.t0
+				)
+			)
+		end
+		return
 	end
 	-- The server's answer (or another touch that won): blend from the prediction to it.
 	pending = nil

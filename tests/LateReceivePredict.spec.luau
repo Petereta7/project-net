@@ -427,8 +427,13 @@ return function(test)
 				"answer matched on the request time"
 			)
 			expect.truthy(
-				string.find(renderer, "payload.t0 < p.startAt - SAME_TIME_EPSILON", 1, true) ~= nil,
-				"older-than-our-touch test on the drawn start"
+				string.find(
+					renderer,
+					"Reconcile.keepPrediction(isOurAnswer, payload.t0, p.startAt, payload.undoable)",
+					1,
+					true
+				) ~= nil,
+				"older-than-our-touch test on the drawn start (R-243: Reconcile.keepPrediction)"
 			)
 			expect.truthy(
 				string.find(renderer, "if p and p.clientTime == payload.clientTime then", 1, true) ~= nil,

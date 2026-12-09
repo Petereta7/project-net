@@ -146,4 +146,131 @@ return function(test)
 			)
 		end
 	)
+	-- R-243: a payload that isn't our answer while our touch's prediction is pending. Cases x t0 at startAt -2 / -1 /
+	-- 0 / +1 / +3 frames at 30 / 60 / 144 fps (class F). keep = the prediction stays drawn; take = "another touch won".
+	local KEEP_CASES: { { name: string, ours: boolean, undoable: boolean?, keep: { boolean } } } = {
+		-- frames:                                          -2     -1     0      +1     +3
+		{ name = "our answer", ours = true, undoable = nil, keep = { false, false, false, false, false } },
+		{ name = "undoable event", ours = false, undoable = true, keep = { true, true, true, true, true } },
+		{ name = "launch / serve", ours = false, undoable = nil, keep = { true, true, false, false, false } },
+		{ name = "another touch", ours = false, undoable = nil, keep = { true, true, false, false, false } },
+		{
+			name = "undoable = false",
+			ours = false,
+			undoable = false,
+			keep = { true, true, false, false, false },
+		},
+	}
+	local KEEP_FRAMES = { -2, -1, 0, 1, 3 }
+
+	test(
+		"R-243 keepPrediction: answer / undoable event / launch / another touch x -2..+3 frames at 30 / 60 / 144",
+		function()
+			local startAt = 1234.5
+			for _, fps in { 30, 60, 144 } do
+				for _, c in KEEP_CASES do
+					for i, frames in KEEP_FRAMES do
+						local t0 = startAt + frames / fps
+						expect.equal(
+							Reconcile.keepPrediction(c.ours, t0, startAt, c.undoable),
+							c.keep[i],
+							`{c.name} at {frames} frames, {fps} fps`
+						)
+					end
+				end
+			end
+		end
+	)
+
+	test(
+		"R-243 pins: undoable event at +1 frame kept (N1); answer, another touch, launch at +1 frame taken",
+		function()
+			local startAt, frame = 50, 1 / 60
+			expect.truthy(
+				Reconcile.keepPrediction(false, startAt + frame, startAt, true),
+				"N1: undoable bounce after our press"
+			)
+			expect.truthy(
+				not Reconcile.keepPrediction(true, startAt + frame, startAt, true),
+				"our answer is taken"
+			)
+			expect.truthy(
+				not Reconcile.keepPrediction(false, startAt + frame, startAt, nil),
+				"another touch won stays"
+			)
+			-- untrusted field: a non-boolean never holds the prediction
+			local junk: any = "true"
+			expect.truthy(
+				not Reconcile.keepPrediction(false, startAt + frame, startAt, junk),
+				"junk undoable"
+			)
+			-- the same-instant epsilon: t0 a hair before startAt is the same instant (taken)
+			expect.truthy(
+				not Reconcile.keepPrediction(false, startAt - Reconcile.SAME_TIME_EPSILON / 2, startAt, nil),
+				"within epsilon"
+			)
+		end
+	)
+
+	test(
+		"R-243 wiring: onTrajectory's pending branch asks keepPrediction; the server links the chain before the broadcast and sends undoable",
+		function()
+			local fs = require("@lune/fs")
+			local renderer = fs.readFile("src/client/Controllers/BallRenderer.luau")
+			local ball = fs.readFile("src/server/Services/BallService.luau")
+			local fnAt = string.find(renderer, "local function onTrajectory", 1, true) :: number
+			local fnEnd = string.find(renderer, "\nend\n", fnAt, true) :: number
+			local body = string.sub(renderer, fnAt, fnEnd)
+			local call = string.find(
+				body,
+				"if Reconcile.keepPrediction(isOurAnswer, payload.t0, p.startAt, payload.undoable) then",
+				1,
+				true
+			)
+			expect.truthy(call ~= nil, "pending branch calls keepPrediction")
+			local auth = string.find(body, "authoritative = track", 1, true)
+			expect.truthy(
+				auth ~= nil and auth < (call :: number),
+				"authoritative is set before the hold (exits blend to it)"
+			)
+			expect.truthy(
+				string.find(renderer, "payload.t0 < p.startAt", 1, true) == nil,
+				"no inline test left"
+			)
+
+			local tp = string.find(ball, "local function toPayload", 1, true) :: number
+			local tpBody = string.sub(ball, tp, string.find(ball, "\nend\n", tp, true) :: number)
+			expect.truthy(
+				string.find(
+					tpBody,
+					"undoable = if state.prior ~= nil and state.eventTime ~= nil then true else nil",
+					1,
+					true
+				) ~= nil,
+				"toPayload writes undoable"
+			)
+			local ss = string.find(ball, "\nfunction setState(", 1, true) :: number
+			local ssBody = string.sub(ball, ss, string.find(ball, "\nend\n", ss, true) :: number)
+			local link = string.find(ssBody, "prior = if chain then chain.prior else nil", 1, true)
+			local cast = string.find(ssBody, "broadcast(grade)", 1, true)
+			expect.truthy(
+				link ~= nil and cast ~= nil and link < cast,
+				"setState links prior before it broadcasts"
+			)
+			for _, ev in { "netTime", "tapeTime" } do
+				expect.truthy(
+					string.find(ball, `\{ prior = state, eventTime = {ev} \}`, 1, true) ~= nil,
+					`{ev} event chained through setState`
+				)
+			end
+			expect.truthy(
+				string.find(ball, "{ prior = state, eventTime = time }", 1, true) ~= nil,
+				"antenna drop chained through setState"
+			)
+			expect.truthy(
+				string.find(ball, "chainEvent(", 1, true) == nil,
+				"no after-the-broadcast chaining left"
+			)
+		end
+	)
 end

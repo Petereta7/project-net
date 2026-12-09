@@ -8,6 +8,23 @@
 
 local Reconcile = {}
 
+-- s: a server t0 vs our clientTime that count as the same instant (BallRenderer's pending branch)
+Reconcile.SAME_TIME_EPSILON = 1e-6
+
+-- R-243: while our touch's prediction is pending (pressed at `startAt`), whether a trajectory payload that is not
+-- our answer leaves the prediction drawn (true) or is taken as "another touch won" (false). Kept: a path older than
+-- our touch (a broadcast in transit), and an `undoable` net / tape / antenna event (T-268 T2: our touch from before
+-- it may undo it on the server; a reject or the timeout blends to it, as the newest authoritative path). Our answer
+-- is always taken. `undoable` is untrusted: anything but `true` is false.
+function Reconcile.keepPrediction(
+	isOurAnswer: boolean,
+	t0: number,
+	startAt: number,
+	undoable: boolean?
+): boolean
+	return not isOurAnswer and (t0 < startAt - Reconcile.SAME_TIME_EPSILON or undoable == true)
+end
+
 -- Classic smoothstep 3x^2 - 2x^3 on x clamped to 0..1.
 -- R-035: where a cancelled prediction (rejected / timed out) goes. With a server path (`authoritative`) the drawn
 -- ball blends back to it; without one (a predicted serve toss: the server cleared the ball while it was held) the

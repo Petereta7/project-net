@@ -1100,10 +1100,13 @@ return function(test)
 				expect.truthy(string.find(body, "viewed()", 1, true) ~= nil, `{reader} reads viewed()`)
 			end
 			expect.truthy(
-				string.find(ball, "chainEvent(state, netTime)", 1, true) ~= nil,
+				string.find(ball, "{ prior = state, eventTime = netTime }", 1, true) ~= nil,
 				"net bounce chained"
 			)
-			expect.truthy(string.find(ball, "chainEvent(state, tapeTime)", 1, true) ~= nil, "tape chained")
+			expect.truthy(
+				string.find(ball, "{ prior = state, eventTime = tapeTime }", 1, true) ~= nil,
+				"tape chained"
+			)
 			expect.truthy(
 				string.find(ball, "dropped.pendingLanded = {", 1, true) ~= nil
 					and string.find(ball, "BallService.Landed:Fire(pos, false, side, reason)", 1, true)
