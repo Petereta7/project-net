@@ -10445,3 +10445,28 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   known asset / DataStore lines, one `RootReport ... fell back after 6 bad reports` + a re-normalize around the walking runs (the
   character respawned at the spawn between rows: harness-made, not play); no errors. Nothing edited or saved in Studio.
 - **Next (A):** A-260 (row 73 on interpolated travel + the arrival bar), then T-261 part A (SFX pass 2 batch 1 uploads).
+
+### T-256 part A item 2 — film loop pass 1 by hand: BLOCKED in Studio (Play stopped from Studio mid-setup; by-hand own touches can't be cued from MCP); found Q-211 (the stuff row never draws) (Coder A)
+- **Pick:** A's order: the VFX film loop is the top item after A-264 item 1 (pushed this run: it had been committed but not pushed; rebased
+  on b648e84 (coord only), pushed as 5bcb7c2). Claim 0a0c0f0-ish (the claim line in CLAIMS-A). Skill loaded first (vfx-designer, NET mode).
+- **What I tried (Play Solo on test spike, code = 5bcb7c2, Studio synced: `stepApexBoost` present in Edit's JumpMath):**
+  1. Own-view cue for the skill's `stepcap.py` (recue mode, 60 fps): give + toss the practice ball, then `BallRenderer:PracticeTouch`
+     with a fixed contact / v_out per kind, camera pinned by a RenderStep at Last + 20, HUD guis and `HitboxVisuals` off.
+     **Doesn't work from MCP:** a `require` of BallRenderer / ContactFeedback in the Client context returns a fresh, un-Init'ed copy
+     (`BallRenderer:1231 attempt to index nil with 'Parent'`: its `ball` is nil), the same fact the A-249 (b) entry noted. So no client
+     cue can fire the live effect code; that is exactly what T-269 FxStage's BindableFunction is for (Bindables cross the VM).
+  2. **Fallbacks for the next session, no code needed:** (a) a Bots6 rally from spectate (`BotDebug mode Bots6, uid, true`) recorded
+     with MCP `video_capture`: every bot touch is a real remote view (spike, jump / float serve, set, receive, dig, dive, block), cut per
+     touch from the console contact lines; Studio renders ~15 fps here, so these are look clips, not 60 fps gate takes. (b) own touches
+     through the server bridges: `BallDebugLaunch(p0, v0, nil, kind)` into my box + `TouchDebugRequest(myUserId, payload)` runs the real
+     handler, so the echo plays the own effect whole (onTrajectory "an own touch with no prediction ... plays whole on its echo").
+  3. Before I could start (a), **Play was stopped from Studio**; the console shows `press dropped: BumpStance / PrimaryHit by locked`
+     just before (real input under my lock), so the human was likely at Studio. I didn't restart Play. HUMAN.md line added (also
+     `[Rojo-Warn] Disconnected` in that log).
+- **Found (code read, to film): Q-211.** `impactTier` reaches a Block's `stuff` row only with `grade == "stuff"`, and no caller passes
+  it (publish gets the timing grade or nil; the `stuffed()` result only feeds sound / camera). Every block draws `soft` for every
+  viewer, so the stuff's star / band / ink never show. Proposed fix for lane C in Q-211.
+- **Nothing filmed, no clips** (no `docs/art/vfx/film/` folder yet). **Code:** none. **Hash:** unchanged (825e222e). **Checks:** coord
+  only, no code in this commit.
+- **Next (A):** when Studio is free in Edit: (a) the Bots6 remote-view clips + `qa.py net --view others`, then (b) the own touches through
+  BallDebugLaunch + TouchDebugRequest (or FxStage once C lands it), clips + one-line verdicts in `docs/art/vfx/film/<date>/`.

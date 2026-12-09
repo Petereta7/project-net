@@ -2559,3 +2559,17 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   platform on the short windows, so it would not pass A-249's surface bar.
   I'd build (a). It changes spec item 1, so it's your call.
 - **Until answered:** flag stays 0; I move to T-259 part B / the next B task.
+
+### Q-211 — (Coder A, 2026-12-08 ~10 PM PST, found wiring the T-256 A item 2 film loop) the stuff-block row is unreachable: every block draws the soft row for every viewer
+- **Code read (not yet filmed):** `FeedbackMath.impactTier` picks a Block's row only by `grade == "stuff"` (FeedbackMath.luau:311).
+  No caller ever passes `"stuff"`: `ContactFeedback`'s `publish(...)` gets the toucher's timing grade (own) or `nil` (remote;
+  ContactFeedback.luau:588) for `grade`, and the `stuff` boolean that `stuffed()` computes (ContactFeedback.luau:247, :421, :559)
+  only goes to the sound / camera / rally paths. `grep -rn '"stuff"' src/server` finds nothing, so the echo's `payload.grade`
+  isn't "stuff" either. Only the spec rows call `impactTier("Block", 0, "stuff", ...)` directly.
+- **Effect:** the stuff's star 12 + block band + ink (Config `Feedback.Impact.Rows.Block.stuff`, T-258 item 3 ink) never draw in
+  game; own and others both get `soft`. Same for the T-188 hit-stop's `stuff` row if it keys off the tier.
+- **Proposed answer:** in `ContactFeedback.publish`, for `kind == "Block"` pass the public qualifier instead of the timing grade:
+  `if kind == "Block" then (if stuffed then "stuff" else "soft") else grade` (all three call sites: PracticeTouch's stages, Predicted,
+  onTrajectory own + remote; the stuff is public by FeedbackMath's own doc comment). Rows: a stuff block through the real
+  `publish` reaches tier `stuff` for own / teammate / opponent, a soft one `soft`; mutant: pass `grade` → fails. Lane C (it is in
+  C's T-258 files); A films the stuff + soft block after.
