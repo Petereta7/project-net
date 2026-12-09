@@ -274,6 +274,7 @@ Roll odds `TUNE`: Common/passive 94%, Rare 4%, Legendary 1.5%, Unique 0.5%. Roll
   - Spots a full-power spike can't reach legally (net / antenna / out) aren't drawn.
 - **Click a spot** (red or blue — blue just means it will probably be blocked / received): the ball leaves at **full spike power** to that spot and
   everything unfreezes at once. The real block / receive rules apply after the unfreeze.
+- **Queued input (human 7:3x PM PST Dec 8, T-266: "i should be able to \"queue\" my receive basically in still point because im holding right click"):** during the freeze nobody else's input acts, but it is **not thrown away**: every key a player is holding when the freeze ends counts as pressed at the unfreeze (holding right click = in bump stance the moment play resumes; holding the receive / set / block / jump keys starts that action then, its charge from 0 at the unfreeze). A receive / set / spike already armed (buffered) before the freeze keeps the rest of its window after it: the window's clock stops with the game. Nobody has to let go and press again.
 - **Timeout:** if the 2 s run out without a click, **the spike is lost** — the ball just drops from where it is (no hit).
 
 ### 3.13 Rules
