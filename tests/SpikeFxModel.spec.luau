@@ -85,6 +85,15 @@
 --   sparks, no rings / lingering / core quad; the stars carry their own core; the float pop own only); row 18 = the v2
 --   looks (FxMath.touchLook own / remote, through touchView; the geometry of the own-view star behind the ball; Random
 --   cells; the band OneShot; dive dust; trail; the v2 ids; view pins). Mutants 9 / 9 killed (.cache/t258s1-mut.py).
+-- T-258 part C slice 2 (Coder C, 2026-12-08): rows 11 / 15 / 16 / 17 / 18 re-pinned (the receive's ring through its look;
+--   the own spike perfect + 3 ink, the stuff + 2 public ink; the Ink touch layer; the receive / dig on ReceiveSwirl; the
+--   re-paint ids moved to row 19); row 19 = the 5 re-paint ids, the receive swirl (Grid4x4 OneShot, one fixed Rotation at
+--   every angle, 2.4 / 2.1 / 1.8 studs, 0.24 s, others 1.44 / 0.22 s, orange never white; the dive keeps the thump ring),
+--   the ink (own spike perfect only, never remote / predict; public stuff x the Remote Scale; Random splats, VOut +- 20),
+--   the sheet budget (quality <= SheetBudget.Quality: the stuff drops its ink, 3 -> 2 sheets), the soft block remote = own.
+--   Mutants 8 / 8 killed (.cache/t258s2-mut.py, restored): the receive Rotation removed; the remote spike's Ink 0 removed;
+--   the budget gate off; soft block remote 0.7; the receive back on ThumpRing; the ink on the input frame; sheetCount
+--   counting "None" layers; the palette cache keyed by name.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   T-188 part A (hand-run 2026-12-06): (a1) touchView sparks on `layers.burst` instead of the graded stage; (a2) the core
 --   without the sparkle check; (a3) FloorRing on every burst; (a4) the marker spark ignored; (a5) spread putting the
@@ -632,7 +641,8 @@ return function(test)
 			1,
 			OWN
 		) :: SpikeFxModel.TouchView
-		local ringL = FxMath.layer("Spike", "ShockRing") :: FxMath.Layer
+		-- T-258 part C slice 2: the receive's ring as the receive draws it (its look: the painted swirl's 2.4-stud peak)
+		local ringL = FxMath.touchLook("Receive", FxMath.layer("Spike", "ShockRing") :: FxMath.Layer, true)
 		local burstL = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
 		expect.near(
 			rl.mul,
@@ -1178,14 +1188,14 @@ return function(test)
 		end
 		-- the own screen (whole: the input frame + the graded echo), PER_ACTION.md's "Own view"
 		local OWN_TABLE = {
-			{ "Spike", "perfect", "ImpactBurstx1 Sparksx4" }, -- T-258 v2 (+ the own ink: next slice)
+			{ "Spike", "perfect", "ImpactBurstx1 Inkx3 Sparksx4" }, -- T-258 v2 + slice 2's own ink
 			{ "Spike", "good", "ImpactBurstx1 Sparksx4" }, -- T-258 v2 (was + Linger 3, 5 sparks)
 			{ "Spike", "late", "ImpactBurstx1" },
 			{ "JumpServe", "perfect", "ImpactBurstx1 Lingerx3 ShockRingx1 Sparksx4" }, -- T-258: star 12's own core
 			{ "JumpServe", "good", "ImpactBurstx1 Lingerx3 Sparksx3" },
 			{ "JumpServe", "late", "ImpactBurstx1" },
 			{ "Serve", "perfect", "ImpactBurstx1" }, -- the floater's pop
-			{ "Block", "stuff", "ImpactBurstx1 Lingerx3 ShockRingx1 Sparksx4" }, -- T-258: star 12's own core
+			{ "Block", "stuff", "ImpactBurstx1 Inkx2 Lingerx3 ShockRingx1 Sparksx4" }, -- T-258: star 12's core + ink
 			{ "Block", "soft", "ShockRingx1" },
 			{ "Set", "perfect", "Glintx2" }, -- T-251 slice 2 (the ribbon: slice 3)
 			{ "Set", "good", "" },
@@ -1212,7 +1222,7 @@ return function(test)
 			{ "JumpServe", ST.Serve.Top, "ImpactBurstx1 Sparksx2" },
 			{ "Serve", 100, "" }, -- T-258 item 6: the float pop is own view only
 			{ "Block", 0, "ShockRingx1", "soft" },
-			{ "Block", 0, "ImpactBurstx1 ShockRingx1 Sparksx3", "stuff" },
+			{ "Block", 0, "ImpactBurstx1 Inkx2 ShockRingx1 Sparksx3", "stuff" }, -- T-258 item 3: the ink is public
 			{ "Set", ST.Set.Top, "" },
 			{ "Set", 0, "" },
 			{ "Feint", 200, "" },
@@ -1362,11 +1372,11 @@ return function(test)
 			local _, hi = FxMath.lifetimeRange(l)
 			expect.truthy(hi <= 0.4 + 1e-9, `{l.Name}: <= 0.4 s`)
 			-- T-256 item 3: LightEmission > 0 only on the glints / sparks; the bodies alpha-blended
-			if l.Name == "Puff" or l.Name == "Dust" then
+			if l.Name == "Puff" or l.Name == "Dust" or l.Name == "Ink" then
 				expect.equal(l.LightEmission, 0, `{l.Name}: a body, LightEmission 0`)
 			end
 		end
-		expect.equal(table.concat(names, " "), "Glint Puff Dust Linger", "the four layers")
+		expect.equal(table.concat(names, " "), "Glint Puff Dust Linger Ink", "the four layers + T-258's ink")
 		local glint = FxMath.layer("Touch", "Glint") :: FxMath.Layer
 		local puff = FxMath.layer("Touch", "Puff") :: FxMath.Layer
 		local dust = FxMath.layer("Touch", "Dust") :: FxMath.Layer
@@ -1604,18 +1614,24 @@ return function(test)
 			end
 			local whole = FeedbackMath.wholeLayers()
 			local cases = {
-				{ "Spike", 200, "perfect", { ImpactBurst = "SpikeStar13" } },
+				{ "Spike", 200, "perfect", { ImpactBurst = "SpikeStar13", Ink = "InkFlecks" } }, -- T-258 slice 2: own ink
 				{ "Spike", 200, "good", { ImpactBurst = "SpikeStar13" } },
 				{ "Spike", 200, "late", { ImpactBurst = "SpikeStar13" } },
 				{ "JumpServe", 200, "perfect", { ImpactBurst = "SpikeStar12" } },
 				{ "JumpServe", 200, "good", { ImpactBurst = "SpikeStar12" } },
 				{ "Serve", 50, nil, { ImpactBurst = "ServePop" } },
-				{ "Block", 200, "stuff", { ImpactBurst = "SpikeStar12", ShockRing = "BlockBand" } },
+				{
+					"Block",
+					200,
+					"stuff",
+					{ ImpactBurst = "SpikeStar12", ShockRing = "BlockBand", Ink = "InkFlecks" },
+				},
 				{ "Block", 200, "soft", { ShockRing = "BlockBand" } },
 				{ "Set", 50, "perfect", { Glint = "SetGlints" } },
-				{ "Receive", 50, "perfect", { ShockRing = "ThumpRing" } },
-				{ "Receive", 50, "late", { ShockRing = "ThumpRing" } },
-				{ "Dig", 120, "good", { ShockRing = "ThumpRing" } },
+				-- T-258 item 4: the receive / dig draw the painted swirl; the dive keeps the thump ring
+				{ "Receive", 50, "perfect", { ShockRing = "ReceiveSwirl" } },
+				{ "Receive", 50, "late", { ShockRing = "ReceiveSwirl" } },
+				{ "Dig", 120, "good", { ShockRing = "ReceiveSwirl" } },
 				{ "Dive", 120, nil, { ShockRing = "ThumpRing", Dust = "DiveDust" } },
 				{ "Dive", 40, nil, { ShockRing = "ThumpRing", Dust = "DiveDust" } },
 			}
@@ -1911,17 +1927,14 @@ return function(test)
 			expect.equal(rows.Spike.perfect.Ring, nil, "spike perfect: no ring (v2)")
 			expect.equal(rows.Spike.perfect.Floor, nil, "spike perfect: no floor ring (v2)")
 
-			-- the v2 ids: every pass-5 key is an uploaded id (A d0424d2)
+			-- the v2 ids: every pass-5 key is an uploaded id (A d0424d2); T-258 slice 2: the band / glints / ink / trail
+			-- re-paints (A 9dc8ed7) replace their v2 ids (row 19 pins those)
 			local V2 = {
 				SpikeStar13 = "117998474222616",
 				SpikeStar12 = "94185412313594",
-				BlockBand = "88388868236358",
 				ThumpRing = "121410017822738",
 				DiveDust = "137247563748247",
 				ServePop = "98194073424408",
-				SetGlints = "117815909845860",
-				InkFlecks = "139235495218666",
-				BallTrail = "90372193801039",
 			}
 			for key, id in V2 do
 				expect.equal(FX.Textures[key], `rbxassetid://{id}`, `{key}: the v2 id`)
@@ -1941,6 +1954,279 @@ return function(test)
 				}
 			do
 				expect.truthy(string.find(src, pin, 1, true) ~= nil, `SpikeFx: {pin}`)
+			end
+		end
+	)
+	test(
+		"19. T-258 part C slice 2: the re-paint ids, the receive swirl (no spin), the ink (own perfect / public stuff), the sheet budget, the soft block x1.0",
+		function()
+			local rows = (Config.Feedback.Impact :: any).Rows
+			local function tierOf(
+				kind: string,
+				speed: number,
+				grade: string?,
+				isLocal: boolean,
+				dist: number?
+			)
+				return FeedbackMath.impactTier(
+						kind,
+						speed,
+						grade,
+						isLocal,
+						dist or 10,
+						nil
+					) :: FeedbackMath.ImpactTier
+			end
+			local whole = FeedbackMath.wholeLayers()
+			local function layerIn(v: SpikeFxModel.TouchView?, name: string): FxMath.Emit?
+				for _, e in (if v then v.plan else {}) :: { FxMath.Emit } do
+					if e.layer.Name == name then
+						return e
+					end
+				end
+				return nil
+			end
+
+			-- the 5 re-paints (A 9dc8ed7) in place of the same-stem v2 ids; ReceiveSwirl new
+			local IDS = {
+				ReceiveSwirl = "111344159668345",
+				InkFlecks = "115084560047562",
+				BallTrail = "133813451287636",
+				BlockBand = "91268942405481",
+				SetGlints = "96612830487160",
+			}
+			for key, id in IDS do
+				expect.equal(FX.Textures[key], `rbxassetid://{id}`, `{key}: the re-paint id`)
+			end
+			expect.equal(FX.Sheets.Trail, "BallTrail", "the trail draws the v3 strip")
+
+			-- item 4: the receive (and the dig) draw the painted 16-frame swirl, OneShot, flat across v_out
+			local ring = FxMath.layer("Spike", "ShockRing") :: FxMath.Layer
+			for _, c in { { "perfect", 2.4 }, { "good", 2.1 }, { "late", 1.8 } } do
+				local t = tierOf("Receive", 60, c[1], true)
+				local v = SpikeFxModel.touchView("echo", t, whole, nil, 1, nil, OWN) :: SpikeFxModel.TouchView
+				local e = layerIn(v, "ShockRing") :: FxMath.Emit
+				local l = e.layer
+				local label = `own receive {c[1]}`
+				expect.equal(v.shapes.ShockRing.sheet, "ReceiveSwirl", `{label}: the swirl sheet`)
+				local draw = SpikeFxModel.sheetDraw(l, v.shapes.ShockRing)
+				expect.equal(draw.flipbook, "Grid4x4", `{label}: Grid4x4`)
+				expect.equal(draw.mode, "OneShot", `{label}: OneShot (the arcs spiral inside the flipbook)`)
+				expect.equal(draw.random, false, `{label}: plays through`)
+				expect.equal(
+					l.Orientation,
+					"VelocityPerpendicular",
+					`{label}: flat across v_out (the platform plane)`
+				)
+				-- no spin: one fixed Rotation for every viewing angle (the recipe ring's random 0..360 replaced)
+				for _, angle in { -170, -30, 0, 45, 120 } do
+					local look = SpikeFxModel.emitLook(l, v.shapes.ShockRing, angle)
+					expect.equal(
+						look.rotation[1],
+						look.rotation[2],
+						`{label} @ {angle}: one Rotation, no range`
+					)
+					expect.equal(look.rotation[1], 90, `{label} @ {angle}: the heavy side's 90`)
+				end
+				expect.near(SpikeFxModel.peak(l) * v.mul, c[2], 1e-9, `{label}: peak {c[2]} studs`)
+				expect.near(l.Size[1][2] * v.mul, 1.6 * c[2] / 2.4, 1e-9, `{label}: from 1.6 x the grade`)
+				expect.near(FxMath.lifetime(l) * v.life, 0.24, 1e-9, `{label}: 0.24 s`)
+				expect.near(l.Offset, 0.2, 1e-9, `{label}: 0.2 back`)
+				expect.near(l.ZOffset, -0.5, 1e-9, `{label}: ZOffset -0.5`)
+				expect.equal(l.Aligned, false, `{label}: no aligned -8`)
+				expect.truthy((l.Speed :: any)[1] == 5 and (l.Speed :: any)[2] == 5, `{label}: drifts at 5`)
+				expect.equal(l.Drag, 8, `{label}: Drag 8`)
+				expect.equal(l.LightEmission, 0, `{label}: alpha-blended`)
+				-- receive orange, never white: the look's colours survive the palette swap unchanged
+				local cols = FeedbackMath.impactColors(l.Color :: any, "Receive", false)
+				for i, k in cols do
+					expect.truthy(
+						not (k[2] == 255 and k[3] == 255 and k[4] == 255),
+						`{label} key {i}: not white`
+					)
+					expect.truthy(k[2] > k[4] + 60, `{label} key {i}: orange (r >> b)`)
+				end
+			end
+			-- others: x0.6, 0.22 s, the same swirl, no spin
+			local rv = SpikeFxModel.touchView(
+				"remote",
+				tierOf("Receive", 95, nil, false),
+				whole,
+				nil,
+				1,
+				nil,
+				REMOTE
+			)
+			local re = (layerIn(rv, "ShockRing") :: FxMath.Emit).layer
+			local rview = rv :: SpikeFxModel.TouchView
+			expect.near(SpikeFxModel.peak(re) * rview.mul, 2.4 * 0.6, 1e-9, "remote receive: 1.44 studs")
+			expect.near(FxMath.lifetime(re) * rview.life, 0.22, 1e-9, "remote receive: 0.22 s")
+			expect.equal(rview.shapes.ShockRing.sheet, "ReceiveSwirl", "remote receive: the swirl")
+			expect.equal(
+				SpikeFxModel.emitLook(re, rview.shapes.ShockRing, 30).rotation[1],
+				90,
+				"remote: no spin"
+			)
+			-- the dive keeps the thump ring and the recipe's ring (no receive look leaks onto it)
+			local dv = SpikeFxModel.touchView("echo", tierOf("Dive", 120, nil, true), whole, nil, 1, nil, OWN)
+			local dring = (layerIn(dv, "ShockRing") :: FxMath.Emit).layer
+			expect.equal(dring, ring, "dive: the recipe's ring")
+			expect.equal(
+				(dv :: SpikeFxModel.TouchView).shapes.ShockRing.sheet,
+				"ThumpRing",
+				"dive: the thump ring"
+			)
+			-- the palette cache is per layer table, so the dive's ring and the receive's look never share a ColorSequence
+			local src = fs.readFile("src/client/Controllers/SpikeFx.luau")
+			expect.truthy(
+				string.find(src, "local byLayer = paletteCache[layer]", 1, true) ~= nil,
+				"SpikeFx: paletteSeq cached per layer table"
+			)
+
+			-- item 3: the ink, own spike perfect only (R5: never on a remote spike, never on good / late)
+			local ink = FxMath.layer("Touch", "Ink") :: FxMath.Layer
+			expect.equal(SpikeFxModel.sparkFan(ink), 3, "the rig fans 3 ink emitters (the largest Ink row)")
+			for _, g in { "perfect", "good", "late" } do
+				local v = SpikeFxModel.touchView("echo", tierOf("Spike", 200, g, true), whole, nil, 1, 1, OWN)
+				local e = layerIn(v, "Ink")
+				expect.equal(if e then e.count else 0, if g == "perfect" then 3 else 0, `own spike {g}: ink`)
+			end
+			for _, speed in { 0, 120, 160, 200 } do
+				local v = SpikeFxModel.touchView(
+					"remote",
+					tierOf("Spike", speed, nil, false),
+					whole,
+					nil,
+					1,
+					1,
+					REMOTE
+				)
+				expect.equal(layerIn(v, "Ink"), nil, `remote spike @ {speed}: no ink (R5)`)
+			end
+			local predict = FeedbackMath.confirmLayers("predict")
+			expect.equal(
+				layerIn(
+					SpikeFxModel.touchView(
+						"predict",
+						tierOf("Spike", 200, "perfect", true),
+						predict,
+						nil,
+						1,
+						1,
+						OWN
+					),
+					"Ink"
+				),
+				nil,
+				"the ink waits for the graded echo (it tells the grade)"
+			)
+			local sv =
+				SpikeFxModel.touchView("echo", tierOf("Spike", 200, "perfect", true), whole, nil, 1, 1, OWN)
+			local si = layerIn(sv, "Ink") :: FxMath.Emit
+			local sview = sv :: SpikeFxModel.TouchView
+			expect.equal(sview.shapes.Ink.sheet, "InkFlecks", "spike ink: the ink v3")
+			expect.equal(
+				SpikeFxModel.sheetDraw(si.layer, sview.shapes.Ink).random,
+				true,
+				"one static splat each"
+			)
+			expect.near(si.layer.Offset, 1.9, 1e-9, "spike ink: behind the star")
+			expect.near(si.layer.ZOffset, -3, 1e-9, "spike ink: ZOffset -3")
+			expect.near(SpikeFxModel.peak(si.layer) * sview.shapes.Ink.mul, 1.4, 1e-9, "spike ink: 1.4 studs")
+			local ilo, ihi = FxMath.lifetimeRange(si.layer)
+			expect.truthy(math.abs(ilo - 0.18) < 1e-9 and math.abs(ihi - 0.25) < 1e-9, "ink 0.18-0.25 s")
+			local irot = FxMath.burstRotation(si.layer, 30)
+			expect.near(irot[1], FX.RotationSense * 30 - 20, 1e-9, "ink turned to v_out - 20")
+			expect.near(irot[2], FX.RotationSense * 30 + 20, 1e-9, "... + 20")
+			local spikeInk = FeedbackMath.impactColors(si.layer.Color :: any, "Spike", false)
+			expect.truthy(
+				spikeInk[1][2] == 255 and spikeInk[1][3] == 95 and spikeInk[1][4] == 200,
+				"spike ink #FF5FC8"
+			)
+			-- the stuff's ink is public: own 2, others 2 at the Remote Scale, block blue
+			for _, isLocal in { true, false } do
+				local v = SpikeFxModel.touchView(
+					if isLocal then "echo" else "remote",
+					tierOf("Block", 150, "stuff", isLocal),
+					whole,
+					nil,
+					1,
+					nil,
+					if isLocal then OWN else REMOTE
+				) :: SpikeFxModel.TouchView
+				local e = layerIn(v, "Ink") :: FxMath.Emit
+				local label = `stuff {if isLocal then "own" else "remote"}`
+				expect.equal(e.count, 2, `{label}: 2 flecks`)
+				expect.near(e.layer.Offset, 0.6, 1e-9, `{label}: 0.6 back`)
+				expect.near(
+					SpikeFxModel.peak(e.layer) * v.shapes.Ink.mul,
+					1.3 * (if isLocal then 1 else rows.Block.stuff.Remote.Scale),
+					1e-9,
+					`{label}: 1.3 studs x the Remote Scale`
+				)
+				local c = FeedbackMath.impactColors(e.layer.Color :: any, "Block", false)
+				expect.truthy(c[1][2] == 30 and c[1][3] == 107 and c[1][4] == 255, `{label}: #1E6BFF`)
+			end
+
+			-- item 7: the sheet budget (pass5/README "Budget"): at a low quality the stuff drops its ink (3 sheets -> 2)
+			expect.equal(
+				SpikeFxModel.sheetBudget(FX.SheetBudget.Quality),
+				FX.SheetBudget.Max,
+				"at Quality: capped"
+			)
+			expect.equal(SpikeFxModel.sheetBudget(1), FX.SheetBudget.Max, "quality 1: capped")
+			expect.equal(SpikeFxModel.sheetBudget(FX.SheetBudget.Quality + 1), nil, "above Quality: no cap")
+			expect.equal(SpikeFxModel.sheetBudget(0 / 0), nil, "NaN: no cap")
+			local function at(q: number, kind: string, grade: string): SpikeFxModel.TouchView
+				local viewer: FxMath.Viewer = { own = true, impact = true, flash = true, quality = q }
+				return SpikeFxModel.touchView(
+					"echo",
+					tierOf(kind, 150, grade, true),
+					whole,
+					nil,
+					1,
+					1,
+					viewer
+				) :: SpikeFxModel.TouchView
+			end
+			local full = at(10, "Block", "stuff")
+			expect.equal(
+				SpikeFxModel.sheetCount(full.plan, full.shapes),
+				3,
+				"stuff: star 12 + band + ink = 3 sheets"
+			)
+			local q = FX.SheetBudget.Quality
+			local capped = at(q, "Block", "stuff")
+			expect.equal(layerIn(capped, "Ink"), nil, `quality {q}: the stuff drops its ink`)
+			expect.equal(SpikeFxModel.sheetCount(capped.plan, capped.shapes), 2, `quality {q}: 2 sheets`)
+			for _, name in { "ImpactBurst", "ShockRing", "Sparks", "Linger" } do
+				expect.truthy(layerIn(capped, name) ~= nil, `quality {q}: the stuff keeps {name}`)
+			end
+			local sp = at(q, "Spike", "perfect")
+			expect.equal(SpikeFxModel.sheetCount(sp.plan, sp.shapes), 2, "spike perfect: star + ink = 2")
+			expect.truthy(
+				layerIn(sp, "Ink") ~= nil,
+				`quality {q}: the spike perfect keeps its ink (2 sheets)`
+			)
+			expect.truthy(
+				layerIn(at(q + 1, "Block", "stuff"), "Ink") ~= nil,
+				`quality {q + 1}: the stuff keeps its ink`
+			)
+			local low = at(FX.LowQuality, "Spike", "perfect")
+			expect.equal(layerIn(low, "Ink"), nil, "LowQuality: the ink is not a LowQuality layer")
+			-- the particle budget: the stuff's own touch (star 1 + band 1 + 4 sparks + 3 lingering + 2 ink) <= 12
+			local n = 0
+			for _, e in full.plan do
+				n += e.count
+			end
+			expect.truthy(n <= 12, `stuff own: {n} particles <= 12`)
+
+			-- item 6 / A-261: the soft block's others see it at the toucher's size (R3: equal is <=)
+			expect.equal(rows.Block.soft.Remote.Scale, 1.0, "soft block Remote.Scale 1.0")
+			local softOwn = tierOf("Block", 0, "soft", true)
+			for _, d in { 5, 30, 80 } do
+				local softRem = tierOf("Block", 0, "soft", false, d)
+				expect.near(softRem.size, softOwn.size, 1e-9, `soft block @ {d} studs: remote size = own`)
 			end
 		end
 	)

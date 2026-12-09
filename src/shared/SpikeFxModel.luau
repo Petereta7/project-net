@@ -381,9 +381,37 @@ function SpikeFxModel.mainLayer(tier: FeedbackMath.ImpactTier, own: boolean?): F
 end
 
 -- T-251 slice 2: each touch-only layer's count on the ImpactTier
-local TOUCH_COUNT = { Glint = "glints", Puff = "puffs", Dust = "dust", Linger = "linger" }
+local TOUCH_COUNT = { Glint = "glints", Puff = "puffs", Dust = "dust", Linger = "linger", Ink = "ink" } -- T-258: Ink
 -- ... and its row field (SpikeFxModel.sparkFan)
-local ROW_FIELD = { Sparks = "Sparks", Glint = "Glints", Puff = "Puffs", Dust = "Dust", Linger = "Linger" }
+local ROW_FIELD =
+	{ Sparks = "Sparks", Glint = "Glints", Puff = "Puffs", Dust = "Dust", Linger = "Linger", Ink = "Ink" }
+
+-- T-258 part C item 7 (pass5/README.md "Budget"): the most flipbook sheets one touch may draw on this graphics quality
+-- (Config.Anim.Fx.SheetBudget: Max at quality <= Quality; nil = no cap above it). The stuff block runs 3 (star 12, the
+-- band, the ink); a capped client drops the ink first.
+function SpikeFxModel.sheetBudget(quality: number): number?
+	local b = Config.Anim.Fx.SheetBudget
+	if quality == quality and quality <= b.Quality then
+		return b.Max
+	end
+	return nil
+end
+
+-- T-258 part C item 7: how many distinct flipbook sheets a touch's plan draws (a layer's touch sheet, else its own;
+-- a "None" layout (the spark streaks, the core quad) is no flipbook and doesn't count).
+function SpikeFxModel.sheetCount(plan: { FxMath.Emit }, shapes: { [string]: Shape }): number
+	local seen: { [string]: boolean } = {}
+	local n = 0
+	for _, e in plan do
+		local draw = SpikeFxModel.sheetDraw(e.layer, shapes[e.layer.Name])
+		local key = draw.key or FxMath.textureKey(e.layer) or e.layer.Texture
+		if draw.flipbook ~= "None" and not seen[key] then
+			seen[key] = true
+			n += 1
+		end
+	end
+	return n
+end
 
 function SpikeFxModel.touchView(
 	stage: string,
@@ -427,7 +455,7 @@ function SpikeFxModel.touchView(
 		local name = e.layer.Name
 		local field = TOUCH_COUNT[name]
 		local count = if field then (tier :: any)[field] else 0
-		local gate = if name == "Puff" or name == "Dust" then burst else graded
+		local gate = if name == "Puff" or name == "Dust" then burst else graded -- T-258: Ink on the graded layer
 		if gate and type(count) == "number" and count > 0 then
 			table.insert(plan, { layer = e.layer, at = e.at, count = count })
 			shapes[name] = { mul = tier.scale * s, ownLife = true }
@@ -462,6 +490,17 @@ function SpikeFxModel.touchView(
 		end
 	end
 	plan = looked
+	-- T-258 part C item 7: over this quality's sheet budget -> drop the ink (the stuff's 3rd sheet)
+	local budget = SpikeFxModel.sheetBudget(v.quality)
+	if budget and SpikeFxModel.sheetCount(plan, shapes) > budget then
+		local kept: { FxMath.Emit } = {}
+		for _, e in plan do
+			if e.layer.Name ~= "Ink" then
+				table.insert(kept, e)
+			end
+		end
+		plan = kept
+	end
 	if #plan == 0 then
 		return nil
 	end

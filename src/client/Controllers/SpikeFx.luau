@@ -255,14 +255,21 @@ local function place(em: Emitter, shot: Shot, fan: number, shape: SpikeFxModel.S
 	end
 end
 
--- T-188 part A: a layer's Color keys in a palette, cached per (layer, palette, white).
-local paletteCache: { [string]: ColorSequence } = {}
+-- T-188 part A: a layer's Color keys in a palette, cached per (layer, palette, white). T-258 part C slice 2: keyed by
+-- the layer table itself (FxMath.touchLook caches one table per touch look), so a touch whose look replaces Color (the
+-- receive's orange swirl, the stuff's blue ink) never shares the plain layer's sequence under the same name.
+local paletteCache: { [Layer]: { [string]: ColorSequence } } = setmetatable({}, { __mode = "k" }) :: any
 local function paletteSeq(layer: Layer, palette: string, white: boolean): ColorSequence
-	local k = `{layer.Name}|{palette}|{white}`
-	local c = paletteCache[k]
+	local byLayer = paletteCache[layer]
+	if not byLayer then
+		byLayer = {}
+		paletteCache[layer] = byLayer
+	end
+	local k = `{palette}|{white}`
+	local c = byLayer[k]
 	if not c then
 		c = colorSeq(FeedbackMath.impactColors(layer.Color, palette, white))
-		paletteCache[k] = c
+		byLayer[k] = c
 	end
 	return c
 end

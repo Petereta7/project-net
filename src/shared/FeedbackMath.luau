@@ -233,6 +233,7 @@ export type ImpactTier = {
 	puffs: number, -- the receive's sideways puffs
 	dust: number, -- the dive's floor puffs
 	linger: number, -- the forward sparks that outlive the burst
+	ink: number, -- T-258 item 3: the ink flecks (own spike perfect, public stuff)
 	scale: number, -- this viewer's size factor on the row (1 own; the Remote Scale, after the MinPixels floor)
 }
 
@@ -380,6 +381,7 @@ function FeedbackMath.impactTier(
 		puffs = count("Puffs"),
 		dust = count("Dust"),
 		linger = count("Linger"),
+		ink = count("Ink"),
 		scale = if row.Size > 0 then size / row.Size else scale,
 	}
 end

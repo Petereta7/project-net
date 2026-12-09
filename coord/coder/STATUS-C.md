@@ -3204,3 +3204,49 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Owed (lane A, Studio):** practice ball, own view: a spike shows the pass-5 star + fanned sparks (no old recipe), a receive the thump ring,
   a set its glints; no puff under them. Then the human's own check.
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (754 s; cache + affected 68 of 343 specs). CI runs the full suite on push. Studio: skipped (lane C).
+
+### T-258 part C slice 2 — DONE: the 5 re-paint ids, the receive swirl, the ink + its sheet budget, the soft block at ×1.0 (Coder C)
+- **Re-paint ids** (A 9dc8ed7, STATUS-A "T-258 part A re-paints") in `Config.Anim.Fx.Textures`, replacing the same-stem v2 ids (kept in
+  the comment): BlockBand v3 91268942405481, SetGlints v3 96612830487160, InkFlecks v3 115084560047562, BallTrail v3 133813451287636, and
+  the new ReceiveSwirl 111344159668345 (`Sheets.Layout`: Grid4x4 OneShot). The trail keeps `TrailMode` Stretch (still TUNE in Studio).
+- **Item 4 (receive, motion_v2 receive / receive_remote):** the receive and the dig (`Receive` rows) draw the painted swirl on their ring;
+  the dive keeps the thump ring. New `Sheets.Look.Receive.ShockRing`: flat across v_out (VelocityPerpendicular, the platform plane), 0.2 back,
+  ZOffset −0.5 (no aligned −8), drifts out at 5 studs/s with Drag 8, **one fixed Rotation 90** (was the recipe ring's random 0..360; no
+  RotSpeed anywhere), 1.6 → 2.2 → 2.4 studs, receive orange #FFB36B → #FF9A3C → #D2452A (not spike palette colours, so the swap keeps
+  them; never white), alpha only at the end. Rows: perfect 2.4 / good 2.1 / late 1.8 studs (the old 3.2 : 2.8 : 2.4 ladder scaled to
+  motion_v2's 2.4), Life 0.24 s; others ×0.6 = 1.44 studs, 0.22 s. The puffs stay on perfect / good (item 4 doesn't drop them, though
+  motion_v2's receive preview draws the ring only: **Architect, say if they go**).
+  - **Rotation 90 = motion_v2's "heavy side toward the ball" in its renderer's in-plane frame.** Roblox's in-plane zero for
+    VelocityPerpendicular isn't documented, so it's a Config number and **lane A's strip checks the heavy side faces the pass** (flip /
+    adjust `Look.Receive.ShockRing.Rotation` if not).
+- **Item 3 (ink):** new touch layer `Ink` (Config `Layers.Touch`): InkFlecks v3 as one static random splat per particle, behind the burst,
+  turned to v_out ± 20 (RotationFrame VOut), 0.18–0.25 s, Speed 5–10, fanned 20–50° off v_out, Drag 8, LightEmission 0. **Spike perfect:**
+  3 flecks, 1.4 studs, 1.9 back, ZOffset −3, #FF5FC8, **own view only** (`Remote.Ink 0`; on the graded echo, never on predict: it tells the
+  grade). **Stuff:** 2 flecks, public, `Sheets.Look.Block.Ink` (0.6 back, ZOffset −1.5, Speed 4–8, 10–40°, 1.3 → 0.8 studs, #1E6BFF);
+  others at the Remote Scale (×0.6). `FeedbackMath.ImpactTier.ink`.
+- **Item 7 (budget):** pure `SpikeFxModel.sheetBudget(quality)` (Config `Fx.SheetBudget` { Max 2, Quality 5 }, TUNE) and
+  `sheetCount(plan, shapes)` (distinct flipbook sheets; "None" layers don't count). Over the budget, `touchView` drops the ink: the stuff
+  goes 3 → 2 sheets at quality ≤ 5; the spike perfect (star + ink = 2) keeps its ink. At quality ≤ 3 the ink (not a LowQuality layer) is
+  already off. Particles: the stuff's own touch is 11 (≤ 12), the spike perfect's 8.
+- **A-261 soft block:** `Rows.Block.soft.Remote.Scale` 0.7 → **1.0** (others see the band at the toucher's size).
+- **Fix found on the way:** `SpikeFx.paletteSeq` cached the recoloured ColorSequence by `layer.Name`, so a touch whose look replaces Color
+  (the receive's orange swirl, the stuff's blue ink) would share one sequence with the plain layer of the same name (the dive's ring).
+  Now cached per layer table (FxMath.touchLook caches one table per look; weak keys).
+- **Not in this slice:** item 5 (the jump take-off swirl: needs a take-off hook for the own and remote jumps; next slice) and T-265 / T-267.
+- **Rows (tests/SpikeFxModel.spec):** row 19 (the 5 ids; the receive swirl per grade: sheet, Grid4x4 OneShot, one Rotation at 5 screen
+  angles, peak / start studs, 0.24 s, offset / ZOffset / drift / drag / LE, orange never white; others 1.44 / 0.22 s, no spin; the dive keeps
+  the recipe ring + thump ring; the palette-cache pin; the ink own perfect only / never remote at 4 speeds / not on predict, its sheet, Random,
+  studs, lifetimes, rotation, colours; the stuff's public ink own + remote; the budget table at Quality / 1 / Quality + 1 / NaN, the stuff
+  3 → 2 sheets keeping its other layers, the spike perfect keeps its ink, LowQuality drops it; ≤ 12 particles; soft block remote = own at
+  5 / 30 / 80 studs). Re-pinned: rows 11 / 15 / 16 / 17 / 18 (receive through its look; the ink in the own / remote tables; the Ink layer;
+  the receive / dig on ReceiveSwirl; the re-paint ids moved to row 19).
+- **Mutants:** 8 / 8 killed (`.cache/t258s2-mut.py`, each restored): the receive Rotation removed; the remote spike's `Ink 0` removed; the
+  budget gate off; soft block remote 0.7; the receive back on ThumpRing; the ink on the input frame; `sheetCount` counting "None" layers;
+  the palette cache keyed by name.
+- **Owed (lane A, Studio, with T-258's strip):** the receive swirl (no spin; the heavy side toward the pass, else adjust the Rotation),
+  the spike-perfect ink behind the star (own only), the stuff's ink (both sides), quality 5 vs 6 on a stuff (ink off / on), the soft block
+  from the other side at full size; the v3 band / glints / trail.
+- **Hash:** `lune run tools/default_hash` on this tree = **825e222e**, unchanged (client presentation only; the sim reads none of it).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2090 s; Config changed, so the full suite: 3903 passed + 167 cached + 3
+  pending). Studio: skipped (lane C), so the strip is owed to lane A.
+- **Pick:** lane C order (VFX first): T-262 done (e28d47c), so this slice of T-258 C's rest; next item 5 (take-off swirl), then T-265 C.

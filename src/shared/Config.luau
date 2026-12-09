@@ -1341,6 +1341,7 @@ local Config = {
 						HoldFrames = 4,
 						Size = 6.0, -- T-258: the v2 star's peak 4.8 -> 5.5 -> 6.0 (was 5.5, T-256)
 						Sparks = 4, -- T-258 (was 5 + Linger 3, T-256 item 2)
+						Ink = 3, -- T-258 item 3 (motion_v2 spike_perfect "ink"): own view only (Remote.Ink 0, R5)
 						Life = 0.22, -- T-251 (was 0.25)
 						Alpha = 1,
 						White = true,
@@ -1354,6 +1355,7 @@ local Config = {
 							Ring = false,
 							Floor = false,
 							Linger = 0,
+							Ink = 0, -- T-258 item 3: the ink tells the grade (R5)
 						}, -- T-251: <= 5 particles
 					}, -- T-188, §3 "Spike perfect"; T-251 "+ the thin ring and the floor ring" (dropped by T-258 v2)
 					good = {
@@ -1383,6 +1385,7 @@ local Config = {
 						Size = 3.5, -- T-251 "the band 3.5 x 1.2"
 						Sparks = 4, -- T-256 item 2: PER_ACTION "4-6 streaks"; 4 + Linger 3 + core / band / ring = 10 (was 6)
 						Linger = 3, -- T-256 item 2
+						Ink = 2, -- T-258 item 3 (motion_v2 stuff_block "ink"): public, others x the Remote Scale
 						Life = 0.2,
 						Alpha = 1,
 						White = true,
@@ -1403,7 +1406,7 @@ local Config = {
 						Alpha = 1,
 						Ring = true,
 						NetRing = true, -- T-251: the ring in the net plane
-						Remote = { Scale = 0.7 }, -- T-251 "others x 0.7"
+						Remote = { Scale = 1.0 }, -- T-258 item 6 / A-261: others x 1.0 (R3: equal is <=; was 0.7, T-251)
 					}, -- T-188, §3 "Block soft"
 				},
 				Serve = {
@@ -1481,35 +1484,37 @@ local Config = {
 				},
 				-- T-251: the thin ring in the platform's plane only (no star, no sparks); Architect ruling (1): the visible
 				-- ring 2.4-3.2 studs [TUNE in Studio]. Others: the ring x 0.6, 0.14 s.
+				-- T-258 item 4 (motion_v2 receive, newer): the painted swirl 1.6 -> 2.4 studs over 0.24 s own; others x0.6,
+				-- 0.22 s. Good / late keep the old ladder (3.2 : 2.8 : 2.4) [TUNE in Studio].
 				Receive = {
 					perfect = {
 						HoldFrames = 1,
-						Size = 3.2,
+						Size = 2.4, -- T-258 item 4 (was 3.2)
 						Sparks = 0,
 						Puffs = 2, -- T-251 slice 2: "2 sideways puffs off the forearms"
-						Life = 0.16,
+						Life = 0.24, -- T-258 item 4 (was 0.16)
 						Alpha = 1,
 						Ring = true,
-						Remote = { Scale = 0.6, Life = 0.14, Puffs = 0 },
+						Remote = { Scale = 0.6, Life = 0.22, Puffs = 0 },
 					}, -- T-188, §3 "Receive perfect"
 					good = {
 						HoldFrames = 0,
-						Size = 2.8,
+						Size = 2.1, -- T-258 item 4 (was 2.8)
 						Sparks = 0,
 						Puffs = 2, -- T-251 slice 2
-						Life = 0.16,
+						Life = 0.24, -- T-258 item 4 (was 0.16)
 						Alpha = 1,
 						Ring = true,
-						Remote = { Scale = 0.6, Life = 0.14, Puffs = 0 },
+						Remote = { Scale = 0.6, Life = 0.22, Puffs = 0 },
 					}, -- T-188, §3 "Receive good"
 					late = {
 						HoldFrames = 0,
-						Size = 2.4,
+						Size = 1.8, -- T-258 item 4 (was 2.4)
 						Sparks = 0,
-						Life = 0.16,
+						Life = 0.24, -- T-258 item 4 (was 0.16)
 						Alpha = 0.5, -- T-251 "late: the ring only, alpha 0.5"
 						Ring = true,
-						Remote = { Scale = 0.6, Life = 0.14 },
+						Remote = { Scale = 0.6, Life = 0.22 },
 					}, -- T-188, §3 "Receive late"
 				},
 				-- T-251: the ring as for its incoming speed + the floor dust (Dust = puffs; no floor ring any more)
@@ -3973,14 +3978,17 @@ local Config = {
 				-- Approved, read-back matches, PreloadAsync Success x9); the v1 ids (e37bbd9) stay valid in STATUS-A.
 				SpikeStar13 = "rbxassetid://117998474222616", -- pass5/spike_star_aimed_13_net_4x4_v2.png
 				SpikeStar12 = "rbxassetid://94185412313594", -- pass5/spike_star_aimed_12_net_4x4_v2.png
-				BlockBand = "rbxassetid://88388868236358", -- pass5/block_band_net_2x2_v2.png (laid out 1, 3, 2, 4: OneShot)
+				-- T-258 part C slice 2: the human's re-paints (A 9dc8ed7, STATUS-A "T-258 part A re-paints": Active +
+				-- Approved, read-back matches, PreloadAsync Success x5) replace the same-stem v2 ids (v2: band
+				-- 88388868236358, glints 117815909845860, ink 139235495218666, trail 90372193801039); ReceiveSwirl is new
+				BlockBand = "rbxassetid://91268942405481", -- pass5/block_band_net_2x2_v3.png (laid out 1, 3, 2, 4: OneShot)
 				ThumpRing = "rbxassetid://121410017822738", -- pass5/thump_ring_net_2x2_v2.png
 				DiveDust = "rbxassetid://137247563748247", -- pass5/dive_dust_net_4x4_v2.png
 				ServePop = "rbxassetid://98194073424408", -- pass5/serve_pop_net_2x2_v2.png
-				SetGlints = "rbxassetid://117815909845860", -- pass5/set_glints_net_2x2_v2.png
-				-- not drawn yet: the ink layer (own spike perfect / public stuff) is T-258 part C's next slice
-				InkFlecks = "rbxassetid://139235495218666", -- pass5/ink_flecks_net_2x2_v2.png
-				BallTrail = "rbxassetid://90372193801039", -- pass5/ball_trail_net_strip_v2.png (1024 x 256, the spike trail)
+				SetGlints = "rbxassetid://96612830487160", -- pass5/set_glints_net_2x2_v3.png
+				InkFlecks = "rbxassetid://115084560047562", -- pass5/ink_flecks_net_2x2_v3.png (own spike perfect / public stuff)
+				BallTrail = "rbxassetid://133813451287636", -- pass5/ball_trail_net_strip_v3.png (1024 x 256, the spike trail)
+				ReceiveSwirl = "rbxassetid://111344159668345", -- pass5/receive_swirl_net_4x4_v2.png (the receive ring)
 			},
 			-- T-256 part C item 3: the pass-5 sheets per touch. Layout = each sheet's flipbook ("Grid4x4" | "Grid2x2" |
 			-- "None"), Mode ("OneShot" | "Random") and, where the drawing has a fixed direction, Rotation ({ min, max }
@@ -4002,16 +4010,19 @@ local Config = {
 					DiveDust = { Flipbook = "Grid4x4", Mode = "OneShot" },
 					ServePop = { Flipbook = "Grid2x2", Mode = "OneShot" },
 					SetGlints = { Flipbook = "Grid2x2", Mode = "Random" },
+					-- T-258 part C slice 2: the painted 16-frame swirl (item 4) and the ink v3 (four different splats, item 3)
+					ReceiveSwirl = { Flipbook = "Grid4x4", Mode = "OneShot" },
+					InkFlecks = { Flipbook = "Grid2x2", Mode = "Random" },
 				},
 				Touch = {
 					Spike = {
-						perfect = { ImpactBurst = "SpikeStar13" },
+						perfect = { ImpactBurst = "SpikeStar13", Ink = "InkFlecks" }, -- T-258 item 3: the ink own view only (Remote.Ink 0)
 						good = { ImpactBurst = "SpikeStar13" },
 						late = { ImpactBurst = "SpikeStar13" },
 					},
 					-- the stuff: the fuller star 12 + the band in the net plane (its NetRing); the soft block: the band
 					Block = {
-						stuff = { ImpactBurst = "SpikeStar12", ShockRing = "BlockBand" },
+						stuff = { ImpactBurst = "SpikeStar12", ShockRing = "BlockBand", Ink = "InkFlecks" }, -- T-258 item 3: public ink
 						soft = { ShockRing = "BlockBand" },
 					},
 					Serve = {
@@ -4021,10 +4032,11 @@ local Config = {
 						float = { ImpactBurst = "ServePop" },
 					},
 					Set = { perfect = { Glint = "SetGlints" } },
+					-- T-258 item 4: the receive draws the painted swirl (was the thump ring, which stays the dive's)
 					Receive = {
-						perfect = { ShockRing = "ThumpRing" },
-						good = { ShockRing = "ThumpRing" },
-						late = { ShockRing = "ThumpRing" },
+						perfect = { ShockRing = "ReceiveSwirl" },
+						good = { ShockRing = "ReceiveSwirl" },
+						late = { ShockRing = "ReceiveSwirl" },
 					},
 					Dive = {
 						hard = { ShockRing = "ThumpRing", Dust = "DiveDust" },
@@ -4066,6 +4078,36 @@ local Config = {
 					Dive = {
 						Dust = { Lifetime = 0.3, Orientation = "FacingCameraWorldUp" },
 					},
+					-- T-258 item 4 (motion_v2 receive / receive_remote): the painted swirl flat in the platform plane (across
+					-- v_out), 0.2 stud back, drifting out at 5 studs/s (Drag 8). One fixed Rotation per emit: the quad never
+					-- spins (the arcs spiral inside the flipbook); 90 turns the art's heavy side toward the outgoing ball in
+					-- VelocityPerpendicular's in-plane frame (motion_v2 "rotation") [TUNE in Studio: lane A's strip]. Receive
+					-- orange, never white (none of these is a spike palette colour, so FeedbackMath.impactColors keeps them);
+					-- the art erodes itself, so alpha only at the end. Others: the row's Remote (x0.6, 0.22 s) and alpha x0.6.
+					Receive = {
+						ShockRing = {
+							Offset = 0.2,
+							ZOffset = -0.5,
+							Aligned = false,
+							Speed = { 5, 5 },
+							Drag = 8,
+							Rotation = { 90, 90 },
+							Size = { { 0, 1.6 }, { 0.3, 2.2 }, { 1, 2.4 } },
+							Color = { { 0, 255, 179, 107 }, { 0.3, 255, 154, 60 }, { 1, 210, 69, 42 } },
+							Transparency = { { 0, 0 }, { 0.6, 0 }, { 1, 0.6 } },
+						},
+					},
+					-- T-258 item 3 (motion_v2 stuff_block "ink"): the stuff's public ink, 0.6 back, block blue #1E6BFF
+					Block = {
+						Ink = {
+							Offset = 0.6,
+							ZOffset = -1.5,
+							Speed = { 4, 8 },
+							SpreadDeg = { 10, 40 },
+							Size = { { 0, 1.3 }, { 1, 0.8 } },
+							Color = { { 0, 30, 107, 255 }, { 1, 30, 107, 255 } },
+						},
+					},
 				},
 			},
 			-- T-250: a pass-3 sheet not uploaded yet plays this uploaded pass-2 sheet (FxMath.textureKey)
@@ -4081,6 +4123,9 @@ local Config = {
 			AlignedAngle = 65, -- T-194 TUNE, degrees
 			AlignedZOffset = -8, -- T-194 TUNE (try -3 if a blocker / the net hides it, Studio check (b))
 			LowQuality = 3, -- T-194: at UserGameSettings.SavedQualityLevel <= this only the LowQuality layers play (core + burst)
+			-- T-258 part C item 7 (pass5/README.md "Budget"): at SavedQualityLevel <= Quality a touch draws at most Max flipbook
+			-- sheets; over it, the ink goes first (the stuff block's star 12 + band + ink -> 2). SpikeFxModel.sheetBudget.
+			SheetBudget = { Max = 2, Quality = 5 }, -- T-258 TUNE (Quality: the low-end phone's level)
 			AutoQuality = 10, -- T-194 part 2: the quality used when SavedQualityLevel is Automatic (0): the full recipe (budget <= 15)
 			Spike = {
 				BurstScale = 1, -- T-194 TUNE (0.8-1.3): every impact layer's size x this (the wind-up keeps its own)
@@ -4490,6 +4535,34 @@ local Config = {
 						LightEmission = 0.8,
 						ZOffset = -1,
 						Rotation = { 0, 0 },
+					},
+					{
+						-- T-258 item 3 (motion_v2 spike_perfect "ink"): dark ink flecks behind the burst, spike perfect (own
+						-- only) and the stuff (public, Sheets.Look.Block); one static random splat each (InkFlecks Random),
+						-- turned to v_out +- 20; alpha-blended (a body). The 2nd Size value (0.3 / 0.2 envelope) is dropped:
+						-- every particle draws the same curve. Dropped first by the sheet budget (SpikeFxModel.sheetBudget).
+						Name = "Ink",
+						Texture = "Puff", -- the layer's own sheet until InkFlecks is mapped (Sheets.Touch)
+						Flipbook = "Grid2x2",
+						Orientation = "FacingCamera",
+						Anchor = "Contact",
+						Along = "BackOut",
+						Offset = 1.9,
+						EmitAt = 0,
+						Lifetime = 0.25,
+						LifetimeRange = { 0.18, 0.25 },
+						Count = 3,
+						Speed = { 5, 10 },
+						SpreadDeg = { 20, 50 }, -- off v_out
+						Drag = 8,
+						Comp = true,
+						Size = { { 0, 1.4 }, { 1, 0.9 } },
+						Color = { { 0, 255, 95, 200 }, { 1, 255, 95, 200 } }, -- #FF5FC8 (the spike Mid: recoloured per palette)
+						Transparency = { { 0, 0 }, { 0.6, 0 }, { 1, 1 } },
+						LightEmission = 0,
+						ZOffset = -3,
+						Rotation = { -20, 20 },
+						RotationFrame = "VOut",
 					},
 				} :: { any },
 			},
