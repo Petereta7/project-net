@@ -11325,3 +11325,37 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **R-244's dive row** is still owed: it needs its own Bots6 + `stillpoint always` session.
 - **Code:** none. **Hash:** none (80b02373 unchanged; no src change).
 - **Next (A):** film pass 8 once C lands A-279 → R-246 / R-248 rows once landed → R-244's dive row → the real-time spike / jump-serve trail take once disk space is back → item 0 slice 6.
+
+### R-244 live dive row: PASS at lag 0, and at lag 0.1 when the server already knows the dive. A player diving when a bot's Stillpoint fires is held at the dive root (y 2.200 / 2.207), not the standing 3.0. His release is flat, with no 0.8 drop. NEW N10 (P3): at lag 0.1, a dive pressed within one uplink before the freeze reaches the server after `holdRoots` has run. He is then lifted 0.8 for the whole freeze and drops 0.9 at the release. N10b: a freeze in the ~0.1 s after the dive ends lifts the rising root to 3.0, and he hops to 3.63 at the release (Coder A)
+- **Pick:** A's order. Film pass 8 (C's A-279), R-246's rows and R-248's rows all wait on C commits that haven't landed. R-247's and R-249's rows are done. So the next item is R-244's owed live dive row (R-244 CLOSED in code at cd34b4b8). Claim 899d8013.
+- **Session:** one Play Solo in test spike on 899d8013. Rojo was synced: Studio's TechniqueService is 32,146 bytes, equal to disk, and has `holdFloorY`; TechniqueMath has `holdFloorY`.
+  - The input lock was ON (read back true) and OFF at the end (read back false). Set-up: BotDebug `mode Bots6` (11 bodies), `stillpoint always` with cooldowns reset. The human is in Team 1 slot 2.
+  - The harness walks him with `MoveTo` along z −18 ↔ 18 at x −30 and taps InputInject `Dive` every 2.1 s. That is 131 dives over ~3 min (Dive busy is 1.15 s of every 2.1 s).
+  - Recorders: a server Heartbeat recorder catches his root's anchor edge: the server copy on the frame before, the held Y, and 8 frames after the release. A client RenderStepped recorder logs the last free frame, the first anchored frame (Y + HipHeight), and 20 frames after the release.
+  - `IncomingReplicationLag` was set on both Client and Server. Cleanup: lag 0 on both sides, stillpoint `auto`, lock off, Play stopped. Nothing was edited or saved in Studio.
+- **Rows** (freezes where his client was diving at the freeze: HipHeight 1.2 = 2 × `DiveHipHeightScale` 0.6):
+
+  | lag | server copy before | held Y (server) | own view: last free → held | release (server / own, next 8–10 frames) | verdict |
+  |---|---|---|---|---|---|
+  | 0 | 2.200 | **2.200** | 2.200 → 2.200 | 2.20 flat / 2.20 flat | PASS |
+  | 0 | 2.861 (copy still falling) | **2.207** | 2.190 → 2.207 | 2.21 flat / 2.19–2.20 | PASS (the old copy-hold would have been 2.86, the R-244 clamp 3.0) |
+  | 0 | 2.198 | **2.200** | 2.200 → 2.200 | flat / flat | PASS |
+  | 0.1 | 2.129 | **2.200** | 2.200 → 2.200 | flat / 2.19–2.20 | PASS |
+  | 0.1 | 2.120 | **2.200** | 2.200 → 2.200 | flat / flat | PASS |
+  | 0.1 | 2.785 | **3.000** | 2.195 → 3.000 | 3.00 / **2.90 2.75 2.55 2.30 2.10** then 2.11–2.19 | **FAIL → N10** |
+
+  - The non-diving freezes are the control: about 9 of them, all held at 3.000, with flat releases.
+  - Horizontal hold vs server copy: 0.00 on every row. He is standing or diving in place within a frame, so this session doesn't measure B2's horizontal error; slice 4 has that.
+- **NEW N10 (P3, class K/G: the dive press and the freeze cross on the wire).**
+  - Evidence, the lag-0.1 FAIL row: the server log prints `Stillpoint freeze by Mate3 …`, then `Bot Mate3 Stillpoint request accepted`, then **`Dive start by Peter3ta stamina 2.9`**, then the second `Stillpoint freeze by Mate3` line.
+  - His client was already ~0.1 s into the dive (root 2.195, hip 1.2), but the press arrived after `holdRoots` ran. `playerDive(p, liveNow, …)` therefore said "not diving", and the floor clamp lifted his reported 2.2 to the standing 3.0.
+  - Result: the server, the other clients and the hitter's map see him 0.8 high for the whole freeze. His own view snaps up 0.8 at the anchor, then falls 0.9 over 5 frames at the release. The dive box (`freezeDefenders` → `playerDive`) also misses that dive.
+  - Window: the press is in the last ~uplink (one-way) before the freeze. With a 2.1 s dive cadence that was 1 of 3 dive-freezes at lag 0.1 and 0 of 3 at lag 0.
+  - Proposed (Architect's call): when `DiveStart` is accepted while frozen with `diveAt` ≤ the freeze's `liveNow`, re-run that player's hold: clamp at `holdFloorY(…, true)` on his newest report. A cheaper option is to clamp a report already ≥ 0.6 under `standY` at `diveRootY` only. That needs a guard against a forged low report, but the 0.8 cap bounds it.
+- **N10b (P3, lag 0):** one freeze landed ~0.1 s after his dive ended. At that moment the client had already restored HipHeight 2.0 (`Dive.Duration + Recovery` = the server's `DiveMath.busy` end), but the root was still rising at 2.474.
+  - `playerDive` = false, so the hold was clamped to 3.0 (+0.53). At the release `releaseRoots` restored the rising velocity on top of 3.0: his own view went **3.31 / 3.50 / 3.63** and was back at 2.97 after 6 frames. That is a visible 0.6-stud hop.
+  - Proposed: when the clamp lifted the root, zero the restored velocity's +Y. Same family as R-244, and minor.
+- **Grep lines:** `Stillpoint bots held … max drift 0.0000` on every freeze. 0 `Stillpoint: a bot moved`, 0 `Stillpoint pick rejected`, 0 errors.
+- **Not run:** a 2nd client (what the others see during N10), lag 0.2 / 0.3 (N10's window widens with the uplink; at 0.3 slice 4's N4 stale-report fallback applies first), and sprint dives.
+- **Code:** none. **Hash:** none (80b02373 unchanged; no src change).
+- **Next (A):** film pass 8 once C lands A-279 → R-246 / R-248 rows once landed → the real-time spike / jump-serve trail take once disk space is back → item 0 slice 6.
