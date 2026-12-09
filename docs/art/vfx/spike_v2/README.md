@@ -47,7 +47,15 @@ The session exported `C:\Users\Ahmet\OneDrive\Documents\vfx-handoff\spike-2026-1
 - `compare\`: N12 vs N13;
 - `PROCESS.md`: his rules verbatim, all 13 takes with what changed and why, the reference study and art plan, and 14 fixes made to the skill.
 
-**The folder itself has not reached the Architect yet** (only its summary did). Until it does, T-270 is planned but not handed to C.
+**The folder arrived at 1:5x AM Dec 9** as `spike-2026-12-09.zip`. In the repo, under `handoff/`:
+- `spec.md` / `spec.json`;
+- `PROCESS.md`;
+- the 4 view clips;
+- the 4 gate JSONs;
+- the top-level compare (contact sheet, qa_compare, verdict, side-by-side);
+- `textures/spike_beam_strip_net_strip.png`: his P2 painting (image-ai, ours).
+
+The **6 library-derived textures** are `impact_stars_net_2x2`, `wind_streaks_up_net_2x2`, `shock_rings_net_2x2`, `shockwave_net_4x4`, `dots_net_2x2` and `spark_streaks_net_4x4`. They come from the bought skill's library, so **they never enter this public repo**. They are uploaded from his PC folder `C:\Users\Ahmet\OneDrive\Documents\vfx-handoff\spike-2026-12-09\textures\`, and only their asset ids are committed. `receive_stroke_net_strip.png` is already in pass 6 (id 81568498982668).
 
 Still open, per the session:
 - the texture uploads (lane A);
