@@ -155,8 +155,13 @@ return function(test)
 			"every practice stage"
 		)
 		expect.truthy(
-			string.find(pt, 'publish(s.stage, s.kind, pos, vOut, s.grade, "own", s.layers)', 1, true) ~= nil,
-			"published as our own touch"
+			string.find(
+				pt,
+				'publish(s.stage, impact or s.kind, pos, vOut, s.grade, "own", s.layers)',
+				1,
+				true
+			) ~= nil,
+			"published as our own touch (T-269: FxStage's Dig may name the impact kind)"
 		)
 		expect.truthy(
 			string.find(pt, "RallyAudio.isServeTouch(kind, nil, prevKind)", 1, true) ~= nil,

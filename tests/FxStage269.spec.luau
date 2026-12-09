@@ -1,0 +1,219 @@
+--!strict
+-- T-269: FxStage, the Studio-only stage that serves a ball and fires any touch at any grade (shared/FxStageMath + the
+-- client FxStageController). Pure rows on the math, source pins on the wiring; the film itself is lane A's.
+-- Rows: (1) every kind x grade (19) plans through the real builders: the outgoing path starts at the incoming ball's contact
+-- point at the contact time, the grade is passed through unchanged, an unknown grade / kind errors; (2) the own view's
+-- tier per grade (Spike / JumpServe / Receive / Dig / Set perfect -> perfect etc., Block stuff / soft, FloatServe float);
+-- (3) the touch / impact / incoming kinds: a Spike off a Set stays a spike, off a JumpToss it is the jump serve
+-- (RallyAudio.isServeTouch + FeedbackMath.impactKind), the floater is the serve; (4) mirror = the same touch on side B
+-- (Court.sideOf flips, the outgoing flies toward -X); (5) camera presets: side d studs off the contact, level, looking at
+-- it, square to the flight; top above; own = nil; (6) schedule: starts / contacts with the gap at any leads; (7)
+-- remoteStage = the onTrajectory remote publish (stage remote, no grade, predict layers, marker from perfect); (8) the
+-- gate: Studio or the engine attribute exactly true; (9) pins: the bridge exists only behind the gate, touch goes through
+-- BallRenderer:PracticeTouch with the plan's grade, remote through the remote stage (never the own publish), reset gives
+-- the camera back and clears the effects.
+-- Mutations (each seen failing, then reverted; hand-run 2026-12-08, .cache/t269-mut.py):
+--   (m1) plan passes the kind's default grade instead of the requested one: rows 1 and 2 fail.
+--   (m2) remoteStage stage "echo" (the remote drawn as own): row 7 fails.
+--   (m3) reset without SetExternal(nil) (the camera not restored): row 9 fails.
+--   (m4) a plain Spike's incoming "Toss" (every spike drawn as the jump serve): row 3 fails.
+--   (m5) the bridge built without the gate: row 9 fails.
+--   (m6) schedule's next start at the previous START + gap: row 6 fails.
+
+local fs = require("@lune/fs")
+local Court = require("../src/shared/Court")
+local FeedbackMath = require("../src/shared/FeedbackMath")
+local FxStageMath = require("../src/shared/FxStageMath")
+local RallyAudio = require("../src/shared/RallyAudio")
+local Trajectory = require("../src/shared/Trajectory")
+local expect = require("./expect")
+
+-- The kind's grades as plan arguments ("" = ungraded = nil).
+local function asGrade(g: string): string?
+	return if g == "" then nil else g
+end
+
+return function(test: any)
+	test("1. every kind x grade plans through the real builders, grade passed through", function()
+		local n = 0
+		for _, kind in FxStageMath.ORDER do
+			for _, raw in FxStageMath.KINDS[kind].grades do
+				local g = asGrade(raw)
+				local p = FxStageMath.plan(kind, g)
+				n += 1
+				expect.equal(p.grade, g, `{kind} grade`)
+				expect.equal(p.kind, kind)
+				expect.near(p.incoming.t0, 0, 1e-12)
+				expect.near(p.outgoing.t0, p.contactT, 1e-12, `{kind} outgoing t0 = contact`)
+				expect.vecNear(
+					p.outgoing.p0,
+					Trajectory.positionAt(p.incoming, p.contactT),
+					1e-6,
+					`{kind} outgoing starts at the contact`
+				)
+				expect.truthy(p.outgoing.v0.Magnitude > 1, `{kind} the ball leaves`)
+				expect.truthy(p.contactT > 0, `{kind} lead`)
+			end
+		end
+		expect.equal(n, 19, "9 kinds, 19 kind x grade rows")
+		expect.equal(FxStageMath.plan("Spike").grade, "perfect", "nil grade = the kind's default")
+		expect.equal(FxStageMath.plan("FloatServe").grade, nil, "ungraded kind")
+		expect.throws(function()
+			FxStageMath.plan("Spike", "stuff")
+		end, "a grade the kind doesn't take")
+		expect.throws(function()
+			FxStageMath.plan("Smash", "perfect")
+		end, "unknown kind")
+		-- speed override keeps the direction
+		local base = FxStageMath.plan("Spike", "good")
+		local fast = FxStageMath.plan("Spike", "good", { speed = 150 })
+		expect.near(fast.outgoing.v0.Magnitude, 150, 1e-6)
+		expect.vecNear(fast.outgoing.v0.Unit, base.outgoing.v0.Unit, 1e-6)
+	end)
+
+	test("2. the own view's tier per grade", function()
+		for _, kind in { "Spike", "JumpServe", "Receive", "Dig" } do
+			for _, g in { "perfect", "good", "late" } do
+				expect.equal(FxStageMath.plan(kind, g).tier, g, `{kind} {g}`)
+			end
+		end
+		expect.equal(FxStageMath.plan("Set", "perfect").tier, "perfect")
+		expect.equal(FxStageMath.plan("Set", "good").tier, "good")
+		expect.equal(FxStageMath.plan("Block", "stuff").tier, "stuff")
+		expect.equal(FxStageMath.plan("Block", "soft").tier, "soft")
+		expect.equal(FxStageMath.plan("FloatServe").tier, "float")
+		local dive = FxStageMath.plan("Dive")
+		expect.truthy(dive.tier == "soft" or dive.tier == "hard", "dive by speed")
+		expect.truthy(FxStageMath.plan("Feint").tier ~= nil, "feint draws the set rows")
+	end)
+
+	test("3. touch / impact / incoming kinds: spike vs jump serve vs floater", function()
+		local function shown(kind: string): string
+			local p = FxStageMath.plan(kind)
+			local serve = RallyAudio.isServeTouch(p.touch, nil, p.incomingKind)
+			return FeedbackMath.impactKind(p.touch, serve)
+		end
+		expect.equal(shown("Spike"), "Spike", "a spike off a set stays a spike")
+		expect.equal(shown("JumpServe"), "JumpServe", "a spike off the jump toss is the jump serve")
+		expect.equal(shown("FloatServe"), "Serve")
+		for _, kind in { "Set", "Receive", "Dive", "Block", "Feint" } do
+			expect.equal(shown(kind), kind, kind)
+		end
+		expect.equal(FxStageMath.KINDS.Dig.touch, "Receive", "a dig is a receive touch")
+		expect.equal(FxStageMath.KINDS.Dig.impact, "Dig", "drawn with the Dig rows")
+	end)
+
+	test("4. mirror = the same touch on side B", function()
+		for _, kind in FxStageMath.ORDER do
+			local a = FxStageMath.plan(kind)
+			local b = FxStageMath.plan(kind, nil, { mirror = true })
+			expect.equal(Court.sideOf(a.stand.Position), "A", `{kind} own spot on A`)
+			expect.equal(Court.sideOf(b.stand.Position), "B", `{kind} mirrored spot on B`)
+			expect.near(b.outgoing.p0.X, -a.outgoing.p0.X, 1e-6)
+			expect.near(b.outgoing.p0.Y, a.outgoing.p0.Y, 1e-6)
+			expect.near(b.outgoing.v0.X, -a.outgoing.v0.X, 1e-4, `{kind} vx mirrored`)
+			expect.near(b.outgoing.v0.Y, a.outgoing.v0.Y, 1e-4, `{kind} vy kept`)
+			expect.equal(b.tier, a.tier, `{kind} same tier`)
+		end
+	end)
+
+	test("5. camera presets", function()
+		local contact = Vector3.new(-2, 9, 1)
+		local out = Vector3.new(60, -20, 0)
+		for _, d in { 10, 30, 60 } do
+			local cf = FxStageMath.cameraCFrame(`side{d}`, contact, out) :: CFrame
+			expect.near((cf.Position - contact).Magnitude, d, 1e-6, `side{d} distance`)
+			expect.near(cf.Position.Y, contact.Y, 1e-6, "level")
+			expect.vecNear(cf.LookVector, (contact - cf.Position).Unit, 1e-6, "looks at the contact")
+			expect.near((cf.Position - contact):Dot(Vector3.new(1, 0, 0)), 0, 1e-6, "square to the flight")
+		end
+		local top = FxStageMath.cameraCFrame("top", contact, out) :: CFrame
+		expect.vecNear(top.Position, contact + Vector3.new(0, 30, 0), 1e-6)
+		expect.vecNear(top.LookVector, Vector3.new(0, -1, 0), 1e-6)
+		expect.equal(FxStageMath.cameraCFrame("own", contact, out), nil)
+		expect.equal(FxStageMath.cameraCFrame("bogus", contact, out), nil)
+		-- a vertical flight still gives a camera
+		expect.truthy(FxStageMath.cameraCFrame("side30", contact, Vector3.new(0, 30, 0)) ~= nil)
+	end)
+
+	test("6. schedule: each touch starts gap after the previous contact", function()
+		local starts, contacts = FxStageMath.schedule({ 0.9, 0.4, 1.2 }, 1.5)
+		expect.near(starts[1], 0, 1e-12)
+		expect.near(contacts[1], 0.9, 1e-12)
+		expect.near(starts[2], 2.4, 1e-12)
+		expect.near(contacts[2], 2.8, 1e-12)
+		expect.near(starts[3], 4.3, 1e-12)
+		expect.near(contacts[3], 5.5, 1e-12)
+		local _, d = FxStageMath.schedule({ 1, 1 })
+		expect.near(d[2], 1 + FxStageMath.DEFAULT_GAP + 1, 1e-12, "default gap")
+		local s0, c0 = FxStageMath.schedule({})
+		expect.equal(#s0 + #c0, 0)
+	end)
+
+	test("7. remoteStage = the onTrajectory remote publish", function()
+		local r = FxStageMath.remoteStage("Spike", "perfect")
+		expect.equal(r.stage, "remote")
+		expect.equal(r.kind, "Spike")
+		expect.equal(r.grade, nil, "a remote viewer never gets the grade")
+		local want = FeedbackMath.confirmLayers("predict")
+		for k, v in want :: any do
+			expect.equal((r.layers :: any)[k], v, `layer {k}`)
+		end
+		expect.equal(r.perfect, true)
+		expect.equal(FxStageMath.remoteStage("Set", "good").perfect, false)
+		expect.equal(FxStageMath.remoteStage("JumpServe").kind, "JumpServe")
+		expect.equal(FxStageMath.remoteStage("Dig", "perfect").kind, "Dig")
+	end)
+
+	test("8. the gate", function()
+		expect.equal(FxStageMath.allowed(true, nil), true)
+		expect.equal(FxStageMath.allowed(false, true), true)
+		expect.equal(FxStageMath.allowed(false, nil), false, "a published client: no bridge")
+		expect.equal(FxStageMath.allowed(false, "true"), false)
+		expect.equal(FxStageMath.allowed(false, 1), false)
+	end)
+
+	test("9. pins: gate, practice path with the grade, remote stage, reset", function()
+		local src = fs.readFile("src/client/Controllers/FxStageController.luau"):gsub("\r", "")
+		local startAt = string.find(src, "function FxStageController:Start", 1, true) :: number
+		local body = string.sub(src, startAt)
+		local gateAt = string.find(body, "FxStageMath.allowed(", 1, true)
+		local makeAt = string.find(body, 'Instance.new("BindableFunction")', 1, true)
+		expect.truthy(
+			gateAt ~= nil and makeAt ~= nil and gateAt < makeAt,
+			"the bridge is built behind the gate"
+		)
+		expect.truthy(
+			string.find(body, "if not FxStageMath.allowed(", 1, true) ~= nil,
+			"Start returns early when not allowed"
+		)
+		expect.truthy(
+			string.find(src, "p.touch, p.grade, impactOf(p))", 1, true) ~= nil,
+			"own touch through PracticeTouch with the plan's grade"
+		)
+		expect.truthy(
+			string.find(src, "BallRenderer:StageRemoteTouch(", 1, true) ~= nil
+				and string.find(src, "FxStageMath.remoteStage(", 1, true) ~= nil,
+			"remote through the remote stage"
+		)
+		local resetAt = string.find(src, "local function reset", 1, true) :: number
+		local resetEnd = string.find(src, "\nend\n", resetAt, true) :: number
+		local reset = string.sub(src, resetAt, resetEnd)
+		expect.truthy(
+			string.find(reset, "CameraController:SetExternal(nil)", 1, true) ~= nil,
+			"reset restores the camera"
+		)
+		expect.truthy(string.find(reset, "SpikeFx:ClearAll(", 1, true) ~= nil, "reset clears the effects")
+		expect.truthy(
+			string.find(reset, "BallRenderer:RemovePracticeBall()", 1, true) ~= nil,
+			"reset removes the ball"
+		)
+		-- ContactFeedback's stage entry publishes on the remote stage, never "own"
+		local cf = fs.readFile("src/client/Controllers/ContactFeedback.luau"):gsub("\r", "")
+		local at = string.find(cf, "function ContactFeedback:StageRemote", 1, true) :: number
+		expect.truthy(at ~= nil, "ContactFeedback:StageRemote exists")
+		local stage = string.sub(cf, at, string.find(cf, "\nend\n", at, true) :: number)
+		expect.truthy(string.find(stage, "publish(s.stage,", 1, true) ~= nil, "publishes the remote stage")
+		expect.truthy(string.find(stage, '"own"', 1, true) == nil, "never as own")
+	end)
+end

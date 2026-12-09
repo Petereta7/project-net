@@ -95,6 +95,7 @@ local Court = require(ReplicatedStorage.Shared.Court)
 local DeadBall = require(ReplicatedStorage.Shared.DeadBall)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
 local FreezePredict = require(ReplicatedStorage.Shared.FreezePredict)
+local FxStageMath = require(ReplicatedStorage.Shared.FxStageMath)
 local HeldBalls = require(ReplicatedStorage.Shared.HeldBalls)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ReceiveContact = require(ReplicatedStorage.Shared.ReceiveContact)
@@ -1220,21 +1221,23 @@ function BallRenderer:IsMatchBallLive(): boolean
 end
 
 -- T-134: toss the held practice ball along `traj` (SelfToss.build), drawn at once on the real clock.
-function BallRenderer:TossPractice(traj: Trajectory)
+-- T-269: `kind` = the drawn path's kind (FxStage's incoming ball: a Set before a spike, a Spike before a dig); nil = Toss.
+function BallRenderer:TossPractice(traj: Trajectory, kind: Types.TouchKind?)
 	if not practiceHold then
 		return
 	end
 	practiceHold, practice = false, true
 	blend, pending, reveal, revealFor, dead, deadFor = nil, nil, nil, nil, nil, nil
 	drawDelay = 0
-	drawn = newTrack(traj, "Toss", nil)
+	drawn = newTrack(traj, kind or "Toss", nil)
 	ball.Parent = Workspace
 end
 
 -- T-134: our touch on the practice ball (the local builder's path, error 0): drawn at once, nothing sent, no answer.
 -- T-262: `grade` = the grade the same press earns in a match (ActionController's predictGrade, anti-mash capped): the
 -- touch is published on ContactFeedback.Impact like our match touch (ContactFeedback:PracticeTouch).
-function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind, grade: string?)
+-- T-269: `impact` = the Impact kind to draw when it isn't the touch's own (FxStage's Dig: a Receive on the Dig rows).
+function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind, grade: string?, impact: string?)
 	if not practice then
 		return
 	end
@@ -1250,9 +1253,33 @@ function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind, gra
 		traj.v0,
 		grade,
 		if before then before.kind else nil,
-		incoming
+		incoming,
+		impact
 	)
 	print(string.format("[NET] %s (practice) at (%.2f, %.2f, %.2f)", kind, traj.p0.X, traj.p0.Y, traj.p0.Z))
+end
+
+-- T-269 (FxStage, Studio only): ANOTHER player's touch on the practice ball, drawn at once like PracticeTouch but
+-- published as a remote touch (ContactFeedback:StageRemote: the remote stage, `viewer` "remote" / "teammate" /
+-- "spectator"), so the remote-viewer look is filmable from one client. `toucher` = the stand-in's id (never ours).
+function BallRenderer:StageRemoteTouch(
+	traj: Trajectory,
+	kind: Types.TouchKind,
+	s: FxStageMath.RemoteStage,
+	viewer: FeedbackMath.Viewer,
+	toucher: number?
+)
+	if not practice then
+		return
+	end
+	blend, reveal, revealFor, dead, deadFor = nil, nil, nil, nil, nil
+	local before = drawn
+	local incoming = ReceiveRecoil.incomingSpeed(if before then before.traj else nil, traj.t0)
+	drawn = newTrack(traj, kind, toucher)
+	ContactFeedback:StageRemote(kind, traj.p0, traj.v0, s, viewer, incoming)
+	print(
+		string.format("[NET] %s (stage remote) at (%.2f, %.2f, %.2f)", kind, traj.p0.X, traj.p0.Y, traj.p0.Z)
+	)
 end
 
 -- T-017: draw `traj` (the local player's predicted touch, sent with `clientTime`) at once, until the server answers.

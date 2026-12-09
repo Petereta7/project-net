@@ -3288,3 +3288,48 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (242 s; 314 passed + 3763 cached + 3 pending = 4080; the first
   full run, 2349 s, caught the Config.spec string-leaf rule, fixed above). Studio: skipped (lane C), owed to lane A.
 - **Pick:** lane C order (VFX first): T-258 C's last item (item 5). Next: T-265 C (once A posts the angles), T-267, T-266.
+
+### T-269 slice 1 — DONE: FxStage, the Studio-only touch stage (Coder C)
+- **Also:** `tests/PracticeImpact.spec` row 3 pin follows the new `impact or s.kind` publish line.
+- **What:** `src/client/Controllers/FxStageController.luau` builds the BindableFunction **`ReplicatedStorage.NetDebugClient.FxStage`**
+  `(op, args)` only when `FxStageMath.allowed(IsStudio, NetEngineTest attribute)` (DebugGate's rule; DebugGate itself
+  is server-only). **Folder note:** NetDebugClient, the client bridges' folder (CameraLook / AimProbe / InputInject…),
+  not the spec's `NetDebug`: client-made, so local to the client either way. Ops:
+  - `touch {kind, grade?, speed?, from?, aim?}`: puts our character on the kind's floor spot (side A, facing the net),
+    points the own camera along the shot (NetDebugClient.CameraLook, pitch −8), serves the incoming ball on the practice
+    ball (`TossPractice` with the incoming kind), waits the lead, then `BallRenderer:PracticeTouch` with the requested
+    grade (T-262's path: predict + graded echo on `ContactFeedback.Impact`). Returns `{kind, grade, tier, contact, lead}`.
+  - `remote {kind, grade?, view? remote|teammate}`: the same touch as ANOTHER player's: mirrored onto side B for
+    `remote`, our character at the viewer spot (−20, 0, −10); new `BallRenderer:StageRemoteTouch` →
+    `ContactFeedback:StageRemote` publishes `FxStageMath.remoteStage` (stage remote, no grade, the predict layers,
+    the public marker from perfect) like onTrajectory's remote branch. Stand-in: the first model in `Workspace.NetDummies`
+    (owner menu opponents on) is pivoted onto the toucher's spot on this client; none = no rig, the effect still plays.
+  - `camera {preset}`: own (real camera) / side10 / side30 / side60 / top at the last contact (`CameraController:SetExternal`).
+  - `sequence {list?, gap?, remote?}`: default every kind in `FxStageMath.ORDER` at its default grade, gap 1.2 s after
+    each contact; returns `{contacts (scheduled, s from start), measured (GameClock)}` for `qa.py net --touches`.
+  - `reset`: removes the practice ball, `SpikeFx:ClearAll`, `SetExternal(nil)`, the stand-in back home.
+- **Kinds / grades:** Spike, JumpServe (perfect / good / late; a Spike off a JumpToss so isServeTouch draws JumpServe;
+  a plain Spike comes off a Set so it stays a spike), FloatServe, Set (perfect / good), Receive, Dig (perfect / good /
+  late; Dig = a Receive touch drawn on the Dig rows via a new optional `impact` arg on `PracticeTouch`; nothing live
+  names a "Dig" yet), Dive, Block (stuff / soft: the stage passes grade "stuff", the path Q-211 says no live caller
+  reaches), Feint. Dive has no grade: its row is by speed (|vOut| vs Impact.Speed.Dive.Top 90) and the real dive pop
+  draws **soft** (|vOut| 52.1); a hard dive isn't reachable through the real builder (say if the film needs `speed = 95`).
+  Remote Block always draws the soft row, as live (onTrajectory's remote publish passes no grade: the Q-211 gap).
+- **Pure (`src/shared/FxStageMath.luau`):** KINDS / ORDER / layout spots (debug layout, not gameplay: kept in the
+  module), `plan` (the incoming solveLaunch + the REAL TouchMath builders, error 0, power 1; grade passed through, own
+  tier from `FeedbackMath.impactTier`), `retime`, `cameraCFrame`, `schedule`, `remoteStage`, `allowed`.
+- **Rows (`tests/FxStage269.spec.luau`, 9):** 19 kind × grade plans (outgoing at the incoming's contact point and time,
+  grade passed, bad grade / kind error, speed override keeps the direction); own tier per grade; spike vs jump serve vs
+  floater through isServeTouch + impactKind; mirror onto side B; camera presets (distance, level, square to the
+  flight, top, own = nil); schedule; remoteStage = the onTrajectory remote publish; the gate; pins (bridge behind the
+  gate, PracticeTouch with the plan's grade, the remote stage path, reset restores the camera / clears / removes).
+- **Mutants:** 6 / 6 killed (`.cache/t269-mut.py`): default grade instead of the requested; remote drawn as "echo";
+  reset without `SetExternal(nil)`; a plain spike's incoming "Toss" (every spike a jump serve); bridge without the gate;
+  schedule from the previous start.
+- **Hash:** client presentation / Studio only, nothing sent; `lune run tools/default_hash` = **825e222e**, unchanged.
+- **Owed (lane A, Studio):** the first run in test spike: `FxStage:Invoke("sequence", {})` then per preset; check the
+  practice ball isn't ended by SelfToss.ending between touches, the own camera faces each shot, the stand-in pivots.
+  The film loop itself (T-269 Done-when) is A's.
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (395 s; affected 54 of 345 specs; 428 passed + 3660 cached + 1 unaffected + 3 pending = 4092). The first run caught ClockLint (os.clock in the controller → GameClock) and the T-262 pin in PracticeImpact.spec (now `impact or s.kind`), both fixed. Studio: skipped (lane C), owed to lane A.
+- **Pick:** lane C order (SKILL FIRST): T-269 FxStage (first after T-258 slice 2). Next: T-265 C (once A posts the
+  angles), T-267, T-266.

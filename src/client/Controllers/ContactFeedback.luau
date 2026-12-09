@@ -38,6 +38,7 @@ local ReceiveRecoil = require(ReplicatedStorage.Shared.ReceiveRecoil)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local RallyAudio = require(ReplicatedStorage.Shared.RallyAudio)
 local FeedbackMath = require(ReplicatedStorage.Shared.FeedbackMath)
+local FxStageMath = require(ReplicatedStorage.Shared.FxStageMath)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TouchCallout = require(ReplicatedStorage.Shared.TouchCallout)
 local SfxMath = require(ReplicatedStorage.Shared.SfxMath)
@@ -441,7 +442,8 @@ function ContactFeedback:PracticeTouch(
 	vOut: Vector3?,
 	grade: string?,
 	prevKind: string?,
-	incoming: number?
+	incoming: number?,
+	impact: string? -- T-269: FxStage's Impact kind when it isn't the touch's own (a Dig); nil = impactKind's
 )
 	local stuff = stuffed(kind, Players.LocalPlayer.UserId, pos, vOut)
 	local serve = RallyAudio.isServeTouch(kind, nil, prevKind)
@@ -450,8 +452,27 @@ function ContactFeedback:PracticeTouch(
 		return
 	end
 	for _, s in FeedbackMath.practiceStages(kind, grade, serve) do
-		publish(s.stage, s.kind, pos, vOut, s.grade, "own", s.layers)
+		publish(s.stage, impact or s.kind, pos, vOut, s.grade, "own", s.layers)
 	end
+end
+
+-- T-269 (FxStage, Studio only): ANOTHER player's touch at `pos` (BallRenderer:StageRemoteTouch): plays like the
+-- onTrajectory branch for a touch that isn't ours (touchLive not own, no camera) and publishes the remote stage
+-- `s` = FxStageMath.remoteStage (no grade, the predict layers, the public marker from its perfect flag) for `viewer`.
+function ContactFeedback:StageRemote(
+	kind: Types.TouchKind,
+	pos: Vector3,
+	vOut: Vector3?,
+	s: FxStageMath.RemoteStage,
+	viewer: FeedbackMath.Viewer,
+	incoming: number?
+)
+	local stuff = stuffed(kind, nil, pos, vOut)
+	touchLive(kind, pos, vOut, false, incoming, nil, stuff, s.kind == "JumpServe" or kind == "Serve", true)
+	if muted then
+		return
+	end
+	publish(s.stage, s.kind, pos, vOut, s.grade, viewer, s.layers, s.perfect)
 end
 
 -- T-187 item 4: the soft press tick (PressAck: an armed touch press, acknowledged on its own frame) at `pos` (our
