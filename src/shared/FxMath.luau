@@ -453,9 +453,47 @@ end
 
 -- T-256 part C item 3: how a sheet is laid out (Config.Anim.Fx.Sheets.Layout); a sheet with no entry (the recipe's own
 -- sheets) = nil.
-export type SheetLayout = { Flipbook: string, Mode: string, Rotation: { number }? }
+-- T-258 part C slice 1: OwnCore = the painted star carries its own white core and halo (the touch drops the ImpactCore
+-- quad, SpikeFxModel.touchView).
+export type SheetLayout = { Flipbook: string, Mode: string, Rotation: { number }?, OwnCore: boolean? }
 function FxMath.sheetLayout(key: string, sheets: { [string]: any }?): SheetLayout?
 	return (sheets or fx().Sheets).Layout[key]
+end
+
+-- T-258 part C slice 1 (pass5/motion_v2.json): a layer as one touch draws it. Config.Anim.Fx.Sheets.Look[rows][layer
+-- name] lists the fields that touch replaces (Size, Rotation, Offset, ZOffset, Aligned, SpreadDeg, Speed, Drag,
+-- LifetimeRange, Lifetime, Squash, Transparency, LightEmission, Orientation); its Remote sub-table replaces them again for
+-- every other viewer (`own` false). No look = the layer itself. The merged layer is cached per (rows, name, own) and
+-- keeps the layer's Name (the rig's emitters are found by it). `sheets` (rows only) stands in for Config's.
+local lookCache: { [string]: Layer } = {}
+function FxMath.touchLook(rows: string, layer: Layer, own: boolean, sheets: { [string]: any }?): Layer
+	local s = sheets or fx().Sheets
+	local byRow = if type(s.Look) == "table" then s.Look[rows] else nil
+	local look = if type(byRow) == "table" then byRow[layer.Name] else nil
+	if type(look) ~= "table" then
+		return layer
+	end
+	local key = `{rows}|{layer.Name}|{own}`
+	local hit = if sheets == nil then lookCache[key] else nil
+	if hit and hit.Name == layer.Name then
+		return hit
+	end
+	local out = table.clone(layer) :: any
+	for k, val in look do
+		if k ~= "Remote" then
+			out[k] = val
+		end
+	end
+	if not own and type(look.Remote) == "table" then
+		for k, val in look.Remote do
+			out[k] = val
+		end
+	end
+	out.Name = layer.Name
+	if sheets == nil then
+		lookCache[key] = out
+	end
+	return out :: Layer
 end
 
 -- Every layer of the kind has a sheet to draw (its own or the fallback): until then the views keep today's puff.

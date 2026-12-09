@@ -1332,19 +1332,18 @@ local Config = {
 		Impact = {
 			Rows = {
 				Spike = {
+					-- T-258 item 2 (motion_v2 spike_perfect): the star 13 v2 (its own white core: no core quad) + 4 fanned
+					-- sparks (+ the own-view ink, next slice); no ring, no floor ring, no lingering sparks
 					perfect = {
 						HoldFrames = 4,
-						Size = 5.5, -- T-256 / PER_ACTION "needle burst 5.5 studs" (was 4 = x1 of the burst)
-						Sparks = 5, -- T-256 item 2: 5 + Linger 3 + core / burst / 2 rings = 12 (was 8)
-						Linger = 3, -- T-256 item 2: the forward sparks that outlive the burst
+						Size = 6.0, -- T-258: the v2 star's peak 4.8 -> 5.5 -> 6.0 (was 5.5, T-256)
+						Sparks = 4, -- T-258 (was 5 + Linger 3, T-256 item 2)
 						Life = 0.22, -- T-251 (was 0.25)
 						Alpha = 1,
 						White = true,
 						FlashFill = 0.5,
 						FlashFrames = 2,
 						Burst = true,
-						Ring = true,
-						Floor = true,
 						Remote = {
 							Scale = 0.55,
 							Life = 0.18,
@@ -1353,12 +1352,11 @@ local Config = {
 							Floor = false,
 							Linger = 0,
 						}, -- T-251: <= 5 particles
-					}, -- T-188, §3 "Spike perfect"; T-251 "+ the thin ring and the floor ring"
+					}, -- T-188, §3 "Spike perfect"; T-251 "+ the thin ring and the floor ring" (dropped by T-258 v2)
 					good = {
 						HoldFrames = 3,
 						Size = 4.1, -- T-256 (5.5 x the old good / perfect, 3 / 4)
-						Sparks = 5,
-						Linger = 3, -- T-256 item 2
+						Sparks = 4, -- T-258: the v2 spike's 4 fanned sparks (was 5 + Linger 3, T-256 item 2; perfect >= good)
 						Life = 0.22,
 						Alpha = 1,
 						FlashFill = 0.7,
@@ -1446,7 +1444,7 @@ local Config = {
 						Life = 0.1,
 						Alpha = 1,
 						Burst = true,
-						Remote = { Scale = 0.6 },
+						Remote = { Scale = 0.6, Burst = false }, -- T-258 item 6: the pop is own view only
 					}, -- T-188, §3 "Float serve"; T-251: no ring
 				},
 				-- T-251: a set draws no burst and no ring; perfect = 2 glints (slice 2), the ribbon comes in slice 3: Size =
@@ -3965,20 +3963,21 @@ local Config = {
 				ImpactNeedle = "rbxassetid://128515099519472", -- pass3/impact_needle_4x4.png (Grid4x4)
 				ShockThin = "rbxassetid://97569373137612", -- pass3/shock_thin_4x4.png (Grid4x4)
 				Puff = "rbxassetid://118840307083805", -- pass3/puff_2x2.png (Grid2x2; T-251 slice 2's puffs / dust)
-				-- T-256 part C item 3: the pass-5 painted sheets (docs/art/vfx/pass5/README.md), uploaded 2026-12-08 by
-				-- lane A (e37bbd9, STATUS-A T-256 part A item 3: Active + Approved). One line each: a re-painted sheet
-				-- changes only its id ("" = the touch draws the layer's own sheet, FxMath.touchSheet). Which touch
-				-- draws which: Sheets.Touch below.
-				SpikeStar13 = "rbxassetid://106355688234188", -- pass5/spike_star_aimed_13_net_4x4.png
-				SpikeStar12 = "rbxassetid://88779394194321", -- pass5/spike_star_aimed_12_net_4x4.png
-				BlockBand = "rbxassetid://91769795472146", -- pass5/block_band_net_2x2.png
-				ThumpRing = "rbxassetid://97388475856783", -- pass5/thump_ring_net_2x2.png
-				DiveDust = "rbxassetid://96206451247123", -- pass5/dive_dust_net_4x4.png
-				ServePop = "rbxassetid://122249638779529", -- pass5/serve_pop_net_2x2.png
-				SetGlints = "rbxassetid://83671215106500", -- pass5/set_glints_net_2x2.png
-				-- not drawn yet: the ink layer waits on the spike perfect's live-sheet budget (T-256 Architect note)
-				InkFlecks = "rbxassetid://132394536626054", -- pass5/ink_flecks_net_2x2.png
-				BallTrail = "rbxassetid://87122881745691", -- pass5/ball_trail_net_strip.png (1024 x 256, the spike trail)
+				-- T-256 part C item 3: the pass-5 painted sheets (docs/art/vfx/pass5/README.md). One line each: a
+				-- re-painted sheet changes only its id ("" = the touch draws the layer's own sheet, FxMath.touchSheet).
+				-- Which touch draws which: Sheets.Touch below. T-258 part C slice 1: the v2 sheets (*_v2.png, the three
+				-- reviews' conversion fixes), uploaded 2026-12-08 by lane A (d0424d2, STATUS-A T-258 part A: Active +
+				-- Approved, read-back matches, PreloadAsync Success x9); the v1 ids (e37bbd9) stay valid in STATUS-A.
+				SpikeStar13 = "rbxassetid://117998474222616", -- pass5/spike_star_aimed_13_net_4x4_v2.png
+				SpikeStar12 = "rbxassetid://94185412313594", -- pass5/spike_star_aimed_12_net_4x4_v2.png
+				BlockBand = "rbxassetid://88388868236358", -- pass5/block_band_net_2x2_v2.png (laid out 1, 3, 2, 4: OneShot)
+				ThumpRing = "rbxassetid://121410017822738", -- pass5/thump_ring_net_2x2_v2.png
+				DiveDust = "rbxassetid://137247563748247", -- pass5/dive_dust_net_4x4_v2.png
+				ServePop = "rbxassetid://98194073424408", -- pass5/serve_pop_net_2x2_v2.png
+				SetGlints = "rbxassetid://117815909845860", -- pass5/set_glints_net_2x2_v2.png
+				-- not drawn yet: the ink layer (own spike perfect / public stuff) is T-258 part C's next slice
+				InkFlecks = "rbxassetid://139235495218666", -- pass5/ink_flecks_net_2x2_v2.png
+				BallTrail = "rbxassetid://90372193801039", -- pass5/ball_trail_net_strip_v2.png (1024 x 256, the spike trail)
 			},
 			-- T-256 part C item 3: the pass-5 sheets per touch. Layout = each sheet's flipbook ("Grid4x4" | "Grid2x2" |
 			-- "None"), Mode ("OneShot" | "Random") and, where the drawing has a fixed direction, Rotation ({ min, max }
@@ -3986,11 +3985,16 @@ local Config = {
 			-- that touch (every viewer: a sheet tells nothing the burst doesn't); a layer not named, or a sheet not
 			-- uploaded, draws the layer's own sheet. A touch drawing a pass-5 sheet drops its shape's squash (the
 			-- painted band is the band). Trail = the spike / jump serve trail's Texture (TrailMode a Enum.TextureMode).
+			-- T-258 part C: Mode "Random" = one static cell per particle (FlipbookStartRandom, FlipbookFramerate 0);
+			-- OwnCore = the painted star carries its own white core and halo, so its touch drops the ImpactCore quad.
+			-- Look[row table][layer name] (pass5/motion_v2.json) = the layer fields that touch replaces (FxMath.touchLook;
+			-- Remote = replaced again for every other viewer).
 			Sheets = {
 				Layout = {
-					SpikeStar13 = { Flipbook = "Grid4x4", Mode = "OneShot" }, -- aimed: +x = ball out (the burst's VOut)
-					SpikeStar12 = { Flipbook = "Grid4x4", Mode = "OneShot" },
-					BlockBand = { Flipbook = "Grid2x2", Mode = "Random", Rotation = { 0, 0 } }, -- along the net
+					SpikeStar13 = { Flipbook = "Grid4x4", Mode = "OneShot", OwnCore = true }, -- aimed: +x = ball out (the burst's VOut)
+					SpikeStar12 = { Flipbook = "Grid4x4", Mode = "OneShot", OwnCore = true },
+					-- T-258 item 6: v2 is laid out in play order (painting cells 1, 3, 2, 4): OneShot (was Random)
+					BlockBand = { Flipbook = "Grid2x2", Mode = "OneShot", Rotation = { 0, 0 } }, -- along the net
 					ThumpRing = { Flipbook = "Grid2x2", Mode = "OneShot" }, -- one drawing x 4
 					DiveDust = { Flipbook = "Grid4x4", Mode = "OneShot" },
 					ServePop = { Flipbook = "Grid2x2", Mode = "OneShot" },
@@ -4026,6 +4030,40 @@ local Config = {
 				},
 				Trail = "BallTrail",
 				TrailMode = "Stretch", -- TUNE in Studio (which way the strip runs: README "still to do")
+				Look = {
+					-- T-258 item 2 (R1, motion_v2 spike_perfect / spike_remote): the own-view star never covers the ball:
+					-- one ball width (1.9 studs) back along -v_out, ZOffset -2.5 (no aligned -8: the ball stays in front),
+					-- Rotation v_out - 8 deg +- 6 (the art is aimed +6 ccw: 2..14 clockwise), grows 4.8 -> 5.5 -> 6.0;
+					-- the sparks fan 18-40 deg off the ball's line from the same point. Others: 1.0 back, ZOffset -2.
+					Spike = {
+						ImpactBurst = {
+							Offset = 1.9,
+							ZOffset = -2.5,
+							Aligned = false,
+							Rotation = { 2, 14 },
+							Size = { { 0, 4.8 }, { 0.12, 5.5 }, { 1, 6.0 } },
+							Transparency = { { 0, 0 }, { 0.7, 0 }, { 1, 0.3 } },
+							Remote = { Offset = 1.0, ZOffset = -2 },
+						},
+						Sparks = {
+							Offset = 1.9,
+							ZOffset = -2.5,
+							Aligned = false,
+							SpreadDeg = { 18, 40 },
+							Speed = { 32, 64 },
+							Drag = 10,
+							LifetimeRange = { 0.12, 0.22 },
+							Size = { { 0, 0.9 }, { 1, 0.3 } },
+							Squash = { { 0, 1 }, { 1, 1 } },
+							LightEmission = 0,
+							Remote = { Offset = 1.0, ZOffset = -2 },
+						},
+					},
+					-- T-258 item 6 (motion_v2 dive): the dive dust lives 0.3 s, upright on screen
+					Dive = {
+						Dust = { Lifetime = 0.3, Orientation = "FacingCameraWorldUp" },
+					},
+				},
 			},
 			-- T-250: a pass-3 sheet not uploaded yet plays this uploaded pass-2 sheet (FxMath.textureKey)
 			TextureFallback = { ImpactNeedle = "ImpactBurst", ShockThin = "ShockRing", Puff = "CoreFlash" }, -- T-251 slice 2: Puff
@@ -4067,7 +4105,7 @@ local Config = {
 				Life = 0.15, -- T-194 TUNE, s: Trail.Lifetime
 				Window = 0.6, -- T-194, s after a spike the trail may show
 				MinSpeed = 25, -- T-194 TUNE, studs/s: the drawn ball must be at least this fast (speed-gated)
-				LightEmission = 0.5, -- T-194
+				LightEmission = 0, -- T-258 item 6: alpha-blended, like the v2 strip (was 0.5, T-194)
 				-- T-194: pink -> violet -> clear ({ t, r, g, b, transparency })
 				Color = { { 0, 255, 95, 200, 0.2 }, { 0.5, 155, 77, 255, 0.55 }, { 1, 155, 77, 255, 1 } },
 				-- T-188 part A slice 2 (case-study §3-4 "power after contact"): a spike whose launch speed shows charge >=

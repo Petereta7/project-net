@@ -111,6 +111,11 @@ local function texture(layer: Layer): string
 	return if type(id) == "string" then id else ""
 end
 
+-- T-258 part C item 1: FlipbookFramerate per emit (a Random sheet holds one cell; OneShot plays over the lifetime and
+-- ignores it: Roblox's default 1)
+local STATIC_CELL = NumberRange.new(0)
+local ONE_FPS = NumberRange.new(1)
+
 -- The static part of a layer's emitter (everything but the per-viewer Size / Transparency / ZOffset / Lifetime).
 local function makeEmitter(layer: Layer, parent: Attachment): ParticleEmitter
 	local e = Instance.new("ParticleEmitter")
@@ -227,9 +232,9 @@ type Shot = {
 }
 local shots: { [number]: Shot } = {}
 
--- `fan` = the spark directions this emit uses (SpikeFxModel.fan); `shape` = the touch's shape for the layer.
-local function place(em: Emitter, shot: Shot, fan: number, shape: SpikeFxModel.Shape?)
-	local layer = em.layer
+-- `fan` = the spark directions this emit uses (SpikeFxModel.fan); `shape` = the touch's shape for the layer; `layer`
+-- = the layer as this touch draws it (T-258: FxMath.touchLook's Offset / SpreadDeg, else the rig's own).
+local function place(em: Emitter, shot: Shot, fan: number, shape: SpikeFxModel.Shape?, layer: Layer)
 	local floorY = Court.FLOOR_Y
 	local pos = FxMath.anchorPos(layer, shot.pos, shot.vOut, floorY)
 	local dir = if shape and shape.net
@@ -284,7 +289,7 @@ local function fire(slot: number, emit: FxMath.Emit)
 	end
 	local shape = shot.shapes[layer.Name]
 	local fan = SpikeFxModel.fan(emit.count, #em.emitters)
-	place(em, shot, fan, shape)
+	place(em, shot, fan, shape, layer)
 	-- T-251 slice 2: a touch-only layer keeps its own absolute size (shape.mul) and lifetime (shape.ownLife)
 	local mul = if shape and shape.mul then shape.mul else shot.mul
 	local p =
@@ -305,6 +310,7 @@ local function fire(slot: number, emit: FxMath.Emit)
 	local tex = if type(id) == "string" then id else ""
 	local flipbook = (Enum.ParticleFlipbookLayout :: any)[draw.flipbook]
 	local mode = (Enum.ParticleFlipbookMode :: any)[draw.mode]
+	local speed = layer.Speed or { 0, 0 }
 	for i, e in em.emitters do
 		apply(e, p)
 		if alpha < 1 then
@@ -322,6 +328,12 @@ local function fire(slot: number, emit: FxMath.Emit)
 		e.Texture = tex
 		e.FlipbookLayout = flipbook
 		e.FlipbookMode = mode
+		-- T-258 part C item 1: a Random sheet = one static cell per particle; T-258 slice 1: the touch's look (pooled)
+		e.FlipbookStartRandom = draw.random
+		e.FlipbookFramerate = if draw.random then STATIC_CELL else ONE_FPS
+		e.Speed = NumberRange.new(speed[1], speed[2])
+		e.Drag = layer.Drag or 0
+		e.LightEmission = layer.LightEmission
 		local c = counts[i] or 0
 		if c > 0 then
 			e:Emit(c)

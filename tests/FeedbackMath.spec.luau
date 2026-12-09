@@ -295,12 +295,12 @@ return function(test)
 			expect.truthy(a.size > b.size, `{a.kind} size > {b.kind}`)
 			expect.truthy(a.holdFrames >= b.holdFrames, `{a.kind} hit-stop >= {b.kind}`)
 		end
-		expect.near(tops[1].size, 5.5, 1e-9, "spike perfect: 5.5 studs (T-256: absolute)")
-		expect.near(tops[2].size, 5.5 * 0.8, 1e-9, "jump serve perfect: spike x 0.8")
-		expect.equal(tops[1].sparks, 5, "spike perfect 5 sparks (T-256 item 2: + 3 lingering)")
-		expect.equal(tops[1].linger, 3, "spike perfect 3 lingering sparks")
+		expect.near(tops[1].size, 6.0, 1e-9, "spike perfect: 6.0 studs (T-258 motion_v2; was 5.5, T-256)")
+		expect.near(tops[2].size, 4.4, 1e-9, "jump serve perfect: 4.4 (the old spike 5.5 x 0.8)")
+		expect.equal(tops[1].sparks, 4, "spike perfect 4 fanned sparks (T-258 v2)")
+		expect.equal(tops[1].linger, 0, "spike perfect: no lingering sparks (T-258 v2)")
 		expect.equal(tops[1].holdFrames, 3, "spike perfect at p 0: floor(2 x 1.5) = 3 (T-188 part C)")
-		expect.truthy(tops[1].ring and tops[1].floor, "spike perfect: + the thin ring and the floor ring")
+		expect.truthy(not tops[1].ring and not tops[1].floor, "T-258 v2: the spike perfect draws no rings")
 		expect.truthy(tops[2].ring and not tops[2].floor, "jump serve perfect: the ring, no floor ring")
 		local stuff = own("Block", "stuff")
 		expect.truthy(stuff.band and stuff.ring and stuff.netRing, "stuff: the band + the net-plane ring")
@@ -336,8 +336,8 @@ return function(test)
 			{ "Receive", "late", 30, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },
 			{ "Dive", nil, 95, { 0, 0, 4, 0 }, { 0, 0, 3, 0 } },
 			{ "Dive", nil, 30, { 0, 0, 4, 0 }, { 0, 0, 3, 0 } },
-			{ "Spike", "perfect", 200, { 0, 0, 0, 3 }, { 0, 0, 0, 0 } },
-			{ "Spike", "good", 130, { 0, 0, 0, 3 }, { 0, 0, 0, 0 } },
+			{ "Spike", "perfect", 200, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } }, -- T-258 v2: no lingering on the spike
+			{ "Spike", "good", 130, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },
 			{ "Spike", "late", 0, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },
 			{ "JumpServe", "perfect", 200, { 0, 0, 0, 3 }, { 0, 0, 0, 0 } },
 			{ "Block", "stuff", 0, { 0, 0, 0, 3 }, { 0, 0, 0, 0 } },

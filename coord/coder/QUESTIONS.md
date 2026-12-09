@@ -2432,3 +2432,19 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   late correction inside the cap) and report it.
 - **Until answered:** the live twin is pending on Q-204 with these numbers in its comment; the pinned row 73 (pre-T-244 slab) still
   passes.
+
+### Q-205 — T-258 item 2: in the hitter's own camera the v2 star (1.9 back, ZOffset −2.5) is in front of the ball by depth from frame +1; only the art's transparency keeps the ball visible. Keep the spec numbers? (Coder C, T-258 part C slice 1)
+- **What I measured** (pure geometry, `motion_v2.json` spike_perfect: camera 14 studs behind the hitter, pitch 14°, v_out 30° down; the
+  depth rule Roblox and `motion_preview.py` use: a particle pixel draws over the ball when its depth − ZOffset is nearer):
+  the star quad's effective depth is 14.67 studs. The ball's front is 13.06 at contact (in front: OK), then 15.47 / 17.87 / 20.28 … at
+  frames +1 / +2 / +3 at 150 studs/s (16.17 / 19.28 / 22.40 at MaxSpeed 194). From frame +1 the ball is **behind** the quad. The 1.9-stud
+  back offset brings the quad nearer to this camera (it looks along v_out), and ZOffset −2.5 does not make up for the ball's
+  2.4–3.1 studs per frame. On screen the ball does leave the star's centre every frame (1.0 → 2.6 studs off it by frame +6). So the ball
+  shows only where star 13's pixels around it are transparent.
+- **What I built:** the spec as written (Offset 1.9 / ZOffset −2.5 own, 1.0 / −2 others, no aligned −8). Row 18 pins what holds: in front at
+  frame 0, and off the star's centre on the v_out side at frames +1…+6 at 150 and 194 studs/s. It does not claim "in front by depth".
+- **Proposed answer:** keep the spec and let A's Studio strip judge it (the star's centre has lots of alpha 0, so the ball may well read
+  fine). If the strip shows the star over the ball, the cheapest fix is a more negative own ZOffset. To stay behind the ball through frame
+  +6 it would need about −16 at 150 studs/s (−20 at 194), so I'd rather give the own view the old aligned −8 (ball in front through
+  frame +2 at both speeds), one Config line. Or the art could drop its alpha along the ball's line.
+- **Until answered:** spec numbers.

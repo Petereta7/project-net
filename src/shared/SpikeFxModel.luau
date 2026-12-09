@@ -320,14 +320,16 @@ export type Shape = {
 -- T-256 part C item 3: what a pooled emitter draws for one emit (every emit sets all three: the rigs are pooled and
 -- the next touch may draw another sheet): `key` = the Textures key (nil = nothing uploaded: the caller writes ""),
 -- `flipbook` / `mode` = ParticleFlipbookLayout / ParticleFlipbookMode names.
-export type SheetDraw = { key: string?, flipbook: string, mode: string }
+-- T-258 part C item 1: `random` = a Random sheet draws one static cell per particle (FlipbookStartRandom on,
+-- FlipbookFramerate 0); every other emit writes it off (the rigs are pooled).
+export type SheetDraw = { key: string?, flipbook: string, mode: string, random: boolean }
 function SpikeFxModel.sheetDraw(layer: FxMath.Layer, shape: Shape?): SheetDraw
 	local key = if shape then shape.sheet else nil
 	local lay = if key then FxMath.sheetLayout(key) else nil
 	if key and lay then
-		return { key = key, flipbook = lay.Flipbook, mode = lay.Mode }
+		return { key = key, flipbook = lay.Flipbook, mode = lay.Mode, random = lay.Mode == "Random" }
 	end
-	return { key = FxMath.textureKey(layer), flipbook = layer.Flipbook, mode = "OneShot" }
+	return { key = FxMath.textureKey(layer), flipbook = layer.Flipbook, mode = "OneShot", random = false }
 end
 
 export type TouchView = {
@@ -367,10 +369,15 @@ function SpikeFxModel.peak(layer: FxMath.Layer): number
 end
 
 -- T-256 part C item 1: the layer a row's Size and Life are measured on: the burst on Burst rows (and rows with no
--- ring), else the ring.
-function SpikeFxModel.mainLayer(tier: FeedbackMath.ImpactTier): FxMath.Layer
+-- ring), else the ring. T-258 part C slice 1: as this viewer draws it on this touch (FxMath.touchLook; `own` nil =
+-- the recipe's layer).
+function SpikeFxModel.mainLayer(tier: FeedbackMath.ImpactTier, own: boolean?): FxMath.Layer
 	local name = if tier.burst or not tier.ring then "ImpactBurst" else "ShockRing"
-	return FxMath.layer("Spike", name) :: FxMath.Layer
+	local layer = FxMath.layer("Spike", name) :: FxMath.Layer
+	if own == nil then
+		return layer
+	end
+	return FxMath.touchLook(tier.kind, layer, own)
 end
 
 -- T-251 slice 2: each touch-only layer's count on the ImpactTier
@@ -439,7 +446,26 @@ function SpikeFxModel.touchView(
 			shapes[name] = sh
 		end
 	end
-	local main = SpikeFxModel.mainLayer(tier)
+	-- T-258 part C slice 1 (pass5/motion_v2.json): a row whose burst is a painted star carrying its own white core drops
+	-- the ImpactCore quad (on every stage: the core is the echo's, the star the predict's); every drawn layer takes this touch's look for this viewer (Sheets.Look: the own-view star one ball width
+	-- back along -v_out behind the ball, the sparks fanned off its line)
+	local star = FxMath.touchSheet(tier.kind, tier.tier, "ImpactBurst")
+	local starLayout = if star then FxMath.sheetLayout(star) else nil
+	local ownCore = starLayout ~= nil and starLayout.OwnCore == true
+	local looked: { FxMath.Emit } = {}
+	for _, e in plan do
+		if not (ownCore and e.layer.Name == "ImpactCore") then
+			table.insert(
+				looked,
+				{ layer = FxMath.touchLook(tier.kind, e.layer, v.own), at = e.at, count = e.count }
+			)
+		end
+	end
+	plan = looked
+	if #plan == 0 then
+		return nil
+	end
+	local main = SpikeFxModel.mainLayer(tier, v.own)
 	local mul = tier.size / SpikeFxModel.peak(main) * s
 	if tier.kind == "Spike" then
 		mul *= FxMath.chargeScale(charge) / FxMath.chargeScale(1)

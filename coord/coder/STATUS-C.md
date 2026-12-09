@@ -3068,3 +3068,52 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   `tools/default_hash.txt` re-recorded at e7674427.
 - **Pass-5 v2 (53e705c5, T-258):** this wires the v1 ids A uploaded. v2 is one id per line in `Fx.Textures` once A uploads it;
   the per-touch mapping stays.
+
+### T-258 part C slice 1 — DONE: the pass-5 v2 ids, the v2 spike (star behind the ball, fanned sparks), Random cells, band OneShot, own-only pop (Coder C)
+- **v2 ids** (A d0424d2): the 9 `Config.Anim.Fx.Textures` pass-5 keys now hold the v2 uploads (SpikeStar13 117998474222616, SpikeStar12
+  94185412313594, BlockBand 88388868236358, ThumpRing 121410017822738, DiveDust 137247563748247, ServePop 98194073424408, SetGlints
+  117815909845860, InkFlecks 139235495218666, BallTrail 90372193801039). The v1 ids stay valid and are listed in STATUS-A. The per-touch
+  mapping (`Sheets.Touch`) is unchanged.
+- **Item 1 (flipbook kinds):** every emit already writes Texture / FlipbookLayout / FlipbookMode (slice 3 of T-251), and `None` / `Grid2x2`
+  / `Grid4x4` / `Random` all come from Config by name on the pooled rigs. New: a `Random` sheet draws one static random cell
+  (`SheetDraw.random` → `FlipbookStartRandom` on, `FlipbookFramerate` 0). Every other emit writes it off with framerate 1 (pooled).
+- **Item 2 (own-view spike, motion_v2 spike_perfect / spike_remote):** new `Config.Anim.Fx.Sheets.Look[row table][layer]`, merged onto the
+  recipe layer by the pure `FxMath.touchLook(rows, layer, own)`, plus a `Remote` sub-table for every other viewer. The merge is cached. The
+  recipe layers are untouched, so FxMath.spec row 1 still reads pass3/recipe.json. `SpikeFxModel.touchView` puts the looked layer in the
+  plan, `mainLayer(tier, own)` measures Size / Life on it, and `SpikeFx.place` / `fire` use the emit's layer (Offset, SpreadDeg, Speed,
+  Drag and LightEmission are now written on every emit).
+  - Spike star (every grade): 1.9 studs back along −v_out, ZOffset −2.5, `Aligned` off (the own shoulder camera no longer gets −8),
+    Rotation 2..14 on v_out (the art's +6° ccw aim), Size 4.8 → 5.5 → 6.0, Transparency 0 / 0 @0.7 / 0.3. Others: 1.0 back, ZOffset −2.
+  - Spike sparks: from the same point, fanned 18–40° off the line, 32–64 studs/s, Drag 10, 0.12–0.22 s, Size 0.9 → 0.3, Squash 1,
+    LightEmission 0.
+  - Rows: spike perfect Size 6.0 (was 5.5), Sparks 4, no Ring / Floor / Linger. Spike good Sparks 4, no Linger, so perfect ≥ good holds
+    (FeedbackMath ladder). The painted stars carry their own white core (`Layout.OwnCore`), so a row whose burst is star 13 / 12 (spike,
+    jump serve, stuff) drops the ImpactCore quad on every stage. The body flash (Highlight) stays.
+- **Item 3 (grade leaks):** the set ribbon was never drawn (nothing to remove); the glints were already own only (`Remote.Glints 0`). The ink
+  (own spike perfect / public stuff) is not drawn yet: it needs its layer and the item 7 budget gate, so it comes in the next slice.
+- **Item 6:** BlockBand `OneShot` (the v2 sheet is in play order); trail `LightEmission` 0 (was 0.5); dive dust 0.3 s
+  `FacingCameraWorldUp` (`Look.Dive.Dust`); float-serve pop own view only (`Serve.float.Remote.Burst = false`). Not done: "soft block
+  others ×1.0" (the Remote Scale is 0.7 today, and R3 says remote ≤ own; left for the Architect with item 7).
+- **Not done (next slices):** item 2's "others: the same for every grade". Remote spikes take the speed tier, which is public; late's own
+  0 sparks caps its remote sparks by R3, so 4 sparks on every remote tier would break R3. Also items 3 (ink), 4 (receive ring: RotSpeed 0,
+  heavy side, sizes, orange), 5 (jump take-off swirl) and 7 (stuff ink budget gate).
+- **Q-205 (asked):** by the depth rule (Roblox / motion_preview: depth − ZOffset), the own-view star at 1.9 back / ZOffset −2.5 is in front of
+  the ball from frame +1 in the hitter's camera (quad 14.67 vs ball front 15.47 at frame +1, 150 studs/s). The ball reads only through the
+  star's transparent pixels. Built to spec, and row 18 pins only what holds. Proposed answer: A's strip judges it; fallback own ZOffset −8.
+- **Rows:** SpikeFxModel.spec row 18 (touchLook own / remote / cache / passed table; through touchView for perfect / good / late own +
+  remote; the aligned own view keeps −2.5; no core quad; float pop own only; the geometry (frame 0 in front, frames +1…+6 at 150 / 194
+  studs/s off the star's centre on the v_out side); burstRotation 2..14; Random cells; band OneShot; OwnCore; dive dust; trail LE 0; the 9
+  v2 ids; view pins). Re-pinned: SpikeFxModel rows 11 / 12 / 15 / 16 / 17, FeedbackMath ladder / burst / counts rows (spike 6.0 studs,
+  4 sparks, no lingering / rings; the jump serve keeps 4.4 and its lingering sparks; the stuff keeps them).
+- **Mutants:** 9 / 9 killed (`.cache/t258s1-mut.py`, each restored): touchLook ignoring Remote; touchView skipping the look; the OwnCore
+  drop removed; `random` always false; the star's Offset removed; `Aligned` left on; `place` given the rig's layer; the float pop's
+  remote restored; the band back to Random.
+- **Owed (lane A, Studio):** T-258's strip: the own-view spike with the real camera (Q-205: is the ball in front?), 10 / 30 / 60 studs,
+  quality 1; the glints' static Random cells (FlipbookFramerate 0); the band OneShot order.
+- **Hash:** `tools/default_hash` on this tree = **825e222e**, the same as main (client presentation only; the sim reads none of it).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2342 s, the full suite: Config changed; the other lanes were loading the PC).
+  Studio: skipped (lane C), so the strip is owed to lane A.
+- **After the rebase:** A's 9dc8ed7 (T-258 part A re-paints: receive_swirl v2 plus ink / trail / block band / set glints v3) arrived during
+  the push. This slice wires the v2 ids, and the next slice swaps those 5 ids with the receive (item 4). The rebase also brought A-255
+  (client pose) and B's test-only report slices, with no overlap with these files. I pushed on CI's full suite, not a fresh local re-run
+  (the local full run took 39 min under load). My question became **Q-205** because A took Q-204 meanwhile.
