@@ -92,14 +92,18 @@ lines in that file are about v1's `motion.json`, which the checker reads from th
   - Rendered from the hitter's own camera (`spike_perfect`) and from the side (`spike_perfect_side`).
   - star_13 v2 at Rotation = v_out − 8° ± 6°. The art is aimed +6° ccw, so that is `Rotation` 2..14 clockwise.
   - Size grows 4.8 → 5.5 → 6.0.
-  - The quad is shifted back one ball width (1.9 studs) along −v_out, with ZOffset −2.5. In the own view the ball
-    leaves the burst and stays drawn in front of it on every frame.
+  - The quad is shifted back one ball width (1.9 studs) along −v_out, with ZOffset −2.5. In the own view the ball is
+    in front of the star at contact; from frame +1 it is behind the quad by depth (it moves 2.4–3.2 studs a frame away
+    from this camera), so it shows through the star's transparent centre and leaves the centre on the v_out side
+    (Q-205 / A-261; was "drawn in front of it on every frame", withdrawn). A's Studio strip judges it by A-261's rule;
+    the fallback is own ZOffset −8.
   - The sparks fan out 18–40° off the ball's line.
   - The ink is own view only.
   - The pass-2 white core quad is dropped: the v2 star carries its own white core and halo.
-  - Others (`spike_remote`, the same for every grade, R5): the star at ×0.55 plus 4 sparks. No ink, no core.
+  - Others (`spike_remote`, R5: nothing depends on the timing grade): the star at ×0.55 plus 4 sparks. No ink, no core.
+    Others follow the public speed tier, and R3 (remote ≤ own) holds, so a late-tier spike draws no sparks for anyone (A-261).
 - **Stuff block:** star_12 v2, plus the band v2 as OneShot (1→3→2→4), plus ink. All of it is public.
-- **Soft block:** the band at 1.5 studs. Others see it at ×1.0.
+- **Soft block:** the band at 1.5 studs. Others see it at ×1.0 (`Remote.Scale` 1.0, allowed by R3: equal is ≤; A-261).
 - **Set perfect:** glints, own view only. No ribbon, for anyone.
 - **Ball trail:** spike and jump serve only, `LightEmission 0`.
 - **Dive:** the v2 ring (no spin), plus dust v2 for 0.3 s, `FacingCameraWorldUp`. The simulator supports it.
