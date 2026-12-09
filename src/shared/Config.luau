@@ -390,6 +390,9 @@ local Config = {
 		TossEchoTimeout = 0.5, -- R-127, s: after a toss is sent the client treats the ball as gone until NetServeHold clears or this passes (a silently refused toss gives the hold back); >= 2 x Net.MaxRewind, = ServeService's toss rate limit
 		TossLandBuffer = 0.12, -- R-033 TUNE, s: a toss pressed this long before touchdown fires on the touchdown frame
 		TossGroundSlack = 0.5, -- R-033 TUNE, studs: a toss counts as grounded if a floor is within hip + half + this below the root
+		TakeoffSlack = 0.15, -- R-245 TUNE, studs: the server history's jump-serve take-off is where the root rises past the standing root height + this (TouchMath.carryTakeoffX)
+		TakeoffTrust = 1.0, -- R-245 TUNE, studs: the player's reported take-off X (RootReport stream) is used only within this of the server history's
+		FootFaultPredictMargin = 0.3, -- R-245 TUNE, studs: the client predicts a jump-serve foot fault only when its last grounded X is more than this inside the line
 		ShortDepth = 8.1, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 6); T-048 TUNE, studs past the net with the camera pitched fully up or down
 		LongDepth = 52.9, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-048 TUNE, studs past the net with a level camera
 		MaxYawDegrees = 30, -- T-048 TUNE, degrees the serve may aim away from straight across (outer bound; R-026 SideMargin clamps the target)

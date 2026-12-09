@@ -70,7 +70,6 @@ local Actors = require(script.Parent.Parent.Actor)
 local BallSim = require(ReplicatedStorage.Shared.BallSim)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local Config = require(ReplicatedStorage.Shared.Config)
-local Court = require(ReplicatedStorage.Shared.Court)
 local DiveMath = require(ReplicatedStorage.Shared.DiveMath)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -162,7 +161,33 @@ end
 local function standingY(model: Model, root: BasePart): (number, number)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local hip = if humanoid then humanoid.HipHeight else 2
-	return Court.FLOOR_Y + hip + root.Size.Y / 2, hip
+	return TouchMath.standingRootY(hip, root.Size.Y / 2), hip
+end
+
+-- T-092: a player whose dive is under way at the freeze (`gameT`, DiveMath.busy) and hasn't touched yet carries `dive`
+-- (the server's diveAt / diveDir, the root at diveAt: TouchService:DiveStart, the root the lunge check uses); any diver
+-- has no receive box and no block box (airborne = true, block = false).
+-- R-152: `start` is at the lowered dive root height (DiveMath.diveRootY of the standing `standY` / `hip`): the sample at
+-- diveAt is still the standing root (the client lowers HipHeight on that frame), but the real dive box rides the lowered
+-- one. (Known residue: the root takes ~0.09 s to fall the 0.8 studs.)
+local function playerDive(
+	player: Player,
+	gameT: number,
+	standY: number,
+	hip: number
+): (boolean, { at: number, dir: Vector3, start: Vector3 }?)
+	local diveAt, used, dir = PlayerStateService:GetDive(player)
+	if not diveAt or not DiveMath.busy(gameT, diveAt) then
+		return false, nil
+	end
+	if used or not dir then
+		return true, nil
+	end
+	local s = TouchService:DiveStart(player, diveAt)
+	if not s then
+		return true, nil
+	end
+	return true, { at = diveAt, dir = dir, start = Vector3.new(s.X, DiveMath.diveRootY(standY, hip), s.Z) }
 end
 
 -- T-268 B2: every player's root is anchored where his own client last reported it (TechniqueMath.defenderHold of
@@ -186,7 +211,11 @@ local function holdRoots(liveNow: number): { HeldRoot }
 			root.Anchored = true
 			if not h.wasAnchored and p.Character then
 				local reported, reportedVel = RootReportService:Latest(p, liveNow)
-				local minY = (standingY(p.Character, root))
+				-- R-244: the floor clamp is the root height the player really has: a diver's client lowers HipHeight
+				-- (DiveMath.diveRootY), so his report sits 0.8 studs under the standing root.
+				local standY, hip = standingY(p.Character, root)
+				local diving = playerDive(p, liveNow, standY, hip)
+				local minY = TechniqueMath.holdFloorY(standY, hip, diving)
 				local hold, vel = TechniqueMath.defenderHold(
 					root.CFrame,
 					reported,
@@ -230,32 +259,6 @@ end
 -- height, block = TouchMath.blockActive of the reported block flag), bots (BotService's body model) and the practice
 -- dummies ("dummy:<name>", velocity 0, block = NetDummyBlock). The map and a bot's pick read only this
 -- (StillpointMath.defendersFromPayload), so they see exactly the actors the server judges.
--- T-092: a player whose dive is under way at the freeze (`gameT`, DiveMath.busy) and hasn't touched yet carries `dive`
--- (the server's diveAt / diveDir, the root at diveAt: TouchService:DiveStart, the root the lunge check uses); any diver
--- has no receive box and no block box (airborne = true, block = false).
--- R-152: `start` is at the lowered dive root height (DiveMath.diveRootY of the standing `standY` / `hip`): the sample at
--- diveAt is still the standing root (the client lowers HipHeight on that frame), but the real dive box rides the lowered
--- one. (Known residue: the root takes ~0.09 s to fall the 0.8 studs.)
-local function playerDive(
-	player: Player,
-	gameT: number,
-	standY: number,
-	hip: number
-): (boolean, { at: number, dir: Vector3, start: Vector3 }?)
-	local diveAt, used, dir = PlayerStateService:GetDive(player)
-	if not diveAt or not DiveMath.busy(gameT, diveAt) then
-		return false, nil
-	end
-	if used or not dir then
-		return true, nil
-	end
-	local s = TouchService:DiveStart(player, diveAt)
-	if not s then
-		return true, nil
-	end
-	return true, { at = diveAt, dir = dir, start = Vector3.new(s.X, DiveMath.diveRootY(standY, hip), s.Z) }
-end
-
 local function freezeDefenders(
 	hitter: Actor,
 	held: { HeldRoot },

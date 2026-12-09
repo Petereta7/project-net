@@ -3,6 +3,7 @@
 -- TechniqueService gathers the facts (cooldown, freeze state, TouchService's spike checks) and asks here for the verdict,
 -- so the order of the checks and the readout text are testable offline.
 
+local DiveMath = require("./DiveMath")
 local Trajectory = require("./Trajectory")
 
 local TechniqueMath = {}
@@ -108,6 +109,14 @@ function TechniqueMath.defenderHold(
 		then facing.Rotation
 		else server.Rotation
 	return CFrame.new(pos) * turn, if finiteVec(velocity) then velocity else nil
+end
+
+-- R-244: the floor clamp defenderHold gets (its `minY`): the root height the player really has. A diver's client lowers
+-- HipHeight to standingHip x Anim.DiveHipHeightScale for the whole dive, so his reported root sits at
+-- DiveMath.diveRootY(standY, hip) (0.8 studs under the standing root); clamping him to `standY` would lift him for the
+-- whole freeze and drop him at the unfreeze. Not diving -> `standY`.
+function TechniqueMath.holdFloorY(standY: number, hip: number, diving: boolean): number
+	return if diving then DiveMath.diveRootY(standY, hip) else standY
 end
 
 -- Cooldown to apply after an activation: the practice cooldown while any practice mode is on.

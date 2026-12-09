@@ -118,6 +118,13 @@ function RootReportService:FlagsAt(actor: any, t: number): (boolean?, boolean?)
 	return HistoryStamp.flagsAt(state, t, limits())
 end
 
+-- R-245: the root X of `actor`'s last grounded report at or before game time t (HistoryStamp.groundedXAt), nil = none
+-- (a bot, no fresh stream, a fallback). The jump-serve take-off check reads it (TouchMath.takeoffX).
+function RootReportService:GroundedXAt(actor: any, t: number): number?
+	local state = states[actor]
+	return if state then HistoryStamp.groundedXAt(state, t, limits()) else nil
+end
+
 -- R-087: the reported block lean side (-1 / 0 / 1) of `actor` at game time t (HistoryStamp.leanAt), nil = none.
 function RootReportService:LeanAt(actor: any, t: number): number?
 	local state = states[actor]

@@ -231,6 +231,9 @@ add("Serve", "Serve.TossFacingTrust", 5) -- R-043
 -- Floor = 2 x Net.MaxRewind and ServeService's TOSS_MIN_INTERVAL (0.5 s), so a tuned value never undercuts the rate limit.
 add("Serve", "Serve.TossEchoTimeout", 0.05, 0.5, 1.5)
 add("Serve", "Serve.TossGroundSlack", 0.05) -- R-033
+add("Serve", "Serve.TakeoffSlack", 0.01, 0.02, 0.5) -- R-245
+add("Serve", "Serve.TakeoffTrust", 0.1, 0.25, 3) -- R-245
+add("Serve", "Serve.FootFaultPredictMargin", 0.05, 0, 1) -- R-245
 add("Serve", "Serve.TossLandBuffer", 0.01, nil, nil, "Toss land buffer (s)") -- R-033 Fix 1
 add("Serve", "Serve.ShortDepth", 0.5)
 add("Serve", "Serve.LongDepth", 1)

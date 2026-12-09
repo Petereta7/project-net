@@ -227,8 +227,8 @@ local diveDir = Vector3.xAxis
 local diveFired = false
 -- R-128: clientTime of the diving set that set diveFired, until the server answers it (nil = none pending).
 local diveSetClientTime: number? = nil
--- R-168: our root X on the last grounded frame (TouchMath.carryGroundedX every frame, like the server's history
--- groundedX); the jump serve's foot fault is judged on it. nil = not seen grounded since this character spawned.
+-- R-168: our root X on the last grounded frame (TouchMath.carryGroundedX every frame on TouchMath.airborneState, R-245);
+-- the jump serve's foot fault is predicted on it (TouchMath.predictJumpServeFault, with Serve.FootFaultPredictMargin). nil = not seen grounded since this character spawned.
 local lastGroundedX: number? = nil
 local lastStepClock = GameClock.localNow()
 
@@ -1362,9 +1362,18 @@ local function stepBuffers()
 	end
 	-- T-072: landing bookkeeping (R-029), landing cancel, dive-end resume, held-LMB receive charge.
 	applyEffects(InputLogic.step(st, env()))
-	local _, stepRoot = getHumanoid()
-	if stepRoot then
-		lastGroundedX = TouchMath.carryGroundedX(lastGroundedX, stepRoot.Position.X, airborne()) -- R-168
+	local stepHumanoid, stepRoot = getHumanoid()
+	if stepRoot and stepHumanoid then
+		-- R-168 / R-245: the carry's airborne flag is R-073's rule (Humanoid Jumping / Freefall or FloorMaterial Air,
+		-- TouchMath.airborneState) read with this frame's root, so the take-off flips on the launch frame.
+		lastGroundedX = TouchMath.carryGroundedX(
+			lastGroundedX,
+			stepRoot.Position.X,
+			TouchMath.airborneState(
+				stepHumanoid:GetState().Name,
+				stepHumanoid.FloorMaterial == Enum.Material.Air
+			)
+		)
 	end
 	-- T-255 part C item 3 / T-259 part C: the air lean this frame (A / D roll the body only while block is held in the
 	-- air; a block release keeps the roll and the fall cap squares it; upright on the ground), before the block sweep.

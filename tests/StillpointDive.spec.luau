@@ -357,8 +357,8 @@ return function(test)
 			"freezeDefenders passes the standing root height and hip"
 		)
 		expect.truthy(
-			string.find(ts, "return Court.FLOOR_Y + hip + root.Size.Y / 2, hip", 1, true) ~= nil,
-			"standingY returns the server's standing HipHeight"
+			string.find(ts, "return TouchMath.standingRootY(hip, root.Size.Y / 2), hip", 1, true) ~= nil,
+			"standingY returns the server's standing HipHeight (R-245: the shared TouchMath.standingRootY)"
 		)
 		local touch = fs.readFile("src/server/Services/TouchService.luau")
 		expect.truthy(

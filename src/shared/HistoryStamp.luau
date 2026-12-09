@@ -450,6 +450,45 @@ function HistoryStamp.flagsAt(state: State, t: number, limits: Limits): (boolean
 	return nil, nil
 end
 
+-- R-245: the jump-serve take-off X from the player's own stream: the root X of the newest accepted report at or before
+-- t whose `airborne` is false (root and flag from one client instant, R-073; the client sends an edge report on the
+-- take-off, and a dropped edge report leaves the last grounded one before it). nil (the caller uses the server
+-- history's X) when the stream isn't fresh at t (past the newest report by more than limits.fresh, as flagsAt), t is
+-- before the oldest report, the walk back meets a gap wider than limits.fresh (the player may have landed in it) or a
+-- report without the flag, or no grounded report is kept.
+function HistoryStamp.groundedXAt(state: State, t: number, limits: Limits): number?
+	local reports = state.reports
+	local n = #reports
+	if n == 0 or t - t ~= 0 then
+		return nil
+	end
+	local i = n
+	while i >= 1 and reports[i].time > t do
+		i -= 1
+	end
+	if i < 1 then
+		return nil
+	end
+	if i == n and t - reports[n].time > limits.fresh then
+		return nil
+	end
+	if i < n and reports[i + 1].time - reports[i].time > limits.fresh then
+		return nil
+	end
+	for j = i, 1, -1 do
+		local r = reports[j]
+		if r.airborne == nil then
+			return nil
+		elseif r.airborne == false then
+			return r.cframe.Position.X
+		end
+		if j > 1 and r.time - reports[j - 1].time > limits.fresh then
+			return nil
+		end
+	end
+	return nil
+end
+
 -- R-087: the reported block lean side at time t (see the header): the newest report at or before t, nil where rootAt
 -- has none (past the newest report: while it is fresh; between two reports more than `fresh` apart: none) or that
 -- report carries no side.

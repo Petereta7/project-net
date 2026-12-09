@@ -2239,6 +2239,61 @@ function TouchMath.carryGroundedX(previous: number?, x: number, airborne: boolea
 	return if airborne then previous else x
 end
 
+-- R-245 (R-073's rule, one copy for both sides): is a character airborne, from its Humanoid state's name (`Jumping` /
+-- `Freefall`) or a FloorMaterial of Air? The client reads both on the same frame as its root, so the take-off flips on
+-- the launch frame (FloorMaterial alone keeps the floor 2-3 frames into the flight). RootReportController's reports
+-- and ActionController's lastGroundedX carry both use it. Names, not Enum items, so it loads in Lune.
+function TouchMath.airborneState(stateName: string, floorIsAir: boolean): boolean
+	return floorIsAir or stateName == "Jumping" or stateName == "Freefall"
+end
+
+-- R-245: the root height of a standing character (Court.FLOOR_Y + HipHeight + half the root's height). The server's
+-- jump-serve take-off carry (carryTakeoffX) and TechniqueService's freeze floor clamp both read it.
+function TouchMath.standingRootY(hip: number, rootHalf: number): number
+	return Court.FLOOR_Y + hip + rootHalf
+end
+
+local function finiteNumber(x: number): boolean
+	return x == x and math.abs(x) ~= math.huge
+end
+
+-- R-245: the server history's take-off X, by root HEIGHT, never the Humanoid state (a client-owned character's state
+-- replicates without the root's interpolation delay, so it flips ~0.2 s / ~1.2 studs before the interpolated root
+-- rises: two channels, no order). The interpolated root's X and Y lag together, so the point where it crosses
+-- `standY` + Serve.TakeoffSlack is the real take-off point, only late in time.
+--   `pos` at or under the line -> pos.X (grounded); else the previous sample `prevPos` at or under it -> the X where
+--   the segment crosses the line (linear: frame-rate independent); else `previous` (the carried value). A non-finite
+--   `pos` / `standY` (or a non-finite crossing) -> `previous`. nil = never seen grounded.
+function TouchMath.carryTakeoffX(previous: number?, prevPos: Vector3?, pos: Vector3, standY: number): number?
+	if not (finiteNumber(pos.X) and finiteNumber(pos.Y) and finiteNumber(standY)) then
+		return previous
+	end
+	local line = standY + Tune.get("Serve.TakeoffSlack")
+	if pos.Y <= line then
+		return pos.X
+	end
+	if prevPos and finiteNumber(prevPos.X) and finiteNumber(prevPos.Y) and prevPos.Y <= line then
+		local f = (line - prevPos.Y) / (pos.Y - prevPos.Y) -- pos.Y > line >= prevPos.Y: 0 <= f < 1
+		local x = prevPos.X + (pos.X - prevPos.X) * f
+		return if finiteNumber(x) then x else previous
+	end
+	return previous
+end
+
+-- R-245: the take-off X the jump-serve check judges. `reportX` = the player's own RootReport stream's last grounded X
+-- (HistoryStamp.groundedXAt: root and airborne flag from one client instant), `historyX` = the server history's
+-- carryTakeoffX. The report is used only within `trust` (Serve.TakeoffTrust) of the history X, so a forged stream
+-- can't move a take-off back over the line; otherwise (or no report) the history X. nil history = nil (never grounded).
+function TouchMath.takeoffX(reportX: number?, historyX: number?, trust: number): number?
+	if historyX == nil then
+		return nil
+	end
+	if reportX ~= nil and finiteNumber(reportX) and math.abs(reportX - historyX) <= trust then
+		return reportX
+	end
+	return historyX
+end
+
 -- T-049: the jump-serve foot fault. The spike / feint on a JumpToss is legal only if the server's last grounded root
 -- X before the contact (`lastGroundedX`) is behind `side`'s baseline (Court.behindBaseline). Landing inside the court
 -- after a legal take-off is fine (the real rule). nil (never seen grounded) is a fault. Returns nil or "foot_fault".
@@ -2268,6 +2323,19 @@ function TouchMath.serveFootFault(
 	return nil
 end
 
+-- R-245: the client's jump-serve fault prediction. The client draws a foot fault only when its last grounded X is more
+-- than `margin` (Serve.FootFaultPredictMargin: one 60 Hz report at a 16 studs/s run-up plus slack) inside `side`'s
+-- baseline; within the margin it predicts the serve and the server's verdict decides (a fault arrives as the usual
+-- reject -> cancelPrediction). A wrong "fault" on a legal serve is the worse error (the ball jumps 6-7 studs onto the
+-- spike). nil (never seen grounded) is still a fault. Returns nil or "foot_fault".
+function TouchMath.predictJumpServeFault(lastGroundedX: number?, side: Court.Side, margin: number): string?
+	if lastGroundedX == nil then
+		return "foot_fault"
+	end
+	local outward = if side == "A" then -1 else 1
+	return TouchMath.jumpServeFootFault(lastGroundedX + outward * math.max(margin, 0), side)
+end
+
 -- R-168: what the client predicts for a serve hit sent at `clientTime` on the drawn toss `old` (landing at
 -- `landTime`). "hit" = no foot fault: predict the serve / spike as before. "fault" = the server will fault it
 -- (ServeService:Fault): the toss drops from rest where it is at the judged time (`drop`, BallSim.faultDrop at
@@ -2283,7 +2351,10 @@ function TouchMath.servePrediction(
 	lastGroundedX: number?
 ): ServePrediction
 	local side: Court.Side = Court.sideOf(old.p0)
-	if TouchMath.serveFootFault(tossKind, rootX, lastGroundedX, side) == nil then
+	local fault = if tossKind == "JumpToss"
+		then TouchMath.predictJumpServeFault(lastGroundedX, side, Tune.get("Serve.FootFaultPredictMargin"))
+		else TouchMath.serveFootFault(tossKind, rootX, lastGroundedX, side)
+	if fault == nil then
 		return { kind = "hit" }
 	end
 	return { kind = "fault", drop = BallSim.faultDrop(old, landTime, clientTime) }

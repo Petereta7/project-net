@@ -23,6 +23,7 @@ local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local HistoryStamp = require(ReplicatedStorage.Shared.HistoryStamp)
 local Net = require(ReplicatedStorage.Shared.Net)
+local TouchMath = require(ReplicatedStorage.Shared.TouchMath)
 local Types = require(ReplicatedStorage.Shared.Types)
 local ActionController = require(script.Parent.ActionController)
 
@@ -37,8 +38,9 @@ local lastBlockHeld = false
 local leanSource: (() -> number)? = nil
 local lastLean = 0
 
+-- R-245: the state half of R-073's airborne rule (TouchMath.airborneState, shared with ActionController's take-off carry).
 local function airborneState(state: Enum.HumanoidStateType): boolean
-	return state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
+	return TouchMath.airborneState(state.Name, false)
 end
 
 local function liveRoot(): (BasePart?, Humanoid?)
@@ -70,7 +72,10 @@ local function send(): boolean
 	local payload: Types.RootReportPayload = {
 		clientTime = t,
 		root = root.CFrame,
-		airborne = airborneState(humanoid:GetState()) or humanoid.FloorMaterial == Enum.Material.Air,
+		airborne = TouchMath.airborneState(
+			humanoid:GetState().Name,
+			humanoid.FloorMaterial == Enum.Material.Air
+		),
 		blockHeld = held,
 		lean = lean,
 	}

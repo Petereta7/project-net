@@ -4744,3 +4744,43 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   `picked`; the freeze log's `pick grace`; the unfreeze `(timeout)` after ~FreezeTime (was 1.85 / 1.75 s), no clock step on
   the other client.
 - Next in B: **T5** (receive after landing: stamped RootReport airborne).
+
+### R-245 FIXED + R-244 FIXED (Coder B)
+- **R-245 (major, the jump-serve take-off X on one instant, both sides; one commit):**
+  - **Shared pure helpers (`TouchMath`):** `airborneState(stateName, floorIsAir)` (R-073's rule: Jumping / Freefall or
+    FloorMaterial Air; names, not Enum items, so it loads in Lune); `standingRootY(hip, rootHalf)`; `carryTakeoffX(previous,
+    prevPos, pos, standY)` (at / under standY + `Serve.TakeoffSlack` -> pos.X; previous at / under it -> the linear crossing X;
+    else carried; non-finite -> carried); `takeoffX(reportX, historyX, trust)` (the report only within `Serve.TakeoffTrust`
+    of the history X, else the history; nil history -> nil = a fault); `predictJumpServeFault(x, side, margin)` (a fault only
+    when x is more than `Serve.FootFaultPredictMargin` inside the line; nil -> fault). `servePrediction`'s JumpToss branch
+    calls it; the floater is unchanged.
+  - **Config + TuneList:** `Serve.TakeoffSlack` 0.15, `Serve.TakeoffTrust` 1.0, `Serve.FootFaultPredictMargin` 0.3.
+  - **Client:** `ActionController` carries `lastGroundedX` on `TouchMath.airborneState(GetState().Name, FloorMaterial == Air)`
+    read on the same frame as the root (was the FloorMaterial-only `airborne()`); `RootReportController`'s reports and edge
+    test use the same helper (its local `airborneState` wraps it).
+  - **Server:** new `HistoryStamp.groundedXAt(state, t, limits)` (the newest accepted report at / before t with
+    `airborne == false`; nil when stale past `fresh`, before the oldest, a gap > `fresh` in the walk back, a flagless report,
+    or none) + `RootReportService:GroundedXAt`. `TouchService.record()`: humans' `groundedX` = `carryTakeoffX` on the root
+    height (standing root from the server Humanoid's HipHeight, which keeps the standing value), never `GetState`; **bots
+    keep `carryGroundedX` on `bot.airborne`**. The jump-serve check: `takeoffX(RootReportService:GroundedXAt(player, t),
+    sample.groundedX, TakeoffTrust)` -> `jumpServeFootFault`, log `[NET] Jump serve take-off X: report .., history .., used ..`.
+    The spike's `airborne` / `grounded` fields are untouched.
+- **R-244 (minor):** `TechniqueService.playerDive` moved above `holdRoots`; `holdRoots` takes `standY, hip`, asks
+  `playerDive(p, liveNow, ...)` and clamps at the new pure `TechniqueMath.holdFloorY(standY, hip, diving)` (diving ->
+  `DiveMath.diveRootY`, 2.2 for standY 3 / hip 2). `standingY` reads `TouchMath.standingRootY`. Unused `Court` require dropped.
+- **Rows:** new `tests/TakeoffX.spec` (9): airborneState table; carryTakeoffX run-ups 6 / 16 studs/s × 3 phases × 30 / 60 /
+  144 within 0.03 / 0.06 (60, 144) and 0.10 / 0.25 (30), the same samples 0.15 s late within the bar (identical at 60 fps).
+  **Measured worst:** 30 fps 0.081 / 0.215, 60 fps 0.018 / 0.047, 144 fps 0.017 / 0.046 (the review's simulation: 0.080 /
+  0.212, 0.018 / 0.049); the unit cases (grounded / crossing / carried / NaN / inf); groundedXAt (last grounded, dropped edge,
+  stale, fresh past newest, before oldest, gap, flagless, all-airborne, NaN t); takeoffX trust (1.2 off -> history, NaN report,
+  no history) + in-row no-guard mutant; A's fixtures −60.76 fault / −61.03 legal / −59.51 fault / −61.00 legal on the server
+  path (report stream + 0.15 s-late history) and the client path at 30 / 60 / 144, with in-row mutants (server history on a
+  state flag 0.2 s early accepts run 1; client FloorMaterial-only carry faults run 2); client margin 0.2 inside -> serve,
+  0.4 inside -> fault (both sides, margin 0 / negative); wiring pins (record()'s groundedX by height with no `GetState`, bots
+  on their flag; the spike reads `GroundedXAt(player, t)` / `takeoffX` / the log; client carry on `airborneState`, not
+  `airborne()`; reports on the shared rule; servePrediction's margin). `FreezeBodies.spec` +2: R-244 diver at 2.2 / 2.6 held
+  there, non-diver 2.4 -> 3.0, in-row standing-clamp mutant; source pin (playerDive at liveNow before holdRoots' clamp).
+  `ServeFaultPredict.spec`'s carry pin follows the new call.
+- **Source mutants (run, restored): 11 / 11 killed:** no crossing interpolation, no trust guard, margin ignored,
+  airborneState FloorMaterial only, groundedXAt without freshness / without the gap stop, server history on the state flag,
+  no report stream, client carry FloorMaterial only, R-244 standing clamp for divers, holdRoots without the dive.

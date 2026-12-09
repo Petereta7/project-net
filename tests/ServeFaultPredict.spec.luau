@@ -250,8 +250,9 @@ return function(test: (string, () -> ()) -> ())
 			)
 			local stepBuffers = body(ac, "local function stepBuffers(")
 			expect.truthy(
-				string.find(stepBuffers, "TouchMath.carryGroundedX(lastGroundedX", 1, true) ~= nil,
-				"every frame carries the grounded X"
+				string.find(stepBuffers, "lastGroundedX = TouchMath.carryGroundedX(", 1, true) ~= nil
+					and string.find(stepBuffers, "TouchMath.airborneState(", 1, true) ~= nil,
+				"every frame carries the grounded X (R-245: on airborneState)"
 			)
 
 			local br = fs.readFile("src/client/Controllers/BallRenderer.luau")

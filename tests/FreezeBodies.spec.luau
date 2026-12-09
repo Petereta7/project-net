@@ -6,6 +6,7 @@
 local fs = require("@lune/fs")
 
 local Config = require("../src/shared/Config")
+local DiveMath = require("../src/shared/DiveMath")
 local FreezeBodies = require("../src/shared/FreezeBodies")
 local HistoryStamp = require("../src/shared/HistoryStamp")
 local TechniqueMath = require("../src/shared/TechniqueMath")
@@ -542,4 +543,58 @@ return function(test)
 			expect.truthy(c and e and c < e, "the hitter's press anchor wins over his report")
 		end
 	)
+
+	-- R-244: a diver's client lowers HipHeight (DiveMath.diveRootY), so his report sits 0.8 studs under the standing root;
+	-- the floor clamp is the root height he really has (TechniqueMath.holdFloorY), not the standing root.
+	test(
+		"R-244 holdFloorY: a diver is held at his reported (lowered) root; a non-diver still lifted",
+		function()
+			local server = CFrame.new(1, 3, 2)
+			local standY, hip = 3, 2
+			local diveY = DiveMath.diveRootY(standY, hip)
+			expect.near(diveY, 2.2, 1e-9, "the lowered dive root (HipHeight x 0.6)")
+			expect.near(TechniqueMath.holdFloorY(standY, hip, true), diveY, 1e-12, "diving: the dive root")
+			expect.equal(
+				TechniqueMath.holdFloorY(standY, hip, false),
+				standY,
+				"not diving: the standing root"
+			)
+			for _, y in { 2.2, 2.6 } do -- the lowered root, and mid-fall of the lowering
+				local h = TechniqueMath.defenderHold(
+					server,
+					Vector3.new(5, y, -4),
+					nil,
+					nil,
+					TechniqueMath.holdFloorY(standY, hip, true)
+				)
+				expect.near(h.Position.Y, y, 1e-6, `diver report at y {y}: held there`)
+				-- mutant: the standing clamp for divers lifts him
+				local m = TechniqueMath.defenderHold(server, Vector3.new(5, y, -4), nil, nil, standY)
+				expect.truthy(
+					math.abs(m.Position.Y - y) > 0.3,
+					`mutant (standing clamp) lifts the diver at y {y}`
+				)
+			end
+			local nd = TechniqueMath.defenderHold(
+				server,
+				Vector3.new(5, 2.4, -4),
+				nil,
+				nil,
+				TechniqueMath.holdFloorY(standY, hip, false)
+			)
+			expect.near(nd.Position.Y, 3, 1e-6, "a non-diver's carried root at 2.4 is lifted to 3.0")
+		end
+	)
+
+	test("R-244 source: holdRoots clamps on playerDive at liveNow", function()
+		local svc = "src/server/Services/TechniqueService.luau"
+		local hold = functionBody(svc, "local function holdRoots(liveNow: number)")
+		expect.truthy(has(hold, "local standY, hip = standingY(p.Character, root)"), "standing root + hip")
+		expect.truthy(has(hold, "playerDive(p, liveNow, standY, hip)"), "the dive at liveNow")
+		expect.truthy(has(hold, "TechniqueMath.holdFloorY(standY, hip, diving)"), "the pure clamp")
+		local src = fs.readFile(svc)
+		local d = string.find(src, "local function playerDive(", 1, true)
+		local h = string.find(src, "local function holdRoots(", 1, true)
+		expect.truthy(d and h and d < h, "playerDive is declared before holdRoots")
+	end)
 end

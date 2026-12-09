@@ -147,9 +147,10 @@
 --
 -- Jump serve (T-049, GDD 3.10): a Spike / Feint on the player's own JumpToss (tossTouchReason) runs the normal spike
 -- checks (Spike rules, stamina, buildSpike / buildFeint unchanged), then
---   foot_fault     the rewound sample's groundedX (root X of the last non-airborne history sample at or before t,
---                  TouchMath.carryGroundedX) is not behind the server's own baseline (TouchMath.jumpServeFootFault;
---                  side = the side the toss started on). ServeService:Fault logs it and drops the toss.
+--   foot_fault     the take-off X is not behind the server's own baseline (TouchMath.jumpServeFootFault; side = the
+--                  side the toss started on). R-245: take-off X = TouchMath.takeoffX of the player's own report stream
+--                  (RootReportService:GroundedXAt at t) and the rewound sample's groundedX (the history's root X where it
+--                  rose past the standing height, TouchMath.carryTakeoffX), the report only within Serve.TakeoffTrust. ServeService:Fault logs it and drops the toss.
 -- On success it is logged "[NET] Spike (jump serve) by ...", ServeService:OnServeHit, and broadcast with serve = true.
 --
 -- A-020: every kind above (Receive, Set, Spike / Feint, Block, Dive) judges against the request's `root` when present (resolveRoot:
@@ -207,7 +208,7 @@ type Sample = {
 	cframe: CFrame,
 	grounded: boolean,
 	airborne: boolean,
-	groundedX: number?, -- T-049: root X of the last non-airborne sample up to this one (TouchMath.carryGroundedX)
+	groundedX: number?, -- T-049: root X of the last grounded sample up to this one (R-245: humans by root height, TouchMath.carryTakeoffX; bots TouchMath.carryGroundedX)
 	blockHeld: boolean, -- T-089: block intent at sample time (Net.ActionState.blocking; bots: their block jump too)
 	lean: number, -- R-087: the block lean side -1 / 0 / 1 at sample time (bots: bot.blockLean; humans: sampleAt's report)
 }
@@ -418,11 +419,20 @@ local function record()
 				cframe = root.CFrame,
 				grounded = stateGrounded or floorGrounded,
 				airborne = airborne,
-				groundedX = TouchMath.carryGroundedX(
-					if previous then previous.groundedX else nil,
-					root.Position.X,
-					airborne
-				),
+				-- R-245: humans by root HEIGHT (carryTakeoffX), never the Humanoid state (it replicates ~0.2 s ahead
+				-- of the interpolated root); bots keep their kinematic flag (hash unchanged).
+				groundedX = if bot
+					then TouchMath.carryGroundedX(
+						if previous then previous.groundedX else nil,
+						root.Position.X,
+						airborne
+					)
+					else TouchMath.carryTakeoffX(
+						if previous then previous.groundedX else nil,
+						if previous then previous.cframe.Position else nil,
+						root.Position,
+						TouchMath.standingRootY(humanoid.HipHeight, root.Size.Y / 2)
+					),
 				blockHeld = (bot ~= nil and bot.blockHeld == true) or PlayerStateService:IsBlocking(player),
 				lean = TouchMath.historyLean(if bot then bot.blockLean else nil),
 			})
@@ -1142,14 +1152,20 @@ local function spike(player: Actor, request: Request, t: number): string
 	local isServe = liveKind == "JumpToss"
 	if isServe then
 		local side: Court.Side = Court.sideOf(traj.p0)
-		if TouchMath.jumpServeFootFault(sample.groundedX, side) then
-			ServeService:Fault(
-				player,
-				"foot_fault",
-				sample.groundedX or rootCFrame.Position.X,
-				t,
-				request.clientTime
+		-- R-245: the take-off X from one instant: the player's own report stream (root + airborne flag together)
+		-- within Serve.TakeoffTrust of the server history's height-based X, else the history X.
+		local reportX = RootReportService:GroundedXAt(player, t)
+		local takeoff = TouchMath.takeoffX(reportX, sample.groundedX, Tune.get("Serve.TakeoffTrust"))
+		print(
+			string.format(
+				"[NET] Jump serve take-off X: report %s, history %s, used %s",
+				if reportX then string.format("%.2f", reportX) else "none",
+				if sample.groundedX then string.format("%.2f", sample.groundedX) else "none",
+				if takeoff then string.format("%.2f", takeoff) else "none"
 			)
+		)
+		if TouchMath.jumpServeFootFault(takeoff, side) then
+			ServeService:Fault(player, "foot_fault", takeoff or rootCFrame.Position.X, t, request.clientTime)
 			return reject(player, request, "foot_fault")
 		end
 	end
