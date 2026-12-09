@@ -10154,3 +10154,8 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   clone (stashed for the commit, then restored).
 - **Next (A):** A-255 (the Rigid 0 let-go leak + TcEaseGain 3.5; WIP in the tree), then A-249 (b). T-256 part A item 2 still waits for
   the human to install the bought skill.
+
+### R-236 — FIXED: `.claude/skills/vfx-flipbook` re-synced from `docs/skills/vfx-flipbook` (Coder A)
+- `lune run tools/skill_sync --fix`: SKILL.md + the three new scripts (`motion_preview.py`, `check_motion.py`, `selftest_motion.py`) copied; `[skill_sync] ok: 3 skills, 31 files`. No other change.
+- `lune run tools/check_all`: PASS, all 7 checks (T-191's repo-copy row now green locally). No code, hash 243eb678 / 825e222e unchanged.
+- A-255 (b) work-in-progress (ReplantShare + TcEaseGain 3.5 flip, rows 68d / 72c) is stashed in A's clone, uncommitted; it resumes next iteration.
