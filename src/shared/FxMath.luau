@@ -608,4 +608,75 @@ function FxMath.burstRotation(layer: Layer, angle: number?, across: number?): { 
 	return { base + r[1], base + r[2] }
 end
 
+-- R-253 (flash safety, PROCESS.md §5 rule 14: anything that rides the ball fades near a camera the ball flies at): the
+-- opacity factor of a ball-riding ribbon whose drawn points are `points` (oldest first), seen from `camPos`:
+-- clamp((dMin - near) / span, 0, 1), dMin = the smallest distance from camPos to the polyline through the points
+-- (point-to-segment, so a segment passing the lens between two far points still fades). 0 = hidden, 1 = as authored;
+-- an empty list -> 1. A `Trail` keeps its segments for Lifetime after the ball moves on, so the ball's own distance is
+-- not enough. The spike trail (SpikeFx) uses it; T-270's beam ribbon must reuse it for the same rule.
+function FxMath.trailNearFade(points: { Vector3 }, camPos: Vector3, near: number, span: number): number
+	local n = #points
+	if n == 0 then
+		return 1
+	end
+	local best = (points[1] - camPos).Magnitude
+	for i = 2, n do
+		local a, b = points[i - 1], points[i]
+		local ab = b - a
+		local len2 = ab:Dot(ab)
+		local t = if len2 > 1e-12 then math.clamp((camPos - a):Dot(ab) / len2, 0, 1) else 0
+		local d = (a + ab * t - camPos).Magnitude
+		if d < best then
+			best = d
+		end
+	end
+	if span <= 0 then
+		return if best > near then 1 else 0
+	end
+	return math.clamp((best - near) / span, 0, 1)
+end
+
+-- R-253: the ribbon's point buffer (the drawn ball's positions, oldest first, with their GameClock.localNow stamps):
+-- append this frame's position and drop every point older than `life` s (the trail's Lifetime: its segments are gone).
+function FxMath.trailKeep(points: { Vector3 }, stamps: { number }, pos: Vector3, now: number, life: number)
+	table.insert(points, pos)
+	table.insert(stamps, now)
+	local drop = 0
+	for i = 1, #stamps do
+		if now - stamps[i] > life then
+			drop = i
+		else
+			break
+		end
+	end
+	if drop > 0 then
+		local n = #stamps
+		table.move(points, drop + 1, n, 1)
+		table.move(stamps, drop + 1, n, 1)
+		for i = n - drop + 1, n do
+			points[i] = nil
+			stamps[i] = nil
+		end
+	end
+end
+
+-- R-253: rebuild the faded transparency only when the factor moved by more than Step since the last build, or reached
+-- an end (1 = the base sequence again, 0 = fully hidden). `last` nil = nothing built yet (the base is showing = 1).
+function FxMath.nearFadeDue(last: number?, f: number, step: number): boolean
+	local was = last or 1
+	if f == was then
+		return false
+	end
+	return f >= 1 or f <= 0 or math.abs(f - was) > step
+end
+
+-- R-253: the transparency keys of a ribbon at fade factor f ({ t, a } -> { t, 1 - (1 - a) * f }).
+function FxMath.nearFadeKeys(keys: { Key }, f: number): { Key }
+	local out = {}
+	for _, k in keys do
+		table.insert(out, { k[1], 1 - (1 - k[2]) * f })
+	end
+	return out
+end
+
 return FxMath

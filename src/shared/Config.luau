@@ -4248,6 +4248,10 @@ local Config = {
 				-- spike's burst + shock ring play at the ball, sizes x this (spike colours, the pooled SpikeFx rigs)
 				ReleaseBurstScale = 0.6, -- T-196 TUNE
 			},
+			-- R-253 (flash safety): a ball-riding ribbon (the spike trail; T-270's beam ribbon) fades by the camera's distance to
+			-- its nearest drawn segment (FxMath.trailNearFade): hidden within Near studs, full past Near + Span (N13.luau's
+			-- head-glow numbers); the faded transparency is rebuilt only when the factor moves by more than Step.
+			NearFade = { Near = 3, Span = 6, Step = 0.02 }, -- R-253 TUNE (Near, Span)
 			Trail = {
 				Width = 0.9, -- T-194 TUNE, studs at the ball (-> 0 at the tail); the ball is 1.875
 				Life = 0.15, -- T-194 TUNE, s: Trail.Lifetime

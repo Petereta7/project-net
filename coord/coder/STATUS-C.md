@@ -3838,3 +3838,49 @@ The spike's ink is now ported exactly from `docs/art/vfx/spike_v2/prototype/N13.
   the pass was re-run: 203 passed + 3982 cached, PASS in 140 s. Default hash **80b02373 unchanged (measured**,
   `default_hash --record` on this tree: client FX Config only, as A-281 said). Studio: skipped (lane C).
 - **Pick:** lane C order: R-246 (done 38dc474) → A-281. Next: R-250 (staged stuff clears the net), then T-270 slice 3.
+
+### R-253 — FIXED (Coder C)
+The spike / jump-serve trail now fades near the camera by the distance to the trail's nearest **live segment**, not the
+ball's own distance. This removes A's N14 slab on the floor (receiver) lens. Client draw only.
+- **Pure (`FxMath`):**
+  - `trailNearFade(points, camPos, near, span)` = clamp((dMin − near) / span, 0, 1), where dMin is the point-to-segment
+    distance to the polyline; an empty list → 1. Its comment names T-270's beam ribbon as the next user (rule 14).
+  - `trailKeep(points, stamps, pos, now, life)`: the ring buffer (append; drop points strictly older than `life`).
+  - `nearFadeDue(last, f, step)`: rebuild only when f moves by more than Step, or reaches 0 / 1.
+  - `nearFadeKeys(keys, f)`: 1 − (1 − a) × f.
+- **Config:** `Anim.Fx.NearFade = { Near = 3, Span = 6, Step = 0.02 }` (N13.luau's numbers). Near / Span are TuneList knobs
+  (Animation group).
+- **`SpikeFx:BallFrame`:**
+  - While the trail is on, it keeps the drawn ball's positions over `trail.Lifetime` (0.15 s, or the heavy 0.2 s) on
+    `GameClock.localNow`.
+  - Each frame it computes f from `CurrentCamera.CFrame.Position`. When `nearFadeDue` says so, it sets
+    `trail.Transparency`: f = 1 → the base `NumberSequence` object itself (no per-frame allocation), else a sequence
+    rebuilt from `FX.Trail.Color`'s alpha column.
+  - The buffer is cleared and the base restored when the trail turns off, in `clearTrail` (new path / ClearAll).
+- **Rows (new `tests/TrailNearFade.spec.luau`, 6):**
+  1. the 0 / linear / 1 table, empty → 1, and the knobs;
+  2. point-to-segment (1 stud off between points 20 apart → 0; the points alone read 1), checked against a dense
+     reference on 200 random polylines;
+  3. trailKeep;
+  4. the Step gate and the keys;
+  5. a frame loop at 30 / 60 / 144 fps with the FxStage floor geometry (the lens on the Spike path at FLOOR_EYE, and 1 stud
+     off it), 165 studs/s, Lifetime 0.15 and 0.2. The shown fade is ≤ 0.05 on every frame with a live point within 3. It
+     is 1 on every frame whose live segments are all past 9, and back by the last near stamp + Lifetime + 9 / speed + one
+     frame. Every case has frames where the ball alone is past 9 while the fade is still ≤ 0.05 (the mutant's frames);
+  6. wiring pins on SpikeFx.
+- **Mutants** (`.cache/r253-mut.py`, all 4 killed, source restored):
+  - n1, the ball's own distance (newest point only) → rows 2 and 5;
+  - n2, points only, no segments → row 2;
+  - n3, trailKeep never drops → rows 3 and 5;
+  - n4, SpikeFx passing `{ pos }` → row 6.
+- **Not done:** N15 (the trail head one step behind), out of scope per R-253.
+- **Owed (lane A, film loop):** Spike + JumpServe `perfect` from `floor` and `side30`. Expect the f5–f7 slab gone on `floor`,
+  `qa.py net` flash PASS there, and `side30` unchanged (f = 1).
+- **Checks:**
+  - `lune run tools/check_all` → PASS, all 7 checks. It ran the full suite because Config changed: 4021 passed + 170 cached,
+    0 failed, 2399 s.
+  - Default hash **80b02373 unchanged (measured**: `lune run tools/default_hash` on this tree, inputs 5ccbdfe52c9b; no
+    `--record`, since the recorded hash is the same). The "unmeasured" warning in check_all came from it running at the
+    same time as the measurement.
+  - Studio: skipped (lane C).
+- **Pick:** lane C order: A-281 (a8be0cb2) → R-253. Next: R-250 (the staged stuff clears the net), then T-270 slice 3.

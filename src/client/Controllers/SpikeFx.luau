@@ -31,6 +31,8 @@
 -- (SpikeFxModel.trailLook, from the drawn path's launch velocity: public, after contact).
 -- T-258 part C slice 3 (item 5): the jump take-off swirl (Takeoff, from BodyAnimator's take-off edge, own + others) on
 -- its own pooled rigs (Config.Anim.Fx.Takeoff.Pool; SpikeFxModel.takeoffView), so a jump never takes a touch's rig.
+-- R-253 (flash safety): the trail fades by the camera's distance to its nearest live segment (FxMath.trailNearFade over
+-- the drawn ball's positions of the last trail.Lifetime), so a spike past the floor / receiver lens leaves no slab.
 -- Cosmetic, client only: no remotes, no sim input; the default hash doesn't move.
 
 local Players = game:GetService("Players")
@@ -47,6 +49,7 @@ local GameClock = require(ReplicatedStorage.Shared.GameClock)
 local PerfProbe = require(ReplicatedStorage.Shared.PerfProbe)
 local PoseMath = require(ReplicatedStorage.Shared.PoseMath)
 local SpikeFxModel = require(ReplicatedStorage.Shared.SpikeFxModel)
+local Tune = require(ReplicatedStorage.Shared.Tune)
 local ClientSettings = require(script.Parent.Parent.ClientSettings)
 local FlashGate = require(script.Parent.Parent.FlashGate)
 
@@ -74,6 +77,13 @@ local lastBallAt: number? = nil
 local crackle: ParticleEmitter -- T-188 part A slice 2: the heavy trail's crackle (pooled, on the drawn ball)
 local crackleAt: Attachment
 local trailLook: SpikeFxModel.TrailLook = SpikeFxModel.trailLook(nil) -- the drawn path's trail look
+-- R-253 (flash safety): the drawn ball's positions over the trail's Lifetime while it is on (FxMath.trailKeep), the
+-- authored transparency (FX.Trail.Color's alpha column), its sequence, and the fade factor the trail shows now.
+local trailPoints: { Vector3 } = {}
+local trailStamps: { number } = {}
+local trailAlpha: { FxMath.Key } = {}
+local trailBaseSeq: NumberSequence
+local trailFade = 1
 local gameSettings: any = nil
 local flash: Highlight -- T-188 part A: our own body's flash (pooled)
 local flashAt: number? = nil -- GameClock.localNow() of the first frame that drew the flash (nil = idle or pending)
@@ -664,9 +674,19 @@ local function render()
 	end
 end
 
+local function setTrailFade(f: number)
+	trailFade = f
+	trail.Transparency = if f >= 1 then trailBaseSeq else numberSeq(FxMath.nearFadeKeys(trailAlpha, f))
+end
+
 local function clearTrail()
 	trail.Enabled = false
 	trail:Clear()
+	table.clear(trailPoints)
+	table.clear(trailStamps)
+	if trailFade ~= 1 then
+		setTrailFade(1)
+	end
 	crackle.Enabled = false
 	crackle:Clear()
 end
@@ -717,6 +737,29 @@ function SpikeFx:BallFrame(ball: BasePart, track: any, kind: string?, pos: Vecto
 	end
 	trail.Enabled = on
 	crackle.Enabled = on and trailLook.crackle > 0
+	-- R-253: fade by the camera's distance to the trail's nearest live segment (not the ball's: the segments by the lens
+	-- outlive the ball's pass by Lifetime). Cleared when the trail is off.
+	if not on then
+		if #trailStamps > 0 or trailFade ~= 1 then
+			table.clear(trailPoints)
+			table.clear(trailStamps)
+			setTrailFade(1)
+		end
+		return
+	end
+	FxMath.trailKeep(trailPoints, trailStamps, pos, now, trail.Lifetime)
+	local camera = Workspace.CurrentCamera
+	if camera then
+		local f = FxMath.trailNearFade(
+			trailPoints,
+			camera.CFrame.Position,
+			Tune.get("Anim.Fx.NearFade.Near"),
+			Tune.get("Anim.Fx.NearFade.Span")
+		)
+		if FxMath.nearFadeDue(trailFade, f, FX.NearFade.Step) then
+			setTrailFade(f)
+		end
+	end
 end
 
 -- Practice reset, death, rally end, the replay opening: every rig, every wind-up and the trail go now (L6).
@@ -790,9 +833,11 @@ function SpikeFx:Init()
 	for _, k in FX.Trail.Color do
 		table.insert(colours, ColorSequenceKeypoint.new(k[1], Color3.fromRGB(k[2], k[3], k[4])))
 		table.insert(transparency, NumberSequenceKeypoint.new(k[1], k[5]))
+		table.insert(trailAlpha, { k[1], k[5] })
 	end
 	trail.Color = ColorSequence.new(colours)
-	trail.Transparency = NumberSequence.new(transparency)
+	trailBaseSeq = NumberSequence.new(transparency)
+	trail.Transparency = trailBaseSeq
 	trail.Parent = folder
 
 	-- slice 2: the heavy trail's crackle: the spark streak, in the spike's colours (never yellow), off the drawn ball
