@@ -1,0 +1,72 @@
+{
+ "source": "receive_stroke.png",
+ "kind": "grey",
+ "in_layout": "strip",
+ "mode": "flipbook",
+ "layout": "strip",
+ "fit": "sheet",
+ "norm": "sheet",
+ "pad": 16,
+ "alpha": [
+  0.04,
+  0.28,
+  0.6
+ ],
+ "value": [
+  0.72,
+  0.15,
+  0.97
+ ],
+ "bands": 3,
+ "rim": 1.5,
+ "rim_tone": 0.12,
+ "backing": 0.0,
+ "ink": false,
+ "hidden": "bleed",
+ "cells": [
+  {
+   "cell": 1,
+   "source_cell": 1,
+   "rotate": 0.0,
+   "scale": 1.0
+  }
+ ],
+ "argv": [
+  "--in",
+  "receive_stroke.png",
+  "--in-layout",
+  "strip",
+  "--layout",
+  "strip",
+  "--strip-height",
+  "256",
+  "--kind",
+  "grey",
+  "--alpha-shape",
+  "gamma",
+  "--value",
+  "0.72,0.15,0.97",
+  "--value-gamma",
+  "1.3",
+  "--small-px",
+  "8",
+  "--edge",
+  "glow",
+  "--feather",
+  "0.75",
+  "--hidden",
+  "bleed",
+  "--rim",
+  "1.5",
+  "--rim-taper",
+  "0.3,1.2",
+  "--tail-px",
+  "4",
+  "--alpha",
+  "0.04,0.28,0.6",
+  "--tint",
+  "#FF9A3C",
+  "--out",
+  "receive_stroke_net_strip.png"
+ ]
+}
