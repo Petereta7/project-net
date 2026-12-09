@@ -245,10 +245,8 @@ local takeoffs: Bank = { model = SpikeFxModel.new(FX.Takeoff.Pool, 0), rigs = {}
 local function place(em: Emitter, shot: Shot, fan: number, shape: SpikeFxModel.Shape?, layer: Layer)
 	local floorY = Court.FLOOR_Y
 	local pos = FxMath.anchorPos(layer, shot.pos, shot.vOut, floorY)
-	local dir = if shape and shape.net
-		then Vector3.xAxis -- slice 2: the net's normal (the net plane is X = 0)
-		elseif layer.Along == "Up" then Vector3.yAxis
-		else (if shot.vOut and shot.vOut.Magnitude > 1e-6 then shot.vOut.Unit else Vector3.yAxis)
+	-- A-273: a floor-flat ring points down (its visible face up), a net shape along the net's normal, else v_out
+	local dir = FxMath.emitDir(layer, shot.vOut, shape ~= nil and shape.net == true)
 	local up = if math.abs(dir.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
 	em.attachment.WorldCFrame = CFrame.lookAt(pos, pos + dir, up)
 	local spread = if shape and shape.spread then shape.spread else layer.SpreadDeg

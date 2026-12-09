@@ -933,4 +933,77 @@ return function(test)
 			"Stillpoint.SpFloor ZOffset 0"
 		)
 	end)
+	test(
+		"16. A-273: floor-flat rings emit DOWN, the floor dust UP (FxMath.emitDir), and no ring visibly sinks",
+		function()
+			-- Q-213's probe: a VelocityPerpendicular particle shows only the face against its velocity, so a ring lying on the
+			-- floor must move down (-Y) to face the camera above. Rule on every recipe layer, every Sheets.Look merge (own +
+			-- remote) and the take-off view: Along "Up" + VelocityPerpendicular => emitDir.Y < 0 and Speed max <= 0.05; any
+			-- other Along "Up" layer (the dive's FacingCamera dust) => emitDir.Y > 0 (it flies up and out, never into the floor).
+			local rings: { [string]: boolean } = {}
+			local others: { [string]: boolean } = {}
+			local function check(l: FxMath.Layer, label: string)
+				if l.Along ~= "Up" then
+					return
+				end
+				local d = FxMath.emitDir(l, Vector3.new(0.3, -0.4, 1), false)
+				expect.near(d.Magnitude, 1, 1e-9, `{label}: emitDir is a unit vector`)
+				if l.Orientation == "VelocityPerpendicular" then
+					rings[l.Name] = true
+					expect.truthy(d.Y < 0, `{label}: floor-flat ring emits down (Y {d.Y})`)
+					local speed = l.Speed or { 0, 0 }
+					expect.truthy(
+						speed[2] <= 0.05,
+						`{label}: ring Speed max {speed[2]} <= 0.05 (must not visibly sink)`
+					)
+				else
+					others[l.Name] = true
+					expect.truthy(d.Y > 0, `{label}: {l.Orientation} floor layer flies up (Y {d.Y})`)
+				end
+			end
+			for kind in FX.Layers do
+				for _, l in FxMath.layers(kind) do
+					check(l, `{kind}.{l.Name}`)
+					for rows in FX.Sheets.Look do
+						for _, own in { true, false } do
+							check(FxMath.touchLook(rows, l, own), `Look.{rows}.{l.Name} ({kind}, own {own})`)
+						end
+					end
+				end
+			end
+			local base = FxMath.layer("Spike", FX.Takeoff.Layer) :: FxMath.Layer
+			for _, own in { true, false } do
+				local l = FxMath.touchLook("Takeoff", base, own)
+				expect.equal(l.Along, "Up", `take-off look (own {own}) lies on the floor`)
+				check(l, `take-off (own {own})`)
+			end
+			expect.truthy(rings.FloorRing == true, "the spike floor ring (and the take-off) is checked")
+			expect.truthy(rings.SpFloor == true, "the Stillpoint floor ring is checked")
+			expect.truthy(others.Dust == true, "the dive's floor dust is checked")
+			-- the other branches: a net shape along the net's normal (even for a floor layer), v_out, +Y without one
+			local ring = FxMath.layer("Spike", "FloorRing") :: FxMath.Layer
+			expect.equal(FxMath.emitDir(ring, nil, true), Vector3.xAxis, "a net shape emits along +X")
+			local burst = FxMath.layer("Spike", "ImpactBurst") :: FxMath.Layer
+			expect.truthy(burst.Along ~= "Up", "ImpactBurst is not a floor layer")
+			local v = Vector3.new(3, -4, 0)
+			expect.truthy(
+				(FxMath.emitDir(burst, v, false) - v.Unit).Magnitude < 1e-9,
+				"a contact layer emits along v_out"
+			)
+			expect.equal(FxMath.emitDir(burst, nil, false), Vector3.yAxis, "no v_out: +Y")
+			expect.equal(FxMath.emitDir(burst, Vector3.zero, false), Vector3.yAxis, "zero v_out: +Y")
+			-- wiring: both controllers aim their emitters through FxMath.emitDir (no inline +Y for floor layers left)
+			for _, path in
+				{ "src/client/Controllers/SpikeFx.luau", "src/client/Controllers/StillpointFx.luau" }
+			do
+				local src = fs.readFile(path):gsub("\r", "")
+				expect.truthy(src:find("FxMath.emitDir(", 1, true) ~= nil, `{path} calls FxMath.emitDir`)
+				expect.truthy(
+					src:find("at + Vector3.yAxis", 1, true) == nil
+						and src:find('"Up" then Vector3.yAxis', 1, true) == nil,
+					`{path}: no inline +Y for a floor layer`
+				)
+			end
+		end
+	)
 end

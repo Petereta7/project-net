@@ -122,9 +122,9 @@ local function play(what: string, pos: Vector3, own: boolean)
 		-- T-188 part A: the ice core flash asks the global flash limit first (refused = skipped, never later)
 		if em and (not layer.Flash or FlashGate.tryStart()) then
 			local at = FxMath.anchorPos(layer, pos, nil, Court.FLOOR_Y)
-			local up = layer.Along == "Up"
-			em.attachment.WorldCFrame = if up
-				then CFrame.lookAt(at, at + Vector3.yAxis, Vector3.xAxis)
+			-- A-273: the floor ring (Along "Up" + VelocityPerpendicular) points down so its visible face is up
+			em.attachment.WorldCFrame = if layer.Along == "Up"
+				then CFrame.lookAt(at, at + FxMath.emitDir(layer, nil, false), Vector3.xAxis)
 				else CFrame.new(at)
 			local p = SpikeFxModel.props(layer, { own = own, aligned = false })
 			local e = em.emitter

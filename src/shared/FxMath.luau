@@ -359,6 +359,22 @@ function FxMath.anchorPos(layer: Layer, anchor: Vector3, vOut: Vector3?, floorY:
 	return anchor
 end
 
+-- A-273 (Q-213's Studio probe): the direction a layer's emitter points (its attachment's look). A VelocityPerpendicular
+-- particle shows only the face against its velocity, so a floor-flat ring (Along "Up" + VelocityPerpendicular) emits
+-- DOWN (-Y) to face the camera above; every other floor layer (the dive's FacingCamera dust) keeps flying up (+Y). A
+-- net shape (a block's net-plane ring / sparks) points along the net's normal (+X, the net plane is X = 0); the rest
+-- along v_out (+Y without one).
+function FxMath.emitDir(layer: Layer, vOut: Vector3?, netShape: boolean): Vector3
+	if netShape then
+		return Vector3.xAxis
+	elseif layer.Along == "Up" then
+		return if layer.Orientation == "VelocityPerpendicular" then -Vector3.yAxis else Vector3.yAxis
+	elseif vOut and vOut.Magnitude > 1e-6 then
+		return vOut.Unit
+	end
+	return Vector3.yAxis
+end
+
 -- Unit directions for a hollow cone of n sparks around dir, minDeg..maxDeg off it (Roblox's SpreadAngle has no
 -- minimum, so the view fans n child attachments along these). Azimuths evenly spaced; polar angles spread over the
 -- range in a shuffled order so no side of the cone is all wide or all narrow. Deterministic.

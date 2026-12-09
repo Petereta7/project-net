@@ -3404,3 +3404,25 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   wait for the rally's end or reset first).
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2263 s; affected 75 of 346 specs; 3185 passed + 921 cached + 1 unaffected + 3 pending = 4110). Studio: skipped (lane C).
 - **Pick:** lane C order: A-268 done → R-240. Next: A-267 (receive `Puffs` 2 → 0) + R-238 item 2 (ink `RotSpeed`).
+
+### A-273 — DONE (Coder C)
+- **What:** floor-flat `VelocityPerpendicular` layers now emit **down**, decided in one pure helper `FxMath.emitDir(layer, vOut, netShape)`:
+  a net shape → +X (the net's normal); `Along = "Up"` + `VelocityPerpendicular` → **−Y**; any other `Along = "Up"` layer → +Y; else
+  `vOut.Unit` (+Y without one). `SpikeFx.place` (the touch rings, the take-off swirl through the same rigs) and `StillpointFx.play`
+  (`SpFloor`; the pick ripple goes through the same `play`: `CFrame.lookAt(at, at + emitDir, Vector3.xAxis)`) both call it; the inline
+  +Y branches are gone. Reached: `Spike.FloorRing`, the take-off look's ring, `Stillpoint.SpFloor`. The dive's `FacingCamera` floor
+  `Dust` (Speed 3–6) still flies up. No Config change: ring Speed stays 0.01, A-269's ZOffset 0 stays.
+- **Rows:** `FxMath.spec` row 16: every recipe layer × every `Sheets.Look` merge (own + remote) × the take-off view: Up +
+  VelocityPerpendicular → `emitDir.Y < 0` and Speed max ≤ 0.05; other Up layers → `.Y > 0`; the rule reached FloorRing / SpFloor / Dust;
+  the net / v_out / nil / zero branches; wiring pins (both controllers call `FxMath.emitDir(`, no inline `at + Vector3.yAxis` /
+  `"Up" then Vector3.yAxis` left). **Mutants 2/2 killed:** rings back to +Y → row 16 fails; the dust to −Y → row 16 fails.
+- **Side effect (A-273):** the flipped normal mirrors an in-plane spin on screen, so the take-off swirl's RotSpeed 90–150 now reads the
+  other way from above. Not changed: if A's film says it reads wrong, negate `Look.Takeoff.FloorRing.RotSpeed` (follow-up, no question).
+- **Hash:** client presentation only (FxMath's new function isn't on the sim path; no Config / TuneList edit). check_all warns the tree's
+  hash is unmeasured because of Config / TuneList edits since 9b3eb5f0 by other lanes (B's T-268 items, which measured 80b02373); this
+  commit adds no sim input.
+- **Owed (lane A, Studio film):** the spike floor ring, the take-off swirl (own + a bot) and the Stillpoint floor ring / pick ripple now
+  draw face-up from `top` / `side30`; check the swirl's spin direction.
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (1448 s; affected 42 of 347 specs; 1215 passed + 2900 cached + 1 unaffected
+  + 3 pending = 4119). Studio: skipped (lane C).
+- **Pick:** lane C order: R-240 done → A-273. Next: A-274 (FxStage stuff path), then A-267 + R-238 item 2.
