@@ -130,7 +130,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - Tap = minimum jump. Mid-air: no double jump.
 
 ### 3.4 Receive (bump)
-- **Charge time (human 2:05 AM PST Dec 7, measured, T-234):** full charge in **0.57 s** (spike, set and receive alike; was 0.35).
+- **Charge time (human 7:2x PM PST Dec 8, T-263: "change it all to 0.45"):** full charge in **0.45 s** (spike, set and receive alike; was 0.57 from his Dec 7 measurement, 0.35 before that).
 - **Arc depends on power and aim (human 9:56 AM PST Dec 7, T-242):** "The arc depends on power and where u aim dug if I look down and tap receive the ball arcs lower with less power." The receive arc height is a function of the look pitch times the charge × power scaling (was: power only; replaced). His timings (level 2.36 s, straight down 2.45 s) are exact (trimmed video). Human 10:3x AM: "the arc will be different if I look straight full power compared to looking down full power": at full power ≈ 39 studs above the contact looking level, ≈ 42 looking straight down (from his 2.36 / 2.45 s), power scaling down from there. **Built (B b6d0e63):** arc = lerp(39.06 level, 42.17 straight down, |look pitch| / 90) × charge × power: level 2.360 s, straight down 2.450 s, exact; a look up reads like a look down (A-240, to confirm with the human).
 - **Full power (human 9:27–9:21 AM PST Dec 6, T-227; his timing):** a full receive from our baseline (standing, camera level) lands 2 studs behind the opponent's 10-ft line in 2.36 s: `Receive.LongDistance` 83.33 (was 52.9), `Receive.ArcHeight` 40.60 (was 16; B 96e85e5, `tools/receive_fit`). Looking straight down (9:24 AM) it lands on our own back middle in 2.45 s: `Receive.ShortDistance` 18.3 (was 16.3); one apex fits both timings within 0.05 s. The arc scales with the power (charge × touch power) only, never with where you aim: "the position you are receivng to wont affect anything".
 - RMB on ground → bump stance. Hold LMB to charge receive (0→1 over `TUNE 0.35s`).
@@ -155,7 +155,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
   is it only affects direction; power combined with camera angle will create a set, there is no hard coded angles").**
   - **Direction = the camera's look direction, pitch included.** The ball leaves along it: look up, the ball goes up; look down, it goes
     down. F sets along the look. R (back set) mirrors the horizontal part and keeps the same elevation.
-  - **Power = the charge.** Hold the set key to charge, 0→1 over `TUNE 0.57 s` (human 2:05 AM Dec 7, measured; was 0.35). The launch speed is lerp(`Set.MinSpeed`, `Set.MaxSpeed`,
+  - **Power = the charge.** Hold the set key to charge, 0→1 over `TUNE 0.45 s` (human 7:2x PM Dec 8, T-263; was 0.57, measured Dec 7; 0.35 before). The launch speed is lerp(`Set.MinSpeed`, `Set.MaxSpeed`,
     charge) × the power multipliers. **Full power and lift (human 9:00–9:13 AM PST Dec 6, T-225; his timings):** from our baseline, a full set with the
     camera level lands 2 studs behind the opponent's 10-ft line in 1.37 s, and at a 45° look lands on their back middle in 2.07 s, ball
     physics unchanged. So a set **rises a little above the look**: launch pitch = look + `Set.Lift` (21.55°, fitted) fading to 0 by a 45° look;
@@ -186,7 +186,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - **Sets to a human hitter (human 2:18 AM PST Dec 7, T-238):** a bot's set only has to reach the hitter's point (the top of his hitbox, tight to the net) on our side without touching the net plane before it; going over after the point is a hitter error, every tempo (was T-223's "never over" for the whole flight, replaced).
 
 ### 3.6 Spike
-- **Charge time (human 2:05 AM PST Dec 7, measured, T-234):** full charge in **0.57 s** (spike, set and receive alike; was 0.4).
+- **Charge time (human 7:2x PM PST Dec 8, T-263: "change it all to 0.45"):** full charge in **0.45 s** (spike, set and receive alike; was 0.57 from his Dec 7 measurement, 0.4 before that).
 - **Full power (human 9:02 AM PST Dec 6, T-226):** a level (camera pitch 0) charge-1 spike from a jump at our baseline reaches the floor 4 studs behind the opponent's baseline 0.83 s after contact (his measurement). Straight up from a full jump, the ball is back on the floor 5.24 s later (9:33 AM). Fitted (T-226, C 9404834, contact = the full jump's apex hand, y 19.0; `tests/SpikeBallFit`) with `BallFeel.Spike.Drag` **0.2398**, `BallFeel.Spike.Spin` **−0.0409** and `Spike.MaxSpeed` **194.13** (was 0.65 / 0.45 / 140, replaced 2:10 PM PST Dec 6): close to the plain ball (gravity × 0.959), just much faster. A jump serve looking level now lands ≈ 3 out; it needs a look a little below level.
 - Mid-air only. Hold LMB to charge power (0→1 over `TUNE 0.4s`). **LMB may already be held before take-off (human 2026-11-25, T-052): the charge
   starts at the exact take-off moment, never earlier** (frame-perfect jump-into-spike); must release while ball in spike hitbox
