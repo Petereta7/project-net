@@ -1,0 +1,9 @@
+PASS  docs/art/vfx/pass5/block_band_net_2x2_v3.png  (2x2, cell 512x512, pad 16px)
+  hidden RGB: 917787 alpha-0 px, 3887 white, 913900 non-white (bleed/other); mip fringe p5/p95 by level: L1 -0.012/+0.034, L2 -0.022/+0.054, L3 -0.064/+0.052
+  drawings: 4 unique runs, holds [1, 1, 1, 1]; 50.0 ms/cell
+  contrast (best tone vs bg): sky top 5.0, sky mid 8.0, sky horizon 11.8, wood near 6.0, wood far 10.2, court line 15.9, out floor 4.4
+  frame  cover%  energy%  soft  edge_px  bbox
+      1    17.8     15.3   3.6       32  (32, 144, 479, 366)
+      2    17.6     15.7   3.8       27  (27, 153, 483, 357)
+      3     9.1      7.3   3.3       30  (32, 187, 481, 323)
+      4     5.4      4.5   3.1       93  (93, 204, 418, 309)

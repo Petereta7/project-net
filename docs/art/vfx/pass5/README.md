@@ -152,3 +152,14 @@ get back to 2.
 ### Re-paint: ball trail v3 (5:3x PM Dec 8)
 
 `ball_trail_net_strip_v3.png` is the human's re-paint, made after the review called v1/v2 "a splashy mess of dashes that would shimmer". It has two calm braided ribbons with an unbroken bright edge and few flecks. Same v2 strip conversion. The seam's alpha step is 0.015. `motion_v2.json`'s trail layers (spike, jump serve) now use v3. **Lane A: upload v3** (one Image).
+
+### Re-paint: block band v3 (5:4x PM Dec 8)
+
+`block_band_net_2x2_v3.png` is the human's re-paint, made after the review found "a muddy grey mass, a bow-tie hole, no streaks back at the hitter". Each wall now has a hot seam and long streaks shooting back toward the hitter: (a) heavy, (b) thin, (c) cracked, (d) soft. All seams are aligned at 0.81 of the cell width and the sheet is laid out 1,3,2,4 for OneShot. PASS.
+
+**In `motion_v2.json`** (stuff + soft block):
+- FacingCamera;
+- Rotation from v_out with AxisSign −1, so the streaks run along the rebound toward the hitter;
+- the quad is offset 0.31 × Size along v_out, so the seam sits on the contact.
+
+**Lane A:** upload v3.
