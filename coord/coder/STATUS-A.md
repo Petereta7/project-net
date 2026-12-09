@@ -11098,3 +11098,62 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (80b02373). **Checks:** `[check_all] PASS: all 7 checks (373 s; cache + affected 6 of 348 specs)`.
 - **Next (A):** R-243's Studio rows once C lands it; the 6 T-270 uploads when the human approves the folder; then the film of C's T-270
   port; else item 0 slice 6 (jump set, set call, wipe, a dig in the block window, bots 3 / 6).
+
+### R-243 Studio rows: PASS (hold line at every event, no "another touch won", no remote catch-up; correction 0.000 at lag 0.2, 2.2–2.3 at 0.25, was 14–20); T-270 C slice 1 FxStage floor camera: the mechanism works, the ball is hidden and the reset restores it, but NEW N6: FxStage's staged Spike and JumpServe are planned INTO the net, so the floor camera never sees a spike come at it (Coder A)
+- **Pick:** A's order line after item 0 slice 4 (done): the FxStage floor camera check (C 5554b28) → R-243's Studio rows. C landed R-243
+  (0840293d), so both rows went into one Play session. No C VFX commit since film pass 6 (T-270 s2 is claimed by C but hasn't landed), so no
+  film run is owed. Claim 8df863a7.
+- **Session:** one Play Solo in test spike on 8df863a7 (Rojo synced: Studio's `BallRenderer:629` calls `Reconcile.keepPrediction`). Bots1,
+  `autoserve` false, Bot1 passive at (40, 3, −20). The input lock was ON for the whole session and OFF at the end (read back false). ShiftLock
+  was off for the session and back on at the end, and HitboxVisuals back on. The character was placed by client root placement and driven
+  only by `InputInject` (BumpStance hold plus a PrimaryHit tap timed off the drawn `workspace.Ball`). `IncomingReplicationLag` was set on BOTH
+  sides for each row and is 0 on both at the end (read back). Console: 0 client errors, 1 server error (DataStore `StudioAccessToApisNotAllowed`,
+  Studio's setting, not ours). PlayerGui ScreenGuis were hidden for the one capture and shown again. Play stopped; nothing edited or saved in
+  Studio.
+- **R-243 rows** (A's N1 repro: player (−1.8, 3, z) facing −X, ball p0 (−8, 4, z) v0 (15, 16, 0), press at drawn x > −1.5; antenna rows
+  at z 30, because `crossingHalfWidth` is 29.56 now and z 29.4 hits the net):
+
+  | row | lag | server | client lines | correction | drawn ball after the press |
+  |---|---|---|---|---|---|
+  | dig before the net (control) | 0 | `Receive` rewind 0.030, no event | `Reconcile Receive` | **0.000** | — |
+  | dig before the net | 0.2 | `Ball hit the net` → `Receive` (rewind 0.243) → `event undone (T-268 T2)` | `Holding prediction over an undoable Serve event at t0 …891.730` → `Reconcile Receive` | **0.000** (was 16.2 / 17.4) | never drawn past x −1.28 (no bounce shown) |
+  | dig before the net | 0.25 | same, rewind 0.250 (clamped) | hold → `Reconcile Receive` | **2.204** (the clamp moves t 0.046 s) | — |
+  | touch before the antenna | 0.2 | `Ball fault Antenna` → `Receive` (0.248) → `event undone (… antenna fault …)`, Out from the pass, no Antenna point | hold → `Reconcile Receive` | **0.000** (was 14.4 / 20.0) | max frame step 0.97, never past x −1.31 |
+  | touch before the antenna | 0.25 | same, rewind 0.250 | hold → `Reconcile Receive` | **2.269** | max frame step 0.93 |
+  | dig before the net (extra) | 0.35 | `Ball hit the net` → `Receive` judged on the BOUNCE path (rewind clamped 0.250, contact (−0.30, 1.89), no undo line) | hold → `Reconcile Receive` (our answer) | 4.845 (the MaxRewind clamp, same family as slices 1–5) | max frame step 0.95 |
+  | **rejected** (vz 8, z0 0.6: the clamped judge time is past the bounce) | 0.45 | `Ball hit the net`, `Ball landed IN`, rally over → the press arrives → `Touch rejected Receive: no_ball` | hold → `Prediction cancelled (rejected no_ball): blending back to the server path` | — | see below |
+
+  - **Bar:** "correction ≤ 3, no 'another touch won', no 'Remote Receive: catch-up'": **PASS** in all 4 owed rows. Over the whole session the
+    client log has 0 `another touch won` and 0 `catch-up` lines, and every event row printed the R-243 hold line exactly once.
+  - **Rejected row:** the blend starts on the first frame after the cancel line (frame 1: (−23.7, 21.2) → (−22.3, 19.7)) and reaches the
+    server path's rest point (−0.46, 0.94, 5.69) in ~0.1 s (6 frames). At lag 0.45 the reject only arrives ~0.57 s after the bounce has
+    already landed, so "joins the bounce" means joining its rest point here; a reject that comes while the 0.11 s bounce is still flying
+    needs a reason other than the clamp, and no harness route gives one (at lag ≤ 0.25 every press near the net is accepted).
+  - **NEW N7 (P3, cosmetic, not R-243's code):** when the blend ends at that rest point, the drawn ball jumps **5.5 studs** in one frame to
+    (−3.22, 0.98, 10.59) and rolls on from there. The client's dead-ball roll had kept running on its own clock while the prediction was
+    drawn, so the blend aims at the landing point, not at where the roll is now. Only a reject that arrives after the landing shows it
+    (lag > MaxRewind). For lane C / the Architect: blend to the roll's current position, or start the roll from the blend's end.
+- **T-270 part C slice 1, the FxStage floor camera (C 5554b28):**
+  - **`floor` on a path that clears the net (Feint): PASS.** Camera at (12.0, 1.5, −0.2) on the path at eye height 1.5. The ball stays dead
+    centre on screen (x 883 of 1766 every frame, closest 1.1 px off centre), comes head-on (distance 16.7 → 0.09) and passes the lens
+    (local Z crosses 0).
+  - **`floor` on the staged Spike: FAIL, NEW N6 (P2, lane C, `FxStageMath` LAYOUT):** the staged Spike's contact (−2.2, **9.5**, 0) is below
+    the net top (`Config.Court.NetHeight` **10.4**). Its planned outgoing path (v0 (149.1, −67.1, 22.4)) is at **y 8.50 at x 0**, and
+    `BallSim.plan` gives `netPos` (0, 8.50, 0.33). The drawn practice ball hits the net and bounces back to −X. The floor camera is placed on
+    `p.outgoing` (which ignores the net) at (14.8, 1.5, 2.5), so the ball never comes at it: it flies away from the lens (distance 16.5 →
+    57.9, never closer than 16.5). The staged **JumpServe** has the same problem: contact y 10, **y 5.41 at the net**, `netPos` set. Every FxStage
+    spike / jump serve film so far has shown the ball going into the net after contact. The effects at the contact play as before, but trails,
+    the head-on view and anything after the contact follow a net bounce. Fix direction (C): raise the Spike contact (and its `from` / flight)
+    above the net with an aim that clears it, e.g. contact y ≥ 11.5 at x −2.2, or move the contact back and flatten the aim. JumpServe: aim
+    y ≥ −0.05. Add a row: every FxStage kind's `outgoing` has no `netPos` / `tapePos` / `faultPos` in `BallSim.plan` (Block excepted if its
+    stuff path is meant to come down on our side). Mutant: the old Spike layout fails it. I haven't changed lane C's file.
+  - **`floor_noball`: PASS.** Ball / marker / shadow `LocalTransparencyModifier` 1 / 1 / 1 on every frame while the effects play (Spike 49
+    frames, Feint 37). **`reset`: PASS**, back to 0 / 0 / 0 at once. Capture (Spike, emitters paused 0.08 s after contact, the ball hidden):
+    `coord/coder/captures/r243/floor_noball_spike_paused.jpg`. The effect is seen through the net, because the hitter is on the far side of
+    it from this camera.
+  - **Film note (for the next pass, not ruled):** the capture shows a pale, square-edged rectangle (~2 × 2.5 studs, orange flecks) around the
+    hitter's torso, which looks like a quad drawing its own square edge. Over 100 emitters were live, so I didn't pin it to one layer this
+    session. The next film pass checks it from the own / side views.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** see the commit's check_all line.
+- **Next (A):** R-245's runs at lag 0 / 0.1 once B lands it; R-246's rows once C lands it; the film of C's T-270 slice 2 when it lands; the 6
+  T-270 uploads when the human approves the folder; otherwise item 0 slice 6 (jump set, set call, wipe, a dig in the block window, bots 3 / 6).
