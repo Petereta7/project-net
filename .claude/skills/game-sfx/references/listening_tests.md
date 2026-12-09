@@ -18,6 +18,9 @@ only for that, and make each question cheap to answer.
 
 - **Level-match every A/B.** Listeners judge the louder option "better" even when the difference is very slight; match levels "as exactly as possible" (Sweetwater [V]).
   - `make_reel.py --ab` normalises each option to the same momentary-max before comparing.
+  - `render_sfx.py RECIPE --ab --reel` makes the two standard options from one recipe and the reel in one step:
+    **A = punchier** (attack +2 dB, body −1 dB), **B = bigger** (body and sub +1.5 dB). It prints the HUMAN.md wording.
+    Because the reel is level-matched, the human hears the balance change, not a level change.
 - **Two options, three at most,** that differ in **one** named parameter (e.g. spike hardness 0.92 vs 0.75). Name the difference in the cue sheet, not the "better" one.
 - **Alternate A B A B** (`--repeat 3`) with a soft marker tick. Short gaps (0.7 s) so memory holds.
 - **Context beats isolation:** the final pick happens in-game (Studio playtest), because hits must be auditioned "in context with the full mix, not in isolation" (Violet [V]). The reel is the shortlist step.

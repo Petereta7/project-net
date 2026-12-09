@@ -3151,3 +3151,10 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (188 s; cache + affected full). The first run caught my own source pin,
   which stylua's one-line call broke; it's fixed, and the 4 mutants were re-run after the fix (all still killed). CI runs the full
   suite on push. Studio: skipped (lane C); the real-client check is owed to lane A / the human. **Q-209** asked (W not capped; proposed: keep).
+
+### T-261 item 0 — DONE (Coder C)
+- `lune run tools/skill_sync --fix`: the `.claude/skills/game-sfx` copy now matches the Architect's `docs/skills/game-sfx` upgrade (4d578fba:
+  7 files changed, 3 new: `references/layering.md`, `scripts/compare_spectrogram.py`, `scripts/render_sfx.py`). `[skill_sync] ok: 3 skills,
+  37 files`. CI's T-191 row was red on 4d578fba until this push.
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (487 s), on top of T-259 part C. No code, hash unchanged. I took it because it
+  blocked my T-259 push; parts A / C of T-261 are not claimed.

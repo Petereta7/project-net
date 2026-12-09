@@ -134,7 +134,8 @@ def write_ogg(path: str, x: np.ndarray, rate: int, quality: float = 6.0) -> bool
     wavfile.write(buf, rate, np.clip(x, -1, 1).astype(np.float32))
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-f", "wav", "-i", "-", "-c:a", "libvorbis", "-q:a", str(quality), path],
+        ["ffmpeg", "-v", "error", "-y", "-f", "wav", "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact",
+         "-flags:a", "+bitexact", "-c:a", "libvorbis", "-q:a", str(quality), path],  # bitexact: same bytes every run
         input=buf.getvalue(), check=True,
     )
     return True
