@@ -11154,7 +11154,7 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   - **Film note (for the next pass, not ruled):** the capture shows a pale, square-edged rectangle (~2 × 2.5 studs, orange flecks) around the
     hitter's torso, which looks like a quad drawing its own square edge. Over 100 emitters were live, so I didn't pin it to one layer this
     session. The next film pass checks it from the own / side views.
-- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** see the commit's check_all line.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** `lune run tools/check_all` PASS (all 7; 385 passed + 3780 cached; coord / captures only).
 - **Next (A):** R-245's runs at lag 0 / 0.1 once B lands it; R-246's rows once C lands it; the film of C's T-270 slice 2 when it lands; the 6
   T-270 uploads when the human approves the folder; otherwise item 0 slice 6 (jump set, set call, wipe, a dig in the block window, bots 3 / 6).
 
@@ -11207,7 +11207,7 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   grace + one downlink after the ring empties (≈ 0.47 s at lag 0.2), and a click in that time is still sent (B's note). It reads as "the
   ring ran out but I can still pick". Leave the ring on untilT, so clicking early stays the safe habit. I'm only noting it, not filing it.
 - **Not run:** no clock step on a second client (Play Solo has one client; this joins T-202's 2-client strip when the human is at the PC).
-- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** see the commit's check_all line.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** `lune run tools/check_all` PASS (all 7; 385 passed + 3780 cached; coord / captures only).
 - **Next (A):** R-245's runs at lag 0 / 0.1 once B lands it; R-246's rows once C lands it; the film of C's T-270 slice 2 when it lands;
   R-247 / R-248 / R-249 rows once landed; the 6 T-270 uploads when the human approves the folder; otherwise item 0 slice 6.
 
@@ -11382,3 +11382,23 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Matrix so far:** T5 + jump set + wipe + set call added at lag 0 / 0.1 / 0.2; bots 3 rows ran (bots 6 in slice 4). Still owed in item 0: the dig in the block window, Clients and Servers 2 / 4 players, 144 fps, side-out / leave / join, the jitter case (the 2-client / real-client set, with the human).
 - **Code:** none. **Hash:** none (no src change; 80b02373 unchanged as B measured at c430b5c9). **Checks:** coord only (see the commit's check_all line).
 - **Next (A):** film pass 8 on C's A-279 (0744e76d, landed during this session); R-246 / R-248 rows once C lands them; the R-247 real-time trail re-film when drive C: has space; then B3 / B5 / B7 in T-268's lane A list.
+
+### T-256 part A item 2 — film loop pass 8 on A-279 (C 0744e76d): the ink halved but A-279's bar still FAILS: own near-black f1 3.63 % (bar 2.2, stage 1.2, pass 7 6.3), own flash_area WARN 12.1 % (rule 11.1, pass 7 14.2), side30 4.2x the stage, floor 0.65 % vs 0; the magenta star reads on f1 (PASS) (Coder A)
+- **Pick:** A's order after slice 6 (2307913f): **film pass 8** on C's A-279 (landed 0744e76d); A-281 (the exact N13 ink port) not landed yet, so this pass measures A-279 alone. Claim 0f96f402.
+- **Session:** test spike Play Solo on 0f96f402, Rojo synced (Config 335060 / SpikeFxModel 28872 / FeedbackMath 29623 / SpikeFx 34299 / FxStageController 12543 / FxStageMath 17591 bytes = disk). Input lock ON (read back true), HUD hidden, `HitboxVisuals` off; at the end FxStage `reset`, GUIs back, `HitboxVisuals` true, lock OFF (read back false), Play stopped. Console: no errors from our code (the DataStore Studio-access line, the old 203785492 asset warning, one `RootReport ... fell back` line while FxStage placed the character). Nothing edited or saved in Studio. The human's other Studio (vfx-compare.rbxl, in Play) was not touched.
+- **Takes** (`coord/coder/captures/film/2026-12-09/pass8/`, README has the per-frame table + verdicts): FxStage Spike perfect, stepcap recue 0 … 0.4 s at 15 fps (Studio ~60 fps, max |t_actual − t| 0.006 s). Own = pass 7's hand-built shoulder camera (Config.Camera: focus root + 2, 12 back, 1.75 right, pitch −10; 14.05 studs from the contact), plus one take pitched +10 (the contact at the frame's top edge at −10 since R-247's layout moved it to y 13); side30 / floor = FxStage presets.
+- **Meter:** near-black = max(R,G,B) < 50 where the plate has ≥ 80, % of the screen (`pass8/nearblack_meter.py`). It reproduces pass 7's stage numbers on the human's clips (own 1.2 vs 1.1, side30 0.18 vs 0.17, floor 0), so the before / after compares like for like.
+
+  | view | f1 | f2 | f3 | stage peak | bar | verdict |
+  |---|---|---|---|---|---|---|
+  | own (pitch −10) | **3.63** | 2.16 | 1.36 | 1.2 | ≤ 2.2 every f1–f3 | FAIL on f1 (pass 7: 6.3) |
+  | own (pitch +10) | **4.27** | **3.90** | 1.42 | 1.2 | ≤ 2.2 | FAIL f1–f2 |
+  | side30 | 0.10 | **0.75** | 0.45 | 0.18 | ≤ 2× = 0.36 | FAIL 4.2× (pass 7 0.77) |
+  | floor | 0.13 | **0.65** | 0.35 | 0 | ≤ 2× = 0 | FAIL (pass 7 2.6) |
+
+  **Star on f1: PASS** (own f1 crop: the magenta star reads all round the ink, magenta 5.6 % of the screen; the ink sits in its centre). **qa.py net:** own flash_area **WARN 12.1 %** (+10: 12.5 %; rule < 11.1; pass 7 14.2), side30 4.1 / floor 5.0 % PASS; flash_rate / red / freeze / stats PASS on all; duration FAIL on own / floor (visible ~0.47 s: the last ink wisps at 0.27–0.33 s).
+- **Why it still fails (read from `prototype/N13.luau` §7, lines 1182–1217, for A-281):** our tongues are N13's at SCALE 1.15 (3.5 / 6 / 2.5 × 1.15 = 4.02 / 6.9 / 2.88) but live 0.24–0.4 s (N13 0.26–0.36); the flecks are N13's own emitter (Speed 14–26 × SCALE, Spread 100, Drag 4, Acceleration (0, −16, 0), Size 1.8 → 0.6 × SCALE, Transparency 0.05 / 0.2 / 1, ZOffset −0.4, Rotation 0–360), not the tongues' look at a third; the tongues are ZOffset −0.8 there. So A-281's exact port is still owed and may close part of the gap; it does not add a fade: N13's only near-camera fade is the HeadGlow's (lines 1380–1384, "fades over its last 9 studs"), not the ink. **The stage's own-camera distance can't be read from the clip** (N13's cue has no own-camera rig; `netfilm.py` set it); ours is 14.05 studs.
+- **For the Architect (A-279's "if it still fails"):** halving the count halved the own ink (6.3 → 3.6) but not side30 (0.77 → 0.75: the 7 big tongues already dominate there). Recommend: let A-281 land, re-meter in pass 9, then rule on the near-camera fade with those numbers.
+- **Not filmed:** remote views (A-279's Same row is code-tested; pass 7 PASS), 60 fps real-time clips, the good grade (unchanged by A-279).
+- **Code:** none. **Hash:** unchanged (80b02373; no src change). **Checks:** `lune run tools/check_all` PASS (all 7; 385 passed + 3780 cached; coord / captures only).
+- **Next (A):** film pass 9 when C lands A-281; R-246's rows when C lands it; R-248 / R-251 / A-280 rows when landed; the real-time trail take when C: has space (11 GB free now); else T-268's lane A list (B3 / B5 / B7).
