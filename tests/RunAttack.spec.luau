@@ -93,7 +93,10 @@ end
 
 return function(test)
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
-	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	-- 8 + 4c stamina, no drain or lockout). T-253 B report slice 4: R-093's twins are its "(slowed run-up)" rows. A-077's row
+	-- fails with the pin lifted (9 flips of 64 runs, bar 10); its weaker-spike half's twin is "(slowed run-up)" (RESCUE_GRID,
+	-- no pin). The RunRetryFull rescue half still has no live scene: 0 rescues on RESCUE_GRID on today's jump at the
+	-- default scale and at TimeScale 1, Bot.DescentSpike 0 and 1 (Dec 8); the pinned row keeps checking it.
 	test = require("./JumpPre253")(test, {
 		"A-077 item 1: default choice never takes a weaker spike; RunRetryFull rescues runs with a full spike",
 		"R-093: a running plan that loses the hitter's spike-quality gate is read standing",

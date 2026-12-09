@@ -96,7 +96,9 @@ return function(test)
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block) (live ball)",
 	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
-	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	-- 8 + 4c stamina, no drain or lockout). T-253 B report slice 4: the "(live box)" row (seed 8519) sees no wipe on today's
+	-- jump (wipes 0, reflects 7); its twin is the server-touch "(slowed run-up)" row (seed 8501, no pin: today's jump,
+	-- run-up and read), with that row's mutants. The "(live ball)" pair's twins are the same "(slowed run-up)" rows.
 	test = require("./JumpPre253")(test, {
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block) (live ball)",
 		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live ball)",

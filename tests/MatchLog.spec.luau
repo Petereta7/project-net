@@ -169,7 +169,9 @@ return function(test)
 		"R-070 regression: bot 102's covering pre-dive survives the spike's replan (seed 8512 frame 1626) (live box)",
 	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
-	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	-- 8 + 4c stamina, no drain or lockout). T-253 B report slice 4: every row here also carries RunPreSlow except
+	-- the seed-list R-070 regression (8556), which fails with this pin lifted ("expected Spike, got Receive": another
+	-- rally); all of them share the `(slowed run-up)` twins (8585 / 8515, no pin: today's jump, run-up and read).
 	test = require("./JumpPre253")(test, {
 		"R-070 regression: bot 1's covering pre-dive survives the spike's replan (seed 8522 frame 2354) (live ball)",
 		"R-070 contrast: seed 8512 with the sticky intercept off drops the ball (else the row above is empty) (live box)",

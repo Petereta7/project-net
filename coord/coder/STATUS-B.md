@@ -4379,3 +4379,29 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Comments:** the three specs' RunPreSlow notes now name their `(slowed run-up)` twins. The pinned rows stay as they are.
 - **Rule 2 / rule 5:** tests only. Studio: nothing owed.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (672 s; affected 25 of 340 specs: 582 passed + 3452 cached + 1 unaffected + 4 pending = 4039). WARN: TASKS header 43.8 KB (Architect).
+
+### T-253 part B report, slice 4: live twins for the JumpPre253-only pins (8 rows); hash 825e222e unchanged (Coder B)
+- **Tests + report only** (no src change; hash 825e222e not moved). Scope: the 8 rows pinned by JumpPre253 but not by RunPreSlow.
+  The pins that also carry RunPreSlow (17 rows) already share slices 1-3's unpinned `(slowed run-up)` twins, so after this slice
+  every JumpPre253 pin has a live twin or a "no live scene" line. Left for the next report slice: the 6 ReadPre254-only pins
+  with no twin yet (BlockBoard, IntentDefence, QuickCommit, SetByTempo, SetCall, StillpointBlock).
+- **Probe (pin lifted, other pins kept, 825e222e):** 4 pass (BlockGlide blockReaim, PartialBlock BoxSide, ThreatRead `(live box)`,
+  Ape A-148); 4 fail: BlockAudit `(live box)` (wipes 0, reflects 7), MatchFormat `(live box)` (seed 4 ends in two sets), MatchLog's
+  seed-list R-070 regression ("expected Spike, got Receive"), RunAttack A-077 item 1 (9 flips of 64 runs, bar 10).
+- **Existing twins (comment only, no new row):** each of these has a twin with the same body and no pin, so it already runs on today's
+  jump, run-up and read: BlockGlide `(live ball)` (+ the T-229 no-delay mutant); ThreatRead `(slowed run-up)` (quickBlockedRow(QUICK_BOX),
+  + its ChargeSlowRun 0 mutant); BlockAudit's server-touch `(slowed run-up)` on 8501 (same tune as LIVE_BOX, only the seed differs;
+  slice 2's mutants); MatchFormat `(slowed run-up)` (twoVTwoRow(4), 1-2); MatchLog's `(slowed run-up)` R-070 twins on 8585 (same
+  r070Regression body); RunAttack A-077's weaker-spike half: `(slowed run-up)` on RESCUE_GRID.
+- **RunAttack A-077 rescue half: still no live scene.** RunRetryFull 1 rescues 0 on RESCUE_GRID on today's jump at the default scale and at
+  TimeScale 1, with Bot.DescentSpike 0 and 1 (bar 10). The pinned row keeps checking it (as T-234 found).
+- **New twins (2):** the bodies became local functions, each registered pinned and as `<row> (today's jump)`.
+  - Ape A-148: 7 captured apes, 3 live-style passes, all 3 not aped by the old window (pinned: 9 / 4 / 4). Mutant (by hand): the old
+    window for the capture too (a fresh match at `_apeOldWindowForTests`) fails "live-style passes aped" (0 of 1). Forcing it only for
+    the re-plan does not fail the row: the cached capture keeps the scene, and the row's own mutation half already covers the re-plan.
+  - PartialBlock BoxSide: 6 blocks compared, as pinned. Mutant (by hand): `BotBrain.blockRoot` returning the spot fails "mode 0 dz 0
+    bot 13" (0.5 off).
+- **For the Architect:** the TASKS order line gives the default hash as 243eb678, but tools/default_hash.txt records **825e222e**
+  (slice 5, Bot.ChargeSlowRun 1).
+- **Rule 2 / rule 5:** tests only. Studio: nothing owed.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (298 s; affected 29 of 340 specs: 431 passed + 3605 cached + 1 unaffected + 4 pending = 4041). WARN: TASKS header 45.6 KB (Architect).

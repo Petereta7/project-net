@@ -174,7 +174,8 @@ return function(test)
 		"A-150 step 3: a flag-1 match logs only apes within the cap (cap 0 and cap 1)",
 	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
-	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	-- 8 + 4c stamina, no drain or lockout). T-253 B report slice 4: the A-148 row passes with the pin
+	-- lifted; its twin is "(today's jump)" below.
 	test = require("./JumpPre253")(test, {
 		"A-148: live-style passes (landing 5-6 off the net) are aped; contacts within ApeNetDist; old window: none",
 	})
@@ -307,47 +308,50 @@ return function(test)
 		end
 	)
 
-	test(
-		"A-148: live-style passes (landing 5-6 off the net) are aped; contacts within ApeNetDist; old window: none",
-		function()
-			local cs = capture()
-			local dist = Tune.get("Bot.ApeNetDist")
-			local low = BotBrain.lowestSpikeContactY()
-			local live, oldNone = 0, 0
-			for i, c in cs do
-				local on = plan(c, c.w, { ["Bot.Ape"] = 1 })
-				local t = on[c.ape]
-				if t and t.ape then
-					local contact = Trajectory.positionAt(c.w.traj, t.contactAt :: number)
-					expect.truthy(math.abs(contact.X) <= dist + 1e-6, `{i}: contact {contact} within {dist}`)
-					expect.truthy(contact.Y >= low - 1e-6, `{i}: contact {contact} reachable ({low})`)
+	local A148_ROW =
+		"A-148: live-style passes (landing 5-6 off the net) are aped; contacts within ApeNetDist; old window: none"
+	local function a148Row()
+		local cs = capture()
+		local dist = Tune.get("Bot.ApeNetDist")
+		local low = BotBrain.lowestSpikeContactY()
+		local live, oldNone = 0, 0
+		for i, c in cs do
+			local on = plan(c, c.w, { ["Bot.Ape"] = 1 })
+			local t = on[c.ape]
+			if t and t.ape then
+				local contact = Trajectory.positionAt(c.w.traj, t.contactAt :: number)
+				expect.truthy(math.abs(contact.X) <= dist + 1e-6, `{i}: contact {contact} within {dist}`)
+				expect.truthy(contact.Y >= low - 1e-6, `{i}: contact {contact} reachable ({low})`)
+			end
+			local off = landOff(c)
+			-- T-153: a near-net dig (touched within the old 6-stud window, moving along the net) is not a live-style
+			-- pass; the old window opens on its touch, so it is left out of the mutation count
+			-- A-188 (Bot.CallPrevOwner 1 moved the match): a dig touched 6.05 off the net that lands 5.84 off is the same
+			-- near-net dig 0.05 past the edge (it moves 0.2 studs toward the net; the other live-style passes 9+), so a
+			-- live-style pass must also travel >= 2 studs toward the net
+			local from = math.abs(Trajectory.positionAt(c.w.traj, c.w.now).X)
+			if off >= 5 and off <= 6 and from > 6 and from - off >= 2 then
+				live += 1
+				-- mutation: the T-147 step 1 window plans no ape on a live-style pass
+				BotBrain._apeOldWindowForTests = true
+				local ok, res = pcall(plan, c, c.w, { ["Bot.Ape"] = 1 })
+				BotBrain._apeOldWindowForTests = false
+				if not ok then
+					error(res, 0)
 				end
-				local off = landOff(c)
-				-- T-153: a near-net dig (touched within the old 6-stud window, moving along the net) is not a live-style
-				-- pass; the old window opens on its touch, so it is left out of the mutation count
-				-- A-188 (Bot.CallPrevOwner 1 moved the match): a dig touched 6.05 off the net that lands 5.84 off is the same
-				-- near-net dig 0.05 past the edge (it moves 0.2 studs toward the net; the other live-style passes 9+), so a
-				-- live-style pass must also travel >= 2 studs toward the net
-				local from = math.abs(Trajectory.positionAt(c.w.traj, c.w.now).X)
-				if off >= 5 and off <= 6 and from > 6 and from - off >= 2 then
-					live += 1
-					-- mutation: the T-147 step 1 window plans no ape on a live-style pass
-					BotBrain._apeOldWindowForTests = true
-					local ok, res = pcall(plan, c, c.w, { ["Bot.Ape"] = 1 })
-					BotBrain._apeOldWindowForTests = false
-					if not ok then
-						error(res, 0)
-					end
-					if apeOf(res) == nil then
-						oldNone += 1
-					end
+				if apeOf(res) == nil then
+					oldNone += 1
 				end
 			end
-			expect.truthy(live > 0, `live-style passes aped: {live} of {#cs}`)
-			expect.equal(oldNone, live, "mutation: the old window apes none of them")
-		end,
-		{ slow = true }
-	)
+		end
+		expect.truthy(live > 0, `live-style passes aped: {live} of {#cs}`)
+		expect.equal(oldNone, live, "mutation: the old window apes none of them")
+	end
+	test(A148_ROW, a148Row, { slow = true })
+	-- T-253 B report slice 4: the row on today's jump (no pin; 825e222e, Dec 8): 7 captured apes, 3 live-style passes, all 3
+	-- not aped by the old window (pinned: 9 / 4 / 4). Mutant (by hand, Dec 8): the old window for the capture too (a fresh
+	-- match at BotBrain._apeOldWindowForTests) fails "live-style passes aped" (0 of 1).
+	test(`{A148_ROW} (today's jump)`, a148Row, { slow = true })
 
 	test("T-147: captured apes re-plan the same ape at Bot.Ape 1; Bot.Ape 0 sets", function()
 		local cs = capture()

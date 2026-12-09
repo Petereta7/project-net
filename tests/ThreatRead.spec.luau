@@ -133,7 +133,9 @@ return function(test)
 		"R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick (live box)",
 	})
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
-	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	-- 8 + 4c stamina, no drain or lockout). T-253 B report slice 4: the mutant / contrast pins also carry RunPreSlow and have no
+	-- live scene (slice 1's scan, below); the "(live box)" default row passes unpinned and its twin on today's jump is
+	-- "(slowed run-up)" (the same quickBlockedRow(QUICK_BOX), no pin), with its ChargeSlowRun 0 mutant row.
 	test = require("./JumpPre253")(test, {
 		"A-155 mutation: the quick gate without A-151's threat leaves the middle's Quick unblocked",
 		"R-184 contrast: with Bot.ChargedPeak 0 nobody goes up on the middle's Quick",

@@ -152,7 +152,8 @@ end
 
 return function(test)
 	-- T-253 B slice 3: scenes found on the bots' jump before T-253 (tests/JumpPre253: binary run / stand heights,
-	-- 8 + 4c stamina, no drain or lockout); live twins: T-253 B's report commit
+	-- 8 + 4c stamina, no drain or lockout). T-253 B report slice 4: the BoxSide row passes with the
+	-- pin lifted; its twin is "(today's jump)" below.
 	test = require("./JumpPre253")(test, {
 		"Block.BoxSide: every block goal is the box-centre spot minus right x BoxSide (modes 0 / 1)",
 	})
@@ -533,41 +534,39 @@ return function(test)
 
 	-- T-111 part 1c: block spots are box centres; with Block.BoxSide the root stands at blockRoot (spot - right x side),
 	-- so the box the bot jumps with is centred where the plan put it, in part 7 and in the search.
-	test(
-		"Block.BoxSide: every block goal is the box-centre spot minus right x BoxSide (modes 0 / 1)",
-		function()
-			local right = BotBrain.netFacing(BotBrain.sideSign("B")):Cross(Vector3.yAxis)
-			local compared = 0
-			for _, flag in { 0, 1 } do
-				-- T-127: dz 10 (was 14). Under the 6.8-tall box (top 3.6 over the root, was 4.7) the block goes up earlier
-				-- (take-off 0.65 s, was 0.71), so at dz >= 11 the search's bot 13 is reach-bound: its root is the farthest
-				-- it can reach by take-off whatever BoxSide is, so the box centre moves instead (a different spot, not this
-				-- row's subject). dz 10 is the farthest still off that edge, and in mode 0 it takes the pair spot (Z 20.1, not
-				-- the pin's 25.9), so both kinds of part-7 spot are still compared.
-				for _, dz in { 0, 6, 10 } do
-					Tune.set("Bot.PartialBlock", flag)
-					local base = blocks(BotBrain.assign(pinWorld(traj, dz, false), "B", none))
-					local shifted = Tune.withOverrides({ ["Block.BoxSide"] = 0.5 }, function()
-						return blocks(BotBrain.assign(pinWorld(traj, dz, false), "B", none))
-					end)
-					Tune.reset("Bot.PartialBlock")
-					for id, t in base do
-						local s2 = shifted[id]
-						if s2 and s2.jumpAt == t.jumpAt and s2.jumpCharge == t.jumpCharge then
-							compared += 1
-							expect.vecNear(
-								s2.goal,
-								t.goal - right * 0.5,
-								1e-9,
-								`mode {flag} dz {dz} bot {id}`
-							)
-						end
+	local BOXSIDE_ROW =
+		"Block.BoxSide: every block goal is the box-centre spot minus right x BoxSide (modes 0 / 1)"
+	local function boxSideRow()
+		local right = BotBrain.netFacing(BotBrain.sideSign("B")):Cross(Vector3.yAxis)
+		local compared = 0
+		for _, flag in { 0, 1 } do
+			-- T-127: dz 10 (was 14). Under the 6.8-tall box (top 3.6 over the root, was 4.7) the block goes up earlier
+			-- (take-off 0.65 s, was 0.71), so at dz >= 11 the search's bot 13 is reach-bound: its root is the farthest
+			-- it can reach by take-off whatever BoxSide is, so the box centre moves instead (a different spot, not this
+			-- row's subject). dz 10 is the farthest still off that edge, and in mode 0 it takes the pair spot (Z 20.1, not
+			-- the pin's 25.9), so both kinds of part-7 spot are still compared.
+			for _, dz in { 0, 6, 10 } do
+				Tune.set("Bot.PartialBlock", flag)
+				local base = blocks(BotBrain.assign(pinWorld(traj, dz, false), "B", none))
+				local shifted = Tune.withOverrides({ ["Block.BoxSide"] = 0.5 }, function()
+					return blocks(BotBrain.assign(pinWorld(traj, dz, false), "B", none))
+				end)
+				Tune.reset("Bot.PartialBlock")
+				for id, t in base do
+					local s2 = shifted[id]
+					if s2 and s2.jumpAt == t.jumpAt and s2.jumpCharge == t.jumpCharge then
+						compared += 1
+						expect.vecNear(s2.goal, t.goal - right * 0.5, 1e-9, `mode {flag} dz {dz} bot {id}`)
 					end
 				end
 			end
-			expect.truthy(compared >= 3, `compared {compared} blocks`)
 		end
-	)
+		expect.truthy(compared >= 3, `compared {compared} blocks`)
+	end
+	test(BOXSIDE_ROW, boxSideRow)
+	-- T-253 B report slice 4: the row on today's jump (no pin; 825e222e, Dec 8): 6 blocks compared, as pinned. Mutant (by
+	-- hand, Dec 8): BotBrain.blockRoot returning the spot (BoxSide ignored) fails "mode 0 dz 0 bot 13" (0.5 off).
+	test(`{BOXSIDE_ROW} (today's jump)`, boxSideRow)
 
 	test("Bot.PartialBlock 0: no audit = no search; tasks equal with and without the audit", function()
 		Tune.set("Bot.PartialBlock", 0)
