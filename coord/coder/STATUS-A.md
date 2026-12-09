@@ -11513,3 +11513,27 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - Notes for Architect: a squeezed air (fit clamped at `SpikeFitMinScale`) still puts the unfold past touchdown; the landing
   wait covers up to 0.12 s of that. Slice 2 (replicated touch time + the server's planned landing, so the swing starts
   where it should rather than at arrival) is next in this lane; B4 (NetPose stuck at SpikeCharge) is B's.
+
+### R-253 + R-250 film rows — R-253 PASS: the near-camera slab is gone on `floor` (Spike and JumpServe), flash PASS, `side30` unchanged; R-250 PASS: the staged stuff clears the net and drops on the hitter's side, the soft clears the tape (Coder A)
+- **Pick:** A's order: the film loop re-runs after every C VFX commit, and C landed R-253 (ed1ff82b) and R-250 (60a14546).
+  Claim in this commit.
+- **Session:** one Play Solo in test spike on 60a14546 + 04c995ce. Rojo synced (FxMath 26,842 / FxStageMath 18,789 /
+  SpikeFx 36,230 / Config 337,346 bytes = disk). Input lock ON for the session, then OFF; HitboxVisuals off, then back to
+  true; ScreenGuis hidden, then shown; FxStage `reset`. Console: 0 errors, no FxStage net warning. Nothing edited or saved
+  in Studio; vfx-compare (the human's Play) not touched. MCP `video_capture` (~30 fps encode; Studio 59.6-60 fps).
+- **R-253** (`coord/coder/captures/film/2026-12-09/r253/`, README per clip): per-frame log of `NetSpikeTrail.Transparency`.
+  - Spike `floor`: the ball passes the lens on f2, **no violet slab on f3-f7** (was f5-f7). The trail sits at 1.00 (f = 0)
+    from +0.10 to +0.34 s after the contact, ramps back to the base 0.20 by +0.42 s. `qa.py net` flash_area **PASS 6.79 %**.
+  - JumpServe `floor`: fades to 1.00 from +0.47 s (the ball reaching the lens) to the trail's end; flash_area **PASS 2.59 %**.
+  - `side30` (both): 37 enabled frames, never above the base 0.20 (f = 1): **unchanged**.
+  - qa's freeze FAIL on the floor takes = the one-plate artifact (no `--plate-seq`): nothing moves after the effect (<= 0.03 %
+    per frame). The first capture after Play encoded 14 of 268 frames and was re-shot.
+- **R-250** (`coord/coder/captures/film/2026-12-09/r250/`): drawn ball path logged per frame (net top + radius = 11.34).
+  - Stuff: incoming over the net at y 12.08, back over at y 11.49, lands on the **hitter's side at x 6.45** (+0.40 s), then
+    bounces on away from the net. No net bounce.
+  - Soft: incoming over at y 11.46 (the review's 9.85 through the tape is gone). It is the wipe path, so since B's R-252
+    it lands **out at x -64.1** past our baseline (-61) and stops at the arena edge (x -90.56).
+- **Code:** none. **Hash:** 80b02373 unchanged (`tools/default_hash.txt` needed no re-record on the rebased tree).
+- **Note (my miss):** B3 slice 1 (670dded8) was committed but never pushed last iteration. It is rebased onto origin/main as is
+  and pushed with this commit, after a check_all on the rebased tree (upstream brought FxKit / T-271 item 3 / R-251 code).
+- **Next (A):** film pass 9 + A-282's Bloom A/B pair → R-246's rows → R-248's lag-0.45 reject row → T-268 B3 slice 2.
