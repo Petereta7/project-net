@@ -10895,3 +10895,85 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord only (see the commit's check_all line).
 - **Next (A):** item 0 slice 3 (Stillpoint as hitter / defender + dig / dive at lag 0.1–0.3, then 30 / 144 fps), unless a C VFX commit lands
   first (film loop) or the human approves the upload folder (T-270's 6 sheets).
+
+### T-268 item 0 slice 3 — Stillpoint as hitter + dig + dive at lag 0–0.3: all accepted and on target at 0–0.2; at 0.3 the MaxRewind clamp costs a Stillpoint (ball frozen 3.8 lower, no legal cell, cooldown spent) and a dive (`no_ball`); NEW N3 (feel, P3): the pick spike isn't predicted, so at lag 0.2 the hitter's ball sits 0.44 s after the click, then crosses in ~3 frames (Coder A)
+- **Pick:** A's order: item 0 (slice 2 left Stillpoint / dig / dive). T-270's 6 library sheets: retried the upload first, **still refused** ("not
+  inside a directory approved for uploads"; HUMAN.md line stands). No C VFX commit was on main at the claim (A-275 landed during the session:
+  03e572da, so the film loop is next). Claim f4b3a440.
+- **Session:** one Play Solo in test spike on bf45ce0a (Rojo synced: Studio's TechniqueService 29,233 / BallService 26,810 bytes = disk).
+  Bots1, `autoserve` false, Bot1 passive. Input lock ON the whole session, OFF at the end (read back false); ShiftLock off, back on (read
+  back true). Character placed by client root placement, driven only by `InputInject` watchers timed off the drawn `workspace.Ball`; the
+  Stillpoint pick went through the real `Remotes.StillpointPick` (a cell centre from `StillpointMath.snapToCell`, checked with
+  `StillpointCellAt`). Live Tune `Techniques.Stillpoint.Cooldown` 1 for the session (the practice-mode 3 s applied anyway), reset at the end
+  (read back 90). `IncomingReplicationLag` on BOTH sides per row, 0 on both at the end. Studio ~60 fps (foreground). No errors in the
+  console. Play stopped; nothing edited or saved in Studio.
+- **Stillpoint as hitter** (root (−4.3, 3, 0) facing +X, vertical toss p0 (−3, 8, 0) v0 (0, 46, 0), Jump at the toss apex, Technique1 at the
+  closest drawn ball, pick (20.5, 8) 0.35–0.47 s after the press):
+
+  | lag | server rewind (`press … before`) | freeze contact vs drawn | map (client) | pick | spike | release blend (client) |
+  |---|---|---|---|---|---|---|
+  | 0 | 0.032 | 12.77 = 12.77 | 2506 cells (584 blue / 1922 red) | accepted | lands (20.50, 8.00) exact, 0.168 s | 5.28 studs |
+  | 0 (repeat) | 0.032 | 12.88 = 12.88 | 2584 | accepted | (20.50, 8.00) | 5.34 |
+  | 0.1 | 0.150 | 12.80 = 12.80 | 2523 | accepted | (20.50, 8.00) | **21.59** |
+  | 0.2 | 0.250 (clamped) | 12.76 = 12.76 | 2496 | accepted | (20.50, 8.00) | **27.50** |
+  | 0.3 | 0.250 (clamped) | **8.97 vs 12.81** | 0 cells | `no_path` | none: timeout 1.750 s, ball drops, **point B** | 2.84 (drop) |
+
+  - **The freeze is predicted at the press at every lag** (R-038 works): the drawn ball holds at the press point from the first frame
+    (+0.017 s) until the server's freeze arrives (0.055 / 0.254 / 0.473 / 0.655 s after the press at lag 0 / 0.1 / 0.2 / 0.3). (My first
+    probe read `GameClock` from the MCP context, which is a separate module copy and never sees the client's prediction. Discarded; the
+    drawn ball is the evidence.)
+  - Server freeze length shrinks by the rewind (`until +1.97 / +1.85 / +1.75 s`): the freeze starts at the press, so the hitter's usable
+    window is 2 s minus the uplink. That is audit **K3** (B's next item), measured here: 1.75 s left at lag 0.2+.
+  - **Lag 0.3 (the clamp again, Stillpoint is the costliest case so far):** the server freezes the ball at the clamped t, 0.05 s after the
+    press, 3.84 studs lower (8.97 vs 12.81). From there no full-power spike clears the net (the server's map: 0 cells). The hitter's screen
+    showed a frozen ball at 12.81 for 0.655 s, then it snaps down 3.8 studs, the map comes up empty, the freeze times out, and the ball
+    drops on our side (point B). The match cooldown (90 s) is spent on a press that was legal on the player's screen. Same root cause as
+    slice 2's set / block at 0.3; for T4's ruling.
+  - Map sensitivity (harness tries, not lag): from x −3 the map is 2488–2584 cells at contact y ≥ 12.2, **32** at 11.62, **0** at 11.59.
+    From x −13 it's 0 at 11.07 / 12.22. Matches GDD 3.12b ("spots a full-power spike can't reach legally aren't drawn"). Not a bug, but
+    the Stillpoint is only useful high and near the net.
+  - **Timeout rows** (no pick; from the harness tries): unfreeze `(timeout)` after 1.968 / 1.852 / 1.750 s at lag 0 / 0.1 / 0.3, then
+    `Remote Serve (freeze drop): catch-up 0.07 / 0.54–0.69 / 3.29 studs` and the ball drops from the frozen point. `Stillpoint bots held: 1
+    (max drift 0.0000)` every time.
+- **NEW N3 (P3, feel; client BallRenderer / StillpointController; lane C):** *the hitter's own Stillpoint pick spike is not predicted, so at
+  ping the ball stays frozen after the click and then crosses the court in a few frames.*
+  - At lag 0.2: pick sent at +0.473 s, drawn ball held at the contact until **+0.444 s after the click**, then −1.1 → 9.3 → 18.9 (floor) in 3
+    frames; `Freeze released: ball blends 27.50 studs back to its path`. The server's flight is 0.168 s (165 studs/s), so at one-way ≥
+    0.17 s the whole spike is over before the hitter sees it start. At lag 0.1: 21.59 studs. Lag 0: 5.28.
+  - The landing point is always exact (no correctness issue); the audit says the unfreeze path agrees.
+  - Fix direction: the pick is deterministic (contact = the frozen ball, target = the clicked cell centre, power 1, the same builder the
+    server runs for `Spike (Stillpoint)`), so the client can draw it at the click like a touch prediction, held until the `pick accepted` /
+    reject (a reject blends back to the frozen ball, which `StillpointController` already re-allows). Pure row: predicted path = the
+    server's builder output for the same contact / cell; reject → back to the hold. Not urgent; logged for the Architect.
+- **Dig** (root (−15, 3, 0) facing +X, BumpStance held, PrimaryHit tapped at drawn x < −5; ball p0 (8, 14, 0) v0 (−60, −9, 0)):
+
+  | lag | rewind | contact | correction (reply) | result |
+  |---|---|---|---|---|
+  | 0 | 0.030 | (−13.48, 6.72) | 0.000 (0.062 s) | received, 40.6 studs, In B |
+  | 0.1 | 0.163 | (−13.48, 6.72) | 0.000 (0.278) | received, In B |
+  | 0.2 | 0.229 | (−13.48, 6.72) | 0.000 (0.461) | received, In B |
+  | 0.3 | 0.250 (clamped) | **(−18.87, 3.56)**: 5.4 behind | **6.546** (0.644) | received, In B |
+
+  A first try at p0 y 12 clipped the tape (`Ball tape at (0, 10.79)`) and was still received cleanly (lag 0, correction 0.000).
+- **Dive** (root (−27, 3, 0) facing +X, Dive + BumpStance when the drawn ball falls below y 4.5; ball p0 (8, 12, 0) v0 (−30, 14, 0)):
+
+  | lag | `Dive touch` into the dive | rewind | contact | apex | correction (reply) |
+  |---|---|---|---|---|---|
+  | 0 | 0.058 / 0.057 | 0.040 / 0.041 | (−15.95, 1.89) | 22.00 | 0.000 (0.480* / 0.064) |
+  | 0.1 | 0.057 | 0.159 | (−15.91, 1.94) | 22.00 | 0.000 (0.263) |
+  | 0.2 | 0.058 | 0.242 | (−15.94, 1.90) | 22.00 | 0.000 (0.465) |
+  | 0.3 | 0.057 (client) | — | — | — | **rejected `no_ball`**: the server landed the ball (In, point B) before the press arrived |
+
+  \*One lag-0 reply of 0.480 s didn't repeat (0.064 s on the re-run, with the trajectory remote timestamped on arrival): a frame hitch.
+  `root offset` 6.83–7.23 on every dive (the lunge moves ~50 studs/s; the server's root is behind; under `RootTrustDistance` 14). The
+  lag-0.3 reject is the slice-1 cap (`LandingGrace` 0.25 = `MaxRewind`), now on a dive.
+- **Grep lines over the session:** `catch-up` only the freeze-drop lines above, `Contested` 0, `stale` 0, `no_ball` 1 (the lag-0.3 dive),
+  `not_grounded` 0, `(server-resolved, late)` 0, `Touch rejected` 1 (same), `Stillpoint pick rejected no_path` 2 (harness picks on an
+  empty map: 1 with a target outside it, 1 on a stale map read at lag 0.3), `another touch won` 0.
+- **Not run this slice:** Stillpoint **as defender** (waits for T-266, the queued input, and B2, the freeze holding humans at their newest
+  RootReport; neither has landed, so it would only re-show the known T-266 bug), the R-243 Studio rows (C claimed R-243, not landed),
+  Clients and Servers 2 / 4 players, fps caps 30 / 144, bots 3 / 6, feint / quick / jump set / set call / side-out / leave / join, jitter.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord only (see the commit's check_all line).
+- **Next (A):** the film loop on A-275 (03e572da: floor rings from top / floor / low side, swirl spin sense) first; then R-243's Studio rows
+  once C lands it; the 6 T-270 uploads when the human approves the folder; else item 0 slice 4 (Stillpoint as defender after T-266 / B2,
+  30 / 144 fps caps, feint / quick / jump set).
