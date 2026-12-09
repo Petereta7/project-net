@@ -1,6 +1,6 @@
 {
   "_about": "Open decisions for the human (Architect-owned). The net-picks mod shows status 'open' picks; an answer is appended to coord/HUMAN.md as a DECIDED line tagged [pick:<id>]. The Architect then sets status 'answered' with the answer.",
-  "updated": "2026-12-08T07:45Z",
+  "updated": "2026-12-09T11:25Z",
   "picks": [
     {
       "id": "gamefeel-priority",
@@ -349,6 +349,33 @@
       "status": "answered",
       "asked": "2026-12-08",
       "answer": "The jump cancels (human 11:3x PM Dec 7, in chat); the code agrees. Still owed: the drain time (~0.23 s inferred) and pause-at-full."
+    },
+    {
+      "id": "takeoff-swirl-size",
+      "question": "The jump take-off swirl (the small spinning dust ring under your feet when you jump) now draws, but from the normal camera it is tiny and faint on the wood floor. What should it be?",
+      "why": "Coder A filmed it today (coord/coder/captures/film/2026-12-09/pass6/takeoff_34_game_distance.jpg): 1.0 to 1.6 studs wide, beige dust on beige wood, 20 % see-through at the start, 0.25 s. You asked for a whole-ring spin for jumps (Dec 8), and your VFX rule is maximum intensity unless you say otherwise. The change is two Config lines (size and colour) for Coder C, then A films it moving.",
+      "options": [
+        "Bigger and brighter: 1.6 to 2.8 studs, near-white dust, solid at the start",
+        "Bigger only: 1.6 to 2.8 studs, same dust colour",
+        "Keep it subtle as it is",
+        "Redesign it in my vfx-designer look-dev session"
+      ],
+      "recommended": "Bigger and brighter: 1.6 to 2.8 studs, near-white dust, solid at the start",
+      "status": "open",
+      "asked": "2026-12-09"
+    },
+    {
+      "id": "high-ping-touch",
+      "question": "When a player's ping is very high (over about 500 ms round trip), the server can't rewind far enough to see the ball where he saw it. What should happen to his touch?",
+      "why": "Coder A's tests at 0.3 s one-way lag (T-268 item 0): today the server judges the touch at the oldest moment it can (0.25 s back), which is not where the ball was on his screen. Results: a clean set went into our own net (point lost), a block went into our own net, a Stillpoint froze the ball 3.8 studs lower with no legal target and spent the 90 s cooldown, but one dig still got up. At normal ping (up to ~400 ms round trip) everything was correct. Very few Roblox players play at this ping.",
+      "options": [
+        "Refuse it as too late: an honest miss he sees at once, no Stillpoint cooldown spent",
+        "Keep today: judge it at the oldest moment (sometimes saves the ball, sometimes makes a touch he never made)",
+        "Rewind further for that player, up to 0.5 s (fairer to him, but every ball waits up to 0.5 s longer before it counts as landed)"
+      ],
+      "recommended": "Refuse it as too late: an honest miss he sees at once, no Stillpoint cooldown spent",
+      "status": "open",
+      "asked": "2026-12-09"
     }
   ]
 }
