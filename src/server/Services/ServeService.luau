@@ -83,7 +83,10 @@ end
 
 -- R-033 Fix 2 (+ R-064: the ray from the client's reported root): the server's root if `player` may toss now (TouchMath.serveTossGrounded), the standing root Y (floor
 -- hit + hip + half, or the root's own Y without a hit) and which check passed. nil if not grounded / no character.
-local function groundedRoot(player: Actor): (BasePart?, number, string?)
+-- R-249: judged at the PRESS first (`t0`, the toss's tossStart time): the player's own report at t0 and its airborne
+-- flag (FlagsAt, the same client instant as the root: R-245's rule; nil -> the Humanoid state); if that fails, today's
+-- receipt check (the report at now(), the Humanoid state) unchanged (TouchMath.serveTossGroundedAt). Bots: receipt only.
+local function groundedRoot(player: Actor, t0: number): (BasePart?, number, string?)
 	local character = Actors.character(player)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -100,22 +103,34 @@ local function groundedRoot(player: Actor): (BasePart?, number, string?)
 	local slack = Tune.get("Serve.TossGroundSlack")
 	-- R-064: the ray starts at the client's own root now when it has a fresh report (the server's copy is ~0.23 s
 	-- behind, still up in the air at the client's touchdown); a bot's or a player's without one at the server root.
+	local function ray(origin: Vector3): (number?, number?)
+		local hit = Workspace:Raycast(origin, Vector3.new(0, -(hip + half + slack), 0), params)
+		return if hit then origin.Y - hit.Position.Y else nil, if hit then hit.Position.Y else nil
+	end
+	-- T-082: a bot's body is kinematic (anchored root): its own airborne flag stands in for the Humanoid state.
+	local receiptGrounded = if bot
+		then not bot.airborne
+		else PlayerStateService:IsGroundedState(humanoid:GetState())
+	-- R-249: the press sample (Players with a report at t0 only).
+	local pressReported = if bot then nil else RootReportService:RootAt(player, t0)
+	local pressGrounded: boolean? = nil
+	local pressGap, pressHitY = nil, nil
+	if pressReported then
+		local airborne = RootReportService:FlagsAt(player, t0)
+		pressGrounded = if airborne == nil then receiptGrounded else not airborne
+		pressGap, pressHitY = ray(pressReported.Position)
+	end
 	local reported = if bot then nil else RootReportService:RootAt(player, now())
 	local origin = if reported then reported.Position else root.Position
-	local hit = Workspace:Raycast(origin, Vector3.new(0, -(hip + half + slack), 0), params)
-	local gap = if hit then origin.Y - hit.Position.Y else nil
-	local ok, how = TouchMath.serveTossGrounded(
-		-- T-082: a bot's body is kinematic (anchored root): its own airborne flag stands in for the Humanoid state.
-		if bot then not bot.airborne else PlayerStateService:IsGroundedState(humanoid:GetState()),
-		gap,
-		hip,
-		half,
-		slack
-	)
+	local gap, hitY = ray(origin)
+	local ok, how, atPress =
+		TouchMath.serveTossGroundedAt(pressGrounded, pressGap, receiptGrounded, gap, hip, half, slack)
 	if not ok then
 		return nil, 0, nil
 	end
-	local standY = TouchMath.tossStandY(origin.Y, if hit then hit.Position.Y else nil, hip, half)
+	local standY = if atPress and pressReported
+		then TouchMath.tossStandY(pressReported.Position.Y, pressHitY, hip, half)
+		else TouchMath.tossStandY(origin.Y, hitY, hip, half)
 	return root, standY, how
 end
 
@@ -246,7 +261,10 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 		refuse("toss_rate")
 		return
 	end
-	local root, standY, how = groundedRoot(player)
+	-- R-035: a Player's toss starts at its (clamped) press time, the path its client already draws; a bot's at receipt.
+	-- R-249: computed before the ground check, which judges the press first.
+	local t0 = if asPlayer then TouchMath.tossStart(clientTime, t, Config.Net.MaxRewind) else t
+	local root, standY, how = groundedRoot(player, t0)
 	if not root then
 		local started = waitStart or t
 		if TouchMath.serveTossGroundRetry(started, t, Tune.get("Serve.TossLandBuffer")) then
@@ -289,8 +307,6 @@ local function onToss(player: Actor, payload: unknown, waitStart: number?)
 	state.lastToss[player] = t
 	ServeService:TakeBall(player)
 	local jump = kind == "Jump"
-	-- R-035: a Player's toss starts at its (clamped) press time, the path its client already draws; a bot's at receipt.
-	local t0 = if asPlayer then TouchMath.tossStart(clientTime, t, Config.Net.MaxRewind) else t
 	local traj = TouchMath.buildToss(based, standY, kind :: string, t0)
 	local p0, v0 = traj.p0, traj.v0
 	state.live = { player = player, faulted = false }

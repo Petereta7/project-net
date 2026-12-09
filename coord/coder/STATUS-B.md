@@ -4784,3 +4784,32 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Source mutants (run, restored): 11 / 11 killed:** no crossing interpolation, no trust guard, margin ignored,
   airborneState FloorMaterial only, groundedXAt without freshness / without the gap stop, server history on the state flag,
   no report stream, client carry FloorMaterial only, R-244 standing clamp for divers, holdRoots without the dive.
+
+### R-249 FIXED (Coder B)
+- **The toss's ground check judges the PRESS first, then today's receipt check (never stricter than today).**
+  - **Pure helper (`TouchMath.serveTossGroundedAt(pressGrounded?, pressGap?, receiptGrounded, receiptGap, hip, half,
+    slack)` -> `(ok, how, atPress)`):** a press sample (`pressGrounded ~= nil`) that passes `serveTossGrounded` ->
+    `(true, "press", true)`; otherwise (none, or it fails) `serveTossGrounded(receipt...)` exactly as before, `atPress` false.
+  - **`ServeService.onToss`:** `t0 = TouchMath.tossStart(clientTime, t, Net.MaxRewind)` (bots `t`) moved **before** the
+    ground check (one `t0`, the same one the toss path is built from). **`groundedRoot(player, t0)`:** for a Player,
+    `RootReportService:RootAt(player, t0)` + `FlagsAt(player, t0)` (R-245's rule: the report's own flag at the same client
+    instant; nil flag -> the Humanoid state) and a ray from that root = the press sample; then today's receipt sample
+    (`RootAt(player, now())` or the server root, the Humanoid state / bot flag) unchanged; the standing Y comes from the
+    ray of whichever sample passed. Bots: no press sample (receipt only, unchanged). The retry (`Serve.TossLandBuffer`)
+    runs as before when both fail. The toss log prints `grounded=press` when the press passed.
+- **Rows (new `tests/TossPress.spec`, 5):** synthetic client streams (reports <= 60 Hz + the take-off / touchdown edge,
+  RootReportController's rule; lowest jump under g 196.2): **press grounded + Jump 1 / 3 / 6 frames later × uplink 0.05 /
+  0.1 / 0.2 × 30 / 60 / 144 fps × 3 phases (81 rows) -> accepted, `how = "press"`, standing Y from the press root**, with
+  the receipt as the review saw it (Humanoid state Jumping ~0.2 s ahead, the newest report carried to now()); the
+  receipt-only check refuses >= 27 of those rows (the bug); airborne at the press and at receipt -> refused (27 rows);
+  pressed 2 frames before touchdown -> the press fails, the retry waits, today's receipt check accepts (`state`, or `ray`
+  with the state still Freefall), `atPress` false; no press sample / a failing one -> `serveTossGrounded` exactly (grid of
+  state × gap at / past the reach); wiring pins (press `RootAt` / `FlagsAt` at t0 before the receipt `RootAt(player,
+  now())`, the nil flag -> Humanoid state, the helper's arguments, the press standing Y, onToss: one `t0`, computed before
+  `groundedRoot(player, t0)`, then the retry, then `buildToss(..., t0)`).
+- **Source mutants (run, restored): 6 / 6 killed:** receipt-only helper (the review's mutant), press ray ignored, press
+  standing Y not chosen, press read at now(), nil flag -> airborne, `groundedRoot(player, t)`.
+- **Studio (owed lane A, item 0, class G):** at `IncomingReplicationLag` 0.1 / 0.2 a floater toss then Jump 3 frames
+  later: the toss stands, the log says `grounded=press`; the lag-0 control unchanged.
+- **Hash 80b02373 unchanged (measured:** `tools/default_hash`, inputs 132494654e85). The two stale 0.57 comments (T-263 note) were already fixed (`BotBrain.luau:5065` / `HUDMath.luau:195` say 0.45, was 0.57).
+- **check_all PASS** (all 7 checks; 3851 passed + 311 cached + 3 pending = 4165).

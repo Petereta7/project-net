@@ -2526,6 +2526,28 @@ function TouchMath.serveTossGrounded(
 	return false, nil
 end
 
+-- R-249: the toss's ground check, the PRESS first, then today's receipt check (never stricter than today). A press
+-- sample (`pressGrounded` ~= nil: the player's own report at the toss's tossStart time, its airborne flag and the ray
+-- gap from its root) that passes serveTossGrounded -> (true, "press", true). Otherwise (no press sample, or it fails)
+-- the receipt check exactly as before: serveTossGrounded(receiptGrounded, receiptGap, ...) -> (ok, how, false). The
+-- third value says whose root the standing Y comes from. A jump pressed within one uplink after the toss no longer
+-- refuses it: the server's Humanoid state reads Jumping at receipt, but the press was on the ground.
+function TouchMath.serveTossGroundedAt(
+	pressGrounded: boolean?,
+	pressGap: number?,
+	receiptGrounded: boolean,
+	receiptGap: number?,
+	hip: number,
+	half: number,
+	slack: number
+): (boolean, string?, boolean)
+	if pressGrounded ~= nil and TouchMath.serveTossGrounded(pressGrounded, pressGap, hip, half, slack) then
+		return true, "press", true
+	end
+	local ok, how = TouchMath.serveTossGrounded(receiptGrounded, receiptGap, hip, half, slack)
+	return ok, how, false
+end
+
 -- R-064 Pass (R-033 touchdown rows): a toss that fails serveTossGrounded is re-checked on later server frames while
 -- t − startedAt ≤ wait (Serve.TossLandBuffer). The client sends a pending toss on its touchdown frame, and its root
 -- there is up to ~0.9 studs (more at 30 fps) above rest, while the server's Humanoid state can still be Freefall,
