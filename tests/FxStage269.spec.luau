@@ -31,8 +31,15 @@
 -- hide never clears the effects). (Hand-run 2026-12-09, .cache/t270s1-mut.py: (m9) the camera looks along +v (down the
 -- path) -> row 12 fails; (m10) reset without SetStageHidden(false) -> row 12 fails; (m11) timeAtEye bisects the floor
 -- (Y 0) instead of the eye -> row 12 fails.)
+-- R-247 row 13: every kind x each grade x side A + the mirror: BallSim.plan(outgoing) has no netPos / tapePos / faultPos
+-- (Block excepted: its intended side instead, stuff lands on the hitter's side, soft on ours); the crossing kinds (Spike,
+-- JumpServe, FloatServe, Feint) pass x = 0 at >= NetHeight + Ball.Diameter / 2 + 0.5 and land IN on the far side;
+-- netWarning is nil on each, names the net / tape / antenna with the spot on forced overrides; pin: touch and remote both
+-- print it. (Hand-run 2026-12-09, .cache/r247-mut.py: (m12) the old Spike contact (-2.2, 9.5, 0) / from y 7 -> row 13
+-- fails; (m13) the old JumpServe layout (contact y 10, from y 5) -> row 13 fails.)
 
 local fs = require("@lune/fs")
+local BallSim = require("../src/shared/BallSim")
 local Court = require("../src/shared/Court")
 local FeedbackMath = require("../src/shared/FeedbackMath")
 local FxStageMath = require("../src/shared/FxStageMath")
@@ -379,4 +386,83 @@ return function(test: any)
 		local shBody = string.sub(br, shAt, string.find(br, "\nend\n", shAt, true) :: number)
 		expect.equal(string.find(shBody, "ClearAll", 1, true), nil, "the stage hide keeps the effects")
 	end)
+
+	test(
+		"13. R-247: no staged path is planned into the net; crossing kinds clear the bar and land in",
+		function()
+			local bar = Court.netTopY() + BallSim.radius() + 0.5
+			local crossing = { Spike = true, JumpServe = true, FloatServe = true, Feint = true }
+			local n, nCross = 0, 0
+			for _, kind in FxStageMath.ORDER do
+				for _, raw in FxStageMath.KINDS[kind].grades do
+					for _, mirror in { false, true } do
+						local g = asGrade(raw)
+						local p = FxStageMath.plan(kind, g, { mirror = mirror })
+						local where = `{kind} {raw} mirror {tostring(mirror)}`
+						local pl = BallSim.plan(p.outgoing)
+						n += 1
+						if kind == "Block" then
+							-- the hitter's side (+X for side A) on a stuff, our side on a soft (A-274's geometry)
+							local hitterSide = if mirror then -1 else 1
+							local want = if g == "stuff" then hitterSide else -hitterSide
+							expect.equal(
+								Court.sideOf(pl.landPos),
+								Court.sideOf(Vector3.new(want, 0, 0)),
+								`{where} side`
+							)
+							continue
+						end
+						expect.equal(pl.netPos, nil, `{where} net`)
+						expect.equal(pl.tapePos, nil, `{where} tape`)
+						expect.equal(pl.faultPos, nil, `{where} antenna`)
+						expect.equal(FxStageMath.netWarning(kind, p.outgoing), nil, `{where} no warning`)
+						if crossing[kind] then
+							nCross += 1
+							local ct = Trajectory.planeCrossTime(p.outgoing, "X", 0, pl.landTime)
+							expect.truthy(ct ~= nil, `{where} crosses the net plane`)
+							local y = Trajectory.positionAt(p.outgoing, ct :: number).Y
+							expect.truthy(y >= bar, `{where} over the bar ({y} < {bar})`)
+							expect.truthy(Court.isIn(pl.landPos), `{where} lands IN ({pl.landPos})`)
+							local far = if mirror then -1 else 1
+							expect.truthy(pl.landPos.X * far > 0, `{where} on the far side`)
+						end
+					end
+				end
+			end
+			expect.equal(n, 38, "19 kind x grade x 2 sides")
+			expect.equal(nCross, 16, "crossing plans")
+			-- forced overrides into the net / an antenna: the warning names it and the spot
+			local into = FxStageMath.plan("Spike", "perfect", { aim = Vector3.new(1, -1.5, 0) })
+			local pl = BallSim.plan(into.outgoing)
+			expect.truthy(pl.netPos ~= nil, "a steep spike override hits the net")
+			local w = FxStageMath.netWarning("Spike", into.outgoing) :: string
+			expect.truthy(
+				w ~= nil
+					and string.find(
+							w,
+							"[NET] FxStage Spike: the outgoing path hits the net at (",
+							1,
+							true
+						)
+						== 1,
+				w
+			)
+			local np = pl.netPos :: Vector3
+			expect.truthy(
+				string.find(w, string.format("%.2f, %.2f, %.2f)", np.X, np.Y, np.Z), 1, true) ~= nil,
+				"the spot"
+			)
+			local wide = FxStageMath.plan("JumpServe", "perfect", { aim = Vector3.new(1, -0.12, 1.3) })
+			local wl = FxStageMath.netWarning("JumpServe", wide.outgoing) :: string
+			expect.truthy(
+				wl ~= nil and string.find(wl, "hits the antenna", 1, true) ~= nil,
+				`antenna: {tostring(wl)}`
+			)
+			-- pin: touch and remote both print it once
+			local src = fs.readFile("src/client/Controllers/FxStageController.luau"):gsub("\r", "")
+			local _, count =
+				string.gsub(src, "local netLine = FxStageMath.netWarning%(p.kind, p.outgoing%)", "")
+			expect.equal(count, 2, "touch + remote print the net warning")
+		end
+	)
 end

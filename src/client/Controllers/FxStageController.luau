@@ -27,6 +27,8 @@
 -- replicates (the server and other clients see us teleport to the stage spot: don't expect a still character in a
 -- 2-client capture); the default hash can't move.
 -- Log: "[NET] FxStage <op> ..." per op.
+-- R-247: touch / remote also print FxStageMath.netWarning once when the outgoing path (an override's `from` / `aim` /
+-- `speed`) is planned into the net / tape / antenna ("[NET] FxStage <kind>: the outgoing path hits the net at (x, y, z)").
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -154,6 +156,10 @@ local function touch(args: Args): { [string]: any }
 	end
 	BallRenderer:PracticeTouch(FxStageMath.retime(p.outgoing, t0 + p.contactT), p.touch, p.grade, impactOf(p))
 	lastContact, lastOut, lastPath = p.outgoing.p0, p.outgoing.v0, p.outgoing
+	local netLine = FxStageMath.netWarning(p.kind, p.outgoing) -- R-247 item 3: once per touch
+	if netLine then
+		print(netLine)
+	end
 	print(`[NET] FxStage touch {p.kind} {p.grade or "-"} (tier {p.tier or "none"})`)
 	return { kind = p.kind, grade = p.grade, tier = p.tier, contact = vec(p.outgoing.p0), lead = p.contactT }
 end
@@ -186,6 +192,10 @@ local function remote(args: Args): { [string]: any }
 		STAND_IN_ID
 	)
 	lastContact, lastOut, lastPath = p.outgoing.p0, p.outgoing.v0, p.outgoing
+	local netLine = FxStageMath.netWarning(p.kind, p.outgoing) -- R-247 item 3: once per touch
+	if netLine then
+		print(netLine)
+	end
 	print(
 		`[NET] FxStage remote {p.kind} {p.grade or "-"} ({view}, stand-in {if rig then rig.Name else "none"})`
 	)

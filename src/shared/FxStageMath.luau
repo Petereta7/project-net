@@ -19,6 +19,7 @@
 --   * remoteStage: the Impact publish a remote touch gets (ContactFeedback's onTrajectory remote branch, verbatim).
 --   * allowed: the bridge's gate, DebugGate's rule (Studio, or the engine-test attribute exactly true).
 -- The stage's layout numbers (spots, heights, flight times) are debug tooling, not gameplay: they live here.
+--   * netWarning (R-247): the print when a touch's outgoing path is planned into the net / tape / antenna.
 
 local BallSim = require("./BallSim")
 local FeedbackMath = require("./FeedbackMath")
@@ -74,19 +75,23 @@ FxStageMath.DEFAULT_GAP = 1.2 -- s between one contact and the next touch's star
 
 -- Layout (side A = -X, facing +X toward the net). `stand` = the toucher's floor spot, `contact` = the ball's contact point
 -- (floor-relative), `from` = where the incoming ball leaves, `flight` = its time to the contact, `aim` = the default aim.
+-- R-247: every crossing kind (Spike, JumpServe, FloatServe, Feint) passes x = 0 at >= NetHeight + Ball.Diameter / 2 + 0.5
+-- and lands IN (FxStage269 row 13). Spike contact 9.5 -> 13.0 (`from` +3.5; crosses at 12.00, bar 11.84); JumpServe
+-- 10 -> 18 (`from` +8, the aim kept; crosses at 13.41, lands x 51.0; the real full-jump contact is BotBrain.fullHitY()
+-- 18.75): at 14 no aim both cleared the bar and landed in (-0.04 lands 61.9, out; -0.05 crosses 11.54).
 type Layout = { stand: Vector3, contact: Vector3, from: Vector3, flight: number, aim: Vector3 }
 local LAYOUT: { [string]: Layout } = {
 	Spike = {
 		stand = Vector3.new(-3, 0, 0),
-		contact = Vector3.new(-2.2, 9.5, 0),
-		from = Vector3.new(-5, 7, 6),
+		contact = Vector3.new(-2.2, 13.0, 0),
+		from = Vector3.new(-5, 10.5, 6),
 		flight = 0.9,
 		aim = Vector3.new(1, -0.45, 0.15),
 	},
 	JumpServe = {
 		stand = Vector3.new(-31, 0, 0),
-		contact = Vector3.new(-30.2, 10, 0),
-		from = Vector3.new(-30.2, 5, 0),
+		contact = Vector3.new(-30.2, 18, 0),
+		from = Vector3.new(-30.2, 13, 0),
 		flight = 0.7,
 		aim = Vector3.new(1, -0.12, 0),
 	},
@@ -242,6 +247,32 @@ function FxStageMath.plan(kind: string, grade: string?, opts: Opts?): Plan
 		outgoing = out,
 		tier = if tier then tier.tier else nil,
 	}
+end
+
+-- R-247 item 3: the line FxStage prints when a touch's outgoing path is planned into the net (BallSim.plan's netPos), the
+-- tape (tapePos) or an antenna (faultPos), the first event in flight order; nil = a clean path. The defaults clear the
+-- net (rows); a `from` / `aim` / `speed` override may not, so A sees it before filming.
+function FxStageMath.netWarning(kind: string, outgoing: Trajectory.Trajectory): string?
+	local pl = BallSim.plan(outgoing)
+	local what, pos = nil :: string?, nil :: Vector3?
+	if pl.faultPos then
+		what, pos = "antenna", pl.faultPos
+	elseif pl.netPos then
+		what, pos = "net", pl.netPos
+	elseif pl.tapePos then
+		what, pos = "tape", pl.tapePos
+	end
+	if what == nil or pos == nil then
+		return nil
+	end
+	return string.format(
+		"[NET] FxStage %s: the outgoing path hits the %s at (%.2f, %.2f, %.2f)",
+		kind,
+		what,
+		pos.X,
+		pos.Y,
+		pos.Z
+	)
 end
 
 -- `traj` moved in time to start at `t0` (the same path: FxStage draws a plan on the game clock).

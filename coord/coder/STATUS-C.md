@@ -3644,3 +3644,42 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   80b02373 unchanged). Studio: skipped (lane C).
 - **Pick:** lane C order: R-243 done → T-270 port slice 2. A-270 and R-238 item 2 ride along because the N13 star and ink need them.
   Next: T-270 s3 (the new sheets, with fallbacks until A's uploads), then A-267.
+
+### R-247 — FIXED (Coder C)
+- **Pushed first:** last iteration's T-270 slice 2 commit (3694adc9) had not reached origin; rebased onto 9cbb2cf7 (coord only) and
+  pushed as **f1ecd6b1** before claiming this.
+- **What:** FxStage's staged Spike and JumpServe were planned into the net (A's N6). `src/shared/FxStageMath.luau` `LAYOUT`:
+  - **Spike:** contact y 9.5 → **13.0**, `from` y 7 → 10.5 (+3.5, the Set incoming still meets it in 0.9 s), aim kept.
+    Crosses x = 0 at **12.00** (bar = NetHeight 10.4 + Diameter / 2 0.9375 + 0.5 = 11.84), lands (22.8, 3.8) IN.
+  - **JumpServe: contact y 10 → 18 (not the proposed 14), `from` y 5 → 13, aim −0.12 kept.** Crosses at **13.41**, lands x 51.0 IN.
+    At contact 14, no aim in 0.01 steps passes both halves of the row: −0.05 crosses at 11.54 (under the bar), −0.04 crosses at 11.84
+    but lands at x 61.9 (out, halfLength 61). Grid of contact 14–19 × aim −0.20…+0.05 (probe, deleted):
+    - 15: only −0.07 / −0.06 pass;
+    - 16: −0.10…−0.07;
+    - 18: −0.17…−0.09.
+    18 keeps today's aim with 1.57 over the bar and 10 studs inside the baseline. It is also the nearest to the real full-jump contact
+    (`BotBrain.fullHitY()` 18.75). The toucher still stands on the floor, so the ball is met well above the head; the path is real.
+  - The other kinds are unchanged.
+- **Item 3:** pure `FxStageMath.netWarning(kind, outgoing)`, first of antenna / net / tape from `BallSim.plan`:
+  `[NET] FxStage <kind>: the outgoing path hits the net at (x, y, z)`. `FxStageController` touch and remote print it once per touch.
+- **Rows (`FxStage269.spec` row 13):**
+  - every kind × grade × side A + mirror (38 plans): no netPos / tapePos / faultPos and no warning;
+  - the 16 crossing plans (Spike / JumpServe / FloatServe / Feint) pass x = 0 at ≥ the bar and land IN on the far side;
+  - Block: stuff lands on the hitter's side, soft on ours;
+  - a forced steep spike (aim y −1.5) warns "hits the net" with `netPos` to 2 dp; a wide jump serve (z 1.3) warns "hits the antenna";
+  - pin: touch + remote both call it.
+- **Mutants** (`.cache/r247-mut.py`, both killed, source restored):
+  - m12: the old Spike contact (9.5 / from 7) → row 13 fails;
+  - m13: the old JumpServe layout (10 / from 5) → row 13 fails.
+- **NEW N8 (for the Architect, not fixed):** the staged **Block stuff** is planned into the net too: contact x −0.5 → crosses x = 0
+  at y 9.28 (`netPos`), so every stuff film shows the ball bouncing off the net instead of dropping on the hitter's side. Row 13
+  exempts Block as the review asks (side only; `BallSim.plan`'s landPos ignores the net). The stage would print the new warning on
+  every stuff. A real stuff block meets the ball over the net (hands across x = 0); moving the staged contact to x > 0 interacts
+  with A-274's blockOutcome geometry, so I left it for a ruling.
+- **Hash:** FxStage is Studio-only client debug (DebugGate); nothing on the server or the sim path requires FxStageMath. Not measured.
+- **Owed (lane A):**
+  - `camera floor` on the staged Spike: the ball comes head-on and passes the lens (the Feint bar);
+  - re-film the spike and jump-serve takes whose trail / post-contact layers were judged on the bounce (with T-270 slice 2's clips).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (1876 s; affected 40 of 348 specs; 1358 passed + 2788 cached + 1
+  unaffected + 3 pending = 4150). Studio: skipped (lane C).
+- **Pick:** lane C order: T-270 s2 (pushed above) → R-247. Next: T-270 s3.
