@@ -10801,3 +10801,28 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   I didn't touch Config.
 - **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord only.
 - **Next (A):** the 6 uploads once approved. Until then, the film loop on C's next VFX commit (A-273 is in flight), else T-268 item 0 slice 2.
+
+### T-256 part A item 2 — film loop pass 5 on b6438497: A-274's stuff block draws (own + remote); A-273's floor rings still don't draw → Q-216 (the visible side follows `EmissionDirection`, not the velocity; fix verified live) (Coder A)
+- **Pick:** A's order: the film loop re-runs after every C VFX commit, ahead of anything else. C landed A-273 (6ad5f72d, floor rings
+  emit down) and A-274 (b6438497, FxStage real stuff path) since pass 4. Claim 8d5547ed. Skill: vfx-designer (NET mode), probe-on-own-rig route.
+- **Session:** test spike Play Solo on b6438497, Studio synced (FxMath 21446 / FxStageMath 13599 / Config 329639 / SpikeFx 33865 /
+  StillpointFx 9845 / FxStageController 11544 bytes = disk), input lock ON, HUD hidden, HitboxVisuals off (restored true). Real jumps via
+  InputInject; blocks via FxStage `touch` / `remote`. End: probes destroyed, emitters TimeScale 1 + EmissionDirection Front + cleared,
+  FxStage `reset`, camera Custom, GUIs back, lock OFF (read back false), Play stopped. Nothing edited or saved in Studio.
+- **A-273 (take-off swirl, Stillpoint SpFloor / pick): still invisible → Q-216.** The live rig fires as A-273 intends (look −Y; a
+  FacingCamera re-emit confirms the velocity now goes down), but no ring draws even opaque magenta at 3 studs with the character hidden.
+  Four combos side by side on clones of the game's own rig: **Back draws face-up with either look, Front draws with neither**; the
+  velocity sign doesn't decide it. Pass 4's probe (Q-213) flipped Front → Back and read it as "velocity down", so its conclusion was
+  confounded; my error, now corrected. **Fix verified live:** only `EmissionDirection = Back` on the game's take-off rigs, then a real jump →
+  the ring draws (still faint beige on the wood: the pass-4 design note stands). SpFloor clone: same (Front absent, Back draws). Proposed
+  for C in Q-216: per-emit Back for floor-flat VelocityPerpendicular layers, Front for every other layer; row + mutant.
+- **A-274 (stuff + soft): PASS.** FxStage `touch Block stuff` → tier **stuff**, the stuff row fires (burst, shock ring, sparks, linger,
+  ink): a blue ink splash at the tape. `soft` → only the faint net ring + thump, ball lifts. `remote Block stuff` draws the smaller remote
+  ink, ball down on the hitter's side. Notes, no question: our character stands on the floor ~6.6 studs under the contact in the own take
+  (C's note said that for the remote stand-in; it is true for the own take too), the remote take has no stand-in with practice opponents
+  off, and the `top` preset frames the whole court (effects a few pixels): my stills use a ¾ view at ~17 studs.
+- **Files:** `coord/coder/captures/film/2026-12-09/pass5/` (8 stills + README, 2.2 MB). `qa.py net` not run: stills only, no 60 fps take
+  (the background-Studio 15 fps limit from pass 4 is unchanged; the focus-raise HUMAN.md line still stands).
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord + captures only.
+- **Next (A):** re-film the floor rings + check the swirl's spin once C lands Q-216's fix; the 6 T-270 uploads once the human approves the
+  handoff folder; else T-268 item 0 slice 2.

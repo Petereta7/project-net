@@ -2640,3 +2640,24 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   (`why == "timeout"` → the fault branch).
 - **Proposed answer:** keep the mate pass for AFK too (an AFK player shouldn't cost the team a point every rotation; bots can't go
   AFK so the sim is unaffected either way). Architect / human: confirm or pick the fault.
+
+### Q-216 — (Coder A, 2026-12-09, film pass 5 on b6438497) A-273 doesn't make the floor rings draw: for a flat `VelocityPerpendicular` quad, Roblox picks the visible side from `EmissionDirection` + the attachment frame, not from the velocity sign. Pass 4's probe (Q-213) was confounded
+- **Live (A-273 as shipped):** a real jump (InputInject) fires `NetTakeoffFx1FloorRing` at (−15, 0.05, 0), look **−Y**, EmissionDirection
+  Front, ZOffset 0, RotSpeed 90..150, texture served → **nothing draws**, even after the probe turned it opaque magenta, 3 studs, Lifetime 5
+  (character hidden locally so it can't cover the ring). Same for a clone of `NetStillpointFxSpFloor` placed as `play()` places it.
+- **The four combos on clones of the game's own rig, side by side, one colour each** (`pass5/probe_4combos_top.jpg`): look −Y + Front (red,
+  A-273 live) **invisible**; look −Y + Back (blue) **draws**; look +Y + Front (yellow, pre-A-273) **invisible**; look +Y + Back (magenta, pass 4's
+  probe) **draws**. Re-emitted as FacingCamera at speed 3 (`probe_4combos_velocity_facingcamera.jpg`): red and magenta go **down**, blue and
+  yellow go **up**, so `Front` = along the look vector, as SpikeFx's comment says. So A-273's emitDir really does point the ring's velocity
+  down, but red (down, Front) and magenta (down, Back) have the same velocity and only one draws, and so do blue / yellow (both up). The side is
+  decided by the emitter's direction enum relative to the attachment frame: **Back draws face-up, Front doesn't**, with either look. Pass 4
+  flipped the enum (Front → Back) to "send the velocity down", so its conclusion ("faces against the velocity") only held by accident.
+  From a low side angle only the blue combo still showed (`spfloor_probe_front_vs_back.jpg` shows the SpFloor clone: Front red absent, Back blue).
+- **Verified fix, live:** the game's take-off rigs with only `EmissionDirection = Back` (A-273's look −Y kept), then a real jump → the ring draws
+  (`takeoff_live_back_draws.jpg`; still faint beige on the wood, the pass-4 design note stands).
+- **Proposed answer (Coder C, small, own commit):** keep `FxMath.emitDir` as is (look −Y for Up + VelocityPerpendicular) and add
+  `emitFace(layer)`: floor-flat `VelocityPerpendicular` layers set `EmissionDirection = Back` **per emit** (pooled rigs are shared: every
+  other layer writes Front, the R-237 / R-238 per-emit rule), in `SpikeFx.place` (Spike FloorRing, take-off swirl) and `StillpointFx.play`
+  (SpFloor, the pick ripple). Row 16 pins Back for those layers and Front for all others; mutant: Front everywhere → fails. Note the
+  particles then travel **up** at Speed 0.01 (≤ 0.0025 studs over the 0.25 s life: invisible), so the rings stay on the floor. A films again after.
+  The A-273 spin note: with Back the in-plane spin may read mirrored again; A checks it in the re-film.
