@@ -11157,3 +11157,56 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (80b02373). **Checks:** see the commit's check_all line.
 - **Next (A):** R-245's runs at lag 0 / 0.1 once B lands it; R-246's rows once C lands it; the film of C's T-270 slice 2 when it lands; the 6
   T-270 uploads when the human approves the folder; otherwise item 0 slice 6 (jump set, set call, wipe, a dig in the block window, bots 3 / 6).
+
+### T-268 lane B item K3 — Studio rows: PASS at lag 0 / 0.1 / 0.2 / 0.3. A pick sent with ≤ 0.1 s left on the countdown is `picked` (it reaches the server 0.050 / 0.147 / 0.234 s after untilT, inside a grace of 0.150 / 0.248 / 0.250). A pick that reaches the server after untilT + grace gets exactly one outcome, the timeout. A no-pick freeze now holds 2.000 s of server real time at every lag (was 1.85 / 1.75) (Coder A)
+- **Pick:** A's order, item "K3's rows" (B c172bae7). No C VFX commit is on main since the last film (T-270 C slice 2 is claimed by C,
+  not landed); R-245 / R-246 / R-247 / R-248 / R-249 not landed. Claim 9cbb2cf7.
+- **Session:** one Play Solo in test spike on e3afded5. Rojo synced: Studio's TechniqueService is 31,880 bytes and StillpointMath 38,836,
+  the same as on disk. Bots1 with Bot1 passive, `autoserve` false. Input lock ON the whole session and OFF at the end (read back
+  false). `IncomingReplicationLag` set on BOTH sides for each row and set back to 0 on both at the end. ~60 fps. The character was placed at
+  (−4.3, 3, 0) facing +X and driven only by `InputInject` (Jump, then Technique1 when the drawn ball came closest). The pick went through
+  the real `Remotes.StillpointPick` at cell (20.5, 8) and was timed off the hitter's countdown (`payload.untilT − GetServerTimeNow()`).
+  Server-side listeners logged the pick's arrival and the `NetFrozen` changes in server real time. Nothing was edited or saved in Studio.
+- **Pick with little time left** (arrival − untilT is measured on the server; grace is from the freeze log
+  `press … before; pick grace …`):
+
+  | lag | toss | contact (server vs drawn) | left at send | arrives after untilT | grace | result | spike |
+  |---|---|---|---|---|---|---|---|
+  | 0 | v0 46 | 13.92 | 0.068 | (no server listener) | 0.032 | `picked` | lands (20.50, 8.00) |
+  | 0.1 | v0 46 | 14.01 | 0.067 | **+0.050** | 0.150 | `picked` | (20.50, 8.00) |
+  | 0.2 | v0 46 | 13.90 | 0.069 | **+0.147** | 0.248 | `picked` | (20.50, 8.00) |
+  | 0.3 | v0 46 | **10.97** vs 13.94 | 0.099 | +0.216 (not `late`) | 0.250 | `no_path` (0 cells) | none, timeout 2.000 s, point B |
+  | 0.3 | v0 34, near the ball's apex | 13.37 vs 14.43 | 0.100 | **+0.234** | 0.250 | `picked` (2836 cells) | (20.50, 8.00) |
+  | 0.3 (late) | v0 34 | 12.61 vs 13.95 | **0.016** | **+0.317** | 0.250 | the timeout at untilT + 0.252, then `not_frozen` | none, point B |
+
+  - Before K3, the lag 0.1 / 0.2 / 0.3 picks above would all have been `late`, because each arrived after untilT.
+  - Measured uplink (pick sent → arrival): 0.117 / 0.216 / 0.334 s at lag 0.1 / 0.2 / 0.3. At lag 0.3 the uplink is more than
+    MaxRewind (0.25), so a click with less than ~0.084 s left is lost. That is the designed bound (B's "every post-deadline click is lost").
+  - **The lag-0.3 `no_path` is not K3.** The pick passed the deadline check and was refused at the path check. It is slice 3's MaxRewind
+    clamp: the server freezes the ball 0.05–0.08 s later than the press, 1.1–3.0 studs lower. With the slice 3 toss (ball falling at ~40
+    studs/s) the map is empty. Other tries: v0 26 → 10.93, 0 cells; v0 33 → 11.82, 853 cells, but (20.5, 8) is not one of them, so
+    `no_path`. A toss near its apex keeps the clamp small (1.06 studs) and the pick lands. This is still for T4's ruling, as in slice 3.
+  - The pick and the timeout never both happened. The late row's freeze timed out 0.065 s before the pick arrived, and the pick then got
+    `not_frozen`.
+- **Timeouts (no pick).** "Server freeze" is `NetFrozen` true → false in server real time. "Press → unfreeze" is from the client's press
+  time:
+
+  | lag | grace | server freeze | unfreeze − untilT | press → server unfreeze | before K3 (slice 3) |
+  |---|---|---|---|---|---|
+  | 0.1 | 0.149 | **2.001 s** | +0.151 | 2.151 | 1.852 |
+  | 0.2 | 0.232 | **2.018 s** | +0.251 (one Heartbeat after holdUntil) | 2.250 | 1.750 |
+  | 0.3 | 0.250 | **2.000 s** (log `unfreeze (timeout) after 2.000 s`, ×3) | +0.25 | — | 1.750 |
+
+  The server now holds FreezeTime of real time at every lag, as B's note predicts (FreezeTime − d + grace, with grace = d here). The
+  hitter's client thaws about one downlink after the server (client `NetFrozen` false 0.117 / 0.216 s later). `Stillpoint bots held: 1
+  (max drift 0.0000)` every time.
+- **Grace = d in every row.** The connection's delay estimate (`RootReportService:Delay`) never went above the press's own rewind in Play
+  Solo, so the `max(d, estimate)` branch wasn't the deciding one. Each measured uplink (0.117 / 0.216) was under its grace (0.150 /
+  0.248), so d was enough.
+- **For C (P3, feel, no new N):** the hitter's countdown ring ends at untilT, which is unchanged. The world then stays frozen for up to
+  grace + one downlink after the ring empties (≈ 0.47 s at lag 0.2), and a click in that time is still sent (B's note). It reads as "the
+  ring ran out but I can still pick". Leave the ring on untilT, so clicking early stays the safe habit. I'm only noting it, not filing it.
+- **Not run:** no clock step on a second client (Play Solo has one client; this joins T-202's 2-client strip when the human is at the PC).
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** see the commit's check_all line.
+- **Next (A):** R-245's runs at lag 0 / 0.1 once B lands it; R-246's rows once C lands it; the film of C's T-270 slice 2 when it lands;
+  R-247 / R-248 / R-249 rows once landed; the 6 T-270 uploads when the human approves the folder; otherwise item 0 slice 6.
