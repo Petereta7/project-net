@@ -11402,3 +11402,64 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Not filmed:** remote views (A-279's Same row is code-tested; pass 7 PASS), 60 fps real-time clips, the good grade (unchanged by A-279).
 - **Code:** none. **Hash:** unchanged (80b02373; no src change). **Checks:** `lune run tools/check_all` PASS (all 7; 385 passed + 3780 cached; coord / captures only).
 - **Next (A):** film pass 9 when C lands A-281; R-246's rows when C lands it; R-248 / R-251 / A-280 rows when landed; the real-time trail take when C: has space (11 GB free now); else T-268's lane A list (B3 / B5 / B7).
+
+### R-251 + A-280 Studio rows — A-280 PASS (jump serve 0.15 / 0.21 inside at lag 0.1: `Foot fault predicted`, server `foot_fault`, correction 0.000, was 42.6). R-251: diving-at-the-freeze holds PASS (15 of 16 at lag 0.1 / 0.2 held at the dive root, flat release), but the bar FAILS for the late dive it targets: the re-run fired once (lag 0.1) and printed `y 3.00 -> 3.00`, and at lag 0.2 it never lowered anything, because the hold reads a root report from before the dive's lowering. NEW N11 (a dive pressed in the downlink window after the freeze), N12 (the stale report), N12b (held up to 3.39 after a dive ends at lag 0.2) (Coder A)
+- **Pick:** A's order: film pass 8 done (b3e827b1). R-246 / R-248 / R-250 haven't landed from C. B landed **A-280 + R-251** (9d029231), so their Studio rows are next. Claim 29fe55a9.
+- **Session:** one Play Solo in test spike on 29fe55a9 (= 9d029231 for src). Rojo was synced: Studio's TechniqueService 34,956 / PlayerStateService 31,747 / TechniqueMath 11,361 bytes = disk, with `lateDiveRehold`; Config has `FootFaultPredictMargin = 0.05`. The input lock was ON (read back true) and OFF at the end (read back false), ShiftLock off then back on. `IncomingReplicationLag` was set on BOTH Client and Server, and is back to 0 on both. Studio drew ~60 fps (foreground). Nothing was edited or saved in Studio. Console: no errors.
+  - **Dive rows (R-251):** BotDebug `mode Bots6`, `stillpoint always` with the cooldowns reset every 8 s. The harness walks him with `MoveTo` along z ±18 toward x −30 and taps InputInject `Dive`, first every 1.2–1.5 s, then every 2.02–2.17 s (`Dive.Lockout` is 2 s, so the faster cadence refused every other press). PlayerStateDebug `set` topped his stamina to 100 every 2 s (harness only; the hold code doesn't read stamina).
+  - Recorders: a server Heartbeat recorder (his root's anchor edge: server copy before, held Y, the held Y's last value, 10 frames after the release) plus the server's `[NET]` lines. A client RenderStepped recorder (last free frame Y + HipHeight, first anchored Y, 12 frames after the release) plus each Dive press time. Play Solo shares os.clock, so a press is placed against the server's freeze line directly.
+  - 23 freezes at lag 0.1 and 29 at lag 0.2. The serve rows below came after them in the same Play.
+- **Rows, a dive live at the freeze and known to the server before it (the R-244 case; client HipHeight 1.2 at the anchor):**
+
+  | lag | press before the server freeze | server copy → held | own: last free → held | own release (10 frames) | verdict |
+  |---|---|---|---|---|---|
+  | 0.1 | 0.61 / 0.45 / 0.34 / 0.74 / 0.57 / 0.93 / 0.64 s (+1 unlogged) | 2.198 / 2.501 / 2.744 / 2.198 / 2.199 / 2.200 / 2.203 → **2.200 / 2.200 / 2.251 / 2.200 / 2.203 / 2.200 / 2.201** (+ 2.200) | 2.15–2.20 → 2.20–2.25 | flat (max step 0.07; at 0.93 s the dive's own recovery starts at frame 9) | **PASS 8 / 8** |
+  | 0.2 | 0.89 / 0.62 / 0.55 / 0.90 / 0.82 / 0.61 / 0.29 s | → **2.200 / 2.200 / 2.201 / 2.200 / 2.200 / 2.201 / 2.200** | 2.15–2.20 → 2.20 | flat (max step 0.00–0.07, plus the dive's own recovery) | **PASS 7** |
+  | 0.2 | **0.24 s** (the dive reached the server 0.04 s before the freeze) | 3.000 → **3.000** | **2.200 → 3.000 (+0.80)** | 2.86 2.69 2.59 2.34 2.16 (step 0.25) | **FAIL → N12** |
+
+- **Rows, a late dive (pressed within one uplink before the freeze, reached the server during it: R-251's target):**
+
+  | lag | press before the freeze → arrival | `hold re-run` line | held | own: last free → held | own release | verdict |
+  |---|---|---|---|---|---|---|
+  | 0.1 | 0.09 s → +0.011 s | **yes: `y 3.00 -> 3.00`** | 3.000 | **2.199 → 3.000 (+0.80)** | 2.93 2.79 2.61 2.37 2.15 (step 0.24) | **FAIL → N12** |
+  | 0.2 | 0.04 s → +0.161 s | none | 3.040 | **2.185 → 3.040 (+0.86)** | 2.94 2.80 2.60 2.36 2.17 | **FAIL → N12** |
+  | 0.2 | 0.05 s → +0.146 s | none | 3.000 | **2.188 → 3.000** | 2.93 2.80 2.62 2.38 2.17 | **FAIL → N12** |
+
+  - Only one `hold re-run` line in the whole session (52 freezes).
+- **NEW N12 (P3, class G; the reason R-251's fix doesn't show): the hold's Y comes from a root report that predates the dive's lowering, so the dive floor (a minimum) never bites.**
+  - `holdOne` holds Y at `max(Latest(p, liveNow).Y carried to liveNow, holdFloorY)`. `holdFloorY(diving)` = 2.2 is only a floor.
+  - At the freeze (and at a late dive's arrival a few ms later), the newest report stamped ≤ `liveNow` that has arrived was sent one uplink before `liveNow`. For a dive pressed less than about uplink + 0.08 s (the lowering takes ~5 frames) before the freeze, that report still has the standing root (3.0, with no downward velocity to carry). So the hold is 3.0 whether or not the server knows the dive.
+  - The re-run at the lag-0.1 row did run (busy at `liveNow`, not anchored, a human) and recomputed 2.99x, which is "lower" by less than 0.005. At lag 0.2 it computed ≥ the held Y (3.040 / 3.000), so it kept the old hold.
+  - R-244's original N10 row (73e113eb) worked only because that client was already ~0.1 s into the dive and its report already said 2.195.
+  - Own view in every failing row: +0.80–0.86 at the anchor, then a 5-frame fall at the release (steps 0.24–0.26). The same row as N10.
+  - Window: about uplink + 0.08 s before the freeze, so ≈ 0.18 s at lag 0.1 and 0.28 s at lag 0.2. I saw 1 of 9 and 3 of 11 dive-freezes there.
+  - Options (no proposal beyond the facts): (a) while the dive is busy at `liveNow`, hold Y at the dive root itself (`diveRootY`, which the client reaches within ~0.08 s of the press; at one uplink of lag the client is always at least that far into the dive by the time it anchors). (b) Re-run the late diver's hold whenever a newer report stamped ≤ `liveNow` arrives during the freeze (it reaches `liveNow` one uplink after the freeze), only lower.
+- **NEW N11 (P3, class K; the premise in `startDive`'s R-251 comment): a dive can be pressed AFTER the server's freeze.**
+  - The comment reads "the client can't press Dive while frozen … so a dive accepted during a freeze was pressed before it". That holds only once the client knows about the freeze, which is one downlink later.
+  - 5 rows: lag 0.1 Dive start at +0.196 / +0.212 / +0.128 s after the freeze line (pressed ≈ 0.10 / 0.11 / 0.03 s after it); lag 0.2 +0.211 / +0.262 s (pressed ≈ 0.01 / 0.06 s after).
+  - The server accepts each one with `at` clamped to its frozen `now()`. That is a few µs after `liveNow`: `liveNow` is read before `GameClock.freeze`, and real time advances in between. So `DiveMath.busy(liveNow, at)` is false and there is no re-hold. The hold stays standing (3.000), which matches the server's game time: its dive starts at the freeze instant.
+  - His client had already started the dive locally (HipHeight 1.2, root 2.64 / 2.92 / 2.14 / 2.20 / 2.17 at the anchor). Own view: snap **up 0.08–0.86** at the anchor (the largest at +0.03 s), then the dive's lowering plays after the release (2.70 2.49 2.15 …, steps ≤ 0.34).
+  - Whether a press in that window should count as live at the freeze (e.g. `at ≤ liveNow + downlink`) is a ruling. Today it is consistent on the server and wrong-looking only in the own view.
+- **N10b rows (a freeze right after a dive ends; R-251's "no hop above 3.05"):**
+  - **Lifted case** (report under the floor, the R-251 N10b fix): no row showed a lift with upward velocity. Every release after a standing hold of 3.000 was flat (3.00, max step 0.01). **PASS** as far as seen.
+  - **NEW N12b (P3): held ABOVE standing, not lifted.** A freeze 0.3–0.4 s after a dive ends, while the reported root is still rising, is held at the stale report carried up to `liveNow` with its upward velocity.
+    - Lag 0.1: **3.155** / 3.036 (own last free 3.000, release 3.08 2.99).
+    - Lag 0.2: **3.102 / 3.240 / 3.394 / 3.113** (own last free 3.000 every time, release 3.27 3.21 3.03 2.95, steps ≤ 0.18).
+    - So he floats up to 0.39 above standing for the whole freeze. That is above R-251's 3.05 bar, through the not-lifted branch that `noRiseAfterLift` doesn't touch. The cause is N12's stale report again: one uplink of an upward velocity extrapolated past the point where the rise stops.
+    - Option: a grounded report (its `airborne` flag false) never holds above `standY`.
+  - **Mirror case:** the dive ended on the client within the last uplink before the freeze, so the server still holds the dive root (2.200). Lag 0.1: own 2.835 / 2.923 → 2.200. Lag 0.2: 2.474 / 2.998 / 2.781 → 2.200. Own view snaps down 0.27–0.80 at the anchor and rises at the release (steps ≤ 0.37, max 3.00, no hop). The same stale-report root cause. Visible but within "no hop".
+- **Controls:** about 20 non-diving freezes held at 3.000 with flat releases. `Stillpoint bots held: 11 (max drift 0.0000)` on every freeze. 0 `Stillpoint: a bot moved`, 0 errors. One `Dive refused (lockout, 1.93 s …)` from my cadence; the client cancelled it (held 3.0, flat).
+- **A-280 rows** (Bots1, `autoserve` false, `rally A`; the human serves from (−65.10, 3, 0); the R-245 route: BumpStance tap, `MoveTo` +14, Jump held 0.36 when the root passes a chosen X, PrimaryHit held from y > 3.3 and released at the closest drawn ball; true take-off = the client trace's last frame at y ≤ 3.05; line x −61.0; lag 0.1 both sides):
+
+  | run | true take-off (client) | client | server (report / history / used) | verdict | correction |
+  |---|---|---|---|---|---|
+  | cal | −61.887 | Spike predicted | −61.89 / −62.05 / −61.89 → accepted, rewind 0.150 | agree (legal) | 0.000 |
+  | 2 | −61.046 (0.05 behind) | Spike predicted | −61.05 / −61.24 / −61.05 → accepted | agree (legal) | 0.000 |
+  | 3 (**0.205 inside**) | −60.795 | **`Foot fault predicted` (last grounded x −60.80)** | −60.80 / −61.04 / −60.80 → **`foot_fault`** | agree | **0.000** (was 42.6) |
+  | 4 | −61.097 | Spike predicted | −61.10 / −61.14 / −61.10 → accepted, rewind 0.132 | agree (legal) | 0.000 |
+  | 5 (**0.154 inside**) | −60.846 | **`Foot fault predicted` (−60.85)** | −60.85 / −61.04 / −60.85 → **`foot_fault`** | agree | **0.000** |
+
+  - **A-280 PASS.** Both in-band faults are predicted (the drawn ball does the fault drop, max frame step 0.70 / 0.68, no spike drawn), the server agrees, and `Reconcile Toss: correction 0.000` arrives after 0.264 / 0.265 s.
+  - The legal runs 0.05–0.9 behind still serve with 0.000. The report X equals the client's last grounded frame to ≤ 0.005 in 5 of 5 runs (R-245 holds).
+- **Code:** none. **Hash:** none of mine (80b02373; no src change). **Checks:** check_all PASS (7 checks, 6 of 351 specs affected).
+- **Next (A):** R-246's rows once C lands it → R-248's lag-0.45 reject row → R-250's stuff take from `top` → the real-time trail take once drive C: has space. Re-run these dive rows after a fix for N12 / N11 / N12b.
