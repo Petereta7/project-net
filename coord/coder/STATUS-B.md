@@ -4841,3 +4841,27 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   lag-0 control unchanged; a receive pressed mid-jump still refused.
 - **Hash 80b02373 unchanged (measured:** `tools/default_hash`, inputs 7e419d10286e).
 - **check_all PASS** (all 7 checks; 2977 passed + 1189 cached + 3 pending = 4169).
+
+### T-268 B4 — DONE (Coder B)
+- **A spiking bot's NetPose leaves `SpikeCharge` after its own Spike touch (audit B4: it stayed cocked, charge still
+  growing, until the landing, so a client put the arm back in the cocked hold and SpikeFx kept the wind-up for the rest
+  of the fall).** A player's pose leaves SpikeCharge when the armed spike swings (CharacterController `getNetPose`).
+  - **BotService `detectAll`:** the bot's own Spike touch stamps `b.spikeAt = te` (its contact time, beside T-239's
+    `receiveAt`); cleared with `receiveAt` on the spot reset and the rally start. A Stillpoint sent in place of the spike
+    stamps it too (game time stops in the freeze, so the cocked hold lasts through it and lets go receiveHold after).
+  - **`BotPose.of`, the air-spike branch:** a stamp from this jump (`spikeAt >= air.t0`) and reached (`g >= spikeAt`)
+    holds "SpikeCharge" at the **touch's** charge for `BotPose.receiveHold()` (RemoteDrawDelayMax + 1/30, the same hold
+    as the receive: a remote spike is drawn up to the max draw delay late, so the swing still starts from the cocked
+    arm), then "None" to the landing. A stale stamp from an earlier jump is ignored (live charge, as today).
+- **Rows (`tests/BotPose.spec`, +3):** frames −3..+3 around the touch and the hold's end at 30 / 60 / 144 (SpikeCharge
+  to the hold, None after, charge frozen at 0.25 = the touch's); None every frame from the hold's end to a landing
+  0.4 s later (the old rule: SpikeCharge); stale stamp / future stamp / no stamp keep the live charge; block, dive and
+  ground poses untouched; wiring pins (the stamp in detectAll, ≥ 2 resets).
+- **Source mutants (run, restored): 6 / 6 killed:** no t0 guard, no hold (None at the touch), charge not frozen, no
+  stamp in detectAll, the old rule (no None), no `g >= spikeAt` guard.
+- **Studio (owed lane A, item 0):** Bots6, a bot spike seen from a client: the `NetPose` attribute goes SpikeCharge →
+  None ~0.28 s after the contact, the drawn swing starts from the cocked arm and the body doesn't return to the cocked
+  hold after it, SpikeFx wind-up off after the swing.
+- **Hash 80b02373 unchanged (measured:** `tools/default_hash --record`, inputs b524c338ed51; BotPose is pose only and
+  MatchSim doesn't call it).
+- **check_all PASS** (all 7 checks; 2216 passed + 1953 cached + 1 unaffected + 3 pending = 4173).

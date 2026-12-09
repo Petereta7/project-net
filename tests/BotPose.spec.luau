@@ -251,4 +251,90 @@ return function(test)
 		local _, resets = string.gsub(src, "b%.receiveAt = nil", "")
 		expect.equal(resets >= 2, true, "receiveAt cleared on the spot reset and the rally start")
 	end)
+	-- T-268 B4: a spiking bot (take-off at TC - 0.5) whose own Spike touch lands at TC. Its charge started a quarter
+	-- ChargeTime before the touch, so it reads 0.25 there and is still unclamped for a while after.
+	local function spiker(spikeAt: number?, t0: number?): any
+		local takeoff = t0 or (TC - 0.5)
+		local from = TC - Tune.get("Spike.ChargeTime") / 4
+		return body({ air = { spike = true, t0 = takeoff }, spikeFrom = from, spikeAt = spikeAt })
+	end
+
+	test(
+		"T-268 B4: after its own Spike touch the pose holds SpikeCharge for receiveHold, then None (was: SpikeCharge to the landing)",
+		function()
+			local hold = BotPose.receiveHold()
+			local chargeAtTouch = 0.25
+			for _, fps in { 30, 60, 144 } do
+				local dt = 1 / fps
+				for f = -3, 3 do
+					local g = TC + f * dt
+					local p, c = BotPose.of(spiker(if g >= TC then TC else nil), g)
+					expect.equal(p, "SpikeCharge", `{fps} fps contact frame {f}`)
+					if f >= 0 then
+						expect.near(c, chargeAtTouch, 1e-9, `{fps} fps charge held at the touch's, frame {f}`)
+					end
+				end
+				for f = -3, 3 do
+					local g = TC + hold + (f + 0.5) * dt
+					expect.equal(
+						(BotPose.of(spiker(TC), g)),
+						if f >= 0 then "None" else "SpikeCharge",
+						`{fps} fps hold end frame {f}`
+					)
+				end
+				-- None every frame from the hold's end to a landing 0.4 s after the touch (the old rule: SpikeCharge)
+				local g = TC + hold + dt
+				local oldCaught = 0
+				while g < TC + 0.4 do
+					expect.equal((BotPose.of(spiker(TC), g)), "None", string.format("%d fps g %.4f", fps, g))
+					if oldPose(spiker(TC), g) == "SpikeCharge" then
+						oldCaught += 1
+					end
+					g += dt
+				end
+				expect.equal(oldCaught > 0, true, `{fps} fps old-rule mutant caught`)
+			end
+		end
+	)
+
+	test(
+		"T-268 B4: a Spike stamp from an earlier jump, or one not reached yet, leaves the charge running",
+		function()
+			-- the bot spiked at TC - 2 on its last jump, then took off again at TC - 0.5: this jump is still charging
+			local p, c = BotPose.of(spiker(TC - 2), TC)
+			expect.equal(p, "SpikeCharge", "stale stamp ignored (mutant: no t0 guard -> None)")
+			expect.near(c, 0.25, 1e-9)
+			-- a stamp later than g (never in BotService; guards the >=) keeps the live charge, not the stamp's
+			local p1, c1 = BotPose.of(spiker(TC + 0.05), TC)
+			expect.equal(p1, "SpikeCharge")
+			expect.near(c1, 0.25, 1e-9, "live charge at g")
+			-- no stamp: the charge keeps growing in the air, as before
+			local _, c2 = BotPose.of(spiker(nil), TC + Tune.get("Spike.ChargeTime") / 4)
+			expect.near(c2, 0.5, 1e-9)
+			-- a block jump / dive / plain jump are not touched by a spike stamp
+			expect.equal(
+				(BotPose.of(body({ air = { block = true, t0 = TC - 0.5 }, spikeAt = TC }), TC + 1)),
+				"Block"
+			)
+			expect.equal((BotPose.of(body({ dive = {}, spikeAt = TC }), TC + 0.1)), "Dive")
+			-- on the ground after the landing (air nil): the stamp does nothing
+			expect.equal((BotPose.of(body({ spikeAt = TC }), TC + 0.05)), "None")
+		end
+	)
+
+	test(
+		"T-268 B4: detectAll stamps spikeAt at the Spike touch's contact time; cleared with receiveAt",
+		function()
+			local src = fs.readFile("src/server/Services/BotService.luau")
+			local lf = 'elseif kind == "Spike" then\n\t\t\t\t\tb.spikeAt = te'
+			local crlf = 'elseif kind == "Spike" then\r\n\t\t\t\t\tb.spikeAt = te'
+			expect.equal(
+				string.find(src, lf, 1, true) ~= nil or string.find(src, crlf, 1, true) ~= nil,
+				true,
+				"detectAll stamps spikeAt"
+			)
+			local _, resets = string.gsub(src, "b%.spikeAt = nil", "")
+			expect.equal(resets >= 2, true, "spikeAt cleared on the spot reset and the rally start")
+		end
+	)
 end

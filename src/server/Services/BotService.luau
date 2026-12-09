@@ -213,6 +213,7 @@ type Body = {
 	blockHeld: boolean, -- BotDriver: the arc in the air is a block (mirrored on bot.blockHeld)
 	stance: boolean,
 	receiveAt: number?, -- T-239: the contact time of its last own Receive touch (BotPose's receive hold)
+	spikeAt: number?, -- T-268 B4: the contact time of its last own Spike touch (BotPose ends SpikeCharge after it)
 	press: BotDriver.Press?,
 	task: Task?,
 	sent: { [string]: boolean }, -- request kinds sent on the current trajectory
@@ -1108,6 +1109,7 @@ local function autoPlace(serving: string)
 			b.pos, b.prevPos, b.vel = p, p, Vector3.zero
 			b.air, b.dive, b.chargeFrom, b.spikeFrom, b.press, b.stance = nil, nil, nil, nil, nil, false
 			b.receiveAt = nil -- T-239: no receive hold carried onto the spot
+			b.spikeAt = nil -- T-268 B4
 			b.facing = BotBrain.netFacing(b.side)
 			writeRoot(b, true)
 			placed += 1
@@ -1224,6 +1226,7 @@ local function startRally(serving: string, mateSlot: number?)
 	landBot(b, g) -- (a rally started while this bot was in the air, e.g. BotDebug "rally")
 	b.pos, b.prevPos, b.air, b.dive, b.chargeFrom, b.press, b.stance = spot, spot, nil, nil, nil, nil, false
 	b.receiveAt = nil -- T-239: no receive hold carried into the new rally
+	b.spikeAt = nil -- T-268 B4
 	b.facing = BotBrain.netFacing(b.side)
 	ServeService:GiveBall(b.bot)
 	local other = Rules.other(b.team :: any)
@@ -2629,6 +2632,8 @@ local function detectAll(gPrev: number, g: number)
 				end
 				if kind == "Receive" then
 					b.receiveAt = te -- T-239: BotPose holds the receive pose past the drawn contact
+				elseif kind == "Spike" then
+					b.spikeAt = te -- T-268 B4: BotPose ends the SpikeCharge hold receiveHold after the contact
 				end
 				local task = b.task
 				if kind == "Spike" and task and task.stillpoint then

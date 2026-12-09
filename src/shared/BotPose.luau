@@ -21,6 +21,13 @@
 -- A-195, BallRenderer's drawDelay), so at the *drawn* contact it read "None" and drew no receive layer. The pose now
 -- holds "Stance" from the touch (`receiveAt`, its contact time) for the longest drawn delay + one 30 fps frame (the
 -- attribute's replication step), then lets go. A dive, a jump or a charge after the touch still wins (checked first).
+-- T-268 B4 (docs/research/PUBLISHED_ONLY_AUDIT.md): a spiking bot's pose stayed "SpikeCharge" (charge still growing)
+-- until it landed, so after the drawn swing a client put the arm back in the cocked hold (and SpikeFx kept the wind-up)
+-- for the rest of the fall. A player's pose leaves SpikeCharge when the armed spike swings (CharacterController's
+-- getNetPose). Now the bot's own Spike touch stamps `spikeAt` (BotService detectAll, its contact time, as receiveAt):
+-- the pose holds "SpikeCharge" at the touch's charge for the same receiveHold (the drawn contact of a remote spike is up
+-- to Ball.RemoteDrawDelayMax behind real time, so the swing still starts from the cocked arm), then "None" for the rest
+-- of that jump. A stamp from before this take-off (spikeAt < air.t0) is ignored.
 local BotBrain = require("./BotBrain")
 local Config = require("./Config")
 local Tune = require("./Tune")
@@ -37,6 +44,7 @@ export type View = {
 	stance: boolean,
 	task: any,
 	receiveAt: number?, -- the contact time of the bot's last own Receive touch (BotService detectAll), nil = none
+	spikeAt: number?, -- T-268 B4: the contact time of the bot's last own Spike touch (BotService detectAll), nil = none
 }
 
 -- Seconds the pose holds "Stance" after the bot's own Receive touch: the longest drawn delay of a remote touch
@@ -56,7 +64,17 @@ function BotPose.of(b: View, g: number): (string, number)
 			return "Block", 0
 		end
 		if air.spike then
-			return "SpikeCharge", math.clamp((g - (b.spikeFrom or g)) / Tune.get("Spike.ChargeTime"), 0, 1)
+			-- T-268 B4: this jump's own Spike touch (stamped at or after the take-off) ends the charge
+			local upTo = g
+			local spikeAt = b.spikeAt
+			if spikeAt and g >= spikeAt and (air.t0 == nil or spikeAt >= air.t0) then
+				if g - spikeAt > BotPose.receiveHold() then
+					return "None", 0
+				end
+				upTo = spikeAt
+			end
+			return "SpikeCharge",
+				math.clamp((upTo - (b.spikeFrom or upTo)) / Tune.get("Spike.ChargeTime"), 0, 1)
 		end
 		return "None", 0
 	end
