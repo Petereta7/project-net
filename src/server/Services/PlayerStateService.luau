@@ -112,6 +112,9 @@ local states: { [Actor]: PlayerState } = {}
 local remote: RemoteEvent
 local rejectedRemote: RemoteEvent -- R-040: Net.ActionRejected (a refused dive)
 local sendAccumulator = 0
+-- R-251: TechniqueService's late-dive hook (set at its Init; a setter, so no require cycle): called with (player, at)
+-- when a dive is accepted while GameClock is frozen.
+local lateDiveHook: ((Actor, number) -> ())? = nil
 local seedRng = Random.new() -- T-193: live-game receive seeds (the offline sim never reads them)
 
 local function nextInteger(lo: number, hi: number): number
@@ -350,6 +353,11 @@ local function startDive(
 	state.diveTouched = false
 	Actors.setAttribute(player, "NetDiveAt", at)
 	print(string.format("[NET] Dive start by %s stamina %.1f", Actors.name(player), state.stamina.value))
+	-- R-251 N10: the client can't press Dive while frozen (InputController FREEZE_ALLOWED), so a dive accepted during a
+	-- freeze was pressed before it and arrived after the freeze held this root: re-hold him (TechniqueService).
+	if lateDiveHook and GameClock.isFrozen() then
+		lateDiveHook(player, at)
+	end
 end
 
 -- Net.ActionState handler. Every field is untrusted (ARCHITECTURE 5): wrong types drop the whole message.
@@ -581,6 +589,11 @@ end
 
 -- T-024: server time of the last accepted dive start (nil if none), whether that dive already received the ball and
 -- (A-025) its horizontal unit direction.
+-- R-251: TechniqueService registers its late-dive re-hold here (startDive calls it during a freeze).
+function PlayerStateService:SetLateDiveHook(fn: (Actor, number) -> ())
+	lateDiveHook = fn
+end
+
 function PlayerStateService:GetDive(player: Actor): (number?, boolean, Vector3?)
 	local state = states[player]
 	if not state then

@@ -4865,3 +4865,41 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Hash 80b02373 unchanged (measured:** `tools/default_hash --record`, inputs b524c338ed51; BotPose is pose only and
   MatchSim doesn't call it).
 - **check_all PASS** (all 7 checks; 2216 passed + 1953 cached + 1 unaffected + 3 pending = 4173).
+
+### A-280 + R-251 — DONE / FIXED (Coder B)
+- **A-280:** `Config.Serve.FootFaultPredictMargin` 0.3 → **0.05** (comment: both sides read the same X since R-245); the
+  TouchMath comment follows; TuneList entry unchanged (range 0–1). `tests/TakeoffX.spec` margin row re-pinned: 0.04
+  inside → serve predicted, 0.06 / 0.2 inside → fault predicted, both sides; A's fixtures unchanged. **Mutant** margin
+  0.3 → the row fails (the 0.2-inside row is predicted as a serve).
+- **R-251 N10 (a late dive re-holds that diver):** `liveNow` is kept in the freeze state. `holdRoots`' per-player body
+  is `holdOne(h, liveNow)` (same code: newest report carried to liveNow, R-244's floor at `playerDive`). When
+  `startDive` accepts a dive while `GameClock.isFrozen()`, it calls `PlayerStateService:SetLateDiveHook`'s hook
+  (registered in `TechniqueService:Init`, no require cycle) → `onLateDive(player, at)`: a held human (not the hitter,
+  not a bot) is re-run through `holdOne`, kept only if `TechniqueMath.lateDiveRehold(heldY, newY,
+  DiveMath.busy(liveNow, at), wasAnchored, isBot)` (only lower, never a lift); log `[NET] Stillpoint hold re-run for a
+  late dive by <name>: y %.2f -> %.2f`. The defender map is not rebuilt (ruling). I also skip the hitter (his press
+  anchor wins, as `anchorHitter`); he can't really dive mid-spike, but it keeps the anchor exact.
+- **R-251 N10b (no hop after a lift):** `TechniqueMath.defenderHold` returns a third value `lifted` (the floor clamp
+  raised the report by > 0.001); a lifted hold's velocity goes through `TechniqueMath.noRiseAfterLift` (Y = min(v.Y, 0),
+  X / Z kept). `holdOne` applies the same to the anchoring reading when the report had no velocity. Bots / no report:
+  unchanged (`lifted` false).
+- **Rows (`tests/FreezeBodies.spec`, +4):** N10b (2.474 rising +8, not diving → 3.0, lifted, vel Y 0; 3.2 rising → kept,
+  not lifted; diving 2.2 with the dive clamp → 2.2, not lifted; within 0.001 → not lifted; falling kept); the pure
+  re-hold decision (late + busy → 2.2; busy window over / a lift / same height / anchored / bot / NaN → unchanged); the
+  grid 30 / 60 / 144 fps × uplink 0.05 / 0.1 / 0.2 × dive 1–3 frames before the freeze (23 late rows re-held at 2.2,
+  4 known at the freeze held at 2.2 directly); wiring pins (startDive's accept path → hook during a freeze, the setter,
+  Init registers it, the re-hold shares `holdOne` at `state.liveNow`, no `freezeDefenders` call). B2 / R-244's source
+  pins now read `holdOne`; `BotRootWrite.spec`'s root-write count is 3 (the re-hold is human-only, pinned).
+- **Source mutants (run, restored): 6 / 6 killed:** no hook call, rise kept on a lift, re-hold allowed to lift, never
+  lifted, margin 0.3, the service's anchoring reading not flattened.
+- **Known residue (for A's rows):** the re-hold reads the newest report that has arrived when the dive arrives; if that
+  report is still mid-fall of the HipHeight drop (~0.09 s), he is held there (lower than 3.0, above 2.2) and drops the
+  rest at the release. A's lag 0.1 row had the report at 2.195 already.
+- **Also:** T-263's stale 0.57 note in `Config.Bot.DescentSpike`'s comment → Spike.ChargeTime 0.45 (BotBrain / HUDMath
+  were already updated).
+- **Studio (owed lane A, item 0):** R-251's dive rows at lag 0.1 / 0.2 (≥ 6 diving freezes each: held at the dive root,
+  `hold re-run` lines where the dive arrived late, flat own release; one freeze right after a dive ends: no hop above
+  3.05) and A-280's in-margin jump serve (0.1–0.2 inside at lag 0.1: `Foot fault predicted`, server `foot_fault`,
+  correction 0.000).
+- **Hash 80b02373 unchanged (measured:** `tools/default_hash --record`, inputs ea34ce84ce52).
+- **check_all PASS** (all 7 checks; 328 passed + 3846 cached + 3 pending = 4177).

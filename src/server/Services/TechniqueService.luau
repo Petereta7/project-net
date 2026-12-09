@@ -104,6 +104,7 @@ type FreezeState = {
 	hitter: Actor,
 	contactPos: Vector3,
 	gameT: number, -- the game instant the world holds
+	liveNow: number, -- R-251: the game time before the freeze (holdRoots' carry target; a late dive's re-hold reads it)
 	pressT: number, -- R-203: the rewound press time (the pick's Zone power and stamina cost read the Zone here)
 	untilT: number, -- real server time: the pick deadline (the hitter's countdown end, Net.Freeze untilT)
 	grace: number, -- T-268 K3: StillpointMath.pickGrace (the hitter's uplink, <= MaxRewind)
@@ -195,6 +196,37 @@ end
 -- behind: the anchored root is server-owned, so where the server holds it is where that player's own client snaps. No
 -- fresh report (or a root someone else had anchored) = held where the server has it. The hitter is moved again to
 -- his press anchor right after (anchorHitter).
+-- One player's hold (the body of holdRoots, shared with R-251's late-dive re-hold): his newest report carried to
+-- `liveNow`, floor-clamped at the root height he really has (R-244: the dive root while his dive is live at liveNow).
+-- Returns (the hold CFrame, the velocity he gets back at the unfreeze). R-251 N10b: a lifted hold has no upward
+-- velocity, whether it came from the report or from the anchoring reading.
+local function holdOne(h: HeldRoot, liveNow: number): (CFrame, Vector3)
+	local p, root = h.player, h.root
+	local character = p.Character
+	if h.wasAnchored or not character then
+		return root.CFrame, h.velocity
+	end
+	local reported, reportedVel = RootReportService:Latest(p, liveNow)
+	-- R-244: the floor clamp is the root height the player really has: a diver's client lowers HipHeight
+	-- (DiveMath.diveRootY), so his report sits 0.8 studs under the standing root.
+	local standY, hip = standingY(character, root)
+	local diving = playerDive(p, liveNow, standY, hip)
+	local minY = TechniqueMath.holdFloorY(standY, hip, diving)
+	local hold, vel, lifted = TechniqueMath.defenderHold(
+		root.CFrame,
+		reported,
+		reportedVel,
+		RootReportService:RootAt(p, liveNow),
+		minY
+	)
+	return hold, vel or TechniqueMath.noRiseAfterLift(h.velocity, lifted)
+end
+
+-- T-268 B2: every player's root is anchored where his own client last reported it (TechniqueMath.defenderHold of
+-- RootReportService:Latest carried to `liveNow`, the game time before the freeze), not at the server's copy a trip
+-- behind: the anchored root is server-owned, so where the server holds it is where that player's own client snaps. No
+-- fresh report (or a root someone else had anchored) = held where the server has it. The hitter is moved again to
+-- his press anchor right after (anchorHitter).
 local function holdRoots(liveNow: number): { HeldRoot }
 	local held = {}
 	for _, p in Players:GetPlayers() do
@@ -210,27 +242,55 @@ local function holdRoots(liveNow: number): { HeldRoot }
 			table.insert(held, h)
 			root.Anchored = true
 			if not h.wasAnchored and p.Character then
-				local reported, reportedVel = RootReportService:Latest(p, liveNow)
-				-- R-244: the floor clamp is the root height the player really has: a diver's client lowers HipHeight
-				-- (DiveMath.diveRootY), so his report sits 0.8 studs under the standing root.
-				local standY, hip = standingY(p.Character, root)
-				local diving = playerDive(p, liveNow, standY, hip)
-				local minY = TechniqueMath.holdFloorY(standY, hip, diving)
-				local hold, vel = TechniqueMath.defenderHold(
-					root.CFrame,
-					reported,
-					reportedVel,
-					RootReportService:RootAt(p, liveNow),
-					minY
-				)
+				local hold, vel = holdOne(h, liveNow)
 				root.CFrame = hold
-				if vel then
-					h.velocity = vel
-				end
+				h.velocity = vel
 			end
 		end
 	end
 	return held
+end
+
+-- R-251 N10 (class K): PlayerStateService's late-dive hook. A dive the server accepts during a freeze was pressed before
+-- it (the client can't press Dive while frozen), so if it was live at the freeze's instant and arrived after holdRoots
+-- clamped that player to his standing root, his hold is re-run with the dive known (holdOne: the dive-root floor), kept
+-- only if it is lower (TechniqueMath.lateDiveRehold). The defender map is NOT rebuilt (ruling): the hitter already sees
+-- the map the server had at the freeze; a press that arrives later changes the body, not the map.
+local function onLateDive(player: Actors.Actor, at: number)
+	local state = freeze
+	if not state or player == state.hitter or Actors.isBot(player) then
+		return
+	end
+	for _, h in state.held do
+		if h.player == player then
+			if not h.root.Parent then
+				return
+			end
+			local heldY = h.root.Position.Y
+			local hold, vel = holdOne(h, state.liveNow)
+			if
+				TechniqueMath.lateDiveRehold(
+					heldY,
+					hold.Position.Y,
+					DiveMath.busy(state.liveNow, at),
+					h.wasAnchored,
+					false
+				)
+			then
+				h.root.CFrame = hold
+				h.velocity = vel
+				print(
+					string.format(
+						"[NET] Stillpoint hold re-run for a late dive by %s: y %.2f -> %.2f",
+						Actors.name(player),
+						heldY,
+						hold.Position.Y
+					)
+				)
+			end
+			return
+		end
+	end
 end
 
 -- R-038 slice 3 (A-110 §1): the human hitter is held at the root the spike check resolved at the press (where his own
@@ -477,6 +537,7 @@ local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, ancho
 		hitter = player,
 		contactPos = contactPos,
 		gameT = gameT,
+		liveNow = liveNow,
 		pressT = pressT,
 		untilT = untilT,
 		grace = grace,
@@ -700,6 +761,7 @@ end
 function TechniqueService:Init()
 	resultRemote = Net.TechniqueResult()
 	freezeRemote = Net.Freeze()
+	PlayerStateService:SetLateDiveHook(onLateDive) -- R-251: a dive accepted during a freeze re-holds that diver
 	Net.TechniqueRequest().OnServerEvent:Connect(function(player: Player, payload: unknown)
 		onRequest(player, payload)
 	end)

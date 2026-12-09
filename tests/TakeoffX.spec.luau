@@ -344,31 +344,47 @@ return function(test: (string, () -> ()) -> ())
 		end
 	end)
 
-	test("client prediction margin: 0.2 inside -> serve predicted, 0.4 inside -> fault predicted", function()
-		local margin = Config.Serve.FootFaultPredictMargin
-		expect.equal(margin, 0.3, "Config")
-		local half = Court.halfLength()
-		expect.equal(TouchMath.predictJumpServeFault(-(half - 0.2), "A", margin), nil, "A 0.2 inside")
-		expect.equal(
-			TouchMath.predictJumpServeFault(-(half - 0.4), "A", margin),
-			"foot_fault",
-			"A 0.4 inside"
-		)
-		expect.equal(TouchMath.predictJumpServeFault(half - 0.2, "B", margin), nil, "B 0.2 inside")
-		expect.equal(TouchMath.predictJumpServeFault(half - 0.4, "B", margin), "foot_fault", "B 0.4 inside")
-		expect.equal(TouchMath.predictJumpServeFault(-(half + 1), "A", margin), nil, "behind")
-		expect.equal(TouchMath.predictJumpServeFault(nil, "A", margin), "foot_fault", "never grounded")
-		expect.equal(
-			TouchMath.predictJumpServeFault(-(half - 0.2), "A", 0),
-			"foot_fault",
-			"margin 0 = the server rule"
-		)
-		expect.equal(
-			TouchMath.predictJumpServeFault(-(half - 0.2), "A", -1),
-			"foot_fault",
-			"negative margin clamps to 0"
-		)
-	end)
+	test(
+		"A-280 client prediction margin 0.05: 0.04 inside -> serve; 0.06 / 0.2 inside -> fault; mutant 0.3",
+		function()
+			local margin = Config.Serve.FootFaultPredictMargin
+			expect.equal(margin, 0.05, "Config (A-280, was 0.3)")
+			local half = Court.halfLength()
+			local function rows(m: number): { [string]: string? }
+				return {
+					A04 = TouchMath.predictJumpServeFault(-(half - 0.04), "A", m),
+					A06 = TouchMath.predictJumpServeFault(-(half - 0.06), "A", m),
+					A20 = TouchMath.predictJumpServeFault(-(half - 0.2), "A", m),
+					B04 = TouchMath.predictJumpServeFault(half - 0.04, "B", m),
+					B06 = TouchMath.predictJumpServeFault(half - 0.06, "B", m),
+					B20 = TouchMath.predictJumpServeFault(half - 0.2, "B", m),
+				}
+			end
+			local r = rows(margin)
+			expect.equal(r.A04, nil, "A 0.04 inside: serve predicted")
+			expect.equal(r.A06, "foot_fault", "A 0.06 inside: fault predicted")
+			expect.equal(r.A20, "foot_fault", "A 0.2 inside: fault predicted (A's N9 row)")
+			expect.equal(r.B04, nil, "B 0.04 inside: serve predicted")
+			expect.equal(r.B06, "foot_fault", "B 0.06 inside: fault predicted")
+			expect.equal(r.B20, "foot_fault", "B 0.2 inside: fault predicted")
+			-- mutant: the old 0.3 margin predicts the serve 0.2 inside (the 42.6-stud snap A measured)
+			local m = rows(0.3)
+			expect.equal(m.A20, nil, "mutant 0.3: A 0.2 inside predicted as a serve (fails the row above)")
+			expect.equal(m.B20, nil, "mutant 0.3: B 0.2 inside predicted as a serve")
+			expect.equal(TouchMath.predictJumpServeFault(-(half + 1), "A", margin), nil, "behind")
+			expect.equal(TouchMath.predictJumpServeFault(nil, "A", margin), "foot_fault", "never grounded")
+			expect.equal(
+				TouchMath.predictJumpServeFault(-(half - 0.2), "A", 0),
+				"foot_fault",
+				"margin 0 = the server rule"
+			)
+			expect.equal(
+				TouchMath.predictJumpServeFault(-(half - 0.2), "A", -1),
+				"foot_fault",
+				"negative margin clamps to 0"
+			)
+		end
+	)
 
 	test(
 		"wiring: record() by height for humans, the jump serve reads GroundedXAt, the client on airborneState",

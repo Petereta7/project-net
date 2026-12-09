@@ -525,14 +525,20 @@ return function(test)
 		function()
 			local svc = "src/server/Services/TechniqueService.luau"
 			local hold = functionBody(svc, "local function holdRoots(liveNow: number)")
+			local one = functionBody(svc, "local function holdOne(h: HeldRoot, liveNow: number)") -- R-251
 			expect.truthy(
-				has(hold, "RootReportService:Latest(p, liveNow)"),
+				has(one, "RootReportService:Latest(p, liveNow)"),
 				"the newest report carried to liveNow"
 			)
-			expect.truthy(has(hold, "TechniqueMath.defenderHold("), "the pure hold")
-			expect.truthy(has(hold, "RootReportService:RootAt(p, liveNow)"), "facing from the report")
+			expect.truthy(has(one, "TechniqueMath.defenderHold("), "the pure hold")
+			expect.truthy(has(one, "RootReportService:RootAt(p, liveNow)"), "facing from the report")
+			expect.truthy(has(hold, "holdOne(h, liveNow)"), "holdRoots holds through holdOne")
 			expect.truthy(has(hold, "root.CFrame = hold"), "the root moves there")
 			expect.truthy(has(hold, "if not h.wasAnchored"), "a root someone else anchored stays put")
+			expect.truthy(
+				has(one, "if h.wasAnchored or not character"),
+				"holdOne: an anchored root stays put"
+			)
 			local start = functionBody(svc, "local function startFreeze(")
 			local a = string.find(start, "local liveNow = GameClock.now()", 1, true)
 			local b = string.find(start, "GameClock.freeze(holdUntil, shift)", 1, true) -- T-268 K3: the hold end
@@ -588,13 +594,218 @@ return function(test)
 
 	test("R-244 source: holdRoots clamps on playerDive at liveNow", function()
 		local svc = "src/server/Services/TechniqueService.luau"
-		local hold = functionBody(svc, "local function holdRoots(liveNow: number)")
-		expect.truthy(has(hold, "local standY, hip = standingY(p.Character, root)"), "standing root + hip")
+		local hold = functionBody(svc, "local function holdOne(h: HeldRoot, liveNow: number)") -- R-251: moved here
+		expect.truthy(has(hold, "local standY, hip = standingY(character, root)"), "standing root + hip")
 		expect.truthy(has(hold, "playerDive(p, liveNow, standY, hip)"), "the dive at liveNow")
 		expect.truthy(has(hold, "TechniqueMath.holdFloorY(standY, hip, diving)"), "the pure clamp")
 		local src = fs.readFile(svc)
 		local d = string.find(src, "local function playerDive(", 1, true)
-		local h = string.find(src, "local function holdRoots(", 1, true)
-		expect.truthy(d and h and d < h, "playerDive is declared before holdRoots")
+		local h = string.find(src, "local function holdOne(", 1, true)
+		local r = string.find(src, "local function holdRoots(", 1, true)
+		expect.truthy(d and h and d < h, "playerDive is declared before holdOne")
+		expect.truthy(h and r and h < r, "holdOne is declared before holdRoots")
 	end)
+
+	-- R-251 N10b: a freeze ~0.1 s after a dive ended (HipHeight back, root still rising at 2.474) clamps him to the
+	-- standing root; the release must start flat there, not restore the rise (A: 3.31 / 3.50 / 3.63 hop).
+	test(
+		"R-251 N10b defenderHold: a lifted hold returns no upward velocity; above the floor / diving kept",
+		function()
+			local server = CFrame.new(1, 3, 2)
+			local standY, hip = 3, 2
+			local h, v, lifted = TechniqueMath.defenderHold(
+				server,
+				Vector3.new(5, 2.474, -4),
+				Vector3.new(3, 8, -1),
+				nil,
+				TechniqueMath.holdFloorY(standY, hip, false)
+			)
+			expect.near(h.Position.Y, 3.0, 1e-6, "rising at 2.474, not diving: held at the standing root")
+			expect.truthy(lifted, "lifted")
+			expect.vecNear(v :: Vector3, Vector3.new(3, 0, -1), 1e-6, "velocity Y 0, X / Z kept")
+			-- mutant: velocity not zeroed on a lift -> the release keeps +8 (fails the row above)
+			expect.truthy(
+				math.abs(Vector3.new(3, 8, -1).Y - (v :: Vector3).Y) > 1,
+				"mutant (rise kept) differs"
+			)
+			local hu, vu, lu = TechniqueMath.defenderHold(
+				server,
+				Vector3.new(5, 3.2, -4),
+				Vector3.new(3, 8, -1),
+				nil,
+				standY
+			)
+			expect.near(hu.Position.Y, 3.2, 1e-6, "above the floor: held at the report")
+			expect.truthy(not lu, "not lifted")
+			expect.vecNear(vu :: Vector3, Vector3.new(3, 8, -1), 1e-6, "rising velocity kept")
+			local hd, vd, ld = TechniqueMath.defenderHold(
+				server,
+				Vector3.new(5, 2.2, -4),
+				Vector3.new(20, 1, 0),
+				nil,
+				TechniqueMath.holdFloorY(standY, hip, true)
+			)
+			expect.near(hd.Position.Y, 2.2, 1e-6, "diving at 2.2 with the dive clamp: held there")
+			expect.truthy(not ld, "a diver at his dive root is not lifted")
+			expect.vecNear(vd :: Vector3, Vector3.new(20, 1, 0), 1e-6, "velocity kept")
+			local _, ve, le =
+				TechniqueMath.defenderHold(server, Vector3.new(5, 2.9995, -4), Vector3.new(0, 4, 0), nil, 3)
+			expect.truthy(not le, "within 0.001 of the floor: not lifted")
+			expect.near((ve :: Vector3).Y, 4, 1e-6, "and the velocity kept")
+			local _, vn, ln = TechniqueMath.defenderHold(server, Vector3.new(5, 2.474, -4), nil, nil, 3)
+			expect.truthy(
+				ln and vn == nil,
+				"lifted with no report velocity: nil (the service flattens its reading)"
+			)
+			local falling = Vector3.new(1, -6, 2)
+			expect.truthy(TechniqueMath.noRiseAfterLift(falling, true) == falling, "lifted but falling: kept")
+			expect.vecNear(
+				TechniqueMath.noRiseAfterLift(Vector3.new(1, 6, 2), true),
+				Vector3.new(1, 0, 2),
+				1e-6,
+				"lifted and rising: flat"
+			)
+			expect.vecNear(
+				TechniqueMath.noRiseAfterLift(Vector3.new(1, 6, 2), false),
+				Vector3.new(1, 6, 2),
+				1e-6,
+				"not lifted: kept"
+			)
+			local _, _, lb = TechniqueMath.defenderHold(server, nil, Vector3.one, nil, 3)
+			expect.truthy(not lb, "no report: not lifted (the server copy)")
+		end
+	)
+
+	-- R-251 N10 (class K): a dive pressed within one uplink before the freeze reaches the server after holdRoots, so
+	-- the diver was clamped to 3.0; its acceptance during the freeze re-runs his hold, only ever lower.
+	test(
+		"R-251 N10 lateDiveRehold: lowered when live and lower; never a lift, an anchored root or a bot",
+		function()
+			local R = TechniqueMath.lateDiveRehold
+			expect.truthy(R(3.0, 2.2, true, false, false), "late dive busy at liveNow: lowered to 2.2")
+			expect.truthy(
+				not R(3.0, 2.2, false, false, false),
+				"the dive's busy window ended at liveNow: unchanged"
+			)
+			expect.truthy(not R(2.2, 3.0, true, false, false), "a would-be lift: unchanged")
+			expect.truthy(not R(3.0, 3.0, true, false, false), "the same height: unchanged")
+			expect.truthy(not R(3.0, 2.2, true, true, false), "an already-anchored root: unchanged")
+			expect.truthy(not R(3.0, 2.2, true, false, true), "a bot: unchanged")
+			expect.truthy(not R(3.0, 0 / 0, true, false, false), "NaN hold: unchanged")
+			-- mutant: the re-hold allowed to lift (busy and live only) would move 2.2 -> 3.0
+			local function lifting(heldY: number, newY: number, busy: boolean): boolean
+				return busy and newY ~= heldY
+			end
+			expect.truthy(
+				lifting(2.2, 3.0, true),
+				"mutant (lift allowed) re-holds the lift row (fails above)"
+			)
+		end
+	)
+
+	test(
+		"R-251 N10 grid: dive 1-3 frames before the freeze x 30 / 60 / 144 fps x uplink 0.05 / 0.1 / 0.2",
+		function()
+			local standY, hip = 3, 2
+			local diveY = DiveMath.diveRootY(standY, hip)
+			local server = CFrame.new(4, standY, 6)
+			local reportedDive = Vector3.new(5, diveY, 6) -- A's row: his report already said 2.2
+			local liveNow = 50.0 -- the server's game time at the freeze (held there: FreezeClock)
+			local lateRows, earlyRows = 0, 0
+			for _, fps in { 30, 60, 144 } do
+				for _, up in { 0.05, 0.1, 0.2 } do
+					for k = 1, 3 do
+						local claimed = liveNow - k / fps -- the client pressed Dive k frames before the freeze
+						local arrival = claimed + up
+						-- holdRoots at liveNow: the dive is known only if it arrived by then
+						local knownAtFreeze = arrival <= liveNow
+						local first = TechniqueMath.defenderHold(
+							server,
+							reportedDive,
+							nil,
+							nil,
+							TechniqueMath.holdFloorY(standY, hip, knownAtFreeze)
+						)
+						local heldY = first.Position.Y
+						local label = `fps {fps} up {up} k {k}`
+						if knownAtFreeze then
+							earlyRows += 1
+							expect.near(
+								heldY,
+								diveY,
+								1e-6,
+								`{label}: known at the freeze, held at the dive root`
+							)
+						else
+							lateRows += 1
+							expect.near(heldY, standY, 1e-6, `{label}: late, first hold clamped to 3.0 (N10)`)
+							-- startDive during the freeze: game time is liveNow, at = clamp(claimed, now - MaxRewind, now)
+							local at = math.clamp(claimed, liveNow - Config.Net.MaxRewind, liveNow)
+							local busy = DiveMath.busy(liveNow, at)
+							expect.truthy(busy, `{label}: the dive is live at liveNow`)
+							local re = TechniqueMath.defenderHold(
+								server,
+								reportedDive,
+								nil,
+								nil,
+								TechniqueMath.holdFloorY(standY, hip, busy)
+							)
+							local apply =
+								TechniqueMath.lateDiveRehold(heldY, re.Position.Y, busy, false, false)
+							local finalY = if apply then re.Position.Y else heldY
+							expect.near(finalY, diveY, 1e-6, `{label}: re-held at the dive root`)
+							-- mutant: no re-hold -> stays 3.0 (the +0.8 A measured)
+							expect.truthy(
+								math.abs(heldY - diveY) > 0.7,
+								`{label}: mutant (no re-hold) stays 3.0`
+							)
+						end
+					end
+				end
+			end
+			print(
+				string.format("[R-251] grid: %d late (re-held), %d known at the freeze", lateRows, earlyRows)
+			)
+			expect.truthy(lateRows >= 20 and earlyRows >= 1, "both branches covered")
+			-- a dive whose busy window ended before liveNow (pressed Duration + Recovery + 1 frame earlier) is not re-held
+			local old = liveNow - Config.Dive.Duration - Config.Dive.Recovery - 1 / 60
+			expect.truthy(not DiveMath.busy(liveNow, old), "an ended dive is not busy at liveNow")
+		end
+	)
+
+	test(
+		"R-251 wiring: startDive calls the hook during a freeze; the re-hold shares holdOne, lower only",
+		function()
+			local pss = "src/server/Services/PlayerStateService.luau"
+			local sd = functionBody(pss, "local function startDive(")
+			local accept = string.find(sd, "state.diveAt = at", 1, true)
+			local hook = string.find(sd, "if lateDiveHook and GameClock.isFrozen() then", 1, true)
+			local call = string.find(sd, "lateDiveHook(player, at)", 1, true)
+			expect.truthy(
+				accept and hook and call and accept < hook and hook < call,
+				"accept path -> hook in a freeze"
+			)
+			expect.truthy(has(fs.readFile(pss), "function PlayerStateService:SetLateDiveHook("), "the setter")
+			local svc = "src/server/Services/TechniqueService.luau"
+			local late = functionBody(svc, "local function onLateDive(")
+			expect.truthy(
+				has(late, "holdOne(h, state.liveNow)"),
+				"the re-hold shares holdOne at the freeze's liveNow"
+			)
+			expect.truthy(has(late, "TechniqueMath.lateDiveRehold("), "the pure decision")
+			expect.truthy(has(late, "DiveMath.busy(state.liveNow, at)"), "busy at liveNow")
+			expect.truthy(has(late, "h.wasAnchored"), "an anchored root passes wasAnchored")
+			expect.truthy(has(late, "Stillpoint hold re-run for a late dive by"), "the log line")
+			expect.truthy(not has(late, "freezeDefenders("), "the defender map is not rebuilt")
+			local init = functionBody(svc, "function TechniqueService:Init()")
+			expect.truthy(has(init, "PlayerStateService:SetLateDiveHook(onLateDive)"), "registered at Init")
+			local start = functionBody(svc, "local function startFreeze(")
+			expect.truthy(has(start, "liveNow = liveNow,"), "liveNow kept in the freeze state")
+			local one = functionBody(svc, "local function holdOne(h: HeldRoot, liveNow: number)")
+			expect.truthy(
+				has(one, "vel or TechniqueMath.noRiseAfterLift(h.velocity, lifted)"),
+				"N10b: a lifted hold with no report velocity flattens the anchoring reading"
+			)
+		end
+	)
 end

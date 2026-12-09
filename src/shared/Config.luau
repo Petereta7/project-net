@@ -392,7 +392,7 @@ local Config = {
 		TossGroundSlack = 0.5, -- R-033 TUNE, studs: a toss counts as grounded if a floor is within hip + half + this below the root
 		TakeoffSlack = 0.15, -- R-245 TUNE, studs: the server history's jump-serve take-off is where the root rises past the standing root height + this (TouchMath.carryTakeoffX)
 		TakeoffTrust = 1.0, -- R-245 TUNE, studs: the player's reported take-off X (RootReport stream) is used only within this of the server history's
-		FootFaultPredictMargin = 0.3, -- R-245 TUNE, studs: the client predicts a jump-serve foot fault only when its last grounded X is more than this inside the line
+		FootFaultPredictMargin = 0.05, -- A-280 TUNE (was 0.3, R-245), studs: the client predicts a jump-serve foot fault only when its last grounded X is more than this inside the line; both sides read the same X now (R-245: report X = the client's last grounded frame within 0.005), so 0.05 keeps 10x that agreement
 		ShortDepth = 8.1, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 6); T-048 TUNE, studs past the net with the camera pitched fully up or down
 		LongDepth = 52.9, -- T-063 human: SPIKED court ≈ 12 × the character height, ×61/45 (was 39); T-048 TUNE, studs past the net with a level camera
 		MaxYawDegrees = 30, -- T-048 TUNE, degrees the serve may aim away from straight across (outer bound; R-026 SideMargin clamps the target)
@@ -887,7 +887,7 @@ local Config = {
 		-- FLAG B made:A-077 decide:A-077 rule:A-077 state:FLIPPED
 		RunRetryFull = 1, -- A-077 item 1 TUNE (default 1, measured: 60 x set b91d744b vs 956c1ba0 at 0, side-out 60.2 vs 60.1, running 10.1 vs 9.5 %): 1 = a running plan that loses on spike quality is searched again with a full spike charge (its later contact) before standing wins
 		-- FLAG B made:T-234 decide:A-233 rule:A-108 state:BUILT
-		DescentSpike = 0, -- T-234 / A-233 TUNE switch: 1 = a full-charge attack scan (the RunRetryFull retry, and a standing one) may meet the ball after its jump's apex, in the float (BotBrain.contactTau: the falling-branch time >= Spike.ChargeTime, or that time when the hand is within APEX_REACH below the ball), and a hitter whose plan is not a full spike waits for the full charge when that contact is at most Bot.RunTie lower (the human's spike: charge from take-off, full after 0.57 s, past every apex); 0 = contacts on the rising branch or at the apex only (before T-234)
+		DescentSpike = 0, -- T-234 / A-233 TUNE switch: 1 = a full-charge attack scan (the RunRetryFull retry, and a standing one) may meet the ball after its jump's apex, in the float (BotBrain.contactTau: the falling-branch time >= Spike.ChargeTime, or that time when the hand is within APEX_REACH below the ball), and a hitter whose plan is not a full spike waits for the full charge when that contact is at most Bot.RunTie lower (the human's spike: charge from take-off, full after Spike.ChargeTime 0.45 s since T-263 (was 0.57), past every apex); 0 = contacts on the rising branch or at the apex only (before T-234)
 		-- R-063 fix 1: receive by the box, not the root. The planner samples the ball's path through the receive box's height
 		-- band and plans the nearest root that puts the ball in the box (BotBrain.receiveRoot / receiveIntercept).
 		-- FLAG B made:R-063 decide:A-085 rule:A-085 state:FLIPPED

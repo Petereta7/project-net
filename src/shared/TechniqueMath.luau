@@ -90,17 +90,22 @@ end
 -- RootReport carried to the freeze (`reported` / `velocity` = RootReportService:Latest(player, now before the freeze);
 -- nil = no fresh report: keep the server copy), facing as `facing` (the newest report's root; nil = the server's). The
 -- carried root never sinks below `minY` (the standing root: a falling player's straight-line carry can pass the floor).
--- Returns (the hold CFrame, the velocity he gets back at the unfreeze: nil = keep the reading at the anchoring).
+-- Returns (the hold CFrame, the velocity he gets back at the unfreeze: nil = keep the reading at the anchoring,
+-- `lifted`: R-251 N10b, the floor clamp raised the reported Y by more than LIFT_EPS). A lifted hold's velocity has no
+-- upward part (TechniqueMath.noRiseAfterLift): a root still rising out of a dive's lowered HipHeight is clamped to the
+-- standing root, so the release starts flat there instead of hopping ~0.6 studs on the restored rise.
+local LIFT_EPS = 0.001
 function TechniqueMath.defenderHold(
 	server: CFrame,
 	reported: Vector3?,
 	velocity: Vector3?,
 	facing: CFrame?,
 	minY: number
-): (CFrame, Vector3?)
+): (CFrame, Vector3?, boolean)
 	if not reported or not finiteVec(reported) or minY - minY ~= 0 then
-		return server, nil
+		return server, nil, false
 	end
+	local lifted = minY - reported.Y > LIFT_EPS
 	local pos = Vector3.new(reported.X, math.max(reported.Y, minY), reported.Z)
 	local turn = if facing
 			and finiteVec(facing.LookVector)
@@ -108,7 +113,34 @@ function TechniqueMath.defenderHold(
 			and finiteVec(facing.RightVector)
 		then facing.Rotation
 		else server.Rotation
-	return CFrame.new(pos) * turn, if finiteVec(velocity) then velocity else nil
+	local vel = if finiteVec(velocity)
+		then TechniqueMath.noRiseAfterLift(velocity :: Vector3, lifted)
+		else nil
+	return CFrame.new(pos) * turn, vel, lifted
+end
+
+-- R-251 N10b: the velocity a held root gets back at the unfreeze after a floor lift: Y = min(v.Y, 0), X / Z kept. Not
+-- lifted -> `v` unchanged. (Also applied by the server to the anchoring reading when the report had no velocity.)
+function TechniqueMath.noRiseAfterLift(v: Vector3, lifted: boolean): Vector3
+	if not lifted or not (v.Y > 0) then
+		return v
+	end
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+-- R-251 N10 (class K): a human's dive pressed within one uplink before a Stillpoint freeze reaches the server after
+-- holdRoots ran, so he was clamped to the standing root (R-244's floor saw "not diving"). When that dive is accepted
+-- during the freeze, his hold is re-run with the dive known. Re-hold (true) only when the dive is live at the freeze's
+-- instant (`busy` = DiveMath.busy(liveNow, at)), the root wasn't anchored by someone else, he is a human (a bot has no
+-- report and no dive remote) and the new hold is LOWER (only lower, never lift: `newY < heldY`). NaN -> false.
+function TechniqueMath.lateDiveRehold(
+	heldY: number,
+	newY: number,
+	busy: boolean,
+	wasAnchored: boolean,
+	isBot: boolean
+): boolean
+	return busy and not wasAnchored and not isBot and newY < heldY
 end
 
 -- R-244: the floor clamp defenderHold gets (its `minY`): the root height the player really has. A diver's client lowers

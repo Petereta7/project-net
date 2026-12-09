@@ -2324,7 +2324,7 @@ function TouchMath.serveFootFault(
 end
 
 -- R-245: the client's jump-serve fault prediction. The client draws a foot fault only when its last grounded X is more
--- than `margin` (Serve.FootFaultPredictMargin: one 60 Hz report at a 16 studs/s run-up plus slack) inside `side`'s
+-- than `margin` (Serve.FootFaultPredictMargin 0.05, A-280: both sides read the same X since R-245) inside `side`'s
 -- baseline; within the margin it predicts the serve and the server's verdict decides (a fault arrives as the usual
 -- reject -> cancelPrediction). A wrong "fault" on a legal serve is the worse error (the ball jumps 6-7 studs onto the
 -- spike). nil (never seen grounded) is still a fault. Returns nil or "foot_fault".
