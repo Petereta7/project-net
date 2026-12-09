@@ -224,7 +224,7 @@ Gamepad + mobile: Phase 6. Input must go through an action-mapping layer from da
 - **Human decision 2026-11-25: vault is useless in play — not built.** (`Config.Dive.VaultWindow` is unused; remove it when convenient.)
 
 ### 3.10 Serve
-- Serving player spawns behind baseline with ball; `TUNE 8s` serve clock.
+- Serving player spawns behind baseline with ball; `TUNE 8s` serve clock (A-276: on timeout, a server who left or has no character, the serve passes to the next teammate in rotation order who can serve, rotation unchanged; only a team with nobody able to serve loses the rally on the clock.)
 - **Floater (LMB):** toss low, hit. Medium speed, **no curve/spin** (human, who has played SPIKED: serves don't spin).
 - **Jump serve (RMB):** toss high in front; player must run, charge-jump, and spike it (uses Spike rules).
   Missing the toss = fault.
