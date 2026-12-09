@@ -372,7 +372,7 @@ local function touchLive(
 	lastTouchKind, lastTouchPower, bouncedSince = kind, powerOf(kind, vOut), false
 end
 
--- (A practice touch: nothing is published, so the puff / spike impact path plays as before.)
+-- (Not published: a caller with no Impact view. The practice ball uses ContactFeedback:PracticeTouch, T-262.)
 function ContactFeedback:Touch(
 	kind: Types.TouchKind,
 	pos: Vector3,
@@ -427,6 +427,30 @@ function ContactFeedback:Predicted(
 		-- R-222: a jump serve shows the jump-serve rows (FeedbackMath.impactKind), not the spike's
 		local impact = FeedbackMath.impactKind(kind, serve)
 		publish("predict", impact, pos, vOut, nil, "own", FeedbackMath.confirmLayers("predict"))
+	end
+end
+
+-- T-262: our touch on the practice ball (BallRenderer:PracticeTouch; local, never sent, no echo). Plays like a predicted
+-- match touch (touchLive with `viewed`: no puff / no SpikeFx:Impact once SpikeFx draws the kind) and publishes both of
+-- its Impact stages now (FeedbackMath.practiceStages): the predict layers, then the graded echo layers with `grade` (the
+-- grade the same press earns in a match, ActionController's predictGrade). `prevKind` = the drawn path's kind before
+-- this touch (a spike off the practice toss is the jump serve); `incoming` = the ball's speed at the contact.
+function ContactFeedback:PracticeTouch(
+	kind: Types.TouchKind,
+	pos: Vector3,
+	vOut: Vector3?,
+	grade: string?,
+	prevKind: string?,
+	incoming: number?
+)
+	local stuff = stuffed(kind, Players.LocalPlayer.UserId, pos, vOut)
+	local serve = RallyAudio.isServeTouch(kind, nil, prevKind)
+	touchLive(kind, pos, vOut, true, incoming, nil, stuff, serve, true)
+	if muted then
+		return
+	end
+	for _, s in FeedbackMath.practiceStages(kind, grade, serve) do
+		publish(s.stage, s.kind, pos, vOut, s.grade, "own", s.layers)
 	end
 end
 

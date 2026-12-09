@@ -1232,14 +1232,26 @@ function BallRenderer:TossPractice(traj: Trajectory)
 end
 
 -- T-134: our touch on the practice ball (the local builder's path, error 0): drawn at once, nothing sent, no answer.
-function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind)
+-- T-262: `grade` = the grade the same press earns in a match (ActionController's predictGrade, anti-mash capped): the
+-- touch is published on ContactFeedback.Impact like our match touch (ContactFeedback:PracticeTouch).
+function BallRenderer:PracticeTouch(traj: Trajectory, kind: Types.TouchKind, grade: string?)
 	if not practice then
 		return
 	end
 	blend, reveal, revealFor, dead, deadFor = nil, nil, nil, nil, nil
 	predictSerial += 1
+	local before = drawn
+	-- the same incoming speed BallRenderer:Predict reads (R-204), on the practice path drawn until now
+	local incoming = ReceiveRecoil.incomingSpeed(if before then before.traj else nil, traj.t0)
 	drawn = newTrack(traj, kind, Players.LocalPlayer.UserId)
-	ContactFeedback:Touch(kind, traj.p0, traj.v0, true)
+	ContactFeedback:PracticeTouch(
+		kind,
+		traj.p0,
+		traj.v0,
+		grade,
+		if before then before.kind else nil,
+		incoming
+	)
 	print(string.format("[NET] %s (practice) at (%.2f, %.2f, %.2f)", kind, traj.p0.X, traj.p0.Y, traj.p0.Z))
 end
 

@@ -146,6 +146,8 @@ ActionController.TossRefused = Signal.new() :: Signal.Signal<()>
 ActionController.PressAck = Signal.new() :: Signal.Signal<string, boolean, number?>
 
 local lastGradedAt: number? = nil -- T-188 part C: the clientTime of our last graded press (anti-mash)
+-- T-262: the last reported press (its clientTime and anti-mash capped grade): a practice touch publishes that grade
+local lastReport: { clientTime: number, grade: string? }? = nil
 
 local function reportRequest(
 	kind: string,
@@ -163,6 +165,7 @@ local function reportRequest(
 	if capped ~= grade then
 		ContactFeedback:MarkMashed(clientTime) -- its echo's graded layers stay capped too
 	end
+	lastReport = { clientTime = clientTime, grade = capped }
 	ActionController.TouchReport:Fire({
 		outcome = "request",
 		kind = kind,
@@ -534,7 +537,13 @@ local function predictTouch(
 	startAt: number?
 )
 	if BallRenderer:IsPractice() then
-		BallRenderer:PracticeTouch(traj, kind)
+		-- T-262: the grade this press earns in a match (reportRequest's, same clientTime; nil = an ungraded kind)
+		local report = lastReport
+		BallRenderer:PracticeTouch(
+			traj,
+			kind,
+			if report and report.clientTime == clientTime then report.grade else nil
+		)
 		return
 	end
 	BallRenderer:Predict(traj, clientTime, kind, startAt)

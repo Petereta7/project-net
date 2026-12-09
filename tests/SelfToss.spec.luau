@@ -388,7 +388,7 @@ return function(test)
 		local _, predicts = string.gsub(action, "BallRenderer:Predict%(", "")
 		expect.equal(predicts, 1, "one Predict call, in predictTouch")
 		expect.truthy(
-			string.find(action, "BallRenderer:PracticeTouch%(traj, kind%)"),
+			string.find(action, "BallRenderer:PracticeTouch%(\n\t\t\ttraj,\n\t\t\tkind,"), -- T-262: + the grade
 			"practice touches drawn locally"
 		)
 		local _, sends = string.gsub(action, "sendTouch%(payload%)", "")

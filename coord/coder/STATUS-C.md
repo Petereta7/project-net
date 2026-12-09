@@ -3175,3 +3175,32 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
   drain, dark again before the bar empties.
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2288 s, machine shared with other lanes' runs; cache + affected 44 of 342 specs;
   the first run caught a stylua line in my spec, fixed). CI runs the full suite on push. Studio: skipped (lane C).
+
+### T-262 — DONE (Coder C)
+- **Cause confirmed:** `BallRenderer:PracticeTouch` called `ContactFeedback:Touch(..., viewed = false)`: nothing reached `ContactFeedback.Impact`, so
+  `SpikeFx:Touch` (every pass-5 view) never ran; a practice spike fell to `touchNow`'s `SpikeFx:Impact` (the old recipe) and the rest to the puff.
+- **Fix:** new `ContactFeedback:PracticeTouch(kind, pos, vOut, grade, prevKind, incoming)` plays like a predicted match touch (`touchLive` with
+  `viewed` = true: no puff / no `SpikeFx:Impact` once SpikeFx draws the kind) and publishes both of the match's own stages at once through the
+  new pure seam `FeedbackMath.practiceStages(kind, grade, serve)`: "predict" (neutral layers, no grade) then "echo" (graded layers, echo delay 0
+  so the sparkle is in time), as viewer "own". `serve` = `RallyAudio.isServeTouch` on the practice path's previous drawn kind, so a spike off
+  the practice toss shows the jump-serve rows (`impactKind`, R-222). `incoming` = the same `ReceiveRecoil.incomingSpeed` that `Predict` reads.
+- **The grade:** the one the same press earns in a match: `ActionController.reportRequest` already computes `predictGrade`
+  (`TouchCallout.predictGrade` = the server's `TouchMath.gradeTouch` on the drawn path, i.e. the practice ball's local values) and the anti-mash
+  cap; it now remembers `{ clientTime, capped grade }` and `predictTouch`'s practice branch hands that grade (same clientTime only) to
+  `BallRenderer:PracticeTouch`. It is the grade the callout already shows for the press. **Kinds with no grade** (predict + echo layers with
+  grade nil, exactly as a match echo of them): **Serve** (float row), **Dive**, **Block** (soft row). Note for the Architect: an own *match* block's
+  Impact also never carries "stuff" (the server's echo has no block grade; `stuffed` only tiers the sound / camera), so practice matches it;
+  if the own stuff row should show, that is a match-side change too.
+- **Trail:** unchanged and already drawn: `SpikeFx:BallFrame` runs on the drawn practice track with its kind (`Spike`), no practice gate.
+- **Rows (new tests/PracticeImpact.spec):** (1) per kind Spike / jump serve / Feint / Receive / Set / Serve / Dive / Block × grade nil /
+  perfect / good / late / early × speed 20 / 60 / 120 / 190: the practice stages resolve to the same Impact (stage, kind, tier, layers, marker)
+  as the match's `Predicted` publish + its in-time echo publish; (2) the echo shows the grade (slow perfect spike / set / receive = the perfect
+  row, nil = the speed row, early = late row); (3) wiring pins: viewed `touchLive`, every stage published "own", renderer passes grade / previous
+  kind, no `ContactFeedback:Touch` left in BallRenderer, ActionController's grade = reportRequest's capped grade of the same clientTime.
+  `tests/SelfToss.spec`'s practice pin follows the new call shape.
+- **Mutants (backups `.cache/t262-*.bak`, restored):** practice skips publish → 1 row fails; puff still plays (`viewed` false in
+  PracticeTouch) → 1 fails; wrong grade source: echo without the grade → 2 fail, ActionController passes nil → 1 fails. 4 / 4 killed.
+- **Hash:** `lune run tools/default_hash` = **825e222e** (unchanged; client presentation only).
+- **Owed (lane A, Studio):** practice ball, own view: a spike shows the pass-5 star + fanned sparks (no old recipe), a receive the thump ring,
+  a set its glints; no puff under them. Then the human's own check.
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (754 s; cache + affected 68 of 343 specs). CI runs the full suite on push. Studio: skipped (lane C).

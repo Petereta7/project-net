@@ -582,6 +582,20 @@ function FeedbackMath.wholeLayers(): Layers
 	return { thump = true, burst = true, grade = true, callout = true, sparkle = true }
 end
 
+-- T-262: a touch on the practice ball (local only: no server, no echo) is published on ContactFeedback.Impact exactly as
+-- our own match touch is: the input frame's "predict" stage (neutral layers, no grade), then the graded "echo" stage at
+-- once (echo delay 0: the sparkle is in time). `grade` = the grade the same press earns in a match (ActionController's
+-- predictGrade, the server's TouchMath.gradeTouch rule, anti-mash capped; nil for an ungraded kind); `serve` = the
+-- touch is the serve's contact (RallyAudio.isServeTouch on the practice toss): a spike off it shows the jump-serve rows.
+export type Stage = { stage: "predict" | "echo", kind: string, grade: string?, layers: Layers }
+function FeedbackMath.practiceStages(kind: string, grade: string?, serve: boolean?): { Stage }
+	local impact = FeedbackMath.impactKind(kind, serve)
+	return {
+		{ stage = "predict", kind = impact, grade = nil, layers = FeedbackMath.confirmLayers("predict") },
+		{ stage = "echo", kind = impact, grade = grade, layers = FeedbackMath.confirmLayers("echo", 0) },
+	}
+end
+
 -- T-188 part C: the public perfect marker. After a PERFECT touch of an Impact.Marker kind (a dig or a set), the toucher's
 -- teammates and spectators (`viewer` "teammate" / "spectator") see one tiny
 -- silent sparkle at Impact.MarkerScale; the toucher (its own perfect layer is richer) and opponents see none. Returns
