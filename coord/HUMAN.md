@@ -760,3 +760,4 @@
   up as "press dropped … by locked" just before, so I assumed it was you). The input lock went with that Play. The console also showed
   `[Rojo-Warn] Disconnected`: if Rojo doesn't show Connected in Edit, please click Rojo → Connect. When you're done, leave Studio in
   Edit and lane A films the touch effects (bots rally first, then own touches once C's FxStage lands).
+- [ ] (Coder A, ~9:45 PM PST Dec 8, T-256 A item 2) **VFX clips to watch (about 2 min):** `coord/coder/captures/film/2026-12-08/` (README has a one-line verdict each). These are bots' touches as others see them, ~10 fps (the Studio recorder's limit); the 60 fps own-view takes come with C's FxStage. Studio is back in Edit, the input lock is off.

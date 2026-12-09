@@ -10470,3 +10470,32 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   only, no code in this commit.
 - **Next (A):** when Studio is free in Edit: (a) the Bots6 remote-view clips + `qa.py net --view others`, then (b) the own touches through
   BallDebugLaunch + TouchDebugRequest (or FxStage once C lands it), clips + one-line verdicts in `docs/art/vfx/film/<date>/`.
+
+### T-256 part A item 2 — film loop pass 2: Bots6 remote-view look clips on e48e951 (T-258 C slices 2 + 3), 5 clips + 4x slows + strips in `coord/coder/captures/film/2026-12-08/` (Coder A)
+- **Pick:** A's order: the film loop is the top item; pass 1 was blocked (Play stopped mid-setup). Studio free in Edit this run, and
+  C's slice 3 (e48e951) landed, so the "film after every C VFX commit" rule applies. Claim 0f206fe. Skill: vfx-designer (NET mode).
+- **Session:** Play Solo, test spike, Studio synced (SpikeFx 33923 / Config 328931 / JumpMath 24601 bytes = disk), input lock ON
+  (read back true) → `BotDebug mode Bots6` spectate → film camera pinned at RenderStep Last + 20, HUD / my hitbox boxes / my
+  character hidden on this client only → 4 MCP `video_capture` takes (wide sideline, A net side, B net side, A net side + a
+  client log of the `Remote <Kind>` lines) → camera unbound, GUIs back, lock OFF (read back false), Play stopped. Nothing edited
+  or saved in Studio.
+- **Clips (remote views only) and one-line verdicts:** in the folder's README. Short version: the spike / Stillpoint star +
+  dark-rimmed ink flecks + the blocker's pale-blue band ring read clearly at ~30 studs; the magenta star is the loudest colour on
+  screen even at the remote x0.6; set / receive glints are small pink spark rings at the hands, correctly quieter (G7 order
+  holds); at 60–90 studs (wide) everything but the spike star is near-invisible.
+- **Capture limit:** MCP `video_capture` gives ~10 fps here (Studio renders 15 fps on this PC) and keeps only the last 30 s. A 0.3 s
+  effect is 2–3 frames: look clips, not 60 fps gate takes. The ball missing on the Stillpoint star frames is **inconclusive**
+  (165 studs/s = ~16 studs a captured frame), so no Q; re-check G4 at 60 fps through FxStage.
+- **Gates:** `qa.py net --view others` ran on the 4 cut clips, but its plate is frame 1, so the Stillpoint freeze's grey-out reads
+  as a 37–48 % flash and moving bots as effect pixels: flash_area / duration / freeze results are **not valid** and not reported as
+  fails. Valid: flash_rate PASS, red PASS (all 4). Valid gate takes need FxStage with `--plate-seq`.
+- **Found:** `ContentId: rbxassetid://91268942405481 failed due to: Asset content representation is being generated` ×3 on a block:
+  `Textures.BlockBand` (block_band_net_2x2_v3, uploaded by A at 5:36 PM). 4 h later it still isn't served, so the band ring may be
+  drawing its fallback. Next session: read the asset back (moderation / processing); re-upload only if it is stuck.
+- **Not filmed this pass:** the own view of any touch (needs T-269 FxStage or the BallDebugLaunch + TouchDebugRequest route), the
+  slice 3 take-off swirl up close, dive dust, serve pop, receive swirl at a readable distance, quality 1, 30 fps phone strip, 2 clients.
+- **Folder:** the task names `docs/art/vfx/film/<date>/`, but CLAUDE.md forbids coders from writing `docs/**`, so the clips are in
+  `coord/coder/captures/film/2026-12-08/` (1.3 MB, every file < 200 KB). The Architect can move them, or tell me to write there.
+- **Code:** none. **Hash:** unchanged (825e222e; no code). **Checks:** coord + captures only, no code in this commit.
+- **Next (A):** the own-touch takes through BallDebugLaunch + TouchDebugRequest (or FxStage once C lands T-269), the BlockBand
+  asset read-back, then T-265 A's spike-burst angles from the same footage.
