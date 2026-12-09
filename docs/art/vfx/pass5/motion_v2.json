@@ -262,7 +262,7 @@
     {
      "Name": "trail",
      "Kind": "trail",
-     "Texture": "ball_trail_net_strip_v2.png",
+     "Texture": "ball_trail_net_strip_v3.png",
      "EmitAt": 0,
      "EmitUntil": 0.15,
      "Lifetime": 0.12,
@@ -545,7 +545,7 @@
     {
      "Name": "trail",
      "Kind": "trail",
-     "Texture": "ball_trail_net_strip_v2.png",
+     "Texture": "ball_trail_net_strip_v3.png",
      "EmitAt": 0,
      "EmitUntil": 0.15,
      "Lifetime": 0.12,
@@ -911,7 +911,7 @@
     {
      "Name": "trail",
      "Kind": "trail",
-     "Texture": "ball_trail_net_strip_v2.png",
+     "Texture": "ball_trail_net_strip_v3.png",
      "EmitAt": 0,
      "EmitUntil": 0.15,
      "Lifetime": 0.12,

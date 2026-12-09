@@ -148,3 +148,7 @@ get back to 2.
 ### Re-paint: ink flecks v3 (5:2x PM Dec 8)
 
 `ink_flecks_net_2x2_v3.png` is the human's re-paint, made after the art review found v1/v2 were "the same webbed blob" four times. It has four different splats: a teardrop with droplets, a dry-brush streak, three blots and a torn splat. Same v2 ink conversion; PASS. `motion_v2.json`'s ink layers (spike perfect own view, stuff block) now use v3, re-rendered. **Lane A: upload v3** (one Image). C uses v3 instead of v2.
+
+### Re-paint: ball trail v3 (5:3x PM Dec 8)
+
+`ball_trail_net_strip_v3.png` is the human's re-paint, made after the review called v1/v2 "a splashy mess of dashes that would shimmer". It has two calm braided ribbons with an unbroken bright edge and few flecks. Same v2 strip conversion. The seam's alpha step is 0.015. `motion_v2.json`'s trail layers (spike, jump serve) now use v3. **Lane A: upload v3** (one Image).
