@@ -438,4 +438,108 @@ return function(test)
 			expect.truthy(has(ctl, "p ~= player"), "own root excluded (the prediction holds it)")
 		end
 	)
+
+	-- T-268 B2 (audit B2): a non-hitter human is held at his newest RootReport carried to the freeze, not at the
+	-- server's copy (a trip behind), because the anchored root is server-owned and his own client snaps to it.
+	test(
+		"T-268 B2 defenderHold: the reported root carried, facing from the report, floor clamp; else the server",
+		function()
+			local server = CFrame.new(1, 3, 2) * CFrame.Angles(0, 1.1, 0)
+			local facing = CFrame.new(9, 9, 9) * CFrame.Angles(0, -0.5, 0)
+			local h, v =
+				TechniqueMath.defenderHold(server, Vector3.new(5, 3.2, -4), Vector3.new(16, 0, 2), facing, 3)
+			expect.vecNear(h.Position, Vector3.new(5, 3.2, -4), 1e-9, "held at the reported root")
+			expect.vecNear(h.LookVector, facing.LookVector, 1e-9, "facing from the newest report")
+			expect.vecNear(
+				v :: Vector3,
+				Vector3.new(16, 0, 2),
+				1e-9,
+				"the reported velocity comes back at the unfreeze"
+			)
+			local hn, vn = TechniqueMath.defenderHold(server, Vector3.new(5, 3.2, -4), nil, nil, 3)
+			expect.vecNear(hn.LookVector, server.LookVector, 1e-9, "no report facing = the server's")
+			expect.equal(vn, nil, "no velocity = keep the reading at the anchoring")
+			local _, vi =
+				TechniqueMath.defenderHold(server, Vector3.new(5, 3.2, -4), Vector3.new(INF, 0, 0), facing, 3)
+			expect.equal(vi, nil, "inf velocity = none")
+			local nanTurn = CFrame.new(0, 0, 0, NAN, 0, 0, 0, 1, 0, 0, 0, 1) -- NaN right axis
+			local hf = TechniqueMath.defenderHold(server, Vector3.new(5, 3.2, -4), nil, nanTurn, 3)
+			expect.vecNear(hf.LookVector, server.LookVector, 1e-9, "NaN report facing = the server's")
+			local low = TechniqueMath.defenderHold(server, Vector3.new(5, 1.5, -4), nil, facing, 3)
+			expect.near(low.Position.Y, 3, 1e-9, "a carried root below the standing root is lifted to it")
+			for _, bad in { nil :: Vector3?, Vector3.new(NAN, 0, 0), Vector3.new(0, INF, 0) } do
+				local hb, vb = TechniqueMath.defenderHold(server, bad, Vector3.one, facing, 3)
+				expect.truthy(hb == server, "no / non-finite report = the server copy")
+				expect.equal(vb, nil, "and no velocity")
+			end
+			local hy = TechniqueMath.defenderHold(server, Vector3.new(5, 3.2, -4), nil, facing, NAN)
+			expect.truthy(hy == server, "non-finite floor = the server copy")
+		end
+	)
+
+	test(
+		"T-268 B2 sprint at one-way d: the snap back halves (server copy 2vd -> vd); mutant: the server copy",
+		function()
+			local speed = 16
+			local standY = 3
+			local function at(tau: number): Vector3
+				return Vector3.new(-20 + speed * tau, standY, 3)
+			end
+			for _, d in { 0.05, 0.1, 0.15 } do
+				local now = 1.0 -- the server's game time at the freeze
+				local st = HistoryStamp.new()
+				-- reports at 60 Hz stamped on the client clock; those sent before now - d have arrived
+				for k = 0, math.floor((now - d) * 60 + 1e-9) do
+					table.insert(st.reports, { time = k / 60, cframe = CFrame.new(at(k / 60)) })
+				end
+				local newest = st.reports[#st.reports].time
+				local serverCopy = CFrame.new(at(newest)) -- replicated physics: the same trip behind
+				local pos, vel = HistoryStamp.latest(st, now, limits)
+				local hold = TechniqueMath.defenderHold(serverCopy, pos, vel, CFrame.new(at(newest)), standY)
+				local client = at(now + d) -- where his client anchors when Net.Freeze arrives
+				local bar = speed * d + 0.05
+				local snap = (hold.Position - client).Magnitude
+				print(
+					string.format(
+						"[B2] d %.2f: snap %.3f (server copy %.3f), bar %.3f",
+						d,
+						snap,
+						(serverCopy.Position - client).Magnitude,
+						bar
+					)
+				)
+				expect.truthy(snap <= bar, `held within v*d of his client, d {d}: {snap}`)
+				expect.vecNear(hold.Position, at(now), 1e-6, `held where he is at the freeze, d {d}`)
+				-- in-row mutant: hold at the server copy (the old freeze) misses the bar
+				expect.truthy(
+					(serverCopy.Position - client).Magnitude > bar,
+					`mutant (server copy) fails, d {d}`
+				)
+			end
+		end
+	)
+
+	test(
+		"T-268 B2 source: holdRoots holds each un-anchored player at his carried report; liveNow before the freeze",
+		function()
+			local svc = "src/server/Services/TechniqueService.luau"
+			local hold = functionBody(svc, "local function holdRoots(liveNow: number)")
+			expect.truthy(
+				has(hold, "RootReportService:Latest(p, liveNow)"),
+				"the newest report carried to liveNow"
+			)
+			expect.truthy(has(hold, "TechniqueMath.defenderHold("), "the pure hold")
+			expect.truthy(has(hold, "RootReportService:RootAt(p, liveNow)"), "facing from the report")
+			expect.truthy(has(hold, "root.CFrame = hold"), "the root moves there")
+			expect.truthy(has(hold, "if not h.wasAnchored"), "a root someone else anchored stays put")
+			local start = functionBody(svc, "local function startFreeze(")
+			local a = string.find(start, "local liveNow = GameClock.now()", 1, true)
+			local b = string.find(start, "GameClock.freeze(untilT, shift)", 1, true)
+			local c = string.find(start, "held = holdRoots(liveNow)", 1, true)
+			local e = string.find(start, "anchorHitter(state.held, player, anchor, anchorVel)", 1, true)
+			expect.truthy(a and b and a < b, "liveNow read before the freeze moves game time")
+			expect.truthy(b and c and b < c, "roots held after the freeze starts")
+			expect.truthy(c and e and c < e, "the hitter's press anchor wins over his report")
+		end
+	)
 end

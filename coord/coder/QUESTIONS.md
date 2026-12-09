@@ -2661,3 +2661,16 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   (SpFloor, the pick ripple). Row 16 pins Back for those layers and Front for all others; mutant: Front everywhere → fails. Note the
   particles then travel **up** at Speed 0.01 (≤ 0.0025 studs over the 0.25 s life: invisible), so the rings stay on the floor. A films again after.
   The A-273 spin note: with Back the in-plane spin may read mirrored again; A checks it in the re-film.
+
+### Q-217 — (Coder B, 2026-12-09, T-268 B2) The Stillpoint hold at the newest RootReport halves the snap back; lead it by the player's one-way delay too?
+- **Built (the audit's fix):** each un-anchored human is held at `RootReportService:Latest(p, now before the freeze)` (the newest report
+  carried to the server's now), facing from that report, never below the standing root. The anchored root is server-owned, so that is
+  where his client snaps. Offline (FreezeBodies.spec, a 16 studs/s sprint): snap 0.80 / 1.60 / **2.40** studs at one-way 0.05 / 0.10 /
+  **0.15** s (the server copy: 1.60 / 3.20 / **4.80**). The rest, v·d, is how far his client runs while Net.Freeze travels to him.
+- **Option:** carry to `now + d`, d = his delay estimate (HistoryStamp `state.delay`, R-068 #3), so the hold is where his client anchors
+  (snap ≈ 0 on a steady run; a turn or a stop inside the 2d window still snaps by what changed). It needs a carry past `limits.fresh`
+  (0.25 s: at d 0.15 the carry span is ~0.30), so a small new helper (carry span capped, e.g. at `Net.RootReportMaxAge` 0.5), not `Latest`.
+  Risk: a straight-line carry over ~0.3 s runs a player who stopped at the net 4–5 studs past where he stopped (clamp to his court
+  half / the net wall would be needed).
+- **Proposed answer:** keep the built version (no carry past what has arrived; a stopped player never gets pushed forward) and re-check
+  in A's item 0 at lag 0.15 / 0.2. Add the delay lead only if the human still feels the push.

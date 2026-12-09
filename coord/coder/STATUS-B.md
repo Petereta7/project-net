@@ -4660,3 +4660,28 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   `viewed` / `replacing` (no raw `viewT ~= nil`), `RevertTo`'s calls.
 - **Source mutants (run, then restored):** `viewApplies` without the thread check → 1 FAIL (item 2 row);
   `revert` keeping `pendingLanded` → 1 FAIL (antenna row); `revertTarget` without the "already live" check → 2 FAIL.
+
+### T-268 lane B item B2 — DONE (Coder B)
+- **Audit B2 (the Stillpoint freeze anchored non-hitters at the server's stale copy → "pushed back"):** `TechniqueService.holdRoots(liveNow)`
+  now holds each human whose root wasn't already anchored at `TechniqueMath.defenderHold(server CFrame, RootReportService:Latest(p,
+  liveNow), facing = RootReportService:RootAt(p, liveNow))`: his newest RootReport carried to the server's game time **before** the freeze
+  (`liveNow` read in `startFreeze` ahead of `GameClock.freeze`), facing from that report, Y never below his standing root (a falling
+  player's straight-line carry can pass the floor), the reported velocity stored for the unfreeze. No fresh report / non-finite → the
+  server copy, as before. The hitter is then moved to his press anchor (`anchorHitter`, unchanged, runs after). `freezeDefenders` reads
+  the held roots, so the hitter's map now sees the same (fresher) defender positions the bodies are held at. `standingY` moved above
+  `holdRoots` (no change).
+- **Rows (`tests/FreezeBodies.spec`, 3 new):** `defenderHold` (reported root / report facing / velocity; nil / NaN / inf → server copy or
+  no velocity; NaN right axis → server facing; floor clamp; NaN floor → server); a 16 studs/s sprint at one-way d 0.05 / 0.10 / 0.15:
+  the hold is where he is at `now` and the snap to his client's anchor (at now + d) is **0.80 / 1.60 / 2.40** studs, bar v·d + 0.05
+  (server copy **1.60 / 3.20 / 4.80**, the in-row mutant, fails it); source pins (Latest / RootAt at liveNow, `root.CFrame = hold`, the
+  `wasAnchored` guard, liveNow < freeze < holdRoots < anchorHitter in `startFreeze`). `BotRootWrite.spec`'s pin now counts 2 root CFrame
+  writes in TechniqueService (anchorHitter + holdRoots, both humans from `Players:GetPlayers()`).
+- **Source mutants (run, restored): 6 / 6 killed:** no floor clamp, server facing, unfiltered velocity, pos = server, no `root.CFrame =
+  hold`, no `wasAnchored` guard.
+- **Residual → Q-217:** the snap left is v·d (his client keeps running while Net.Freeze travels). Proposed: keep as built; lead by the
+  delay estimate only if the human still feels it.
+- **Hash:** measured **80b02373 unchanged** (inputs e3910865c65a; MatchSim doesn't freeze human roots). The stale 0.57 comments
+  (`BotBrain.luau:5065` / `HUDMath.luau:195`) were already fixed, nothing to do.
+- **Owed (lane A, item 0):** IncomingReplicationLag 0.1 / 0.2, a defender sprinting when a bot / 2nd player's Stillpoint fires: his own
+  view snaps ≤ v·d (was ~2v·d), and no snap at lag 0.
+- **Checks:** `lune run tools/check_all` PASS (all 7; affected 112 of 348 specs).

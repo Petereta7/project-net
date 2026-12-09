@@ -188,9 +188,12 @@ return function(test)
 			expect.equal(count(src, "writeRoot(b, true)") + count(src, "writeRoot(body, true)"), 4)
 			expect.equal(count(src, "rootMemo = BotRootWrite.new(),"), 1)
 			-- nothing else in the server moves a bot root: the only other root CFrame writes are TechniqueService's
-			-- anchorHitter (human players from Players:GetPlayers()) and character PivotTo in Practice / Role / Dummy services.
+			-- anchorHitter and (T-268 B2) holdRoots (human players from Players:GetPlayers()) and character PivotTo in
+			-- Practice / Role / Dummy services.
 			local tech = strip(fs.readFile("src/server/Services/TechniqueService.luau"))
-			expect.equal(count(tech, "root.CFrame = "), 1)
+			expect.equal(count(tech, "root.CFrame = "), 2)
+			expect.equal(count(tech, "h.root.CFrame = anchor"), 1)
+			expect.equal(count(tech, "root.CFrame = hold"), 1)
 			expect.equal(count(tech, "for _, p in Players:GetPlayers() do local root = rootOf(p)"), 1)
 		end
 	)

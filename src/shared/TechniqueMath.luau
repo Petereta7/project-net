@@ -83,6 +83,33 @@ function TechniqueMath.hitterAnchor(resolved: CFrame?, velocity: Vector3?): (CFr
 	return anchor, nil
 end
 
+-- T-268 B2 (audit B2): where the server holds a human who isn't the hitter. The freeze anchors every player's root on
+-- the server, and an anchored root is server-owned, so the server's copy replicates back to that player: his own copy
+-- (a trip behind his client) snapped him back ~4-5 studs when sprinting at 150 ms. He is held instead at his newest
+-- RootReport carried to the freeze (`reported` / `velocity` = RootReportService:Latest(player, now before the freeze);
+-- nil = no fresh report: keep the server copy), facing as `facing` (the newest report's root; nil = the server's). The
+-- carried root never sinks below `minY` (the standing root: a falling player's straight-line carry can pass the floor).
+-- Returns (the hold CFrame, the velocity he gets back at the unfreeze: nil = keep the reading at the anchoring).
+function TechniqueMath.defenderHold(
+	server: CFrame,
+	reported: Vector3?,
+	velocity: Vector3?,
+	facing: CFrame?,
+	minY: number
+): (CFrame, Vector3?)
+	if not reported or not finiteVec(reported) or minY - minY ~= 0 then
+		return server, nil
+	end
+	local pos = Vector3.new(reported.X, math.max(reported.Y, minY), reported.Z)
+	local turn = if facing
+			and finiteVec(facing.LookVector)
+			and finiteVec(facing.UpVector)
+			and finiteVec(facing.RightVector)
+		then facing.Rotation
+		else server.Rotation
+	return CFrame.new(pos) * turn, if finiteVec(velocity) then velocity else nil
+end
+
 -- Cooldown to apply after an activation: the practice cooldown while any practice mode is on.
 function TechniqueMath.cooldownFor(practiceOn: boolean, cooldown: number, practiceCooldown: number): number
 	return if practiceOn then practiceCooldown else cooldown

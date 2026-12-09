@@ -22,6 +22,7 @@
 -- game time stands still), the cooldown is spent (Stillpoint.Cooldown, or PracticeCooldown while a practice mode is
 -- on or the T-068 practice dummies are out), every character root is anchored with its velocities stored, Net.Freeze { active = true, hitterId, contactPos,
 -- untilT, pressT = t, shift = d } goes to everyone, `[NET] Stillpoint freeze by <name> at (x, y, z)`.
+-- T-268 B2: each player's root is held at his newest RootReport carried to the freeze (holdRoots), not the server's copy.
 --
 -- Unfreeze (endFreeze): at untilT ("timeout") or when the hitter leaves / dies / respawns ("left"): GameClock.unfreeze,
 -- every root unanchored with its velocities restored (and network ownership handed back), then the spike is lost: the
@@ -84,6 +85,7 @@ local PracticeService = require(script.Parent.PracticeService)
 local RecorderService = require(script.Parent.RecorderService)
 local ReplayService = require(script.Parent.ReplayService)
 local RoleService = require(script.Parent.RoleService)
+local RootReportService = require(script.Parent.RootReportService)
 local TouchService = require(script.Parent.TouchService)
 
 type HeldRoot = {
@@ -150,19 +152,48 @@ local function rootOf(player: Actor): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
-local function holdRoots(): { HeldRoot }
+-- The standing root height and the standing HipHeight (the server's Humanoid keeps the standing HipHeight: the
+-- client's dive change doesn't replicate).
+local function standingY(model: Model, root: BasePart): (number, number)
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local hip = if humanoid then humanoid.HipHeight else 2
+	return Court.FLOOR_Y + hip + root.Size.Y / 2, hip
+end
+
+-- T-268 B2: every player's root is anchored where his own client last reported it (TechniqueMath.defenderHold of
+-- RootReportService:Latest carried to `liveNow`, the game time before the freeze), not at the server's copy a trip
+-- behind: the anchored root is server-owned, so where the server holds it is where that player's own client snaps. No
+-- fresh report (or a root someone else had anchored) = held where the server has it. The hitter is moved again to
+-- his press anchor right after (anchorHitter).
+local function holdRoots(liveNow: number): { HeldRoot }
 	local held = {}
 	for _, p in Players:GetPlayers() do
 		local root = rootOf(p)
 		if root then
-			table.insert(held, {
+			local h: HeldRoot = {
 				player = p,
 				root = root,
 				wasAnchored = root.Anchored,
 				velocity = root.AssemblyLinearVelocity,
 				angular = root.AssemblyAngularVelocity,
-			})
+			}
+			table.insert(held, h)
 			root.Anchored = true
+			if not h.wasAnchored and p.Character then
+				local reported, reportedVel = RootReportService:Latest(p, liveNow)
+				local minY = (standingY(p.Character, root))
+				local hold, vel = TechniqueMath.defenderHold(
+					root.CFrame,
+					reported,
+					reportedVel,
+					RootReportService:RootAt(p, liveNow),
+					minY
+				)
+				root.CFrame = hold
+				if vel then
+					h.velocity = vel
+				end
+			end
 		end
 	end
 	return held
@@ -182,14 +213,6 @@ local function anchorHitter(held: { HeldRoot }, hitter: Actor, anchor: CFrame, v
 		end
 	end
 	return nil
-end
-
--- The standing root height and the standing HipHeight (the server's Humanoid keeps the standing HipHeight: the
--- client's dive change doesn't replicate).
-local function standingY(model: Model, root: BasePart): (number, number)
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	local hip = if humanoid then humanoid.HipHeight else 2
-	return Court.FLOOR_Y + hip + root.Size.Y / 2, hip
 end
 
 local function zoneUntilOf(model: Model?): number
@@ -397,6 +420,7 @@ local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, ancho
 	-- R-241: the press was judged on the path live at pressT (CheckSpikeContact's view); a net / tape / antenna event
 	-- since then is undone first, so the freeze holds the ball the hitter pressed on (Retime re-issues that path)
 	BallService:RevertTo(pressT)
+	local liveNow = GameClock.now() -- T-268 B2: before the freeze moves game time (the humans' reports carry to it)
 	local live = BallService:GetLiveTrajectory()
 	if not live then
 		return "no_ball"
@@ -438,7 +462,7 @@ local function startFreeze(player: Actor, pressT: number, anchor: CFrame?, ancho
 		side = side,
 		power = TouchService:StillpointPower(player, pressT), -- R-203: the Zone at the press, not at gameT (arrival)
 		traj = traj,
-		held = holdRoots(),
+		held = holdRoots(liveNow),
 		bots = BotService:BodySnapshot(),
 		connections = {},
 	}
