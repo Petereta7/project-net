@@ -194,7 +194,8 @@ local OPTIONS = { "outside", "opposite", "middle", "pipe" }
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. T-253 B report slice 2: the live twin is the "(live box)" row below, which
+	-- carries no pin, so it already runs on the slowed run-up.
 	test = require("./RunPreSlow")(test, {
 		"assign (flag 1): at the set touch a call that holds is kept (no new task), a missed one is replanned; the other team's plan ignores the call",
 	})

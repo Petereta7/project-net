@@ -400,7 +400,8 @@ end
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. T-253 B report slice 2: the live twin is the flag-1 "(live ball)" row below
+	-- (seed 8402), which carries no pin, so it already runs on the slowed run-up.
 	test = require("./RunPreSlow")(test, {
 		"assign (Bot.SetByTempo 1): JumpSet 0 = the captured plan; a tight pass is jump set",
 	})

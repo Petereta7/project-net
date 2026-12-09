@@ -36,6 +36,10 @@ local LIVE: Scene = { key = "live", seed = 8538, tune = nil }
 -- >= 3 blocks with both kinds; the most are 8519 (10 = 4 wipes + 6 reflects), 8510 / 8514 (9 = 4 + 5), 8516 (9 = 6 + 3).
 -- Twin = 8519 with no tune.
 local LIVE_BOX: Scene = { key = "live box", seed = 8519, tune = nil }
+-- T-253 B report slice 2: on 825e222e (the slowed run-up, the T-253 jump, the A-254 read; no pin) re-scan 8500-8559 x 12
+-- rallies (blockAudit on): 38 of 60 audit >= 3 blocks with both kinds; the most are 8501 (14 = 1 wipe + 13 reflects),
+-- 8554 (13 = 2 + 11), 8506 (11 = 1 + 10). Twin = 8501 with no tune.
+local LIVE_RUN: Scene = { key = "live run", seed = 8501, tune = nil }
 
 local function record(scene: Scene, audit: boolean): { string }
 	local rec = MatchRecord.record({
@@ -64,7 +68,9 @@ local function runs(scene: Scene): { on: { string }, off: { string } }
 		"Receive.BoxForward"
 	)}|{Tune.get("Receive.BoxUp")}|{Tune.get("Receive.BoxSize.Thickness")}|{Tune.get("Jump.ChargeTime")}|{Tune.get(
 		"Receive.BufferTime"
-	)}|{Tune.get("Set.BufferTime")}|{Tune.get("Spike.BufferTime")}|{BotBrain.motion.stanceSpeed(nil)}`
+	)}|{Tune.get("Set.BufferTime")}|{Tune.get("Spike.BufferTime")}|{BotBrain.motion.stanceSpeed(nil)}|{Tune.get(
+		"Bot.ChargeSlowRun"
+	)}`
 	local c = cache[key]
 	if not c then
 		c = { on = record(scene, true), off = record(scene, false) }
@@ -84,7 +90,7 @@ end
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. T-253 B report slice 2: twins "<row> (slowed run-up)" at the end.
 	test = require("./RunPreSlow")(test, {
 		"each audit line is the server's touch (wipe band, launch, inside the inflated box, a real arc) (live ball)",
 		"recording only (blockAudit on = off once the audit lines are out; one after every Block) (live ball)",
@@ -216,4 +222,13 @@ return function(test)
 	test(`{ROWS[2][1]} (live box)`, function()
 		serverTouch(LIVE_BOX)
 	end)
+	-- T-253 B report slice 2: both rows on the slowed run-up (LIVE_RUN above; the "(live ball)" pair keeps its RunPreSlow
+	-- + JumpPre253 pins, the "(live box)" row its JumpPre253 pin). Mutants (by hand, Dec 8, on 8501): the audit line only
+	-- for wipes fails "recording only" (audits < blocks); the line's wipe inverted fails "the server's touch".
+	for _, r in ROWS do
+		test(`{r[1]} (slowed run-up)`, function()
+			expect.equal(Tune.get("Bot.ChargeSlowRun"), 1)
+			r[2](LIVE_RUN)
+		end)
+	end
 end

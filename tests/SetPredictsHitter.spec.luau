@@ -83,7 +83,7 @@ end
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. T-253 B report slice 2: twins "<row> (slowed run-up)" below.
 	test = require("./RunPreSlow")(test, {
 		"A-178: predictAttacker = the touch-3 pick on the planned set path (scene; mutation)",
 		"A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)",
@@ -101,16 +101,18 @@ return function(test)
 	test = require("./SetPre242")(test, {
 		"A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)",
 	})
-	test("A-178: predictAttacker = the touch-3 pick on the planned set path (scene; mutation)", function()
+	local PREDICT_ROW = "A-178: predictAttacker = the touch-3 pick on the planned set path (scene; mutation)"
+	-- outsideBack / middleOff = studs behind the middle's net point (toward our baseline) the outside / middle start
+	local function predictRow(outsideBack: number, middleOff: number)
 		expect.equal(Tune.get("Bot.SetPredictsHitter"), 0, "default 0 (BUILT, not decided)")
 		local path, point = middleSet()
 		local w = ({ now = 0 } :: any) :: BotBrain.World
 		local setter = bot(1, "setter", 2, Vector3.new(-10, 3, 0))
 		local approach = point + Vector3.new(SIDE * 4, 0, 0)
-		-- the outside runs in from 10 studs back (meets the set at ~1.00 s), the middle stands 2 studs off its point
-		-- (~1.13 s: no run-up); set at t = 0, so nobody moves before the plan
-		local outside = bot(2, "outside", 4, Vector3.new(point.X + SIDE * 10, 3, point.Z))
-		local middle = bot(3, "middle", 3, Vector3.new(point.X + SIDE * 2, 3, point.Z))
+		-- the outside runs in from outsideBack studs back (pinned 10: meets the set at ~1.00 s), the middle stands
+		-- middleOff studs off its point (pinned 2: ~1.13 s, no run-up); set at t = 0, so nobody moves before the plan
+		local outside = bot(2, "outside", 4, Vector3.new(point.X + SIDE * outsideBack, 3, point.Z))
+		local middle = bot(3, "middle", 3, Vector3.new(point.X + SIDE * middleOff, 3, point.Z))
 		local mine = { setter, outside, middle }
 		local pick = BotBrain.predictAttacker(w, mine, setter.id, path, SIDE, 0, middle.id, approach)
 		expect.truthy(pick ~= nil, "someone can attack the set")
@@ -157,6 +159,19 @@ return function(test)
 			nil,
 			"busy / airborne: nil"
 		)
+	end
+	test(PREDICT_ROW, function()
+		predictRow(10, 2)
+	end)
+	-- T-253 B report slice 2: the row above keeps its RunPreSlow pin. On the slowed run-up (825e222e) the outside from 10
+	-- back meets the set at 1.133 s, after the middle (1.100 s), so the scene's claim is gone (pick = the middle, as the
+	-- earliest-contact rule says). Scan (Dec 8, outside 4..12 back x middle 0..5 off its point): the outside is the pick
+	-- (and the earliest contact) from 4-7 back at any middle spot 0-5 and from 8 back with the middle 0-3 off; the middle
+	-- stands (no run-up in its plan) only at 0-1 off. Twin = outside 7 back (running, 1.033 s) vs the middle 1 off
+	-- (standing, 1.100 s). Its mutant is in the row: predict = the option's own hitter gives the middle.
+	test(`{PREDICT_ROW} (slowed run-up)`, function()
+		expect.equal(Tune.get("Bot.ChargeSlowRun"), 1)
+		predictRow(7, 1)
 	end)
 
 	local A178_ROW = "A-178: the set plan predicts the bot that spikes (seed 8500; flag 0 none; mutation)"
@@ -202,5 +217,44 @@ return function(test)
 	-- vs 20 planned.
 	test(`{A178_ROW} (live ball)`, function()
 		a178Row(8501)
+	end, { slow = true })
+	-- T-253 B report slice 2: both rows above keep their RunPreSlow pin. On the slowed run-up (Dec 8, 825e222e) the
+	-- prediction's edge has **no live scene**: the running outside now meets a set later (the scene row's twin above), so
+	-- predictAttacker names the planned hitter on every set attack. Seed 8500, 24 rallies, flag 1: predicted ~= planned on
+	-- 0 of 62 set attacks (Bot.ChargeSlowRun 0: 19 of 40, the spiker = the prediction on 18, = the plan on 1). Scan 8500-8506
+	-- (predicted = spiker / planned = spiker of n; the mutation the same): 57/57 of 62, 59/59 of 63, 49/49 of 52, 37/37 of
+	-- 45, 51/51 of 58, 53/53 of 56, 48/48 of 53, so "the prediction beats the plan" and its mutant can't be told apart on any seed. The
+	-- twin keeps the claims that still hold (every flag-1 set plan names an attacker, flag 0 none, the prediction is the
+	-- spiker on >= 70 %, never worse than the plan) and asserts the measured equality, so a run-up change that brings the
+	-- swaps back fails here and gets its edge re-pinned. Mutant (in the row): Bot.SetPredictsHitter ignored (flag 0
+	-- predicting too) fails "flag 0: no prediction in the log" (by hand, Dec 8).
+	test(`{A178_ROW} (slowed run-up)`, function()
+		expect.equal(Tune.get("Bot.ChargeSlowRun"), 1)
+		local seed = 8500
+		local rs = rows(1, seed)
+		local n, pred, plan, named = hits(rs)
+		local _, _, _, named0 = hits(rows(0, seed))
+		local differ = 0
+		for _, r in rs do
+			if r.spiker ~= nil and r.planned ~= nil and r.predicted ~= r.planned then
+				differ += 1
+			end
+		end
+		print(
+			`  [SetPredictsHitter] slowed run-up seed {seed}: predicted = spiker {pred} / planned = spiker {plan} of {n}; predicted ~= planned {differ}`
+		)
+		expect.truthy(n >= 10, `enough set attacks ({n})`)
+		expect.equal(named, n, "flag 1: every set plan names an attacker")
+		expect.equal(named0, 0, "flag 0: no prediction in the log")
+		expect.truthy(
+			pred >= plan,
+			`flag 1: the prediction is never worse than the plan ({pred} vs {plan} of {n})`
+		)
+		expect.truthy(pred >= 0.7 * n, `flag 1: the prediction is the spiker on >= 70 % ({pred} of {n})`)
+		expect.equal(
+			differ,
+			0,
+			"slowed run-up: the prediction is the planned hitter (no swap left to predict)"
+		)
 	end, { slow = true })
 end

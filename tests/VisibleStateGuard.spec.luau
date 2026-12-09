@@ -55,7 +55,7 @@ end
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. T-253 B report slice 2: twins "<row> (slowed run-up)" below.
 	test = require("./RunPreSlow")(test, {
 		"A-089: the defaults are non-vacuous in both scenes, and the scenes are a different set and attack",
 		"Q-052 mutation: a defence plan that reads the hitter's hidden choice fails the check",
@@ -81,22 +81,24 @@ return function(test)
 		"A-089: the defaults are non-vacuous in both scenes, and the scenes are a different set and attack",
 		"Q-052 mutation: a defence plan that reads the hitter's hidden choice fails the check",
 	})
-	test("Q-052: the defaults pass the moved R-075 check", function()
+	local Q052_DEFAULTS = "Q-052: the defaults pass the moved R-075 check"
+	local function q052Defaults()
 		expect.equal(VisibleStateGuard.check(), nil)
-	end)
+	end
+	test(Q052_DEFAULTS, q052Defaults)
 
-	test(
-		"Q-052: a param layer passes through Tune.withOverrides (defaults as a layer, and a tunable moved)",
-		function()
-			local same = { ["Bot.ReadTemperature"] = TuneList.defaultOf("Bot.ReadTemperature") :: number }
-			expect.equal(Tune.withOverrides(same, VisibleStateGuard.check), nil)
-			local moved = { ["Bot.ReadTemperature"] = 0.3, ["Bot.AimCommit"] = 0.25 }
-			local guard = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)
-			expect.equal(guard(moved), nil)
-			-- the layer is popped after the call
-			expect.equal(Tune.get("Bot.ReadTemperature"), TuneList.defaultOf("Bot.ReadTemperature"))
-		end
-	)
+	local Q052_LAYER =
+		"Q-052: a param layer passes through Tune.withOverrides (defaults as a layer, and a tunable moved)"
+	local function q052Layer()
+		local same = { ["Bot.ReadTemperature"] = TuneList.defaultOf("Bot.ReadTemperature") :: number }
+		expect.equal(Tune.withOverrides(same, VisibleStateGuard.check), nil)
+		local moved = { ["Bot.ReadTemperature"] = 0.3, ["Bot.AimCommit"] = 0.25 }
+		local guard = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)
+		expect.equal(guard(moved), nil)
+		-- the layer is popped after the call
+		expect.equal(Tune.get("Bot.ReadTemperature"), TuneList.defaultOf("Bot.ReadTemperature"))
+	end
+	test(Q052_LAYER, q052Layer)
 
 	local Q054_ROW =
 		"Q-054: a candidate that only breaks the precondition is vacuous for the tuner, still a failure for the row"
@@ -159,31 +161,33 @@ return function(test)
 	-- checkInvariance's `vacuous` never cleared (always true) fails "the opposite scene still blocks".
 	test(`{Q054_ROW} (live box)`, q054Scene(0.37))
 
-	test(
-		"A-089: the defaults are non-vacuous in both scenes, and the scenes are a different set and attack",
-		function()
-			expect.equal(#VisibleStateGuard.SCENES, 2)
-			for _, scene in VisibleStateGuard.SCENES do
-				-- check() asserts every precondition: nil = the defence blocks and the hidden phase moves the hitter here
-				expect.equal(VisibleStateGuard.check({ scene }), nil)
-				local why, notes, vacuous = VisibleStateGuard.checkInvariance({ scene })
-				expect.equal(why, nil)
-				expect.equal(#notes, 0)
-				expect.equal(vacuous, false)
-			end
-			local why, notes, vacuous = VisibleStateGuard.checkInvariance()
+	local A089_ROW =
+		"A-089: the defaults are non-vacuous in both scenes, and the scenes are a different set and attack"
+	local function a089Row()
+		expect.equal(#VisibleStateGuard.SCENES, 2)
+		for _, scene in VisibleStateGuard.SCENES do
+			-- check() asserts every precondition: nil = the defence blocks and the hidden phase moves the hitter here
+			expect.equal(VisibleStateGuard.check({ scene }), nil)
+			local why, notes, vacuous = VisibleStateGuard.checkInvariance({ scene })
 			expect.equal(why, nil)
 			expect.equal(#notes, 0)
 			expect.equal(vacuous, false)
-			local a, b = VisibleStateGuard.SCENES[1], VisibleStateGuard.SCENES[2]
-			expect.truthy(
-				a.z ~= b.z and a.setTime ~= b.setTime and a.hitterRole ~= b.hitterRole,
-				"different set + attack"
-			)
 		end
-	)
+		local why, notes, vacuous = VisibleStateGuard.checkInvariance()
+		expect.equal(why, nil)
+		expect.equal(#notes, 0)
+		expect.equal(vacuous, false)
+		local a, b = VisibleStateGuard.SCENES[1], VisibleStateGuard.SCENES[2]
+		expect.truthy(
+			a.z ~= b.z and a.setTime ~= b.setTime and a.hitterRole ~= b.hitterRole,
+			"different set + attack"
+		)
+	end
+	test(A089_ROW, a089Row)
 
-	test("Q-052 mutation: a defence plan that reads the hitter's hidden choice fails the check", function()
+	local Q052_MUTATION =
+		"Q-052 mutation: a defence plan that reads the hitter's hidden choice fails the check"
+	local function q052Mutation()
 		local why = withOracle(VisibleStateGuard.check)
 		expect.truthy(why ~= nil, "the oracle must fail the guard")
 		expect.truthy(string.find(why :: string, "variant", 1, true) ~= nil, `names the variant: {why}`)
@@ -212,7 +216,30 @@ return function(test)
 		end
 		-- the originals are back
 		expect.equal(VisibleStateGuard.check(), nil)
-	end)
+	end
+	test(Q052_MUTATION, q052Mutation)
+
+	-- T-253 B report slice 2: the four rows above keep their pins (BallTime1 + RunPreSlow: the scenes were placed on
+	-- TimeScale 1 and the old run-up). On TimeScale 1 with the slowed run-up the outside scene's precondition breaks
+	-- ("outside d 0: the defence blocks"; checkInvariance: no invariance failure, a note only). These twins run the same
+	-- bodies on today's ball and run-up (neither pin), where both scenes block at d 1 and d 0, the hidden phase moves
+	-- the hitter and every compare holds (checked Dec 8 on 825e222e, as MatchSim's "R-075 ... (slowed run-up)" twin).
+	-- The mutation twin is the twins' mutant: the R-066-class oracle fails the guard in both scenes on this physics.
+	for _, row in
+		{
+			{ Q052_DEFAULTS, q052Defaults },
+			{ Q052_LAYER, q052Layer },
+			{ A089_ROW, a089Row },
+			{ Q052_MUTATION, q052Mutation },
+		} :: { { any } }
+	do
+		local name, fn = row[1] :: string, row[2] :: () -> ()
+		test(`{name} (slowed run-up)`, function()
+			expect.equal(Tune.get("Bot.ChargeSlowRun"), 1)
+			expect.equal(Tune.get("Ball.TimeScale"), TuneList.defaultOf("Ball.TimeScale"))
+			fn()
+		end)
+	end
 
 	test("Q-052: cost of one guard call (pure BotBrain, no sim) is well under a drill", function()
 		local guard = BotTune.visibleGuard(VisibleStateGuard.checkInvariance)

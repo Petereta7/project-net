@@ -163,7 +163,7 @@ end
 return function(test)
 	-- T-253 B slice 5 (Bot.ChargeSlowRun 1): scenes found on the old run-up (a running bot sprinting through its
 	-- charge, RUNUP of run-up; tests/RunPreSlow): the slowed run-up takes off earlier and slower and lands shorter,
-	-- so these seeds / scenes play differently. Their live twins come in the T-253 B report commit.
+	-- so these seeds / scenes play differently. T-253 B report slice 2: twins "<row> (slowed run-up)" below.
 	test = require("./RunPreSlow")(test, {
 		"A-150 step 3: a flag-1 match logs only apes within the cap (cap 0 and cap 1)",
 		"T-147: the defence-visibility guard passes with Bot.Ape 1",
@@ -418,6 +418,32 @@ return function(test)
 			expect.equal(VisibleStateGuard.check(), nil)
 		end)
 	end)
+	-- T-253 B report slice 2: the row above keeps its RunPreSlow pin (on TimeScale 1 with the slowed run-up the outside
+	-- scene stops blocking at d 0, a precondition: tests/VisibleStateGuard.spec's "(slowed run-up)" twins). Its twin runs
+	-- the guard with Bot.Ape 1 on today's ball and run-up, where VisibleStateGuard's own twins pass (Dec 8, 825e222e).
+	-- Mutant: the same twin with the R-066-class oracle (team B's goalAt reads the hitter's hidden contactAt) must fail.
+	test("T-147: the defence-visibility guard passes with Bot.Ape 1 (slowed run-up)", function()
+		expect.equal(Tune.get("Bot.ChargeSlowRun"), 1)
+		Tune.withOverrides({ ["Bot.Ape"] = 1 }, function()
+			expect.equal(VisibleStateGuard.check(), nil)
+			local assign = BotBrain.assign
+			BotBrain.assign = function(w: any, team: any, ...: any): any
+				local tasks = assign(w, team, ...)
+				local hidden = w.prev and w.prev[2]
+				if team == "B" and hidden and hidden.contactAt then
+					for _, t in tasks do
+						if t.goalAt then
+							t.goalAt += hidden.contactAt * 1e-3
+						end
+					end
+				end
+				return tasks
+			end :: any
+			local ok, why = pcall(VisibleStateGuard.check)
+			BotBrain.assign = assign
+			expect.truthy(ok and why ~= nil, `the oracle must fail the guard with Bot.Ape 1: {why}`)
+		end)
+	end)
 
 	test("T-147: Bot.Ape 0 never asks apeChoice (the old planner)", function()
 		local calls = 0
@@ -556,14 +582,15 @@ return function(test)
 		expect.equal(leaked, blocked, "mutation: no cap leaks every blocked pick")
 	end, { slow = true })
 
-	test("A-150 step 3: a flag-1 match logs only apes within the cap (cap 0 and cap 1)", function()
-		-- (picks, picks over `cap`, picks at exactly `cap`) logged in seed 8501 CRN, 40 rallies, Bot.Ape 1 at `cap`
+	local CAP_ROW = "A-150 step 3: a flag-1 match logs only apes within the cap (cap 0 and cap 1)"
+	local function capRow(seed: number)
+		-- (picks, picks over `cap`, picks at exactly `cap`) logged in `seed` CRN (pinned 8501), 40 rallies, Bot.Ape 1 at `cap`
 		-- T-235 (whole-jump float): seed 8500 logs 0 picks at cap 1 now. Scan 8500-8507 (cap 1 picks / at 1; no-cap mutant
 		-- over at cap 0): 0/0 45, 3/3 46, 1/1 45, 0/0 43, 1/1 46, 0/0 44, 1/1 45, 1/1 47: seed 8501 (was 8500).
 		local function picks(cap: number): (number, number, number)
 			local rec: any = nil
 			Tune.withOverrides({ ["Bot.Ape"] = 1, ["Bot.ApeMaxBlockers"] = cap }, function()
-				rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = 8501, crn = true }, 40, "t")
+				rec = MatchRecord.record({ fps = 60, teamSize = 6, seed = seed, crn = true }, 40, "t")
 			end)
 			expect.equal(rec.err, nil, `cap {cap}: no invariant failure`)
 			local n, over, at = 0, 0, 0
@@ -581,8 +608,9 @@ return function(test)
 			end
 			print(
 				string.format(
-					"  [Ape] A-150 cap %d, seed 8501 CRN, 40 rallies: %d picks, %d over, %d at",
+					"  [Ape] A-150 cap %d, seed %d CRN, 40 rallies: %d picks, %d over, %d at",
 					cap,
+					seed,
 					n,
 					over,
 					at
@@ -605,5 +633,16 @@ return function(test)
 			error(nM, 0)
 		end
 		expect.truthy((overM :: number) > 0, `mutation: no cap logs blocked picks at cap 0 ({overM})`)
+	end
+	test(CAP_ROW, function()
+		capRow(8501)
+	end, { slow = true })
+	-- T-253 B report slice 2: the row above keeps its RunPreSlow + ReadPre254 pins. Its twin, with no pin (the slowed run-up,
+	-- the A-254 read; Dec 8, 825e222e), passes on the same seed: scan 8500-8501 (cap 0 picks / over; cap 1 picks / over / at;
+	-- no-cap mutant picks / over at cap 0): 8500 0/0, 2/0/2, 48/48; 8501 1/0, 3/0/2, 60/58. Its mutant is in the row (no cap
+	-- logs blocked picks at cap 0).
+	test(`{CAP_ROW} (slowed run-up)`, function()
+		expect.equal(Tune.get("Bot.ChargeSlowRun"), 1)
+		capRow(8501)
 	end, { slow = true })
 end

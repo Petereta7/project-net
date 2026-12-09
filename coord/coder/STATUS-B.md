@@ -4316,3 +4316,37 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **Mutants:** the twins' own (flat pass x 2, ChargeSlowRun 0) are rows; each fails the twin's claim on its scene (checked by the scans).
 - **Rule 2 / rule 5:** tests only. Studio: nothing owed.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (1924 s; affected 28 of 340 specs: 2145 passed + 1874 cached + 4 pending = 4023). WARN: TASKS header 42.3 KB (Architect).
+
+### T-253 part B report, slice 2: live twins on the slowed run-up for VisibleStateGuard / Ape / BlockAudit / SetPredictsHitter (+ existing twins named for 5 specs); hash 825e222e unchanged (Coder B)
+- **Tests + report only** (no src change; hash 825e222e not moved). Scope: the RunPreSlow pins of VisibleStateGuard (4), Ape (2),
+  BlockAudit (2), SetPredictsHitter (3), AimCommit / Crn / JumpSet / SetterCall (1 each), BotDriver (1). Left for slice 3: the
+  RunPreSlow pins of MatchFormat / MatchLog / DrillRealism, then the JumpPre253 / ReadPre254 pins.
+- **Probe:** all 17 pinned rows of these specs fail with the RunPreSlow pin removed (other pins kept), so each needed a live scene.
+- **VisibleStateGuard (4 twins) + Ape T-147 (1).** The pinned rows run on TimeScale 1 (BallTime1); there the slowed run-up breaks
+  only the outside scene's precondition ("outside d 0: the defence blocks"). Twins `<row> (slowed run-up)` run the same bodies with
+  neither pin (today's ball and run-up): both scenes block at d 1 / d 0, every compare holds, as MatchSim's slice-5 twin. The
+  Q-052 mutation twin (R-066 oracle) is the guard twins' mutant and fails the guard in both scenes. Ape's twin runs the guard at
+  Bot.Ape 1 on today's ball, with the same oracle mutant inside the row (must fail).
+- **Ape A-150 step 3 (1 twin).** Unpinned (neither RunPreSlow nor ReadPre254) seed 8501 passes: cap 0 1 pick / 0 over, cap 1 3 / 0
+  over / 2 at, no-cap mutant 58 of 60 over (8500: 0/0, 2/0/2, 48/48). The row takes the seed; twin on 8501, mutant in the row.
+- **BlockAudit (2 twins).** Scan 8500-8559 x 12 rallies on 825e222e: 38 of 60 audit >= 3 blocks with both kinds; most 8501
+  (14 = 1 wipe + 13 reflects), 8554 (13 = 2 + 11). Twins on 8501. Mutants (by hand, `tests/MatchSim` emitBlockAudit): audit line
+  only for wipes fails both; the line's wipe inverted fails "the server's touch". The recording cache key now includes
+  Bot.ChargeSlowRun.
+- **SetPredictsHitter.** Scene row: on the slowed run-up the outside from 10 back meets the set at 1.133 s, after the middle
+  (1.100 s). Scan (outside 4..12 back x middle 0..5 off): the outside is the pick from 4-7 back (any middle spot) and from 8 back
+  (middle 0-3 off); the middle stands only at 0-1 off. Twin: outside 7 back (running, 1.033 s) vs middle 1 off (standing, 1.100 s),
+  mutant in the row. **Seed rows: no live scene for A-178's edge.** On the slowed run-up predictAttacker names the planned hitter
+  on every set attack: seed 8500 flag 1, predicted != planned on 0 of 62 (ChargeSlowRun 0: 19 of 40, spiker = prediction 18 /
+  plan 1). Scan 8500-8506: predicted = spiker equals planned = spiker on every seed (57/62, 59/63, 49/52, 37/45, 51/58, 53/56,
+  48/53), the mutation the same, so "the prediction beats the plan" can't be told from its mutant. The twin keeps what holds
+  (every flag-1 plan names an attacker, flag 0 none, >= 70 % right, never worse than the plan) and asserts the 0-swap equality, so
+  a change that brings swaps back fails it. Mutant (by hand): the flag ignored (always predicting) fails "flag 0: no prediction".
+  **For the Architect:** with the slowed run-up A-178 (Bot.SetPredictsHitter, default 0, BUILT) has nothing left to predict on
+  these seeds; the running outside no longer steals the middle's set.
+- **Existing twins (no new row):** the unpinned `(live box)` / `(live ball)` rows already run on the slowed run-up for AimCommit
+  (8502), Crn (seed 42: 6 same-server rallies of 12 (bar 6), 0 moved, shared-rng mutation 4 of 5 differ), JumpSet (8402) and
+  SetterCall; their RunPreSlow comments now say so. BotDriver T-104's carry measurement stays pinned; the slowed take-off is
+  covered by slice 5's own row.
+- **Rule 2 / rule 5:** tests only. Studio: nothing owed.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (320 s; affected 30 of 340 specs: 354 passed + 3675 cached + 4 pending = 4033). WARN: TASKS header 43.0 KB (Architect).
