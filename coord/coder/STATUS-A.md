@@ -10222,3 +10222,29 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Checks:** `lune run tools/check_all` PASS (all 7; 3855 passed + 167 cached, 2 pending) before the row 73 twin; re-run with it: PASS (all 7; 311 passed + 3711 cached, 3 pending = 4025).
 - **Studio:** none in this commit. R-223 item 3's cost readout and the A-249 (b) Bots6 re-measure on the fixed layer are next.
 - **Next (A):** A-249 (b) Bots6 re-measure (on this layer), then the T-258 Studio strip after C's part C lands.
+
+### T-258 part A re-paints — DONE: the 5 re-painted sheets uploaded as Images, ids for C (Coder A)
+- **Uploads** (Studio MCP `open_cloud_invoke`, `POST /assets/v1/assets` from the approved folder `C:/NET/project-net/docs/art`, assetType
+  Image, creator users/4668090481 as for T-256 / T-258 A; 01:36:55–01:37:04Z Dec 9). New assets; the v2 ids from d0424d2 stay valid. Each
+  operation read back done: state **Active**, revision 1. Moderation: 3 **Approved** at once, trail + glints `Reviewing` at first, then
+  **Approved** on a re-read (`GET /assets/v1/assets/<id>?readMask=moderationResult,state`) a few minutes later. All 5 Approved.
+
+  | key (per `pass5/README.md` / `motion_v2.json`) | file (docs/art/vfx/pass5/) | asset id | sha256 |
+  |---|---|---|---|
+  | ReceiveSwirl (receive / receive_remote, Grid4x4 OneShot) | receive_swirl_net_4x4_v2.png | 111344159668345 | 9d3548ee…f5336ed2 |
+  | InkFlecks (replaces the v2 id 139235495218666) | ink_flecks_net_2x2_v3.png | 115084560047562 | a6b4ba75…a88beb17 |
+  | BallTrail (strip 1024 x 256; replaces 90372193801039) | ball_trail_net_strip_v3.png | 133813451287636 | 44e72cd0…7bea884a |
+  | BlockBand (replaces 88388868236358) | block_band_net_2x2_v3.png | 91268942405481 | 0d6e20f7…2cb5a67b |
+  | SetGlints (replaces 117815909845860) | set_glints_net_2x2_v3.png | 96612830487160 | 9d5cdd04…02932681 |
+
+  Full sha256: receive 9d3548ee8d03f879693f079ed2187809c52590f256aa5e0fd5184181f5336ed2; ink a6b4ba7532a1adef5a611aeee15103411260ca59ef6cb48cb9e46a11a88beb17;
+  trail 44e72cd0df8cc561d5769d8cb3bbfa3163231f87cf0fc622f8ef7a907bea884a; band 0d6e20f7119e494f161d0441102132c7b2fd85ebe6517a11b30870692cb5a67b;
+  glints 9d5cdd046b344fb460d751309d57b0df739d5e631419da5228295dde02932681.
+- **Read-back check (Studio Edit, test spike, nothing edited or saved):** each id loaded with `AssetService:CreateEditableImageAsync`; size
+  right (1024 x 1024, the trail 1024 x 256); alpha mean / coverage (alpha > 0) / red mean match the repo file exactly (PIL vs
+  `ReadPixelsBuffer`): receive 14.46 / 0.0867 / 154.89, ink 13.64 / 0.0581 / 36.06, trail 30.70 / 0.1587 / 123.84, band 27.29 / 0.1247 /
+  125.47, glints 10.12 / 0.0506 / 120.47. `ContentProvider:PreloadAsync` (Decal) → **Success ×5**.
+- **Coder C:** these 5 go into `Config.Anim.Fx.Textures` with T-258 part C in place of the same-stem v2 ids (motion_v2.json already points at
+  the re-paints); ReceiveSwirl is new (item 4). I didn't touch Config.
+- **Code:** none. **Hash:** unchanged (825e222e). **Checks:** no code in this commit.
+- **Next (A):** A-249 (b) Bots6 re-measure, then the parked Studio rows; the T-258 Studio strip after C's part C lands.
