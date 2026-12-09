@@ -10529,3 +10529,69 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (825e222e; no code). **Checks:** coord + captures only, no code in this commit.
 - **Next (A):** dive + block (stuff / soft once Q-211 lands) + jump / float serve own takes on the same route, the take-off + spike floor
   ring after Q-212's fix, then T-265 A's spike-burst angles.
+
+### T-265 part A — the spike burst's screen angle measured: `ParticleEmitter.Rotation` turns counter-clockwise on screen, so `RotationSense = -1` mirrors the star about the screen's horizontal (own view 172° off: the fan points UP while the ball goes down); `RotationSense = +1` puts it on the ball's path within 2° for every aim and viewer (Coder A)
+- **Pick:** A's order: T-265 A sits next to the film loop; the film loop's gate takes wait for C's T-269 FxStage, and C needs these
+  numbers for T-265 C (a human bug). Claim 65b83f4. Studio free in Edit, synced (Config 328931 / FxMath 20591 / SpikeFx 33923 = disk).
+- **Session:** one Play Solo, input lock ON (read back true) → static probe → 3 own spikes through the real input path (court spot,
+  `CameraLook` for the aim, `BallDebugLaunch` toss, `InputInject` Jump + PrimaryHit; charge 0.70, correction 0.000 each) with a
+  per-frame recorder (ball screen point via `WorldToViewportPoint`, every pooled `ImpactBurst` emitter's Rotation / Texture / position)
+  → rebuilt frame-1 replicas → cleanup (render binds removed, camera Custom FOV 80, GUIs back, injected actions released, lock OFF read
+  back false, 0 test instances, Play stopped). Nothing edited or saved in Studio.
+- **1. Static probe (the sense + the art axis):** SpikeStar13 (117998474222616) and the pass-3 needle (128515099519472), FacingCamera,
+  frame 1, camera looking -z: at Rotation **0** the star's narrow end (the contact knot) is on the left and its needles fan out to the
+  **right** (+x; the needle's long spike points right); at **+90** the fan points **up**, at **-90** down, at **180** left. So
+  **positive Rotation = counter-clockwise on screen**. `Config.Anim.Fx.RotationSense = -1` assumed clockwise. The art's +x is the fan
+  (ball-out) direction as Sheets.Layout says; within an eye reading of ~±10° the axis at 0 is horizontal, so I kept the spec's
+  "+6° ccw" art offset (not measured finer). `probe_rotation_0_90_-90_180.jpg`.
+- **2. Live own-view spikes** (camera = the shoulder pose recorded before the lock: root + (1.75 right, 2 up, 12 back), FOV 80):
+
+  | take | ball screen dir, first 3 frames (measured) | `FxMath.screenAngle` | emitter Rotation at emit |
+  |---|---|---|---|
+  | straight, level (yaw -90, pitch 0) | -79.3° | -79.3° | 81.2..93.2 |
+  | left, level (yaw -70) | -79.3° | -79.3° | 81.2..93.2 |
+  | straight, down (pitch -20) | -78.9° | -78.9° | 80.8..92.8 |
+
+  `screenAngle` matches the measured screen path exactly, and the emitter gets `-angle + {2, 14}` as coded. The own camera turns with
+  the aim, so left / straight / right read the same on the own screen (the ball goes into the screen, down by ~79°); only pitch and
+  the shoulder offset move it. Rebuilt frame 1 (the same star, the same spot and Rotation, dots on the recorded ball path):
+  `own_straight_live_sense-1.jpg`: **the star fans up, the ball goes down** (the knot, i.e. the pointy end, points down: consistent
+  with the human's "down"; his "left" I could not reproduce from the shoulder camera). `own_straight_flipped_sense+1.jpg`: Rotation
+  `angle - 8` fans down along the dots (the star sits at the frame's top edge at pitch 0, so it is partly cut off in this camera).
+- **3. Other viewers** (the same function runs per viewer with that viewer's camera; fixed cameras on the 3 recorded paths; drawn axis =
+  Rotation + 6° art offset, ccw):
+
+  | path | viewer | ball dir | live axis | live error | flipped axis | flipped error |
+  |---|---|---|---|---|---|---|
+  | straight level | own shoulder | -79.3 | 93.3 | **172.7** | -81.3 | 2.0 |
+  | straight level | sideline -z (-6,9,-30) | 178.1 | -164.1 | 17.9 | 176.1 | 2.0 |
+  | straight level | sideline +z (-6,9,30) | 1.9 | 12.1 | 10.1 | -0.1 | 2.0 |
+  | straight level | across the net (25,10,4) | 43.0 | -29.0 | **72.1** | 41.0 | 2.0 |
+  | straight level | behind the hitter, high (-35,25,0) | 90.0 | -76.0 | **166.0** | 88.0 | 2.0 |
+  | straight level | teammate (-20,6,12) | -15.1 | 29.1 | 44.2 | -17.1 | 2.0 |
+  | left level | sideline -z | 174.1 | -160.1 | 25.7 | 172.1 | 2.0 |
+  | left level | across the net | 10.5 | 3.5 | 7.1 | 8.5 | 2.0 |
+  | left level | teammate | -28.3 | 42.3 | **70.6** | -30.3 | 2.0 |
+  | straight down | sideline -z | -161.3 | 175.3 | 23.5 | -163.3 | 2.0 |
+  | straight down | sideline +z | -18.7 | 32.7 | **51.5** | -20.7 | 2.0 |
+  | straight down | across the net | -69.1 | 83.1 | **152.3** | -71.1 | 2.0 |
+
+  The live error is |2θ - 14°| (θ = the ball's screen angle): the **180° - 2θ mirror** the task predicted, about the screen's
+  horizontal; a near-horizontal path (side views) hides it, a steep one (own view, across the net) shows it fully. Visual twin:
+  `sideline_live_sense-1.jpg` (fan up-left, ball down-left) vs `sideline_flipped_sense+1.jpg` (fan along the dots). The flipped
+  column's 2.0 is the jitter centre (8) vs the art offset (6), by construction from the probe's sense, and the two flipped frames
+  show it on screen.
+- **For C (T-265 C), proposed:** (1) `Config.Anim.Fx.RotationSense = 1` (comment: measured T-265 A, probe at 0 / ±90 / 180).
+  (2) The aimed jitter ranges were written for the clockwise sense, so negate them: `Look.Spike.ImpactBurst.Rotation` {2, 14} →
+  **{-14, -2}** (art +6 ccw → aim at angle - 8 ± 6); the base ImpactBurst {-12, 12} is symmetric (unchanged). (3) The row the task
+  asks for: drawn axis (`burstRotation` mid + the sheet's art offset, in the measured ccw sense) within ±15° of `screenAngle` for
+  own + remote, pass-3 needle and stars 12 / 13; mutant: sense -1 fails the own-view row (-79° → 172° off). (4) `ShockRing`'s
+  `RotationFrame = "VOut"` is a VelocityPerpendicular quad (Rotation is in its own plane, not screen space): not covered by this
+  measurement; check it is meant to use the screen angle at all. (5) Re-shoot owed by A after C's fix (the film loop).
+- **Not done:** a 60 fps take of the live burst (MCP capture ~10 fps; the frame-1 replicas stand in), the pitch -20 own take used my
+  shoulder-pose approximation (contact above the frame top), a real second client (the fixed cameras run the same per-viewer code path).
+  `ContentId: rbxassetid://203785492 failed: Asset type does not match` ×3 at Play start (not ours to judge here; noted).
+- **Captures:** `coord/coder/captures/t265/2026-12-08/` (5 jpg, 1.0 MB; docs/** is Architect-owned).
+- **Code:** none. **Hash:** unchanged (825e222e; no code). **Checks:** coord + captures only, no code in this commit.
+- **Next (A):** the film loop's remaining own takes (dive, jump / float serve, block once Q-211 lands) and the re-shoot of the burst
+  after C's T-265 fix; FxStage gate takes when T-269 lands.
