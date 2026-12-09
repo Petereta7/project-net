@@ -4972,3 +4972,30 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   report it rather than widen the rule (per the review).
 - **Also:** the two stale 0.57 comments (`BotBrain.luau:5065`, `HUDMath.luau:195`) already read 0.45; nothing to do.
 - **check_all PASS** (all 7 checks; 4034 passed + 167 cached + 3 pending = 4204).
+
+### T-268 lane B K5 — DONE (Coder B)
+- **What (PUBLISHED_ONLY_AUDIT K5):** a Player who joins while a bots match runs is not on team A's roster until the
+  rally-start hand-off (`handoffRoles`) adds him, but could touch the ball meanwhile. Now:
+  - pure `TouchMath.offRoster(matchOn, isPlayer, team)` = a real player with `TeamOfPlayer == nil` while a match runs
+    (bots never; no match = practice / Dummies / bots off: nobody has a roster, everybody touches as before);
+  - `TouchMath.preReason` gains `offRoster` (optional) and refuses `"not_on_roster"` **first**, before `in_replay` / `frozen`.
+    So both the TouchRequest handler and the Stillpoint activation (`CheckSpikeContact`, via `contactReason`) refuse it;
+  - TouchService: a `SetRosterCheck` hook (default false), set by BotService to
+    `TouchMath.offRoster(state.matchOn, true, BotService:TeamOfPlayer(player))`; `offRosterActor` feeds `preReason`, and
+    **`blockerTops` / `historyBlockers` skip such a player**, so a held block (ActionState) can't count through the
+    server-resolved path either (the audit's fix names touches; a block is one).
+- **Rows:** `tests/TouchRoster.spec.luau` (4: offRoster truth table 12 cases; preReason order incl. joiner / practice /
+  handed-off / bot; TouchService wiring pins (preReason, both blocker lists, setter, default false); BotService wiring pin
+  (matchOn + TeamOfPlayer, TeamOfPlayer = humanEntry)). `PreReason.spec` row 1 widened to the 16-case mask with
+  `not_on_roster` first. **Mutants 5/5 killed** (offRoster ignores matchOn; preReason drops the reason; historyBlockers
+  skip removed; hook ignores matchOn; preReason not fed).
+- **Hash 80b02373 unchanged (measured:** `tools/default_hash --record`, inputs 7fef59d2cfd7); server request path only.
+- **Net / edge sweep:** no new remote; the exit is the hand-off at the next rally start (on roster → judged as usual, row);
+  the match ending (`matchOn` false) → no roster (row); a spectator is still refused first by RoleService (`spectator`).
+  Lag rows: not lag-dependent (identity check before the rewind).
+- **Owed (lane A, item 0):** one live row: second client joins as Player mid-rally, presses a receive / block on the live
+  ball → `[NET] ... rejected not_on_roster`, and plays normally after the next rally start. No Studio here (lane B).
+- **T4 still waits** on the human's `high-ping-touch` pick (PICKS.json status open); A-278's N4 hold rides that commit as
+  ruled. Next lane B: T6.
+- `lune run tools/check_all`: **PASS: all 7 checks** (full: 356 of 356 specs; test_all 4051 passed + 162 cached + 3
+  pending = 4216; stylua / selene / analyze / skill_sync / rojo ok; default hash 80b02373 -> 80b02373).

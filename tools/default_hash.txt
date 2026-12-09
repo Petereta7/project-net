@@ -1,9 +1,9 @@
 # T-160 item 1 (O2): the recorded default hash (tests/DefaultHash). Written by `lune run tools/default_hash --record`;
 # update it in the commit that moves the default hash. check_all compares it with the sim cache's current answer.
 hash 80b02373
-sha f882c680
+sha d3f85a9b
 phases 1
-key 43eaf2c2945dcf4b8f140bab76002955f021299c1ace6f3cde9266709c80aeb4
+key 7fef59d2cfd75d03cd84609bb0a9c17e7d6978b4becdeb71071cabf77df0c93a
 f rokit.toml a260ff1a527f7507d35789f040f93d87c1784fb56c3444d4b2ad504ccaa113ee
 f src/shared/AttackProbe.luau 46117ee26772190017d41815b98466b6d878f06f872623bab96d8c4abe657bae
 f src/shared/AttackValue.luau 01dd865229ee26dff8ab5c43cd7b602ef394600f0fa9ba90805f7602317983da
@@ -15,7 +15,7 @@ f src/shared/BotLimits.luau e956c6d2986b9c20056f54649b3866f229f1caeb8e0783f7614e
 f src/shared/BotServe.luau a39232e7a462164e9a1cf9fb902e7e1b62e003a8d97405fba9ea15282641b974
 f src/shared/BotTeam.luau 05970f7bc51cf0f467924b4122be6f940aa8b194d160e8d49548cb1727306906
 f src/shared/BotViewOf.luau 34c3317a96c3b30984a980fc2edaf76fadd885f36df8dabb7308080642ee28aa
-f src/shared/Config.luau 540e0cc79671ab5458afae7df74a2d09ad96f3c18e314c0336af6e2d8cccc1eb
+f src/shared/Config.luau 52761292e74500cca92567fcc03bf48e033b71cd5e28a0204d9f2761db75edde
 f src/shared/Court.luau e5bb94f1f780a690d01ebe6786d51464b0f2512a7edc9041271da361b576cbb6
 f src/shared/DiveMath.luau c51d849bb8ad8214e030cd8438137a5714bed3c0514373dc7437c96145ea4a57
 f src/shared/FreezeClock.luau a4d2bef88b694c1ff42175578375380721162185939213cfb6badea5354ca1fb
@@ -33,7 +33,7 @@ f src/shared/Stamina.luau e399a22ea372c9dc14c160c8fecc4bdeec9264026c77723eb63f9d
 f src/shared/StillpointMath.luau 1beebcb382b834d2429e2f5a74bcbc700199ce3062a5de9192fd38140f34aeb8
 f src/shared/TeamIntent.luau 934fa4c9b0573157f3d7dfd28957e7a8007ccd4035e5de92fc74ec4f25cfda8c
 f src/shared/TechniqueMath.luau cc267a989dbb2dc8409c58ad014da72894b21f32f24d8f72fda8591c5abb5f8a
-f src/shared/TouchMath.luau e272949af71c408c5f75eea474feec8bfa1543d268591456a047357b067f6dea
+f src/shared/TouchMath.luau c044b04d7f3c7d08bbf97fa1d8869226653a378488715eb2b0538852f8ec0217
 f src/shared/Trajectory.luau 13115e108a81c1642651123ec275308a8a6a2e56e61a8546154a6b123c88f390
 f src/shared/Tune.luau 2fa1667e99f5f7f9e6c47a99696e6c1fb34fb183e1b199913c6d660ad25a9873
 f src/shared/TuneList.luau b3144b1abc97a4ab772cea65aa896f65c3733ed54a561dcd2510125191c5baca

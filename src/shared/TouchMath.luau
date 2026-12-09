@@ -2765,13 +2765,27 @@ end
 -- TouchRequest handler and the Stillpoint activation check (CheckSpikeContact) both ask here, so the two can't drift
 -- apart again. nil = go on to the ball checks. (The T-118 spectator refusal stays at each handler's top, where
 -- RoleService logs it under the handler's own remote; TechniqueService refuses a spectator before CheckSpikeContact.)
+-- T-268 K5: first of all, a player who is not on the running match's roster yet (joined mid-rally; the rally-start
+-- hand-off adds him) touches nothing: "not_on_roster" (TouchMath.offRoster decides the fact).
 export type PreFacts = {
+	offRoster: boolean?, -- TouchMath.offRoster(...); nil = false
 	inReplay: boolean,
 	frozen: boolean, -- GameClock.isFrozen()
 	insideFreeze: boolean, -- GameClock.insideFreeze(request.clientTime)
 }
 
+-- T-268 K5 (PUBLISHED_ONLY_AUDIT K5): is this toucher a player who is off the roster while a match runs? Only a real
+-- player (`isPlayer`) can be: bots are always on their team. `matchOn` = a bots match is running (BotService
+-- state.matchOn); with no match (practice, dummies, bots off) nobody has a roster and everybody may touch. `team` =
+-- BotService:TeamOfPlayer (nil = not on team A's roster).
+function TouchMath.offRoster(matchOn: boolean, isPlayer: boolean, team: string?): boolean
+	return matchOn and isPlayer and team == nil
+end
+
 function TouchMath.preReason(f: PreFacts): string?
+	if f.offRoster == true then
+		return "not_on_roster"
+	end
 	if f.inReplay then
 		return "in_replay"
 	end

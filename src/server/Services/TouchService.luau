@@ -246,11 +246,25 @@ local function now(): number
 	return GameClock.now()
 end
 
+-- T-268 K5: is this player off the running match's roster (joined after the rally started)? BotService sets it
+-- (TouchMath.offRoster over state.matchOn and TeamOfPlayer); default false (no match, nobody has a roster).
+local offRoster: (Player) -> boolean = function(_player: Player): boolean
+	return false
+end
+
+-- T-268 K5: the same fact for any toucher (a bot is never off the roster). The blocker lists (blockerTops,
+-- historyBlockers) skip such a player too, so his held block can't count through the server-resolved path either.
+local function offRosterActor(actor: Actor): boolean
+	local asPlayer = Actors.asPlayer(actor)
+	return asPlayer ~= nil and offRoster(asPlayer)
+end
+
 -- R-121: the shared pre-checks (TouchMath.preReason): replay menu open, frozen now or a request time read inside a
 -- freeze. nil = go on.
 local function preReason(player: Actor, clientTime: number): string?
 	local asPlayer = Actors.asPlayer(player)
 	return TouchMath.preReason({
+		offRoster = offRosterActor(player), -- T-268 K5
 		inReplay = asPlayer ~= nil and asPlayer:GetAttribute(ReplayStore.ATTRIBUTE) == true,
 		frozen = GameClock.isFrozen(),
 		insideFreeze = GameClock.insideFreeze(clientTime),
@@ -897,7 +911,7 @@ end
 local function blockerTops(hitter: Actor, hitterRoot: CFrame, t: number): { number }
 	local candidates: { TouchMath.FeintBlocker } = {}
 	for other in history do
-		if other ~= hitter then
+		if other ~= hitter and not offRosterActor(other) then
 			local s = sampleAt(other, t)
 			if s then
 				local zone = PlayerStateService:GetZoneMultipliers(other, t) -- R-037
@@ -925,7 +939,12 @@ local function historyBlockers(
 	local byId: { [number]: Actor } = {}
 	for other, buffer in history do
 		local newest = buffer[#buffer]
-		if other ~= hitter and newest and TouchMath.blockerSide(newest.cframe) ~= hitterSide then
+		if
+			other ~= hitter
+			and newest
+			and not offRosterActor(other)
+			and TouchMath.blockerSide(newest.cframe) ~= hitterSide
+		then
 			local id = Actors.userId(other)
 			byId[id] = other
 			table.insert(out, {
@@ -1750,6 +1769,11 @@ end
 -- R-142: is the court in 1v1 (the same player may touch twice)? BotService sets it (teamSize == 1); default false.
 function TouchService:SetOneVsOne(fn: () -> boolean)
 	oneVsOne = fn
+end
+
+-- T-268 K5: BotService's roster check (see `offRoster` above preReason).
+function TouchService:SetRosterCheck(fn: (Player) -> boolean)
+	offRoster = fn
 end
 
 function TouchService:Init()

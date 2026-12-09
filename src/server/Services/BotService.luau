@@ -3592,6 +3592,10 @@ function BotService:Start()
 			setMode(state.owner, "Off")
 		end
 	end)
+	TouchService:SetRosterCheck(function(player: Player): boolean
+		-- T-268 K5: a Player who joined mid-rally is off the roster until the rally-start hand-off adds him
+		return TouchMath.offRoster(state.matchOn, true, BotService:TeamOfPlayer(player))
+	end)
 	BallService.Changed:Connect(onChanged)
 	BallService.Taped:Connect(onTaped)
 	BallService.Landed.Event:Connect(onLanded)

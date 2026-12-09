@@ -33,20 +33,25 @@ local function find(text: string, needle: string): number?
 end
 
 return function(test)
-	test("preReason: the refusal order over every combination (in_replay before frozen)", function()
-		for mask = 0, 7 do
-			local f: TouchMath.PreFacts = {
-				inReplay = bit32.btest(mask, 1),
-				frozen = bit32.btest(mask, 2),
-				insideFreeze = bit32.btest(mask, 4),
-			}
-			local want: string? = if f.inReplay
-				then "in_replay"
-				elseif f.frozen or f.insideFreeze then "frozen"
-				else nil
-			expect.equal(TouchMath.preReason(f), want, `mask {mask}`)
+	test(
+		"preReason: the refusal order over every combination (not_on_roster, in_replay, then frozen)",
+		function()
+			for mask = 0, 15 do
+				local f: TouchMath.PreFacts = {
+					inReplay = bit32.btest(mask, 1),
+					frozen = bit32.btest(mask, 2),
+					insideFreeze = bit32.btest(mask, 4),
+					offRoster = bit32.btest(mask, 8), -- T-268 K5
+				}
+				local want: string? = if f.offRoster
+					then "not_on_roster"
+					elseif f.inReplay then "in_replay"
+					elseif f.frozen or f.insideFreeze then "frozen"
+					else nil
+				expect.equal(TouchMath.preReason(f), want, `mask {mask}`)
+			end
 		end
-	end)
+	)
 
 	-- The R-121 case: the freeze has ended (isFrozen false) and a press arrives whose clientTime was read on a client
 	-- at -3 .. +3 frames around the freeze instant. Only the frozen reading itself (the instant) is refused; a press from
