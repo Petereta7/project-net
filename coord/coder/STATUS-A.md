@@ -10771,3 +10771,33 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord only (see the commit's check_all line).
 - **Next (A):** item 0 slice 2 (serve / set / spike / block at lag 0.1–0.3 + 2 clients), unless a C VFX commit lands first (film loop;
   A-273 is in flight).
+
+### T-270 part A uploads — PARTIAL: beam strip uploaded; the 6 library-derived sheets wait for an approved upload folder (Coder A)
+- **Pick:** A's order line: "**T-270 uploads FIRST**". Claim 7d45ea1b.
+- **Inventory** (`C:\Users\Ahmet\OneDrive\Documents\vfx-handoff\spike-2026-12-09\textures\`, 8 PNGs, sha256 read in place, nothing copied):
+  `receive_stroke_net_strip.png` is byte-identical to `docs/art/vfx/pass6/receive_stroke_net_strip.png` (e568ea36…b4d46b), so it
+  keeps **81568498982668** (T-267). `spike_beam_strip_net_strip.png` is byte-identical to the repo copy in
+  `docs/art/vfx/spike_v2/handoff/textures/`. That leaves 7 to upload: the beam strip plus 6 library-derived sheets.
+- **Uploaded** (Studio MCP `open_cloud_invoke`, `POST /assets/v1/assets`, Image, creator users/4668090481, from the approved repo folder;
+  09:58:52Z Dec 9). The operation came back done: **Active**, revision 1, moderation **Approved**.
+
+  | key | file | asset id | sha256 |
+  |---|---|---|---|
+  | Ribbon v2 P2 body (spec's beam strip) | spike_beam_strip_net_strip.png (1024 x 256) | **83157539761817** | be613d9a117fc96aa5502b0133917499b876ce23ff8fdb34880dcb414fe875c2 |
+  | receive stroke (unchanged, T-267) | receive_stroke_net_strip.png | 81568498982668 | e568ea368f8248cb0ed8f2a19ba49628e167f81ae220d97d4fe32448a7d4d46b |
+
+  **Read-back** (Studio Edit, test spike, nothing edited or saved): `CreateEditableImageAsync` gives 1024 x 256 with alpha mean 70.73,
+  coverage 0.3099 and red mean 220.54, the same as the repo file (PIL). `ContentProvider:PreloadAsync` (Decal) → **Success**.
+- **Blocked (6):** the upload from the human's folder was refused: "not inside a directory approved for uploads … Do not copy or move the
+  file to work around this". The task also says never copy them into the repo, so I didn't. These wait on the human approving that folder
+  (HUMAN.md line, this commit). Waiting (all 1024 x 1024 RGBA), with the full sha256 for the later read-back:
+  - `dots_net_2x2` 925469704b35c4f34ae973e465596dedb3b68b09cba7cf2f9b9a80097a1dd12d
+  - `impact_stars_net_2x2` e1d6c1f9405ae2ebad9ad57b209e8302adfc71cd631e30add5652c4584e7d43d
+  - `shock_rings_net_2x2` cc80797042358c23303cac7887834bd1fb126d7d030284be59b9fd211122cc60
+  - `shockwave_net_4x4` 6e584dcc051f8b6be8b893849a39b850a6043884394caffebcdf5283ac663e96
+  - `spark_streaks_net_4x4` 2a3e068ec0cd4eefe362349a054b4a33ee5c27e3935e6489bfc2fcf40fac46bd
+  - `wind_streaks_up_net_2x2` de7ae42bfed8863f24f344ad58f4c1a7b05016d5325693156d736db5b0ba784c
+- **Coder C:** start the port with 83157539761817 for the beam body. The other 6 ids follow in an A entry as soon as the folder is approved.
+  I didn't touch Config.
+- **Code:** none. **Hash:** unchanged (80b02373). **Checks:** coord only.
+- **Next (A):** the 6 uploads once approved. Until then, the film loop on C's next VFX commit (A-273 is in flight), else T-268 item 0 slice 2.
