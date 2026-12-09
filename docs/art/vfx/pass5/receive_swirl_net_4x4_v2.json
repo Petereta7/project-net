@@ -1,0 +1,158 @@
+{
+ "source": "receive_swirl.png",
+ "kind": "grey",
+ "in_layout": "4x4",
+ "mode": "flipbook",
+ "layout": "4x4",
+ "fit": "sheet",
+ "norm": "frame",
+ "pad": 16,
+ "alpha": [
+  0.04,
+  0.28,
+  0.6
+ ],
+ "value": [
+  0.72,
+  0.15,
+  0.97
+ ],
+ "bands": 3,
+ "rim": 0.75,
+ "rim_tone": 0.12,
+ "backing": 0.0,
+ "ink": false,
+ "hidden": "bleed",
+ "cells": [
+  {
+   "cell": 1,
+   "source_cell": 1,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 2,
+   "source_cell": 2,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 3,
+   "source_cell": 3,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 4,
+   "source_cell": 4,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 5,
+   "source_cell": 5,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 6,
+   "source_cell": 5,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 7,
+   "source_cell": 6,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 8,
+   "source_cell": 7,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 9,
+   "source_cell": 8,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 10,
+   "source_cell": 9,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 11,
+   "source_cell": 10,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 12,
+   "source_cell": 11,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 13,
+   "source_cell": 12,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 14,
+   "source_cell": 13,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 15,
+   "source_cell": 14,
+   "rotate": 0.0,
+   "scale": 0.891
+  },
+  {
+   "cell": 16,
+   "source_cell": 15,
+   "rotate": 0.0,
+   "scale": 0.891
+  }
+ ],
+ "argv": [
+  "--in",
+  "/tmp/claude-0/-home-claude-project-net/2387ce08-0144-5f9d-a0c5-19c0186e6ea0/scratchpad/vfxd/net_paint/receive_swirl.png",
+  "--in-layout",
+  "4x4",
+  "--kind",
+  "grey",
+  "--alpha-shape",
+  "gamma",
+  "--value",
+  "0.72,0.15,0.97",
+  "--value-gamma",
+  "1.3",
+  "--small-px",
+  "8",
+  "--edge",
+  "glow",
+  "--feather",
+  "0.75",
+  "--hidden",
+  "bleed",
+  "--rim",
+  "0.75",
+  "--rim-taper",
+  "0.2,0.7",
+  "--tail-px",
+  "4",
+  "--alpha",
+  "0.04,0.28,0.6",
+  "--halo",
+  "5,0.45,0.9",
+  "--out",
+  "/home/claude/project-net/docs/art/vfx/pass5/receive_swirl_net_4x4_v2.png"
+ ]
+}

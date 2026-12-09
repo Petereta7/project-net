@@ -1,0 +1,22 @@
+PASS  docs/art/vfx/pass5/receive_swirl_net_4x4_v2.png  (4x4, cell 256x256, pad 12px)
+  W drawing(s) [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] last < 33 ms (15.0 ms/cell): a phone running at 30 fps can skip frames, so they may never be seen; hold them for more cells
+  hidden RGB: 957628 alpha-0 px, 46432 white, 911196 non-white (bleed/other); mip fringe p5/p95 by level: L1 -0.026/+0.046, L2 -0.058/+0.071, L3 -0.072/+0.075
+  drawings: 15 unique runs, holds [1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; 15.0 ms/cell
+  contrast (best tone vs bg): sky top 4.7, sky mid 7.4, sky horizon 10.9, wood near 5.5, wood far 9.4, court line 14.7, out floor 4.3
+  frame  cover%  energy%  soft  edge_px  bbox
+      1     6.4      4.3   3.4       57  (57, 67, 195, 185)
+      2     8.2      5.3   3.3       30  (30, 30, 206, 201)
+      3    12.2      7.9   2.8       25  (25, 28, 214, 216)
+      4    15.1     10.1   3.0       25  (25, 27, 222, 223)
+      5    16.3     11.1   3.3       20  (20, 28, 227, 222)
+      6    16.3     11.1   3.3       20  (20, 28, 227, 222)
+      7    14.0      9.5   3.4       22  (29, 31, 233, 220)
+      8    12.3      7.7   3.5       23  (42, 24, 227, 232)
+      9    11.3      8.1   4.0       26  (37, 28, 229, 223)
+     10     9.2      5.9   3.3       21  (22, 28, 234, 204)
+     11     6.4      3.7   3.1       29  (29, 33, 212, 208)
+     12     5.0      2.9   2.9       25  (56, 25, 214, 208)
+     13     2.7      1.5   2.7       29  (50, 29, 196, 199)
+     14     1.6      0.7   2.8       39  (42, 39, 178, 177)
+     15     1.1      0.4   2.9       47  (54, 47, 163, 172)
+     16     0.8      0.3   2.5       56  (87, 56, 151, 173)

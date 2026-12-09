@@ -1278,7 +1278,7 @@
    ]
   },
   "receive": {
-   "title": "Receive (own view, camera behind the passer): thump_ring v2 flat in the platform plane, no spin, receive orange",
+   "title": "Receive (own view): the painted 16-frame receive_swirl flat in the platform plane, no quad spin, receive orange",
    "contact": [
     0,
     3,
@@ -1304,10 +1304,10 @@
    "layers": [
     {
      "Name": "ring",
-     "Texture": "thump_ring_net_2x2_v2.png",
-     "FlipbookLayout": "Grid2x2",
+     "Texture": "receive_swirl_net_4x4_v2.png",
+     "FlipbookLayout": "Grid4x4",
      "FlipbookMode": "OneShot",
-     "Lifetime": 0.16,
+     "Lifetime": 0.24,
      "EmitAt": 0,
      "Count": 1,
      "Orientation": "VelocityPerpendicular",
@@ -1320,15 +1320,15 @@
      "Size": [
       [
        0,
-       1.2
+       1.6
       ],
       [
-       0.35,
-       1.8
+       0.3,
+       2.2
       ],
       [
        1,
-       2.0
+       2.4
       ]
      ],
      "RotationFrame": "v_out",
@@ -1360,12 +1360,12 @@
        0
       ],
       [
-       0.45,
-       0.05
+       0.6,
+       0
       ],
       [
        1,
-       1
+       0.6
       ]
      ],
      "LightEmission": 0,
@@ -1374,7 +1374,7 @@
       "along": "-v_out",
       "studs": 0.2
      },
-     "notes": "interim: the human's painted 16-frame receive_swirl replaces it. No RotSpeed (the whole quad must not spin); Rotation only turns the heavy side toward the outgoing ball; starts receive orange, never white; erodes to 1"
+     "notes": "the human's painted 16-frame receive_swirl (5:1x PM Dec 8): the arcs spiral at different speeds inside the flipbook, so the quad itself never spins (RotSpeed 0); Rotation only turns the heavy side toward the outgoing ball; receive orange, never white; the art erodes itself, transparency only at the end"
     }
    ]
   },
@@ -1405,10 +1405,10 @@
    "layers": [
     {
      "Name": "ring",
-     "Texture": "thump_ring_net_2x2_v2.png",
-     "FlipbookLayout": "Grid2x2",
+     "Texture": "receive_swirl_net_4x4_v2.png",
+     "FlipbookLayout": "Grid4x4",
      "FlipbookMode": "OneShot",
-     "Lifetime": 0.14,
+     "Lifetime": 0.22,
      "EmitAt": 0,
      "Count": 1,
      "Orientation": "VelocityPerpendicular",
@@ -1421,15 +1421,15 @@
      "Size": [
       [
        0,
-       0.72
+       0.96
       ],
       [
-       0.35,
-       1.08
+       0.3,
+       1.32
       ],
       [
        1,
-       1.2
+       1.44
       ]
      ],
      "RotationFrame": "v_out",

@@ -135,3 +135,12 @@ get back to 2.
   - the jump take-off on the real floor (ZOffset 0: no z-fighting);
   - the halo and the 0.75 px rims at 10 / 30 / 60 studs and at graphics quality 1;
   - the stuff block's 3 sheets on a low-end phone.
+
+### The painted receive swirl (5:1x PM Dec 8)
+
+`receive_swirl_net_4x4_v2.png`: the human's 16-frame painting. A ring snaps, then splits into arcs that spiral outward at different speeds, then thins into curls.
+
+- **Conversion:** v2 flags. The sheet PASSes check_sheet at 0.24 s (`_check.txt`). The only warning is that a 30 fps phone skips in-between cells (allowed under the T-256 ruling).
+- **Use:** it replaces the interim thump ring for **receive** (own view, 1.6 → 2.4 studs, 0.24 s) and **receive_remote** (× 0.6, 0.22 s). Both are set in `motion_v2.json` and rendered in `motion_v2/receive*`.
+- **No quad spin:** the swirl is painted into the flipbook, so the quad stays still (RotSpeed 0).
+- **Thump ring v2:** stays as the jump take-off swirl.
