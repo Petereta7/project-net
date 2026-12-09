@@ -14,6 +14,7 @@
   - **Binding rules (TASKS header):** max intensity (limits only from his interview); the same effect for every viewer; flash safety as the health floor; square to the hit; every part visible from every angle; VFX "done" = filmed in game and seen by him.
   - **Discord bot:** `NET-VFX-Discord-bot.zip`, delivered 12:3x AM. His friend uses `/vfx`; the interview runs in menus; jobs are built on his PC by Claude Code `--bare` with a separate **API key** (never his login). The art plan's PAINT items are posted to Discord with 2 reference PNGs and the ChatGPT prompt; uploads come back via `/vfxpaint`. Look-dev textures go in Studio's `content\textures\netlookdev` folder. Auto-build, $5 / job, 8 / day. Setup steps are in its README. He stopped at step 1 (create the Discord app); step 2 = invite. The source is in the Architect's scratchpad only (`scratchpad/vfxbot`).
   - **Skill v2.2 (7:2x AM Dec 9, sent to the human):** vfx-lab mode (rojo-built copy of the game + test spike's lighting dump; FxStage paths / cameras; the game effect off during prototype takes), the deterministic switch, `net_parity.py` + `netfilm.py --parity`, export records mode / build / lighting. The working copy is `scratchpad/skillv22` (newest).
+  - **VFX 1:1 rule (human 10:0x AM Dec 9):** look-dev effects are ported 1:1 from the prototype code, proven by the parity diff; deviations only with his OK (TASKS header).
   - **Sound is PARKED** (human, 8:3x PM Dec 8).
 - **Next review ID:** R-254
 - **Next answer ID:** A-283
