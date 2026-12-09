@@ -10645,3 +10645,33 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   77f2ffd (`tools/default_hash`, inputs 8843e66db76a, 60 x set identical). Studio: **skipped** this iteration (offline fix; a live readout of the Root at a 2-4 stud side receive in Bots6 /
   test spike is owed, batched with A's next Studio session).
 - **Next (A):** the film loop if a C look lands, else R-239 + item 0 (the published-conditions matrix), then B3.
+
+### T-256 part A item 2 — film loop pass 4 through FxStage: the floor rings face the floor (Q-213), FxStage can't stage a stuff (Q-214) (Coder A)
+- **Pick:** A's order: the film loop re-runs after every C VFX commit, ahead of anything else. Since pass 3, C landed T-269 FxStage
+  (da0a4f1), A-269 (floor ZOffset 0, 9a764d9) and A-268 (blockGrade, 97a09c39). Owed takes: take-off swirl + spike floor ring +
+  Stillpoint floor after A-269, stuff + soft block after A-268. Claim f863b30. Skill: vfx-designer (NET mode).
+- **Session:** test spike Play Solo on 97a09c39, Studio synced (Config 329639 / FeedbackMath 28977 / FxStageMath 12137 /
+  FxStageController 10233 / ContactFeedback 29887 bytes = disk), input lock ON, HUD hidden on this client, hitbox visuals off via
+  the game's `HitboxVisuals` setting (restored true). Takes by FxStage `touch` / `remote` / `camera` cues through the skill's
+  `stepcap.py` (recue). End: rigs restored (TimeScale 1, EmissionDirection Front, cleared), camera unbound, FxStage `reset`, GUIs
+  back, lock OFF (read back false), Play stopped. Nothing edited or saved in Studio.
+- **Capture limit:** Studio drew ~15 fps (background window). The focus-raise wrapper (netfilm's three SetForegroundWindow steps for
+  test spike) was refused by the permission prompt → HUMAN.md line. Strips are 15 fps steps, each an exact re-cue.
+- **Results** (`coord/coder/captures/film/2026-12-09/`, README has one verdict per file):
+  - **Spike perfect (side30):** star + ink fan read clearly at ~30 studs; ink peaks ~0.2 s, flecks by 0.27 s, gone by 0.33 s.
+    **No spike floor ring, by design:** no `Feedback.Impact.Rows` entry sets `Floor = true` since T-258 v2 (Config 1373 comment
+    "no ring, no floor ring"), so that take is not owed any more.
+  - **Take-off swirl: still invisible after A-269 → Q-213.** The rig fires at the feet (y 0.050, LookVector +Y, ZOffset 0, texture
+    served) but nothing draws, even frozen and tinted magenta. A probe on the game's own rig, changing one property at a time: velocity
+    up → nothing; velocity down → a clean flat ring; sideways → edge-on line. A `VelocityPerpendicular` quad is one-sided and faces
+    against its velocity, so `Along = "Up"` puts the face toward the floor. Same cause for Stillpoint `SpFloor` + the pick ripple.
+    This corrects Q-212 (ZOffset 0 was necessary, not sufficient). Proposed fix for C: emit floor-flat layers downward + a pure
+    row/mutant. With the fix, the live look (beige 1.0→1.6 studs) is faint on the wood court (probe 4); flagged as a design call.
+  - **Stuff block: can't be staged → Q-214.** Staged stuff and soft are identical (only the soft row's net ring + thump fire):
+    FxStage builds one Block path for every grade, and A-268's `blockGrade` replaces the grade with the geometric outcome, which is
+    "soft". Also noted in Q-214: `side30` looks along the net for a Block (the net ring is edge-on), and `camera own` under the input
+    lock is the lock's free camera.
+- **Gates:** `qa.py net` not run: no new effect drew to gate (stuff and take-off don't appear; the spike look is pass 3's).
+- **Code:** none. **Hash:** unchanged (80b02373; no code). **Checks:** coord + captures only, no code in this commit.
+- **Next (A):** re-film the take-off + Stillpoint floor after Q-213's fix, and stuff + soft (own + remote, `top` camera) after
+  Q-214's; then T-268 lane A: R-239 + item 0.

@@ -2590,3 +2590,43 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   layer), or any value >= 0; plus a pure row over every layer: `Anchor == "Floor"` (or Orientation VelocityPerpendicular along Up with
   Offset < 0.5) must have `ZOffset >= 0`; mutant: -1 back -> fails. Client only, hash unchanged. A films the take-off + spike floor
   ring after.
+
+### Q-213 — (Coder A, 2026-12-09 ~12:25 AM PST, film loop pass 4) the floor-flat rings still don't show after A-269: a `VelocityPerpendicular` particle is one-sided and its visible face points against its velocity, so a ring emitted UP (`Along = "Up"`) faces the floor
+- **Seen (test spike, 97a09c39, A-269 in):** a real injected jump fires `Terrain.NetTakeoffFx1FloorRing` (attachment at (-14, 0.050, 0),
+  LookVector (0, 1, 0), ZOffset 0, texture 121410017822738 PreloadAsync Success), but no ring shows from side10, top, or 6 studs at
+  35° pitch, even frozen on its first frame (TimeScale 0) and tinted magenta.
+- **Controlled probe on that same game rig (client-local, restored after; only the property named changed each time):**
+  1. game settings, velocity up (EmissionDirection Front = world +Y), lifted to y 0.3, 3 studs, opaque magenta: **nothing**
+     (`takeoff_probe_1_velocity_up_invisible.jpg`);
+  2. the same, EmissionDirection **Back** (velocity world −Y): **a clean flat ring** (`takeoff_probe_2_velocity_down_magenta.jpg`);
+  3. the same, velocity sideways: an edge-on line (`takeoff_probe_4_velocity_side_edge_on.jpg`), i.e. quad normal = velocity;
+  4. the game's real size / colour / transparency at the real y 0.05, velocity down: the ring draws, faint beige 1.0→1.6 studs
+     (`takeoff_probe_3_velocity_down_real_look.jpg`).
+  FacingCamera on the same rig also draws. So the cause is the face direction, not the floor depth. **This corrects Q-212:** its
+  ZOffset A/B was right that −1 hides it, but 0 alone isn't enough; my pass-3 "ZOffset 0 draws" was on a temporary emitter I can no
+  longer reproduce (likely not velocity-up).
+- **Affected:** every layer placed with `Along = "Up"` + `VelocityPerpendicular`: `Fx.Takeoff` (the take-off swirl:
+  SpikeFx `place` aims `dir = Vector3.yAxis`), the spike `FloorRing` (no impact row draws it since T-258 v2, so moot today),
+  `Stillpoint.SpFloor` + the Stillpoint pick ripple (StillpointFx `play` / StillpointFxModel: `CFrame.lookAt(at, at + yAxis, xAxis)`).
+- **Proposed answer (lane C, client only, hash unchanged):** floor-flat layers emit DOWN: in SpikeFx `place` and StillpointFx `play`,
+  `Along = "Up"` aims the attachment at `-Vector3.yAxis` (with `Speed` 0.01 the 0.0025-stud drift is nil), or keep the attachment and
+  set `EmissionDirection = Back` on those emitters. Pure row: for every `Along == "Up"` + `VelocityPerpendicular` layer the emit
+  direction's Y < 0 (mutant: +Y → fails). Also: the take-off look (dust tint 214/198/168 on the wood court, 1.0→1.6 studs, 0.25 s)
+  is barely readable even when it draws (probe 4); per the human's "maximum effort" rule (TASKS header 9:3x PM Dec 8) the Architect may
+  want it bigger / a contrasting tint, but that is a design call, not part of this fix. A films the take-off + Stillpoint floor after.
+
+### Q-214 — (Coder A, 2026-12-09 ~12:25 AM PST, film loop pass 4) FxStage can't stage a stuff block: `touch` / `remote` `{ kind = "Block", grade = "stuff" }` draws the soft row
+- **Seen:** staged Block stuff and soft give identical strips (only `NetSpikeFx1ShockRing` + the thump fire at the net top, the soft
+  row's net ring; no burst / band / sparks / ink / core). Readout after a staged "stuff": moved rigs = ShockRing 1 only.
+- **Why:** `FxStageMath.plan` builds the Block path with `TouchMath.buildBlock(incoming, t, stand, 1, 1, "Spike")` whatever the grade,
+  and since A-268 `ContactFeedback:PracticeTouch` / `:StageRemote` pass `FeedbackMath.blockGrade(kind, s.grade, stuff)`, which
+  replaces the grade with the geometric outcome (`stuffed`: `blockOutcome(vOut, root look)`). That path comes out "soft", so the
+  stage's `grade` is ignored for Block.
+- **Proposed answer (lane C, Studio-only stage, hash unchanged):** for `grade = "stuff"` FxStage builds a stuff path (the ball sent
+  down on the hitter's side, so `blockOutcome` says "stuff" for the stand's facing; e.g. buildBlock's power / the stand's facing, or a
+  plan field `stuff = true` the stage feeds as `stuffed`), keeping A-268's "the outcome decides" rule in the match path. Row:
+  `FxStageMath.plan("Block", "stuff")`'s outgoing gives `FeedbackMath.blockOutcome(...) == "stuff"` and "soft" gives "soft"; mutant:
+  the shared path → fails. A films stuff + soft (own + remote) after.
+- **Also for the film loop (no change asked):** FxStage's `side30` for a Block looks along the net, so the soft row's net-plane ring is
+  edge-on; the stuff / soft takes need `top` or a camera across the net. And `camera { preset = "own" }` under the input lock (T-107)
+  gives the lock's free camera, not the shoulder camera, so "own" takes aren't the player's view while the lock is on.
