@@ -366,16 +366,18 @@
     },
     {
       "id": "high-ping-touch",
-      "question": "When a player's ping is very high (over about 500 ms round trip), the server can't rewind far enough to see the ball where he saw it. What should happen to his touch?",
-      "why": "Coder A's tests at 0.3 s one-way lag (T-268 item 0): today the server judges the touch at the oldest moment it can (0.25 s back), which is not where the ball was on his screen. Results: a clean set went into our own net (point lost), a block went into our own net, a Stillpoint froze the ball 3.8 studs lower with no legal target and spent the 90 s cooldown, but one dig still got up. At normal ping (up to ~400 ms round trip) everything was correct. Very few Roblox players play at this ping.",
+      "question": "When a player's ping is high, the server can't always rewind far enough to see the ball where he saw it. How far should it rewind, and what happens past that?",
+      "why": "Coder A's tests (T-268 item 0). Today the server rewinds at most 0.25 s, and a touch from further back is judged at that oldest moment, which is not where the ball was on the player's screen. At 0.3 s one-way lag (about 600 ms ping): a clean set and a block went into our own net (points lost), a Stillpoint froze the ball 3.8 studs lower with no legal target and spent the 90 s cooldown, a defender frozen by a Stillpoint was held 7 to 12.5 studs behind where he really was, but one dig still got up. NEW (Dec 9, slice 5): a player at 30 fps already hits the limit at 0.2 s one-way (about 400 ms ping), because a slow frame adds about one frame to the rewind: his spike was judged 1.1 studs lower and his block 4.5 studs off, onto the tape. At 60 fps everything up to 0.2 s one-way was exact. Raising the limit to 0.3 s covers 400 ms ping even at 30 fps; the cost is that every ball counts as landed 0.05 s later for everyone (the landing waits for a late dig).",
       "options": [
-        "Refuse it as too late: an honest miss he sees at once, no Stillpoint cooldown spent",
-        "Keep today: judge it at the oldest moment (sometimes saves the ball, sometimes makes a touch he never made)",
-        "Rewind further for that player, up to 0.5 s (fairer to him, but every ball waits up to 0.5 s longer before it counts as landed)"
+        "Rewind up to 0.3 s for everyone (covers 400 ms ping at 30 fps); refuse anything older as too late",
+        "Keep 0.25 s; refuse anything older as too late (an honest miss he sees at once, no Stillpoint cooldown spent)",
+        "Keep today: 0.25 s, and judge older touches at the oldest moment (sometimes saves the ball, sometimes makes a touch he never made)",
+        "Rewind up to 0.5 s for everyone (fairest to high ping, but every ball counts as landed up to 0.25 s later)"
       ],
-      "recommended": "Refuse it as too late: an honest miss he sees at once, no Stillpoint cooldown spent",
+      "recommended": "Rewind up to 0.3 s for everyone (covers 400 ms ping at 30 fps); refuse anything older as too late",
       "status": "open",
-      "asked": "2026-12-09"
+      "asked": "2026-12-09",
+      "updated": "2026-12-09"
     }
   ]
 }
