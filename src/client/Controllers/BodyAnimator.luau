@@ -105,6 +105,7 @@ local BotLocomotion = require(script.Parent.BotLocomotion)
 local CharacterController = require(script.Parent.CharacterController)
 local ContactFeedback = require(script.Parent.ContactFeedback)
 local RunSmearView = require(script.Parent.Parent.RunSmearView)
+local SpikeFx = require(script.Parent.SpikeFx)
 
 local ANIM = Config.Anim
 local HEAD_HEIGHT = 1.5 -- studs above the root part the eyes sit (look-at origin; R15 default scale)
@@ -1007,6 +1008,8 @@ local function startTakeoff(st: CharState, isLocal: boolean)
 		)
 	end
 	startOneShot(st, shot)
+	-- T-258 part C slice 3 (item 5): the take-off swirl at the feet, once per jump (this edge), ours and everyone's
+	SpikeFx:Takeoff(st.source:rootCFrame().Position, isLocal)
 	if isStudio then
 		st.character:SetAttribute("NetAnimLastTakeoff", shot) -- Studio harness readout only
 		st.character:SetAttribute("NetAnimTakeoffAt", st.source:now()) -- R-027 timing readout only

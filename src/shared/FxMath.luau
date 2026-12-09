@@ -54,6 +54,7 @@ export type Layer = {
 	AxisSign: number?, -- +1 the cell's +x along the ball's screen direction, -1 behind it
 	Squash: { Key }?, -- ParticleEmitter.Squash keys
 	LifetimeRange: { number }?, -- { min, max } of each particle's lifetime (Lifetime = the nominal value)
+	RotSpeed: { number }?, -- T-258 part C slice 3: { min, max } deg/s the quad spins (ParticleEmitter.RotSpeed; nil = 0)
 }
 
 -- Who is looking and what is switched on. `own` = the local player made this effect (its spike / its Stillpoint);

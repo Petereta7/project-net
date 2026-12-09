@@ -4098,6 +4098,24 @@ local Config = {
 							Transparency = { { 0, 0 }, { 0.6, 0 }, { 1, 0.6 } },
 						},
 					},
+					-- T-258 item 5: the jump take-off swirl (Fx.Takeoff): the v2 ring flat on the floor under the feet, 1.0 -> 1.6
+					-- studs in absolute studs (not Scaled / Comp / Fades), the whole ring spinning at RotSpeed 90-150 deg/s
+					-- (the human: the whole-ring spin "would be better for a jumping animation"), a neutral dust tint (the dive
+					-- dust's: never a palette colour, so it is never recoloured), 0.25 s. Others: x0.6 (0.6 -> 0.96 studs).
+					Takeoff = {
+						FloorRing = {
+							Offset = 0.05,
+							Lifetime = 0.25,
+							Fades = false,
+							Scaled = false,
+							RotSpeed = { 90, 150 },
+							Rotation = { 0, 360 },
+							Size = { { 0, 1.0 }, { 1, 1.6 } },
+							Color = { { 0, 214, 198, 168 }, { 1, 176, 160, 132 } },
+							Transparency = { { 0, 0.2 }, { 0.6, 0.4 }, { 1, 1 } },
+							Remote = { Size = { { 0, 0.6 }, { 1, 0.96 } } },
+						},
+					},
 					-- T-258 item 3 (motion_v2 stuff_block "ink"): the stuff's public ink, 0.6 back, block blue #1E6BFF
 					Block = {
 						Ink = {
@@ -4127,6 +4145,11 @@ local Config = {
 			-- T-258 part C item 7 (pass5/README.md "Budget"): at SavedQualityLevel <= Quality a touch draws at most Max flipbook
 			-- sheets; over it, the ink goes first (the stuff block's star 12 + band + ink -> 2). SpikeFxModel.sheetBudget.
 			SheetBudget = { Max = 2, Quality = 5 }, -- T-258 TUNE (Quality: the low-end phone's level)
+			-- T-258 part C slice 3 (item 5): the jump take-off swirl, at the feet on every take-off edge (BodyAnimator's
+			-- startTakeoff, own + others), drawn as Layer (the recipe's flat floor ring) through Sheets.Look.Takeoff on its
+			-- own Pool of rigs (SpikeFxModel.takeoffView), so a jump never takes a touch's impact rig.
+			-- Sheet = the v2 ring it draws once uploaded (a Sheets.Layout key; else the layer's own sheet).
+			Takeoff = { Layer = "FloorRing", Sheet = "ThumpRing", Pool = 6 }, -- T-258 (Pool: 6 players in the air at once)
 			AutoQuality = 10, -- T-194 part 2: the quality used when SavedQualityLevel is Automatic (0): the full recipe (budget <= 15)
 			Spike = {
 				BurstScale = 1, -- T-194 TUNE (0.8-1.3): every impact layer's size x this (the wind-up keeps its own)

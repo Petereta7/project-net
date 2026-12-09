@@ -94,6 +94,14 @@
 --   Mutants 8 / 8 killed (.cache/t258s2-mut.py, restored): the receive Rotation removed; the remote spike's Ink 0 removed;
 --   the budget gate off; soft block remote 0.7; the receive back on ThumpRing; the ink on the input frame; sheetCount
 --   counting "None" layers; the palette cache keyed by name.
+-- T-258 part C slice 3 (Coder C, 2026-12-08): row 20 = the jump take-off swirl (item 5): takeoffView own / remote
+--   (one FloorRing emit at the take-off, the v2 ring sheet Grid2x2 OneShot, flat on the floor under the root, 1.0 -> 1.6
+--   studs own / 0.6 -> 0.96 others at any distance, RotSpeed 90-150, 0.25 s at any Spike.Life, the dust tint kept by
+--   impactColors, nil with ImpactEffects off / at LowQuality); no touch layer spins (the receive keeps one Rotation);
+--   once per take-off: two jumps through PoseMath's real edge rules (the remote PreSimulation edge, and the local
+--   Jumping event before / after it) at 30 / 60 / 144 fps = 2 take-offs, each swirl fired once on its own pool; pins
+--   (BodyAnimator calls SpikeFx:Takeoff once, inside startTakeoff; SpikeFx plays it on the take-off bank; fire writes
+--   RotSpeed on every emit; Init builds the take-off rigs; ClearAll clears them). Mutants: .cache/t258s3-mut.py.
 -- Mutations (each seen failing, then reverted; hand-run 2026-12-05):
 --   T-188 part A (hand-run 2026-12-06): (a1) touchView sparks on `layers.burst` instead of the graded stage; (a2) the core
 --   without the sparkle check; (a3) FloorRing on every burst; (a4) the marker spark ignored; (a5) spread putting the
@@ -116,6 +124,7 @@
 local Config = require("../src/shared/Config")
 local FeedbackMath = require("../src/shared/FeedbackMath")
 local FxMath = require("../src/shared/FxMath")
+local PoseMath = require("../src/shared/PoseMath")
 local SettingsSchema = require("../src/shared/SettingsSchema")
 local SpikeFxModel = require("../src/shared/SpikeFxModel")
 local Tune = require("../src/shared/Tune")
@@ -2230,4 +2239,172 @@ return function(test)
 			end
 		end
 	)
+	test("20. T-258 part C slice 3 (item 5): the jump take-off swirl, once per take-off", function()
+		local TK = FX.Takeoff
+		local ring = FxMath.layer("Spike", TK.Layer) :: FxMath.Layer
+		expect.truthy(ring ~= nil, "Takeoff.Layer is a recipe layer")
+		expect.equal(ring.Along, "Up", "the take-off ring lies flat on the floor (Along Up)")
+		expect.equal(ring.Orientation, "VelocityPerpendicular", "flat: VelocityPerpendicular")
+		expect.truthy(TK.Pool >= 1, "its own pool")
+		expect.equal(type(TK.Sheet), "string", "Takeoff.Sheet a string")
+		expect.truthy(FxMath.sheetLayout(TK.Sheet) ~= nil, "Takeoff.Sheet is laid out")
+		expect.truthy(
+			type(FX.Textures[TK.Sheet]) == "string" and FX.Textures[TK.Sheet] ~= "",
+			"Takeoff.Sheet uploaded"
+		)
+		local own = SpikeFxModel.takeoffView(OWN) :: SpikeFxModel.TouchView
+		local rem = SpikeFxModel.takeoffView(REMOTE) :: SpikeFxModel.TouchView
+		expect.truthy(own ~= nil and rem ~= nil, "own and remote both draw it")
+		for _, pair in { { "own", own, 1.0, 1.6 }, { "remote", rem, 0.6, 0.96 } } do
+			local who, v, s0, s1 =
+				pair[1] :: string, pair[2] :: SpikeFxModel.TouchView, pair[3] :: number, pair[4] :: number
+			expect.equal(#v.plan, 1, `{who}: one emit`)
+			local e = v.plan[1]
+			expect.equal(e.layer.Name, TK.Layer, `{who}: the floor ring`)
+			expect.equal(e.at, 0, `{who}: on the take-off frame`)
+			expect.equal(e.count, 1, `{who}: one ring`)
+			local shape = v.shapes[e.layer.Name]
+			expect.equal(shape.sheet, "ThumpRing", `{who}: the v2 ring sheet`)
+			local draw = SpikeFxModel.sheetDraw(e.layer, shape)
+			expect.equal(draw.flipbook, "Grid2x2", `{who}: Grid2x2`)
+			expect.equal(draw.mode, "OneShot", `{who}: OneShot`)
+			expect.equal(draw.random, false, `{who}: not a static cell`)
+			expect.equal(shape.ownLife, true, `{who}: its own lifetime`)
+			local spin = e.layer.RotSpeed :: { number }
+			expect.truthy(spin ~= nil and spin[1] == 90 and spin[2] == 150, `{who}: RotSpeed 90-150`)
+			expect.equal(
+				FxMath.burstRotation(e.layer, 37)[2] - FxMath.burstRotation(e.layer, 37)[1],
+				360,
+				`{who}: any start angle`
+			)
+			-- absolute studs at every distance (no Comp / Scaled), whatever BurstScale says
+			for _, dist in { 0, 12, 60 } do
+				local p = SpikeFxModel.props(
+					e.layer,
+					{ own = v.plan == own.plan, dist = dist, aligned = false, mul = shape.mul }
+				)
+				expect.near(p.size[1][2], s0, 1e-9, `{who} @ {dist}: start {s0} studs`)
+				expect.near(p.size[#p.size][2], s1, 1e-9, `{who} @ {dist}: peak {s1} studs`)
+				expect.near(p.lifetime, 0.25, 1e-9, `{who}: 0.25 s`)
+			end
+			-- the neutral dust tint survives the palette pass (never a spike colour, never white)
+			local c = FeedbackMath.impactColors(e.layer.Color, v.palette, v.white)
+			expect.equal(c[1][2], 214, `{who}: dust tint kept (r)`)
+			expect.equal(c[#c][4], 132, `{who}: dust tint kept (b)`)
+			for _, k in c do
+				expect.truthy(not (k[2] == 255 and k[3] == 255 and k[4] == 255), `{who}: never white`)
+			end
+			expect.equal(v.mul, 1, `{who}: mul 1`)
+		end
+		-- the lifetime ignores Spike.Life (not a Fades layer here)
+		local saved = Tune.get("Anim.Fx.Spike.Life")
+		Tune.set("Anim.Fx.Spike.Life", saved * 2)
+		expect.near(FxMath.lifetime(own.plan[1].layer), 0.25, 1e-9, "0.25 s at any Spike.Life")
+		Tune.reset("Anim.Fx.Spike.Life")
+		-- gates
+		expect.equal(
+			SpikeFxModel.takeoffView({ own = true, impact = false, flash = true, quality = 10 }),
+			nil,
+			"ImpactEffects off: nothing"
+		)
+		expect.equal(
+			SpikeFxModel.takeoffView({ own = true, impact = true, flash = true, quality = FX.LowQuality }),
+			nil,
+			"LowQuality: not a LowQuality layer"
+		)
+		-- only the take-off spins: the recipe layers and every touch's look have no RotSpeed (the receive keeps one Rotation)
+		for _, kind in { "Spike", "Touch" } do
+			for _, l in FxMath.layers(kind) do
+				expect.equal(l.RotSpeed, nil, `{kind}.{l.Name}: no RotSpeed`)
+			end
+		end
+		for rows, byLayer in FX.Sheets.Look do
+			for name, look in byLayer do
+				if rows ~= "Takeoff" then
+					expect.equal(look.RotSpeed, nil, `Look.{rows}.{name}: no RotSpeed`)
+				end
+			end
+		end
+
+		-- once per take-off: two jumps through the animator's real edge rules at 30 / 60 / 144 fps. Remote: the
+		-- PreSimulation edge only; local: the Jumping event on the release frame, before or after PreSimulation.
+		local landMin = Config.Anim.LandMinAir
+		local launchVy = 20
+		for _, fps in { 30, 60, 144 } do
+			for _, mode in { "remote", "localFirst", "localAfter" } do
+				local e = PoseMath.newJumpEdge()
+				local m = SpikeFxModel.new(TK.Pool, 0)
+				local takeoffs, fired = 0, 0
+				local dt = 1 / fps
+				local function takeoff(now: number)
+					takeoffs += 1
+					local v = SpikeFxModel.takeoffView(OWN) :: SpikeFxModel.TouchView
+					SpikeFxModel.contact(m, now, v.plan)
+				end
+				local t = 0
+				-- grounded 0.3 s, jump 0.7 s in the air, land, grounded 0.4 s, jump again, land, settle
+				local plan = { { false, 0.3 }, { true, 0.7 }, { false, 0.4 }, { true, 0.7 }, { false, 0.5 } }
+				for _, seg in plan do
+					local air, len = seg[1] :: boolean, seg[2] :: number
+					local first = true
+					local n = math.max(1, math.floor(len * fps + 0.5))
+					for _ = 1, n do
+						t += dt
+						local vy = if air and first then 30 else (if air then 5 else 0)
+						if air and first and mode == "localFirst" then
+							local go = PoseMath.jumpEdgeEvent(e, false, t)
+							if go then
+								takeoff(t)
+							end
+						end
+						local shot = PoseMath.jumpEdgeStep(e, air, t, vy, launchVy, landMin)
+						if shot == "Takeoff" then
+							takeoff(t)
+						end
+						if air and first and mode == "localAfter" then
+							local go = PoseMath.jumpEdgeEvent(e, true, t)
+							if go then
+								takeoff(t)
+							end
+						end
+						for _, f in SpikeFxModel.step(m, t) do
+							expect.equal(f.emit.layer.Name, TK.Layer, `{fps} {mode}: the ring`)
+							fired += 1
+						end
+						first = false
+					end
+				end
+				expect.equal(takeoffs, 2, `{fps} fps {mode}: 2 jumps = 2 take-offs`)
+				expect.equal(fired, 2, `{fps} fps {mode}: each swirl fired once`)
+				expect.equal(SpikeFxModel.active(m), 0, `{fps} fps {mode}: the rigs freed`)
+			end
+		end
+
+		-- view pins
+		local anim = fs.readFile("src/client/Controllers/BodyAnimator.luau"):gsub("\r", "")
+		local _, calls = anim:gsub("SpikeFx:Takeoff%(", "")
+		expect.equal(calls, 1, "BodyAnimator calls SpikeFx:Takeoff once")
+		local body = anim:match("local function startTakeoff%(.-\nend\n") or ""
+		expect.truthy(
+			body:find("SpikeFx:Takeoff%(st%.source:rootCFrame%(%)%.Position, isLocal%)") ~= nil,
+			"inside startTakeoff, own + others"
+		)
+		local fx = fs.readFile("src/client/Controllers/SpikeFx.luau"):gsub("\r", "")
+		local tk = fx:match("function SpikeFx:Takeoff%(.-\nend\n") or ""
+		expect.truthy(tk:find("SpikeFxModel.takeoffView", 1, true) ~= nil, "Takeoff reads takeoffView")
+		expect.truthy(tk:find("play(takeoffs,", 1, true) ~= nil, "Takeoff plays on the take-off bank")
+		local fire = fx:match("local function fire%(.-\nend\n") or ""
+		expect.truthy(
+			fire:find("e.RotSpeed = NumberRange.new(spin[1], spin[2])", 1, true) ~= nil,
+			"fire writes RotSpeed every emit"
+		)
+		expect.truthy(fx:find("takeoffs.rigs[i] = makeRig(", 1, true) ~= nil, "Init builds the take-off rigs")
+		local clear = fx:match("function SpikeFx:ClearAll%(.-\nend\n") or ""
+		expect.truthy(
+			clear:find("SpikeFxModel.clearAll(takeoffs.model)", 1, true) ~= nil,
+			"ClearAll clears the take-off rigs"
+		)
+		local render = fx:match("local function render%(.-\nend\n") or ""
+		expect.truthy(render:find("{ impacts, takeoffs }", 1, true) ~= nil, "render steps both banks")
+	end)
 end

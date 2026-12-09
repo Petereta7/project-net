@@ -3250,3 +3250,41 @@ The blue call marker draws where the set will actually go (A-215 item 4 / Q-164)
 - **Checks:** `lune run tools/check_all` → PASS: all 7 checks (2090 s; Config changed, so the full suite: 3903 passed + 167 cached + 3
   pending). Studio: skipped (lane C), so the strip is owed to lane A.
 - **Pick:** lane C order (VFX first): T-262 done (e28d47c), so this slice of T-258 C's rest; next item 5 (take-off swirl), then T-265 C.
+
+### T-258 part C slice 3 — DONE: the jump take-off swirl (item 5) (Coder C)
+- **What:** every jump's take-off draws the v2 ring flat on the floor under the jumper, spinning: `SpikeFx:Takeoff(root, own)`
+  from BodyAnimator's existing take-off edge (`startTakeoff`, the one place R-027 / R-031 start the take-off one-shot once per
+  jump: the PreSimulation airborne edge for everyone, the local Jumping event for ours), so ours, other players' and the bots'
+  (drawn root) all get it, once per jump. One new line in BodyAnimator (+ the require); nothing else there changes.
+- **Look** (Config `Anim.Fx.Takeoff` { Layer "FloorRing", Sheet "ThumpRing", Pool 6 } + `Sheets.Look.Takeoff.FloorRing`):
+  the recipe's flat floor ring (Along Up, VelocityPerpendicular, 0.05 above the floor) drawn on the v2 ring
+  (thump_ring_net_2x2_v2, Grid2x2 OneShot; the layer's own sheet if it were ever un-uploaded), 1.0 -> 1.6 studs absolute
+  (not Scaled / Comp / Fades), **RotSpeed 90-150 deg/s** (the whole-ring spin the human wanted for jumps), random start angle,
+  the dive dust's neutral tint (214,198,168 -> 176,160,132; no palette colour, so never recoloured, never white), alpha
+  0.2 -> 0.4 -> 1, 0.25 s at any Spike.Life. Others: x0.6 (0.6 -> 0.96 studs). Off with ImpactEffects off and at
+  LowQuality (not a LowQuality layer), like every other non-core layer.
+- **Pure:** `SpikeFxModel.takeoffView(viewer)` (one FloorRing emit at 0 through `FxMath.touchLook("Takeoff", ...)`, the sheet
+  through `FxMath.touchSheet`'s uploaded + laid-out checks); `FxMath.Layer.RotSpeed` (new optional field).
+- **View:** SpikeFx's pooled rigs are now `Bank`s (model + rigs + shots): the touches' impact bank as before, and a
+  **separate take-off bank** (6 rigs, one floor-ring emitter each), so a jump never steals a spike / block rig (blockers +
+  hitter take off together right before the contacts). `fire` writes `RotSpeed` on every emit (pooled: every other layer
+  gets 0, so the receive swirl still never spins). `render` steps both banks; `ClearAll` clears both.
+- **Rows (tests/SpikeFxModel.spec row 20):** takeoffView own / remote (one emit at 0, ThumpRing Grid2x2 OneShot, own life,
+  RotSpeed 90-150, any start angle, 1.0 -> 1.6 / 0.6 -> 0.96 studs at distance 0 / 12 / 60, 0.25 s, 0.25 s at Spike.Life x2,
+  dust tint kept by impactColors, never white, mul 1; nil with ImpactEffects off / at LowQuality); no recipe / touch layer and
+  no other Look has a RotSpeed; **once per take-off at 30 / 60 / 144 fps**: two jumps through PoseMath's real edge rules
+  (remote PreSimulation edge; local Jumping event before / after PreSimulation) = 2 take-offs, each swirl fired once on its
+  own pool, rigs freed; pins (BodyAnimator calls `SpikeFx:Takeoff` once, inside `startTakeoff`; Takeoff reads takeoffView and
+  plays on the take-off bank; fire writes RotSpeed; Init builds the take-off rigs; ClearAll clears them; render steps both).
+- **Mutants:** 8 / 8 killed (`.cache/t258s3-mut.py`, each restored): the BodyAnimator call removed; fire not writing RotSpeed;
+  the take-off on the impact bank; the Remote x0.6 removed; Fades kept (lifetime follows Spike.Life); takeoffView without
+  the shows gate; a RotSpeed on the receive look; render stepping the impact bank only.
+- **Owed (lane A, Studio, with T-258's strip):** the take-off swirl at 10 / 30 / 60 studs and quality 1 (own jump, a remote /
+  bot jump at x0.6): flat on the floor under the feet, spins, gone in 0.25 s; and that a block jump of 3 + the hitter's
+  take-off leave the spike / block bursts intact.
+- **Hash:** `lune run tools/default_hash` = **825e222e**, unchanged (client presentation only).
+- **Also:** `tests/Config.spec` lists `Anim.Fx.Takeoff.Layer` / `.Sheet` as string keys (like the other Fx names; row 20
+  checks them: a recipe layer, laid out, uploaded). `tools/default_hash.txt` re-recorded (same 825e222e; check_all asked).
+- **Checks:** `lune run tools/check_all` → PASS: all 7 checks (242 s; 314 passed + 3763 cached + 3 pending = 4080; the first
+  full run, 2349 s, caught the Config.spec string-leaf rule, fixed above). Studio: skipped (lane C), owed to lane A.
+- **Pick:** lane C order (VFX first): T-258 C's last item (item 5). Next: T-265 C (once A posts the angles), T-267, T-266.

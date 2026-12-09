@@ -46,6 +46,9 @@ local function isPoseData(path: string): boolean
 		or string.sub(path, 1, 24) == "Anim.Fx.TextureFallback."
 		-- T-256 part C item 3: the pass-5 sheets' layouts / per-touch Textures keys (SpikeFxModel.spec row 17 checks them)
 		or (string.sub(path, 1, 15) == "Anim.Fx.Sheets." and not string.find(path, ".Rotation.", 1, true))
+		-- T-258 part C slice 3: the take-off swirl's layer name and Sheets.Layout key (SpikeFxModel.spec row 20 checks them)
+		or path == "Anim.Fx.Takeoff.Layer"
+		or path == "Anim.Fx.Takeoff.Sheet"
 end
 
 return function(test)

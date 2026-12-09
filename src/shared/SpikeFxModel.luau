@@ -520,6 +520,45 @@ function SpikeFxModel.touchView(
 	}
 end
 
+-- T-258 part C slice 3 (item 5): the jump take-off swirl for one viewer (`v.own` = our own jump): one emit of
+-- Config.Anim.Fx.Takeoff.Layer (the flat floor ring) at the take-off, drawn through Sheets.Look.Takeoff (own, or its
+-- Remote x0.6 for every other viewer) on the sheet Fx.Takeoff.Sheet names (the v2 ring once uploaded and laid out), in its
+-- own absolute studs and lifetime (mul 1, ownLife), its own neutral colours (white off; nothing in them is a palette
+-- colour). Played on SpikeFx's take-off rigs (their own pool), never a touch's. nil = nothing to draw (ImpactEffects
+-- off, low quality: not a LowQuality layer).
+function SpikeFxModel.takeoffView(v: FxMath.Viewer): TouchView?
+	local base = FxMath.layer("Spike", Config.Anim.Fx.Takeoff.Layer)
+	if base == nil then
+		return nil
+	end
+	local layer = FxMath.touchLook("Takeoff", base, v.own)
+	if not FxMath.shows(layer, v) then
+		return nil
+	end
+	-- FxMath.touchSheet's uploaded + laid-out checks on a one-row table naming Fx.Takeoff.Sheet (not an impact row)
+	local sheets = Config.Anim.Fx.Sheets
+	local one = {
+		Touch = { Takeoff = { jump = { [layer.Name] = Config.Anim.Fx.Takeoff.Sheet } } },
+		Layout = sheets.Layout,
+	}
+	local shapes: { [string]: Shape } = {
+		[layer.Name] = {
+			mul = 1,
+			ownLife = true,
+			sheet = FxMath.touchSheet("Takeoff", "jump", layer.Name, one),
+		},
+	}
+	return {
+		plan = { { layer = layer, at = 0, count = 1 } },
+		mul = 1,
+		life = 1,
+		alpha = 1,
+		palette = "Spike",
+		white = false,
+		shapes = shapes,
+	}
+end
+
 -- T-188 part A slice 2: the spark emitters a rig makes for `layer` (one per fanned direction): the recipe's Count or the
 -- largest count of any impact row for that layer (Sparks; T-251 slice 2: Glints / Puffs / Dust / Linger), whichever is
 -- more. A Remote sub-row never counts more than its row (R3; SpikeFxModel.spec row 16).

@@ -29,6 +29,8 @@
 -- sparks, the net-plane ring of a stuff / soft block; the Sparks rigs fan one direction per spark,
 -- SpikeFxModel.sparkFan), and the heavier trail + crackle after a spike at charge >= Trail.Heavy.Power
 -- (SpikeFxModel.trailLook, from the drawn path's launch velocity: public, after contact).
+-- T-258 part C slice 3 (item 5): the jump take-off swirl (Takeoff, from BodyAnimator's take-off edge, own + others) on
+-- its own pooled rigs (Config.Anim.Fx.Takeoff.Pool; SpikeFxModel.takeoffView), so a jump never takes a touch's rig.
 -- Cosmetic, client only: no remotes, no sim input; the default hash doesn't move.
 
 local Players = game:GetService("Players")
@@ -232,6 +234,12 @@ type Shot = {
 }
 local shots: { [number]: Shot } = {}
 
+-- T-258 part C slice 3: a set of pooled rigs with its own bookkeeping: the touches' impact rigs, and the take-off
+-- swirl's (Config.Anim.Fx.Takeoff.Pool, one floor-ring emitter each).
+type Bank = { model: SpikeFxModel.Model, rigs: { Rig }, shots: { [number]: Shot } }
+local impacts: Bank = { model = model, rigs = impactRigs, shots = shots }
+local takeoffs: Bank = { model = SpikeFxModel.new(FX.Takeoff.Pool, 0), rigs = {}, shots = {} }
+
 -- `fan` = the spark directions this emit uses (SpikeFxModel.fan); `shape` = the touch's shape for the layer; `layer`
 -- = the layer as this touch draws it (T-258: FxMath.touchLook's Offset / SpreadDeg, else the rig's own).
 local function place(em: Emitter, shot: Shot, fan: number, shape: SpikeFxModel.Shape?, layer: Layer)
@@ -274,9 +282,10 @@ local function paletteSeq(layer: Layer, palette: string, white: boolean): ColorS
 	return c
 end
 
-local function fire(slot: number, emit: FxMath.Emit)
-	local shot = shots[slot]
-	local em = impactRigs[slot][emit.layer.Name]
+local function fire(bank: Bank, slot: number, emit: FxMath.Emit)
+	local shot = bank.shots[slot]
+	local rig = bank.rigs[slot] -- nil only before Init has built the rigs
+	local em = if rig then rig[emit.layer.Name] else nil
 	if not shot or not em then
 		return
 	end
@@ -318,6 +327,7 @@ local function fire(slot: number, emit: FxMath.Emit)
 	local flipbook = (Enum.ParticleFlipbookLayout :: any)[draw.flipbook]
 	local mode = (Enum.ParticleFlipbookMode :: any)[draw.mode]
 	local speed = layer.Speed or { 0, 0 }
+	local spin = layer.RotSpeed or { 0, 0 } -- T-258 part C slice 3: only the take-off swirl spins (pooled: every emit)
 	for i, e in em.emitters do
 		apply(e, p)
 		if alpha < 1 then
@@ -332,6 +342,7 @@ local function fire(slot: number, emit: FxMath.Emit)
 		e.Squash = squash
 		e.Orientation = orientation
 		e.Rotation = rotation
+		e.RotSpeed = NumberRange.new(spin[1], spin[2])
 		e.Texture = tex
 		e.FlipbookLayout = flipbook
 		e.FlipbookMode = mode
@@ -348,10 +359,11 @@ local function fire(slot: number, emit: FxMath.Emit)
 	end
 end
 
--- Plays `plan` on a pooled impact rig at `pos` (the ball leaving at `vOut`), sizes x `mul`; `view` = a touch's
+-- Plays `plan` on one of `bank`'s pooled rigs (the impact rigs, or the take-off swirl's) at `pos` (the ball leaving at `vOut`), sizes x `mul`; `view` = a touch's
 -- palette / factors (T-188 part A; nil = the spike's own at 1); `flashOk` = the touch's FlashGate answer (R-224; nil =
 -- the core asks itself).
 local function play(
+	bank: Bank,
 	plan: { FxMath.Emit },
 	pos: Vector3,
 	vOut: Vector3?,
@@ -364,11 +376,11 @@ local function play(
 	local look = if camera then camera.CFrame.LookVector else Vector3.zAxis
 	local dist = if camera then (camera.CFrame.Position - pos).Magnitude else 0
 	local now = GameClock.localNow()
-	local slot, stolen = SpikeFxModel.contact(model, now, plan)
+	local slot, stolen = SpikeFxModel.contact(bank.model, now, plan)
 	if stolen then
-		clearRig(impactRigs[slot])
+		clearRig(bank.rigs[slot])
 	end
-	shots[slot] = {
+	bank.shots[slot] = {
 		pos = pos,
 		vOut = vOut,
 		own = own,
@@ -383,8 +395,8 @@ local function play(
 		flashOk = flashOk,
 		shapes = if view then view.shapes else {},
 	}
-	for _, f in SpikeFxModel.step(model, now) do -- the t = 0 emits on this frame itself
-		fire(f.slot, f.emit)
+	for _, f in SpikeFxModel.step(bank.model, now) do -- the t = 0 emits on this frame itself
+		fire(bank, f.slot, f.emit)
 	end
 end
 
@@ -402,7 +414,7 @@ function SpikeFx:Impact(pos: Vector3, vOut: Vector3?, own: boolean): boolean
 	end
 	local plan = FxMath.plan("Spike", viewer(own))
 	if #plan > 0 then
-		play(plan, pos, vOut, own, FxMath.chargeScale(FxMath.contactCharge(vOut))) -- T-196
+		play(impacts, plan, pos, vOut, own, FxMath.chargeScale(FxMath.contactCharge(vOut))) -- T-196
 	end
 	return true
 end
@@ -493,7 +505,7 @@ function SpikeFx:Touch(imp: TouchImpact)
 	-- R-224: one FlashGate ask per touch for its white core and our body flash together (refused = neither, never later)
 	local lit = SpikeFxModel.wantsFlash(view, f) and FlashGate.tryStart()
 	if view then
-		play(view.plan, imp.pos, imp.vOut, own, view.mul, view, lit)
+		play(impacts, view.plan, imp.pos, imp.vOut, own, view.mul, view, lit)
 	end
 	if f and character and lit then
 		ownFlash(f, character)
@@ -507,7 +519,20 @@ function SpikeFx:ReleaseBurst(pos: Vector3, vOut: Vector3?, own: boolean)
 	end
 	local plan = FxMath.releasePlan(viewer(own))
 	if #plan > 0 then
-		play(plan, pos, vOut, own, FxMath.releaseScale())
+		play(impacts, plan, pos, vOut, own, FxMath.releaseScale())
+	end
+end
+
+-- T-258 part C slice 3 (item 5): a jump's take-off swirl, flat on the floor under `root` (the jumper's root on its
+-- take-off edge: BodyAnimator's startTakeoff, once per jump), `own` = our own jump (others see x0.6), on the take-off
+-- rigs. No v_out: the ring lies on the floor and spins on its own (RotSpeed).
+function SpikeFx:Takeoff(root: Vector3, own: boolean)
+	if not SpikeFx:Active() then
+		return
+	end
+	local view = SpikeFxModel.takeoffView(viewer(own))
+	if view then
+		play(takeoffs, view.plan, root, nil, own, view.mul, view)
 	end
 end
 
@@ -628,8 +653,10 @@ local function render()
 	stepFlash()
 	local now = GameClock.localNow()
 	windups(now)
-	for _, f in SpikeFxModel.step(model, now) do
-		fire(f.slot, f.emit)
+	for _, bank in { impacts, takeoffs } do
+		for _, f in SpikeFxModel.step(bank.model, now) do
+			fire(bank, f.slot, f.emit)
+		end
 	end
 end
 
@@ -698,6 +725,10 @@ function SpikeFx:ClearAll(_reason: string)
 		clearRig(windupRig(slot))
 	end
 	table.clear(shots)
+	for _, slot in SpikeFxModel.clearAll(takeoffs.model).impacts do -- T-258 part C slice 3: the take-off swirls too
+		clearRig(takeoffs.rigs[slot])
+	end
+	table.clear(takeoffs.shots)
 	lastTrack, lastBallPos, lastBallAt = nil, nil, nil
 	trailLook = SpikeFxModel.trailLook(nil)
 	if flash and (flashAt ~= nil or flashPending) then
@@ -725,6 +756,11 @@ function SpikeFx:Init()
 	end
 	for i = 1, Config.Anim.Fx.Spike.WindupPool do
 		windupRigs[i] = makeRig(`NetSpikeWindup{i}`, windupLayers)
+	end
+	-- T-258 part C slice 3: the take-off swirl's rigs (one floor-ring emitter each)
+	local ring = FxMath.layer("Spike", FX.Takeoff.Layer) :: Layer
+	for i = 1, FX.Takeoff.Pool do
+		takeoffs.rigs[i] = makeRig(`NetTakeoffFx{i}`, { ring })
 	end
 
 	trailTop = Instance.new("Attachment")
