@@ -54,7 +54,10 @@ end
 
 return function(test)
 	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
-	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	-- read at Bot.ReadCharge). T-253 B report slice 5: no live scene, so the pin stays. Scan (Dec 8, 825e222e, no pin,
+	-- seed 14800, ThreatScenes.decoy(F, tempo), F 0.15-0.85 step 0.05, Bot.DiveSearch 1 and 0): Medium: flag 0 never
+	-- block-touches the pin (Receive by 101 at every F, both dive paths), so there is no block touch for a commit to lose
+	-- (flag 1 even gains one, Block by 102, at F 0.65-0.85); Quick: the pin hitter never spikes. As T-234's scan found.
 	test = require("./ReadPre254")(test, {
 		"A-151: the trade-off: a decoy pulls the commit and the pin's block touch is lost",
 	})

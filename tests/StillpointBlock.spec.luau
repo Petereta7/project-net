@@ -276,7 +276,7 @@ end
 
 return function(test)
 	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
-	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	-- read at Bot.ReadCharge); live twin: the row's "(today's read)" (T-253 B report slice 5, by the row)
 	test = require("./ReadPre254")(test, {
 		"MatchSim mutation: the defenders' Block read as another touch -> the check reports every boxed pick",
 	})
@@ -508,13 +508,23 @@ return function(test)
 		{ slow = true }
 	)
 
+	local function blockReadMutantRow()
+		local boxed, _, bypass = botPicks({ 1 }, 15, true)
+		expect.truthy(boxed > 0, "boxed picks")
+		expect.equal(#bypass, boxed, `bypass caught ({#bypass} of {boxed})`)
+		print(`    boxed picks {boxed}, reported {#bypass}`)
+	end
 	test(
 		"MatchSim mutation: the defenders' Block read as another touch -> the check reports every boxed pick",
-		function()
-			local boxed, _, bypass = botPicks({ 1 }, 15, true)
-			expect.truthy(boxed > 0, "boxed picks")
-			expect.equal(#bypass, boxed, `bypass caught ({#bypass} of {boxed})`)
-		end,
+		blockReadMutantRow,
+		{ slow = true }
+	)
+	-- T-253 B report slice 5: the row above keeps its ReadPre254 pin; its live twin runs the same body on today's read
+	-- (825e222e, seed 1, 15 rallies: 10 boxed picks, all 10 reported by the check). Mutant (by hand): the check fed the
+	-- real events (drop false) reports 0 of the 10, so the row fails.
+	test(
+		"MatchSim mutation: the defenders' Block read as another touch -> the check reports every boxed pick (today's read)",
+		blockReadMutantRow,
 		{ slow = true }
 	)
 end

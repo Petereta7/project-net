@@ -95,7 +95,8 @@ end
 
 return function(test)
 	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
-	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	-- read at Bot.ReadCharge). T-253 B report slice 5: its live twin is the existing `(live box)` row (seed 8442, no pin;
+	-- 825e222e: 15 tempo sets, 1 in the Zone, 10 tired team-A; its power-1 mutant fails it), the same r148Row body.
 	test = require("./ReadPre254")(test, {
 		"R-148 MatchSim, Bot.SetByTempo 1, tired team A (stamina 0, no regen) vs a fast Zone team B: every tempo set passes its target at its real power (live ball)",
 	})

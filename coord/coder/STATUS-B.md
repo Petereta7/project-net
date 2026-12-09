@@ -4405,3 +4405,31 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
   (slice 5, Bot.ChargeSlowRun 1).
 - **Rule 2 / rule 5:** tests only. Studio: nothing owed.
 - **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (298 s; affected 29 of 340 specs: 431 passed + 3605 cached + 1 unaffected + 4 pending = 4041). WARN: TASKS header 45.6 KB (Architect).
+
+### T-253 part B report, slice 5: live twins for the 6 ReadPre254-only pins; hash 825e222e unchanged (Coder B)
+- **Tests + report only** (no src change; hash 825e222e not moved). With this slice every ReadPre254 pin has a live twin or
+  a "no live scene" line (with slices 1-4, every JumpPre253 / RunPreSlow pin too).
+- **Probe (ReadPre254 lifted, other pins kept, 825e222e):** 4 pass (QuickCommit A-151 trade-off, SetByTempo R-148 `(live ball)`,
+  SetCall 8417 `live box`, StillpointBlock's Block-read mutation row); 2 fail: BlockBoard join row ("a bot that stayed back now
+  goes up") and IntentDefence's board assign row ("with our block up one bot takes the block cover: expected 1, got 0").
+- **New twins (4), each the same body, no pin, + a mutant:**
+  - BlockBoard `join ... (today's read)`: the body became `joinRow(fz)`. Scan fz = { a, b, c }, -14 .. 14 step 2: 110 of 455
+    pass, exactly the layouts with the 2nd blocker at Z >= 6. Twin on { 4, 10, 14 }. Mutant (by hand): blockBoard's member loop
+    keeping busy bots fails it ("expected nil, got true": the busy first blocker goes back up).
+  - IntentDefence `assign ... (today's read)`: the body became `boardRow(now)`. Scan now 0.05-1.60 step 0.05: the cover claim is
+    taken only at **0.20**; at every other now up to 0.90 the block is up, the cover spot is posted (6 / 3 / Z 21.5-24.5) but
+    the auction gives it to nobody; from 0.95 no block. Twin at 0.20. Mutant (by hand): `boardCoverSpot` -> nil fails it.
+  - SetCall `... (Bot.SetByTempo 1, seed 8417, today's read)` + its T-229 mutant: 252 calls, 248 as called, 4 fall-backs (all
+    called Quick), worst miss 0.0001; the no-fall-back mutant gives 0 and fails the row.
+  - StillpointBlock `... (today's read)`: seed 1, 15 rallies: 10 boxed picks, all 10 reported. Mutant (by hand): the check fed the
+    real events (drop false) reports 0 of 10 and fails.
+- **Existing twin (comment only):** SetByTempo R-148 `(live box)` (seed 8442, no pin): 15 tempo sets, 1 in the Zone, 10 tired;
+  its power-1 mutant passes (fails the row).
+- **No live scene:** QuickCommit A-151 trade-off. Scan (no pin, seed 14800, decoy F 0.15-0.85 step 0.05, Medium / Quick, DiveSearch
+  1 / 0): Medium flag 0 never block-touches the pin (Receive by 101 at every F), flag 1 even gains a Block by 102 at F 0.65-0.85;
+  Quick: no spike. Same as T-234's scan. Pins stay.
+- **For the Architect:** IntentDefence's scan suggests that on today's read the A-159 block-cover claim mostly loses the auction
+  (1 of 18 read times in that scene takes it). It is posted every time; I did not change the auction. Flagging it in case the
+  cover's value (CoverClaimMass + reachable cells) needs a look under the timed read.
+- **Rule 2 / rule 5:** tests only. Studio: nothing owed.
+- **Checks:** `lune run tools/check_all` **PASS: all 7 checks** (217 s; affected 28 of 340 specs: 384 passed + 3657 cached + 1 unaffected + 4 pending = 4046). WARN: TASKS header 45.6 KB (Architect).

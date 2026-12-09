@@ -331,7 +331,7 @@ end
 
 return function(test)
 	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
-	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	-- read at Bot.ReadCharge); live twin: the `today's read` case of the same seed (T-253 B report slice 5, below)
 	test = require("./ReadPre254")(test, {
 		"T-236: the fall-back path on the fixed-flight Quick world (Bot.SetByTempo 1, seed 8417, live box)",
 	})
@@ -480,6 +480,9 @@ return function(test)
 	-- 8428, 8429 0 fall-backs), flag 1 26 of 30 (8405, 8411, 8414, 8419 0). Twins `live box`: flag 0 seed 8408 (378
 	-- calls, 366 as called, 12 fall-backs, all called Quick, worst miss 0.0001) and flag 1 seed 8417 (336 calls, 326 as
 	-- called, 10 fall-backs, worst miss 0.0001); each with its T-229 mutant (no fall-back tempo -> the row fails).
+	-- T-253 B report slice 5: the flag-1 `live box` case keeps its ReadPre254 pin; its twin `today's read` runs the same
+	-- seed on today's read, no pin (825e222e: 252 calls, 248 as called, 4 fall-backs, all called Quick, worst miss
+	-- 0.0001), with its own T-229 mutant (no fall-back tempo -> 0 fall-backs, the row fails).
 	for _, case in
 		{
 			{ 0, 8402, "pinned" },
@@ -487,6 +490,7 @@ return function(test)
 			{ 1, 8411, "live ball" },
 			{ 0, 8408, "live box" },
 			{ 1, 8417, "live box" },
+			{ 1, 8417, "today's read" },
 		}
 	do
 		local flag, seed, which = case[1] :: number, case[2] :: number, case[3] :: string

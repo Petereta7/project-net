@@ -170,7 +170,7 @@ end
 
 return function(test)
 	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
-	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	-- read at Bot.ReadCharge); live twin: the row's "(today's read)" (T-253 B report slice 5, below)
 	test = require("./ReadPre254")(test, {
 		"assign on the opponents' set: Bot.IntentBoard 1 sends non-blockers to claimed cells, 0 keeps T-090 roles",
 	})
@@ -387,72 +387,88 @@ return function(test)
 		}
 	end
 
+	local LIVE_COVER_NOW = 0.2 -- T-253 B report slice 5: the twin's read time (the scan by the twin)
+
 	local function never(): boolean
 		return false
 	end
 
+	-- The row's body with the read at `now` (T-253 B report slice 5: registered pinned and as its live twin).
+	local function boardRow(now: number)
+		local traj = pinSet()
+		local roles0: { [string]: boolean } = {}
+		local tasks0 = BotBrain.assign(pinWorld(traj, now), "B", never)
+		for _, t in tasks0 do
+			if t.defence then
+				roles0[t.defence] = true
+			end
+		end
+		expect.truthy(roles0.line or roles0.cross, "IntentBoard 0: T-090's read roles")
+		-- A-159: the one role left on the board is its block-cover claim ("tip", at Read.TipDepth behind our block);
+		-- with Bot.BoardCover 0 there is none.
+		for _, cover in { 1, 0 } do
+			Tune.withOverrides({ ["Bot.IntentBoard"] = 1, ["Bot.BoardCover"] = cover }, function()
+				local tasks = BotBrain.assign(pinWorld(traj, now), "B", never)
+				local intent, blocks, tips = 0, 0, 0
+				local goals: { Vector3 } = {}
+				for id, t in tasks do
+					if id >= 11 then
+						expect.truthy(
+							t.defence == nil or t.defence == "intent" or (cover == 1 and t.defence == "tip"),
+							`bot {id}: no fixed role, got {t.defence}`
+						)
+						if t.defence == "tip" then
+							tips += 1
+							expect.near(
+								t.goal.X,
+								Config.Bot.Read.TipDepth,
+								1e-9,
+								"the cover spot is TipDepth off the net"
+							)
+							table.insert(goals, t.goal)
+						end
+						if t.kind == "block" then
+							blocks += 1
+						elseif t.defence == "intent" then
+							intent += 1
+							expect.truthy(t.goal.X > 0, `bot {id}: its cell is on B's court`)
+							table.insert(goals, t.goal)
+						end
+					end
+				end
+				expect.truthy(blocks >= 1, "the block still goes up")
+				expect.truthy(intent >= 1, "defenders go to claimed cells")
+				expect.truthy(tips <= 1, "at most one block cover")
+				if cover == 1 then
+					expect.equal(tips, 1, "with our block up one bot takes the block cover")
+				end
+				for a = 1, #goals do
+					for b = a + 1, #goals do
+						expect.truthy(
+							(goals[a] - goals[b]).Magnitude > 1e-6,
+							"two defenders on one receive point"
+						)
+					end
+				end
+			end)
+		end
+	end
 	test(
 		"assign on the opponents' set: Bot.IntentBoard 1 sends non-blockers to claimed cells, 0 keeps T-090 roles",
 		function()
-			local traj = pinSet()
-			local roles0: { [string]: boolean } = {}
-			local tasks0 = BotBrain.assign(pinWorld(traj, 0.05), "B", never)
-			for _, t in tasks0 do
-				if t.defence then
-					roles0[t.defence] = true
-				end
-			end
-			expect.truthy(roles0.line or roles0.cross, "IntentBoard 0: T-090's read roles")
-			-- A-159: the one role left on the board is its block-cover claim ("tip", at Read.TipDepth behind our block);
-			-- with Bot.BoardCover 0 there is none.
-			for _, cover in { 1, 0 } do
-				Tune.withOverrides({ ["Bot.IntentBoard"] = 1, ["Bot.BoardCover"] = cover }, function()
-					local tasks = BotBrain.assign(pinWorld(traj, 0.05), "B", never)
-					local intent, blocks, tips = 0, 0, 0
-					local goals: { Vector3 } = {}
-					for id, t in tasks do
-						if id >= 11 then
-							expect.truthy(
-								t.defence == nil
-									or t.defence == "intent"
-									or (cover == 1 and t.defence == "tip"),
-								`bot {id}: no fixed role, got {t.defence}`
-							)
-							if t.defence == "tip" then
-								tips += 1
-								expect.near(
-									t.goal.X,
-									Config.Bot.Read.TipDepth,
-									1e-9,
-									"the cover spot is TipDepth off the net"
-								)
-								table.insert(goals, t.goal)
-							end
-							if t.kind == "block" then
-								blocks += 1
-							elseif t.defence == "intent" then
-								intent += 1
-								expect.truthy(t.goal.X > 0, `bot {id}: its cell is on B's court`)
-								table.insert(goals, t.goal)
-							end
-						end
-					end
-					expect.truthy(blocks >= 1, "the block still goes up")
-					expect.truthy(intent >= 1, "defenders go to claimed cells")
-					expect.truthy(tips <= 1, "at most one block cover")
-					if cover == 1 then
-						expect.equal(tips, 1, "with our block up one bot takes the block cover")
-					end
-					for a = 1, #goals do
-						for b = a + 1, #goals do
-							expect.truthy(
-								(goals[a] - goals[b]).Magnitude > 1e-6,
-								"two defenders on one receive point"
-							)
-						end
-					end
-				end)
-			end
+			boardRow(0.05)
+		end
+	)
+	-- T-253 B report slice 5: the row above keeps its ReadPre254 pin. Its live twin reads the same set later. Scan
+	-- (825e222e, today's read, no pin): boardRow(now) for now 0.05-1.60 step 0.05: blocks go up and defenders claim cells
+	-- up to 0.90, but the block-cover claim is taken only at 0.20 (the cover spot is posted, 6 / 3 / 21.5-24.5, at every
+	-- now up to 0.90; the auction gives it to nobody); from 0.95 the block is gone (blockers 0) and from 1.00 board 0 has
+	-- no read roles. The twin runs 0.20. Mutant (by hand): BotBrain.boardCoverSpot returning nil fails it ("with our
+	-- block up one bot takes the block cover").
+	test(
+		"assign on the opponents' set: Bot.IntentBoard 1 sends non-blockers to claimed cells, 0 keeps T-090 roles (today's read)",
+		function()
+			boardRow(LIVE_COVER_NOW)
 		end
 	)
 

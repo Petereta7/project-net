@@ -258,7 +258,7 @@ end
 
 return function(test)
 	-- T-253 B slice 4 (A-254): scenes found on the threat read before A-254 (tests/ReadPre254: Bot.ReadTiming 0, every
-	-- read at Bot.ReadCharge); live twins: T-253 B's report commit
+	-- read at Bot.ReadCharge); live twin: the row's "(today's read)" (T-253 B report slice 5, by the row)
 	test = require("./ReadPre254")(test, {
 		"join or stay back by the shadow's marginal share, not by role",
 	})
@@ -320,10 +320,12 @@ return function(test)
 		end
 	)
 
-	test("join or stay back by the shadow's marginal share, not by role", function()
+	-- The join row's body on the front row at Z = `fz` (T-253 B report slice 5: registered pinned and as its live twin).
+	local LIVE_JOIN_FZ = { 4, 10, 14 }
+	local function joinRow(fz: { number })
 		-- A-114: no stacked block here (s2 = s1), so "join" means a shadow of its own; the stacked join is its own row.
 		Tune.withOverrides({ ["Bot.BlockStopShare2"] = Config.Bot.BlockStopShare }, function()
-			local s = scene(world(1, { 5, 10, 15 }))
+			local s = scene(world(1, fz))
 			local mainId = s.picks[1].b.id
 			expect.truthy(s.stayBack >= 1, "a front-row bot with a block option stayed back")
 			local claims = TeamIntent.claims(s.board)
@@ -336,7 +338,7 @@ return function(test)
 			end
 			expect.truthy(#back >= 1, "the bot that stayed back digs")
 			-- The first blocker taken away (busy): its lanes are open again, so a bot that stayed back goes up.
-			local w2 = world(1, { 5, 10, 15 })
+			local w2 = world(1, fz)
 			for _, b in w2.bots do
 				if b.id == mainId then
 					b.busy = true
@@ -355,6 +357,17 @@ return function(test)
 			end
 			expect.truthy(any, "a bot that stayed back now goes up")
 		end)
+	end
+	test("join or stay back by the shadow's marginal share, not by role", function()
+		joinRow({ 5, 10, 15 })
+	end)
+	-- T-253 B report slice 5: the row above keeps its ReadPre254 + BallTime1 pins. Live twin: the same body, no pin, on a
+	-- front row found on today's read. Scan (825e222e, no pin, fz = { a, b, c }, a < b < c in -14 .. 14 step 2): 110 of
+	-- 455 pass, exactly those with b >= 6 (and so c >= 8); the pinned { 5, 10, 15 } fails with the read pin lifted ("a bot that stayed back now
+	-- goes up"). The twin takes { 4, 10, 14 }. Mutant (by hand): blockBoard keeping busy members (its member loop skips
+	-- airborne only) puts the busy first blocker back up, "expected nil, got true".
+	test("join or stay back by the shadow's marginal share, not by role (today's read)", function()
+		joinRow(LIVE_JOIN_FZ)
 	end)
 
 	test("the rules cap: a cap of 1 -> one block, the bot past the cap re-bids a dig", function()
