@@ -34,7 +34,7 @@ the human uploads images and publishes.
    - **4×4** (256 px): uneven holds or 5–8 drawings; arm swing, burst, ring, sparks.
    - **8×8** (128 px): only for 16+ distinct drawings, and small or far effects.
 3. **Plan the timing as drawings × holds.** OneShot gives each cell Lifetime ÷ cells. Hold a drawing by repeating it
-   across cells. Keep every drawing ≥ 33 ms on screen, or a 30 fps phone may skip it. Anime "on 2s" is 83 ms per
+   across cells. Keep every distinct drawing ≥ 33 ms on screen by default, or a 30 fps phone may skip it (in-betweens of one motion may run faster; the human, Dec 9: the creator can remove this limit in the look-dev interview, D9). Anime "on 2s" is 83 ms per
    drawing; impacts run faster (30–80 ms).
 4. **Generate:**
    ```

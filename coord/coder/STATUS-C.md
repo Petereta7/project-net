@@ -4110,3 +4110,46 @@ ball's own distance. This removes A's N14 slab on the floor (receiver) lens. Cli
   draws no second burst; no plain trail behind a Look spike; Reduce Motion (when T-257 lands) / quality ≤ 4 → today's
   rows + trail. Then the 1:1 property / parity checks (README §5) once the library sheets are uploaded. **Next (C):**
   T-271 item 4 (`tools/fx_schema`), then the order line.
+
+### T-271 item 4 (`tools/fx_schema`: the Look / Config schema the skill's exporter validates against) — DONE (Coder C)
+- **`lune run tools/fx_schema`** writes **`tools/fx_schema.json`** (`net-fx-schema/1`, sorted keys, stable text) built
+  from the game's own files, so it can't drift from them (pure builder in `tests/FxSchema.luau`):
+  - **kit:** `FxKit.luau`'s sha256 (= README's a86cda58), `FxKit.CLASSES` in the kit's order with each property's
+    **form** read from a fresh `@lune/roblox` instance (`number`, `Vector3`, `NumberSequence`, `Enum.NormalId` + its item
+    names, ...), `ALIASES`, the kinds (emitter / beam / part / light classes / attachment), the `flash` tag, the
+    deterministic contract (README §3 sets + the two attributes), the value forms and the snapshot / props formats (§4).
+  - **look:** a Look's fields (`name` / `N` / `build` / `fallback?`), the fallback reasons the kit knows
+    (`ReduceMotion`, `LowQuality`), the N rules (markers, `local N =`, `Seed` / `Done` numbers, value kinds, no empty
+    table, texture field `Tex`), the forbidden calls (README §1: `Instance.new`, `os.clock` / `os.time` / `tick(`,
+    `RunService`, `:Connect(`, `math.random`, `Random.new`, `require(`, `task.`, `game:`, `workspace`).
+  - **config:** `Config.Anim.Fx.Looks.<Name>`, `Config.Anim.Fx.Kit.Textures`, `Config.Anim.Fx.Deterministic`, the
+    canonical text (FxKitOpts.canonical), the host's fallback names (`SpikeRows`).
+  - **looks.Spike:** file sha256 (b0ced9f2), N canonical sha256 (b1af0ec5), 654 values, fallback, its 10 texture
+    **keys** (not ids: A's uploads change Config without a handoff, so the committed file doesn't go stale on them),
+    and N's shape (records; arrays as `array<kind>`, lengths not part of it).
+- **`lune run tools/fx_schema --validate <look.luau> [<look.config.luau>]`** (exit 1 on an error): N values only
+  (the block alone in an empty environment, no globals), `checkN`, the forbidden calls outside comments / strings,
+  `Look.name` / `build` / `N` = the block, the fallback reasons (an unknown host fallback name is a warning: the game
+  must add it), the config file's assignment = N canonically, every `Tex` key mapped in Config (`""` = owed upload,
+  a warning), then **the Look played on the game's kit under Lune** (deterministic, 60 fps, every layer built: an owed
+  key plays on a stand-in id so its bag is checked against `CLASSES` too; it must end by `N.Done`; nothing made after
+  prewarm; the kit's `skipped` reported). Today's Spike: PASS, 6 warnings (the 6 library sheets).
+  `--check` exits 1 when the committed json is stale; `--stdout` prints it.
+- **Rows, `tests/FxSchema.spec.luau` (new, 6):** 0 committed json current + stable + kit sha = README; 1 every CLASSES
+  property in order with engine forms (spot checks incl. enum items), aliases, deterministic sets; 2 looks.Spike shas =
+  README, 654 values, keys = Config's map, shape; 3 the shipped Look + its N as a handoff config file pass, 6 owed
+  warnings; 4 nine doctored Looks each refused naming the fault (call in N, empty table, no Seed, os.clock /
+  math.random / Instance.new, a misspelt bag property caught by the play, unknown fallback reason, unmapped Tex key)
+  + the same calls in a comment / string pass + a config one value off refused; 5 checkN / shape / code units.
+- **Mutants** (`.cache/t271i4-mut.py`, 6/6 killed, source restored): m1 enum form as typeof → 0, 1; m2 no empty-table
+  rule → 4; m3 comments not blanked → 3, 4, 5; m4 no play → 4; m5 config ignored → 4; m6 no texture list → 0, 2.
+- **For the skill (Architect):** the exporter can read `tools/fx_schema.json` straight from the repo, or run
+  `--validate` on a handoff before it is copied in. **Note:** the schema is regenerated when the kit, a Look or the
+  Look list changes (row 0 says so); a new handoff's copy-in commit includes the regenerated json.
+- **Lint fix at commit (4:5x PM):** the first check_all failed `Timing.spec`'s os.clock lint (the spec wrote the
+  forbidden call as test data); the spec now builds it as `"os" .. ".clock()"`; FxSchema 6/6, Timing pass. The
+  work sat uncommitted from 12:54 (the earlier run stopped before its commit); `check_all` PASS 45d9c0be9b6d. The
+  `.claude/skills/vfx-flipbook/SKILL.md` copy rides along (skill_sync with the Architect's 15511e35 doc line).
+- **Hash:** unchanged (tools / tests only; no `src` change).
+- **Studio:** none needed.
+- **Next (C):** R-254 + R-255 (one small commit, per A-284), then T-272.
