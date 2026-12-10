@@ -1,6 +1,6 @@
 # FxKit mesh layers and the step-2 test (reference for T-275)
 
-Copied from the skill v2.6 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `7015f2b12aa06290c25cf7e9b5fc772300878ca339677d9053cc1f9428a3dd73`), `looks/MeshTest.luau` (sha256 `4bd44f02b5ae1cc9c3d7f84529513dce83c1acd2d2fc419e0af8e0bc2aac8bcf`), `meshes/` (cone, ring, spiral, slash: `.glb` / `.obj` to import or upload, `.mesh` for look-dev, `.png` previews, `meshes.json`; the slash is skinned, Root + Arc1-5). The meshes are our own, generated from code. Verified Roblox capabilities behind these choices: MeshPart (Neon, DoubleSided, SurfaceAppearance emissive mask, script-driven Bone.Transform) over SpecialMesh (no Material, no DoubleSided), with SpecialMesh only as a fallback.
+Copied from the skill v2.7 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `ff99b551bc994775e868101ebd474a0983210dd31f83b34f49f5b4d44413e15b`), `looks/MeshTest.luau` (sha256 `4bd44f02b5ae1cc9c3d7f84529513dce83c1acd2d2fc419e0af8e0bc2aac8bcf`), `meshes/` (cone, ring, spiral, slash: `.glb` / `.obj` to import or upload, `.mesh` for look-dev, `.png` previews, `meshes.json`; the slash is skinned, Root + Arc1-5). The meshes are our own, generated from code. Verified Roblox capabilities behind these choices: MeshPart (Neon, DoubleSided, SurfaceAppearance emissive mask, script-driven Bone.Transform) over SpecialMesh (no Material, no DoubleSided), with SpecialMesh only as a fallback. v2.7 adds: a take on the SpecialMesh fallback FAILS, the imported MeshSize is recorded and checked, emissive glow fades with Transparency (`surface.glowFade`), and `rbxasset://` look-dev paths are ignored outside Studio. New meshes come from headless Blender (`net_blender.py` in the private skill); importing them into `NetFxMeshes` is a human step.
 
 ## 9. Mesh layers (v2.6: MeshParts)
 
@@ -61,13 +61,14 @@ return function(e) end               -- nothing to do: the kit drives every mesh
 | `keys.Spin` | Number track, degrees around the shot axis (local +Z), applied after the basis; positive = counter-clockwise seen from the front. | 0 |
 | `keys.Offset` | Vector3 track, studs in the basis: X right, Y up, Z along the shot axis. | none |
 | `keys.SurfaceColor` | Color3 track: `SurfaceAppearance.Color`, the tint of its ColorMap. | `surface.Color`, else white |
-| `keys.EmissiveStrength` | Number track: how hard the emissive mask glows (0 = not at all; high values clamp to white). | `surface.EmissiveStrength`, else 1 |
+| `keys.EmissiveStrength` | Number track: how hard the emissive mask glows (0 = not at all; high values clamp to white). v2.7: multiplied by (1 - Transparency) unless `surface.glowFade = false`. | `surface.EmissiveStrength`, else 1 |
 | `keys.EmissiveTint` | Color3 track: the glow's colour. | `surface.EmissiveTint`, else white |
 
 | `surface` field | Meaning |
 |---|---|
 | `ColorMap`, `EmissiveMask`, `NormalMap`, `RoughnessMap`, `MetalnessMap` | Content ids (`kit.tex`). The engine fixes a SurfaceAppearance's maps when it is made, so the kit makes ONE per set of maps with `AssetService:CreateSurfaceAppearanceAsync` (in a `pcall`; it yields, so only in `kit.prewarm`) and gives every pooled layer its own clone. **No map named:** the template MeshPart's own SurfaceAppearance child is used (maps set in Studio). |
 | `AlphaMode`, `Color`, `EmissiveStrength`, `EmissiveTint`, `ResampleMode` | The five script-writable properties: written on every acquire (not given = the engine default, never the last use's). |
+| `glowFade` | v2.7, default `true`: while shown, EmissiveStrength = its track (or constant) x (1 - the part's Transparency at that `e`), so a ring that fades out stops glowing with it (pure in `e`, like every channel). `false` = exactly the track / constant. A Neon part's glow under Transparency is the engine's (unverified: `roblox-capabilities.md` §5). |
 | `fallback` | Part properties that apply INSTEAD of `props` when no SurfaceAppearance can be shown: creation failed, the Look was not prewarmed, the template has no child, or the layer is on the SpecialMesh route. `{ Material = Enum.Material.Neon, Color = ... }` is the usual one. The surface keys then drive nothing. |
 
 `bones`: each named Bone gets `Transform = translation(Offset) x CFrame.Angles(rad(Rotate.X), rad(Rotate.Y),
@@ -113,6 +114,14 @@ key, layer name). The template of a key is chosen once:
   wherever the engine can.
 - Tests replace the two engine calls: `opts.createMeshPart(id) -> MeshPart`, `opts.createSurface(maps) ->
   SurfaceAppearance`.
+- **v2.7: outside Studio** (`RunService:IsStudio()` false; `opts.studio` in tests) the look-dev paths are ignored:
+  an `rbxasset://` `meshPath` / `texturePath` and any `/netlookdev/` id, each said once. A live game never asks
+  `CreateMeshPartAsync` for a local file nor draws a SpecialMesh of one: a key takes its template, else it has no
+  layer. `net_lint` flags an `rbxasset://` path in a Look's N (`lookdev-path`; an ERROR in `net_export`).
+- **v2.7: judged, not just reported.** A take whose rows say anything but `"template"` FAILS in `net_lint --props`,
+  `netfilm.py` (before anything is filmed: the Look is played once in Edit and its snapshot read), `net_export.py`
+  (never allowed in a handoff), `net_parity.py --props` and `net_props_diff.py`. `--allow-mesh-fallback` lets
+  look-dev film the fallback on purpose, as a WARN.
 
 ### Keyframes
 
@@ -185,9 +194,10 @@ as its key in `texture`), and `mesh`:
 | `mesh` field | |
 |---|---|
 | `key`, `anchor`, `pivot`, `wake`, `active`, `spawnE` | as before |
-| `mesh_source` | `"template"`, `"created"` or `"special"` |
+| `mesh_source` | `"template"`, `"created"` or `"special"`. v2.7: anything but `"template"` FAILS the take wherever it is judged (§5 `mesh-source`) |
+| `meshSize` | v2.7: the template's `MeshPart.MeshSize` (the imported file's own box, studs), on the template and created routes; compared with the manifest (§5 `mesh-size`) |
 | `material`, `doubleSided` | the part's Material; `MeshPart.DoubleSided` (the fallback: always false) |
-| `surface` | `{ source, color, emissiveStrength, emissiveTint, alphaMode }`; `source` is `"created"`, `"template"` or `"none"` (then alone) |
+| `surface` | `{ source, color, emissiveStrength, emissiveTint, alphaMode, glowFade }`; `source` is `"created"`, `"template"` or `"none"` (then alone); `emissiveStrength` is what is drawn (after the glow fade) |
 | `bones` | `{ boneName = Transform (12 numbers) }` for each driven bone; `bonesMissing` = the names asked for that the mesh does not have |
 | `props`, `warning` | the fallback only: the SpecialMesh's Scale / Offset / VertexColor / MeshType, and the one-line warning |
 
@@ -235,7 +245,7 @@ bind matrices, weights summing to 1, at most 4 influences, none on Root).
 
 | Where | How the key resolves | What has to exist |
 |---|---|---|
-| **Look-dev, MeshParts** (vfx-lab) | `meshTemplates = ReplicatedStorage.NetFxMeshes` (`net_lint.kit_block` / `snapshot_body` pass it) | Import the four `.glb` with Studio's 3D Importer (File > Import 3D; `slash`: Rig Type Custom), put the four MeshParts, named `cone`, `ring`, `spiral`, `slash`, in a Folder `NetFxMeshes` under ReplicatedStorage. `vfx-lab` is a local build: redo it after a rebuild, or keep the folder as an `.rbxm` beside the place. |
+| **Look-dev, MeshParts** (vfx-lab) | `meshTemplates = ReplicatedStorage.NetFxMeshes` (`net_lint.kit_block` / `snapshot_body` pass it) | Import the four `.glb` with Studio's 3D Importer (File > Import 3D; `slash`: Rig Type Custom), put the four MeshParts, named `cone`, `ring`, `spiral`, `slash`, in a Folder `NetFxMeshes` under ReplicatedStorage. `vfx-lab` is a local build: keep the folder as `<lab dir>\NetFxMeshes.rbxm` (right-click > Save to File) and every `net_lab.py build` merges it back in (v2.7; `net-lab.md` §2b). `net_lab.py meshes` lists the keys. |
 | **Look-dev, fallback** | `meshPath = "rbxasset://meshes/netlookdev/%s.mesh"`; or `meshes = { key = "rbxassetid://..." }` (`NET_MESH_IDS` = a JSON file) | Copy `<key>.mesh` into Studio's `content/meshes/netlookdev/`. With no `NetFxMeshes` folder the kit tries `CreateMeshPartAsync` on that path in the prewarm, then draws SpecialMeshes (and says so). |
 | **Look-dev textures** | `texturePath` (`rbxasset://textures/netlookdev/%s.png`) | Copy `meshring_color.png` and `meshring_mask.png` beside the other look-dev textures. If a local file cannot feed `CreateSurfaceAppearanceAsync`, the rings show their Neon fallback; give the `ring` template its own SurfaceAppearance in Studio and drop the two maps from the Look to test the emissive from a template. |
 | **The game** | `opts.meshTemplates = <the shipped folder>` (first choice), `opts.meshes = { cone = Config...MeshIds.cone, ... }` (second) | The templates as an `.rbxm` Rojo syncs (the Coder's task), or the uploaded mesh ids in Config. `kit.prewarm` each Look with meshes at Init. |
@@ -250,8 +260,9 @@ axis, and for the slash six Bones named `Root`, `Arc1` .. `Arc5`.
 
 `looks/MeshTest.luau` is the test effect: the Neon cone on `contact` growing along the out direction, eight flared
 rings on `ball` spawned by distance whose emissive flashes and fades, the Neon spiral on `contact` turning 15
-degrees a frame, and the skinned slash arc sweeping forward with a 4-frame smear. Nothing else is drawn. Nothing
-further is built (no Blender automation, no lint rules for meshes) until this passes.
+degrees a frame, and the skinned slash arc sweeping forward with a 4-frame smear. Nothing else is drawn. The Blender
+automation (`net_blender.py`) and the mesh lint rules (`mesh-source`, `mesh-size`) are built (v2.7), but every mesh
+feature stays "unverified in Studio" until this step's exit bar passes.
 
 1. `python scripts/tools/net_meshes.py --out work\meshtest\meshes`. Import the four `.glb` into the lab and put the
    MeshParts in `ReplicatedStorage.NetFxMeshes` (§9, "How look-dev and the game get the meshes"); copy the two
@@ -259,8 +270,10 @@ further is built (no Blender automation, no lint rules for meshes) until this pa
    `content\meshes\netlookdev\`; restart Studio.
 2. Lint: `python scripts/tools/net_lint.py scripts\luau\net\looks\MeshTest.luau --textures work\meshtest\meshes`.
    With nothing filmed, the Edit-mode chunk `net_lint.snapshot_body(look_src)` returns MeshTest's `props.json` (11
-   mesh rows a frame, §4). **Read `mesh_source` in it first:** every row must say `"template"`. `"special"` means
-   the folder was not found; the film would then test the fallback, not the MeshParts.
+   mesh rows a frame, §4). **Judge it:** `python scripts/tools/net_lint.py scripts\luau\net\looks\MeshTest.luau
+   --props props.json --meshes work\meshtest\meshes`: every row must say `"template"` (else a FAIL naming the
+   layer: the folder was not found, and the film would test the fallback, not the MeshParts), and each template's
+   imported `meshSize` must keep the manifest's proportions (A2). `netfilm.py` runs the same check before it films.
 3. Film in the lab, deterministic, on the three cameras, a hard spike and a soft tip:
    `python scripts/tools/netfilm.py --lab --deterministic --preset own,side30,floor --touches spike,feint --takes M1 --cue scripts\luau\net\looks\MeshTest.luau --out work\meshtest\film`
    (use FxStage's softest touch for the tip; its name and grade are FxStage's).
@@ -305,3 +318,6 @@ each has a fallback already in the kit.
 | 6 | Decal UV (`UVOffset` / `UVScale`): does it follow a MeshPart's UV map, stable at distance? (Wanted for scrolling glow; not used yet.) | EditableMesh UVs on the client, or no scroll. |
 | 7 | A skinned MeshPart and `Size`: do the bones follow a runtime Size write? (The kit never does it.) | Stays a rule: skinned layers keep their template's size. |
 | 8 | CPU and memory at quality 10 and 1 with MeshTest's 11 MeshParts, 8 SurfaceAppearances and 4 driven bones; the Luau heap over 60 s (the per-frame allocation Lune cannot measure). | Fewer driven bones; a named fallback Look. |
+| 9 | v2.7: the glow under Transparency (UNVERIFIED either way): a Neon cone and an emissive ring at Transparency 0 / 0.5 / 0.9, the ring once with `glowFade = true` (the default: EmissiveStrength x (1 - Transparency)) and once with `glowFade = false`. Does Neon's glow fade by itself? Does the emissive mask already fade with Transparency in the engine? | If the engine already fades the emissive, `glowFade` fades it TWICE (too dark too soon): change the default to `false` in FxKit (one line in `acquireMesh`) and note it here. If it does not, keep it. Neon layers fade by Transparency only; give a fading hot layer an emissive surface instead of Neon. |
+| 10 | v2.7: the importer and `MeshPart.MeshSize`: read in the snapshot (`meshSize`) for the four `.glb` and for a `net_blender.py` mesh; `net_lint --props ... --meshes DIR` must report no `mesh-size` finding. | Re-import with the file's axes (glTF +Y up, +Z the shot axis), or fix the export in `net_blender.py` / `net_meshes.py`. |
+| 11 | v2.7: outside Studio (a published private place, a LocalScript): a Look whose N still names an `rbxasset://` path draws no layer from it and the kit says so once (`FxKit.new` with `IsStudio()` false). | `net_lint --for-game` / `net_export` already refuse such a Look. |

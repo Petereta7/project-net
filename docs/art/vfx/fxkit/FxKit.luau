@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.6 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.7 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -161,6 +161,9 @@ export type SurfaceOpts = {
 	EmissiveTint: Color3?,
 	ResampleMode: Enum.ResamplerMode?,
 	fallback: Props?, -- part properties that apply INSTEAD when no SurfaceAppearance can be shown (e.g. Material Neon)
+	-- v2.7: EmissiveStrength x (1 - the part's Transparency) every shown frame, so a fading layer stops glowing as it
+	-- fades (default true); false = the glow is exactly the EmissiveStrength track / constant, whatever the fade
+	glowFade: boolean?,
 }
 
 -- The tracks of one driven bone of a skinned template (key times as the layer's other tracks). Each frame the kit
@@ -217,6 +220,9 @@ export type Opts = {
 	camera: (() -> CFrame)?, -- default: Workspace.CurrentCamera.CFrame
 	emit: ((emitter: ParticleEmitter, count: number) -> ())?, -- default: emitter:Emit(count)
 	record: boolean?, -- keep the per-emit log for snapshot() (default true; the game passes IsStudio())
+	-- v2.7: is this Studio? (default: RunService:IsStudio(); true when it cannot be asked, e.g. under Lune). Outside
+	-- Studio a local look-dev file (texturePath / meshPath "rbxasset://...", a "/netlookdev/" id) is ignored, said once
+	studio: boolean?,
 }
 
 export type Kit = {
@@ -266,6 +272,7 @@ type MeshSource = {
 	template: MeshPart?, -- what a layer clones (nil: the SpecialMesh fallback)
 	id: string, -- the content id (the SpecialMesh fallback wears it)
 	base: Props, -- what a layer's part is when the Look does not say (MESH_PART; Size = the template's)
+	meshSize: Vector3?, -- v2.7: the template's MeshPart.MeshSize (the imported file's own box), when it can be read
 }
 
 -- The state of one mesh layer (a MeshPart clone, or a Part + its SpecialMesh). Made once per pooled record, rewritten
@@ -311,6 +318,9 @@ type MeshState = {
 	surfColor: Track?,
 	surfGlow: Track?,
 	surfTint: Track?,
+	glowFade: boolean, -- v2.7: EmissiveStrength x (1 - Transparency) while shown (surface.glowFade ~= false)
+	surfaceAsked: boolean, -- v2.7: the Look asked for a surface (none shown = its fallback: the row says so)
+	meshSize: Vector3?, -- v2.7: its MeshSource's (recorded in the snapshot row)
 	-- the bones (a skinned template only)
 	bones: { Bone }, -- every Bone of this clone: all are reset on acquire
 	boneOf: { [string]: Bone },
@@ -553,6 +563,15 @@ local ENVELOPE_PROPS: { [string]: boolean } = { Size = true, Transparency = true
 --     ResampleMode are written on acquire; Color / EmissiveStrength / EmissiveTint are also tracks. When none can be
 --     shown (the "special" route, a failed or not-yet-prewarmed creation, no child on the template) the layer takes
 --     surface.fallback's part properties instead (Material Neon is the usual one) and the row says source "none".
+--     GLOW FADE (v2.7): while shown, EmissiveStrength = its track (or constant) x (1 - the part's Transparency at
+--     that e), so a ring that fades out stops glowing with it; surface.glowFade = false opts a layer out. UNVERIFIED in
+--     Studio: whether Neon's glow, or the emissive mask itself, already fades with Transparency (if the engine does
+--     it, this fades twice: net-fxkit.md 10 test 9 decides the default; references/roblox-capabilities.md 5 #10).
+--   * LOCAL FILES (v2.7). texturePath / meshPath that are "rbxasset://" paths (look-dev files in Studio's content
+--     folder) and "/netlookdev/" ids exist only on the look-dev PC: outside Studio (RunService:IsStudio() false,
+--     opts.studio) they are ignored and said once, so a key takes its template, else it is missing (no layer).
+--   * MESH SIZE (v2.7). The snapshot row records the template's MeshPart.MeshSize (the imported file's own box):
+--     net_lint compares its proportions with the mesh manifest (an importer that rescaled or swapped axes).
 --   * BONES. opts.bones drives Bones of a skinned template by name: Bone.Transform = Offset then Rotate, both tracks
 --     sampled at the layer's time, written every frame it is shown, identity when parked. A name the mesh does not
 --     have is listed in the row (bonesMissing) and said once.
@@ -595,6 +614,7 @@ local SURFACE_KEYS: { [string]: boolean } = {
 	EmissiveTint = true,
 	ResampleMode = true,
 	fallback = true,
+	glowFade = true,
 }
 local MESH_ONLY: { [string]: boolean } = { DoubleSided = true, TextureID = true } -- MeshPart's; kept out of a Part's bag
 local TEXTURE_ONLY: { [string]: boolean } = { TextureID = true } -- written by the kit after the bag (props or opts.texture)
@@ -1048,6 +1068,52 @@ function FxKit.new(options: Opts?): Kit
 		end
 	end
 
+	-- ---- LOCAL FILES: outside Studio a look-dev file (rbxasset:// in Studio's content folder) does not exist
+	local studio: boolean
+	if opts.studio ~= nil then
+		studio = opts.studio == true
+	else
+		local ok, isStudio = pcall(function(): boolean
+			return game:GetService("RunService"):IsStudio()
+		end)
+		studio = not ok or isStudio == true -- nothing to ask (Lune, a test): as in Studio
+	end
+	if not studio then
+		if texturePath and string.sub(texturePath, 1, 11) == "rbxasset://" then
+			sayOnce(
+				"local:texturePath",
+				`FxKit: texturePath {texturePath} is a look-dev file in Studio's content folder: ignored outside Studio (a texture key without an uploaded id makes no layer)`
+			)
+			texturePath = nil
+		end
+		if meshPath and string.sub(meshPath, 1, 11) == "rbxasset://" then
+			sayOnce(
+				"local:meshPath",
+				`FxKit: meshPath {meshPath} is a look-dev file in Studio's content folder: ignored outside Studio (the template is used; a key with neither a template nor an uploaded id makes no layer)`
+			)
+			meshPath = nil
+		end
+		local function dropLocal(map: { [string]: string }, what: string): { [string]: string }
+			local kept: { [string]: string } = {}
+			for key, id in map do
+				if
+					string.sub(id, 1, 11) == "rbxasset://"
+					and string.find(id, "/netlookdev/", 1, true) ~= nil
+				then
+					sayOnce(
+						`local:{what}:{key}`,
+						`FxKit: {what} "{key}" = {id} is a look-dev file in Studio's content folder: ignored outside Studio`
+					)
+				else
+					kept[key] = id
+				end
+			end
+			return kept
+		end
+		textures = dropLocal(textures, "texture")
+		meshIds = dropLocal(meshIds, "mesh")
+	end
+
 	local function current(what: string): Play
 		local play = building
 		if not play then
@@ -1290,6 +1356,11 @@ function FxKit.new(options: Opts?): Kit
 	-- A mesh key -> where its geometry comes from (MESHES: the template chain), or nil when the key has neither a
 	-- template nor a content id ("" = not uploaded: the layer is not made). `init` = the caller may yield (FxKit.new,
 	-- kit.prewarm): only then is a MeshPart created.
+	-- the imported file's own box, MeshPart.MeshSize (read-only; nil when it cannot be read)
+	local function meshSizeOf(p: MeshPart): Vector3?
+		local ok, v = read(p, "MeshSize")
+		return if ok and typeof(v) == "Vector3" then v else nil
+	end
 	local function resolveMesh(key: string, init: boolean): MeshSource?
 		local known = sources[key]
 		if known then
@@ -1299,7 +1370,8 @@ function FxKit.new(options: Opts?): Kit
 		if found and found:IsA("MeshPart") then
 			local base = table.clone(MESH_PART)
 			base.Size = found.Size
-			local src: MeshSource = { source = "template", template = found, id = "", base = base }
+			local src: MeshSource =
+				{ source = "template", template = found, id = "", base = base, meshSize = meshSizeOf(found) }
 			sources[key] = src
 			return src
 		end
@@ -1329,7 +1401,7 @@ function FxKit.new(options: Opts?): Kit
 			made.Name = key
 			local base = table.clone(MESH_PART)
 			base.Size = made.Size
-			src = { source = "created", template = made, id = id, base = base }
+			src = { source = "created", template = made, id = id, base = base, meshSize = meshSizeOf(made) }
 		else
 			src = { source = "special", template = nil, id = id, base = MESH_PART }
 			sayOnce(
@@ -1490,6 +1562,9 @@ function FxKit.new(options: Opts?): Kit
 				surfColor = nil,
 				surfGlow = nil,
 				surfTint = nil,
+				glowFade = true,
+				surfaceAsked = false,
+				meshSize = nil,
 				bones = {},
 				boneOf = {},
 				driven = 0,
@@ -1543,6 +1618,8 @@ function FxKit.new(options: Opts?): Kit
 		end
 		m.sa, m.saSource = sa, saSource
 		m.surfColor, m.surfGlow, m.surfTint = nil, nil, nil
+		m.glowFade = surface == nil or surface.glowFade ~= false
+		m.surfaceAsked = surface ~= nil
 		if sa then
 			local info = classInfo("SurfaceAppearance")
 			for _, prop in info.names do -- every property of CLASSES.SurfaceAppearance
@@ -1576,6 +1653,7 @@ function FxKit.new(options: Opts?): Kit
 		table.clear(m.bonesMissing)
 		local ctx = play.ctx
 		m.source = src.source
+		m.meshSize = src.meshSize
 		m.key, m.anchor, m.base, m.wake = key, "contact", pivot ~= "centre", false
 		m.startE, m.endE, m.life, m.spawnE, m.liveE = 0, math.huge, 0, math.huge, math.huge
 		m.pos = ctx.contact
@@ -2058,8 +2136,11 @@ function FxKit.new(options: Opts?): Kit
 					sa.Color = c
 				end
 			end
-			if surfGlow then
-				local g: number = FxKit.sample(surfGlow, t)
+			if surfGlow or m.glowFade then -- GLOW FADE: x (1 - Transparency) unless opted out
+				local g: number = if surfGlow then FxKit.sample(surfGlow, t) else m.surfGlow0
+				if m.glowFade then
+					g *= 1 - clamp01(alpha)
+				end
 				if sa.EmissiveStrength ~= g then
 					sa.EmissiveStrength = g
 				end
@@ -2504,7 +2585,10 @@ function FxKit.new(options: Opts?): Kit
 					mesh_source = str(m.source),
 					material = value(part.Material),
 					doubleSided = "false", -- a SpecialMesh has none
-					surface = object({ source = str("none") }),
+					-- v2.7: asked for and not shown = the surface fallback is drawn instead (the tools judge it)
+					surface = if m.surfaceAsked
+						then object({ source = str("none"), wanted = "true" })
+						else object({ source = str("none") }),
 				}
 				local sm = m.sm
 				if sm then
@@ -2527,7 +2611,12 @@ function FxKit.new(options: Opts?): Kit
 						emissiveStrength = num(sa.EmissiveStrength),
 						emissiveTint = value(sa.EmissiveTint),
 						alphaMode = value(sa.AlphaMode),
+						glowFade = value(m.glowFade),
 					})
+				end
+				local meshSize = m.meshSize
+				if meshSize and not sm then -- v2.7: the template's imported box (net_lint compares it with the manifest)
+					fields.meshSize = vec3(meshSize)
 				end
 				if m.driven > 0 then
 					local poses: { [string]: string } = {}
