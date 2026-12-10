@@ -2674,3 +2674,31 @@ planner looks, not all of them taken. The default hash doesn't move (flag 0).
   half / the net wall would be needed).
 - **Proposed answer:** keep the built version (no carry past what has arrived; a stopped player never gets pushed forward) and re-check
   in A's item 0 at lag 0.15 / 0.2. Add the delay lead only if the human still feels the push.
+
+### Q-218 — (Coder B, 2026-12-09, T-260 per A-266) The flag-1 sweep with the root chosen for the press fails two of the three declared margins (pass error CI upper +0.471 vs +0.25; in-band contact 44.7 % vs 80 %); side-out passes. Per-touch-type table below; which next build?
+- **Data** (60 × set, seeds 8500–8559; flag 0 = default **80b02373** vs flag 1 = **7e719144**, same tree; `tools/t260_report`,
+  `sim_sweep --against`). Flag stays **0**; nothing flipped.
+
+  | touch type (touch 1 unless "later") | n flag 0 → 1 | contact above root, median | within 1.0 of sweet height (−0.294) | pass error median (diff, 95 % CI) |
+  |---|---|---|---|---|
+  | serve pass | 2836 → 2957 | 4.04 → **0.58** | 0.0 % → **52.1 %** | 2.320 → 2.854 (**+0.534** [+0.505, +0.539]) |
+  | dig (after Spike / Feint / block touch) | 966 → 720 | 3.82 → 2.16 | 1.3 % → **9.3 %** | 14.397 → 15.004 (+0.606 [+0.373, +0.765]) |
+  | free | 29 → 34 | 4.21 → 0.20 | 0.0 % → 100 % | (pooled in "all") |
+  | later (touch 2 / 3) | 29 → 34 | 4.38 → 0.45 | 0.0 % → 94.1 % | (pooled) |
+  | **all** | 3860 → 3745 | 3.99 → **1.82** (p10 0.35, p90 4.10) | 0.3 % → **44.7 %** (FAIL, ≥ 80) | 2.477 → 2.923 (**+0.446** [+0.431, +0.471], FAIL ≤ +0.25) |
+
+  - side-out 72.4 → 72.8, **+0.5 [−1.9, 2.8]** (PASS, ± 3); first-ball side-out +2.1 [−0.7, 4.8]; dig −0.6 [−2.5, 1.3];
+    kill **+4.7 [2.8, 6.7]**; pass quality 0.802 → 0.766. Attacks 5531 → 5281 (−4.5 %), touches / rally 7.31 → 6.71,
+    s / rally 9.02 → 8.55; receive backup presses 1215 → 894, backup saves **94 → 0**; invariant fails 0, rejected touches 0.
+  - Fallback share: not in the MatchLog (the task's `sweet` bit isn't recorded); the dig row's 9.3 % in band says digs are
+    nearly all fallbacks, as you suspected. The serve row says even with a candidate only ~half land in the band:
+    **the earliest candidate is the band's top edge** (ball centre ≈ sweetY + 1.0 = +0.71 above the root), so the press
+    jitter / an early press puts a large share just above it (serve median 0.58, right under the edge).
+  - The pass error rises on serve passes too (+0.53), where the contact is now at the platform: the same aim / charge
+    from ~3.5 studs lower. I haven't isolated it yet (candidate: the receive aim's launch model was fitted on top-face contacts).
+- **Proposed answer (one build, then the same sweep and margins):**
+  (1) the candidate is the earliest makeable sample within **band / 2** of the sweet height, else the earliest in the band
+  (aims at the band's middle, not its edge; jitter stays inside); (2) **digs keep the fallback** (flag 1 applies to serve /
+  free / later receives; a low hard ball has no makeable candidate at waist height anyway); (3) before the sweep, one
+  diagnosis row: the serve-pass error at contact +0.6 vs +4.0 with the same aim, to see whether the aim needs re-fitting
+  for the lower contact. If (3) shows it does, that's a separate Q before any flip.

@@ -795,6 +795,7 @@ add(
 	1,
 	"Bot receive: press at the platform's sweet point (0 = at the box entry)"
 ) -- T-260
+add("Bots", "Bot.ReceiveSweetBand", 0.1, 0, 3, "Bot receive: sweet height band (studs)") -- A-266
 add("Bots", "Bot.DiveSearch", 1, 0, 2, "Bot dive search (0 off, 1 = no-receive dives, 2 = + vs receive)") -- R-063 fix 3
 add("Bots", "Bot.CallPrevOwner", 1, 0, 1, "Bot ball call keeps the previous owner (0 off, 1 on)") -- R-069 fix 5
 add(

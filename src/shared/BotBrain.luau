@@ -1396,13 +1396,15 @@ local function receiveTask(
 	p: Vector3,
 	target: Vector3,
 	kind: string,
-	root: Vector3?
+	root: Vector3?,
+	sweet: boolean?
 ): Task
 	local dir = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(b.side)
 	-- T-260: the pass is aimed from where the touch happens (the sweet press's ball, Bot.ReceiveAtSweet 1; the box entry
 	-- `p` at 0). The facing (the box) stays the entry's: the window was found for that box. No rng draw here.
+	-- A-266: a sweet intercept (`sweet`, its root chosen for the press at `t`) touches at `p` itself.
 	local pp = p
-	if root and Tune.get("Bot.ReceiveAtSweet") >= 0.5 then
+	if root and not sweet and Tune.get("Bot.ReceiveAtSweet") >= 0.5 then
 		pp = Trajectory.positionAt(w.traj, BotBrain.receivePressAt(w.traj, t, root, dir, 0))
 	end
 	local aimDir = TouchMath.flatUnit(flat(target) - flat(pp)) or dir
@@ -1421,7 +1423,11 @@ local function receiveTask(
 		goalAt = t - 0.1,
 		facing = dir,
 		pressKind = "Receive",
-		pressAt = BotBrain.receivePressAt(w.traj, t, root, dir, noise(w)),
+		pressAt = if sweet
+				and root
+				and w.traj
+			then BotBrain.receiveSweetPressAt(w.traj, t, root, dir, noise(w))
+			else BotBrain.receivePressAt(w.traj, t, root, dir, noise(w)),
 		aim = aim,
 		charge = charge,
 		stanceFrom = t - BotBrain.STANCE_LEAD,
@@ -1532,7 +1538,9 @@ function BotBrain.netClampRoot(
 	return nil
 end
 
-export type Intercept = { t: number, ball: Vector3, root: Vector3, cost: number }
+-- `sweet` (T-260 / A-266, Bot.ReceiveAtSweet 1 only): the root was chosen for the press at `t` (receiveSweetIntercept):
+-- the receive presses at `t` itself (receiveSweetPressAt), not at receivePressAt's sweet point of the entry's window.
+export type Intercept = { t: number, ball: Vector3, root: Vector3, cost: number, sweet: boolean? }
 
 BotBrain.INTERCEPT_STEP = 1 / 60 -- s between the receive intercept's samples of the ball's path
 
@@ -1557,6 +1565,13 @@ function BotBrain.receiveIntercept(
 	target: Vector3,
 	costOf: (Vector3) -> number
 ): Intercept?
+	if Tune.get("Bot.ReceiveAtSweet") >= 0.5 then
+		-- T-260 (A-266) item 4: no makeable sweet candidate → the entry root below (its press: receivePressAt)
+		local sweet = BotBrain.receiveSweetIntercept(traj, now, untilT, side, target, costOf)
+		if sweet then
+			return sweet
+		end
+	end
 	local margin = Tune.get("Bot.ReceiveBoxMargin")
 	local bias = Tune.get("Bot.ReceiveFrontBias")
 	local frontWait = Tune.get("Bot.ReceiveFrontWait")
@@ -1601,6 +1616,126 @@ function BotBrain.receiveIntercept(
 		end
 	end
 	return fallback
+end
+
+-- T-260 (A-266) items 1-3, Bot.ReceiveAtSweet 1: the root chosen for the press. The samples receiveIntercept scans
+-- (every INTERCEPT_STEP from now + the reaction to `untilT` / the floor contact, descending, the ball centre on our
+-- side and inside the court + 8), in the same order; a sample is a sweet candidate when its ball centre is within
+-- Bot.ReceiveSweetBand of the sweet height (STANDING_Y + Bot.ReceiveSweet.up). Its root puts the ball over the sweet
+-- point: flat(ball) - facing x ReceiveSweet.fwd at STANDING_Y (facing = flatUnit(target - ball) else the net
+-- facing, receiveTask's rule), then netClampRoot. Makeable when the root is inside the court + 8, `costOf(root)` <=
+-- t - 0.1 - now (receiveTask's goalAt), and the root's box holds the ball (receiveHolds, Bot.ReceiveBoxMargin). R-101
+-- (Bot.ReceiveFrontBias > 0): a makeable candidate with the ball behind the root (only after a net clamp) is kept as
+-- the fallback while the scan looks Bot.ReceiveFrontWait s further for one in front, as receiveIntercept. The earliest
+-- makeable candidate wins (`sweet` = true); nil = none (the caller falls back to the entry root).
+function BotBrain.receiveSweetIntercept(
+	traj: Trajectory.Trajectory,
+	now: number,
+	untilT: number,
+	side: number,
+	target: Vector3,
+	costOf: (Vector3) -> number
+): Intercept?
+	local margin = Tune.get("Bot.ReceiveBoxMargin")
+	local bias = Tune.get("Bot.ReceiveFrontBias")
+	local frontWait = Tune.get("Bot.ReceiveFrontWait")
+	local band = Tune.get("Bot.ReceiveSweetBand")
+	local fwd = Config.Bot.ReceiveSweet.fwd
+	local sweetY = BotBrain.STANDING_Y + Config.Bot.ReceiveSweet.up
+	local step = BotBrain.INTERCEPT_STEP
+	local hl, hw = Court.halfLength() + 8, Court.halfWidth() + 8
+	local floorY = BallSim.floorContactY()
+	local t = now + BotLimits.reaction()
+	local prevY = Trajectory.positionAt(traj, t).Y
+	local fallback: Intercept? = nil
+	for _ = 1, 1200 do
+		t += step
+		if t >= untilT then
+			return fallback
+		end
+		local p = Trajectory.positionAt(traj, t)
+		if p.Y < floorY then
+			return fallback
+		end
+		if fallback and t > fallback.t + frontWait + 1e-9 then
+			return fallback
+		end
+		local descending = p.Y < prevY
+		prevY = p.Y
+		if
+			descending
+			and math.abs(p.Y - sweetY) <= band + 1e-9
+			and BotBrain.netPlayable(p, side)
+			and math.abs(p.X) <= hl
+			and math.abs(p.Z) <= hw
+		then
+			local facing = TouchMath.flatUnit(flat(target) - flat(p)) or BotBrain.netFacing(side)
+			local root: Vector3? = Vector3.new(p.X, BotBrain.STANDING_Y, p.Z) - facing * fwd
+			root = BotBrain.netClampRoot(root :: Vector3, p, facing, margin, side)
+			if
+				root
+				and math.abs(root.X) <= hl
+				and math.abs(root.Z) <= hw
+				and BotBrain.receiveHolds(p, root, facing, margin)
+			then
+				local cost = costOf(root)
+				if cost <= t - 0.1 - now then
+					local ic = { t = t, ball = p, root = root, cost = cost, sweet = true }
+					if bias <= 0 or (flat(p) - flat(root)):Dot(facing) >= 0 then
+						return ic
+					end
+					if not fallback then
+						fallback = ic
+					end
+				end
+			end
+		end
+	end
+	return fallback
+end
+
+-- T-260 (A-266) item 3: the start of the receive box window that holds the ball at `t`: the earliest INTERCEPT_STEP
+-- sample back from `t` (t - k x step) from which every sample up to `t` is in the box of `root` facing `facing` with
+-- `margin` (receiveHolds); `t` when the sample before it is out (or the ball is out at `t`). At most `maxSpan` s
+-- (default 2) back.
+function BotBrain.receiveWindowStart(
+	traj: Trajectory.Trajectory,
+	root: Vector3,
+	facing: Vector3,
+	t: number,
+	margin: number,
+	maxSpan: number?
+): number
+	local step = BotBrain.INTERCEPT_STEP
+	local first = t
+	local n = math.floor((maxSpan or 2) / step + 0.5)
+	for i = 1, n do
+		local ti = t - i * step
+		if not BotBrain.receiveHolds(Trajectory.positionAt(traj, ti), root, facing, margin) then
+			break
+		end
+		first = ti
+	end
+	return first
+end
+
+-- T-260 (A-266) item 3: the press of a sweet intercept (`sweet` = true) at `t`: t + `jitter` clamped into that root's
+-- box window [receiveWindowStart, receiveWindowEnd] (Bot.ReceiveBoxMargin), so the ball is in the box at the press and
+-- the touch is at the press (judged at the action time). One press per ball (the task carries one pressAt).
+function BotBrain.receiveSweetPressAt(
+	traj: Trajectory.Trajectory,
+	t: number,
+	root: Vector3,
+	facing: Vector3,
+	jitter: number
+): number
+	if jitter == 0 then
+		return t
+	end
+	local margin = Tune.get("Bot.ReceiveBoxMargin")
+	local lo = BotBrain.receiveWindowStart(traj, root, facing, t, margin)
+	local hi = BotBrain.receiveWindowEnd(traj, root, facing, t, margin)
+	return math.clamp(t + jitter, lo, math.max(lo, hi))
 end
 
 -- T-260 (A-262): the receive platform's sweet point (Bot.ReceiveSweet: the forearm-mid in the root frame, from the
@@ -6378,7 +6513,7 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 			for _, b in nearestFirst(candidates, probe) do
 				local ic = interceptFor(w, b, traj, untilT, side, deep, tR, pR)
 				if ic then
-					tasks[b.id] = receiveTask(w, b, ic.t, ic.ball, deep, "free", ic.root)
+					tasks[b.id] = receiveTask(w, b, ic.t, ic.ball, deep, "free", ic.root, ic.sweet)
 					return tasks
 				end
 			end
@@ -6750,7 +6885,7 @@ local function assignTasks(w: World, team: string, stillpointReady: (number) -> 
 		if dive then
 			tasks[me.id] = dive
 		elseif ic then
-			local own = receiveTask(w, me, ic.t, ic.ball, target, "receive", ic.root)
+			local own = receiveTask(w, me, ic.t, ic.ball, target, "receive", ic.root, ic.sweet)
 			tasks[me.id] = own
 			local slack = owner.deadline - owner.cost
 			if six and BotBrain.backupWorth(slack, nil, me.human == true) then

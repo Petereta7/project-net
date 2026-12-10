@@ -20,12 +20,24 @@
 --      stepped on its task (goal / facing as receiveTask): exactly one press (two consecutive frames inside the window
 --      fire once), the press at pressAt, the ball inside the body's box at the press (tolerance 0) so the touch is at
 --      the press, and the ball centre at the press nearer the sweet point than at the box entry (lower in the box).
+--      (A-266: a sweet intercept presses at its t (receiveSweetPressAt); "nearer" / "lower" are against the box entry of
+--      the chosen root's window, receiveWindowStart.)
+--   7. A-266, flag 1: steep 60 / pass 30 / drive 10 deg x 30 / 70 / 120 studs/s x scan 1/30, 1/60, 1/144: the intercept
+--      is a sweet candidate (`sweet`), its ball within Bot.ReceiveSweetBand of the sweet height, the root puts the ball
+--      within 0.05 (flat) of the sweet point, the box holds it, the bot gets there by t - 0.1, the sample before was
+--      not makeable; the press = t at no jitter and inside [receiveWindowStart, receiveWindowEnd] with any jitter.
+--   8. a candidate the bot can't reach in time is skipped for a later one (still in the band).
+--   9. no makeable candidate (the plan ends before the ball descends into the band; a hard flat dig) -> exactly flag
+--      0's entry intercept (t, root), not sweet, and its press is the committed receivePressAt.
 -- Mutants (run by hand, reverted; named in STATUS): receivePressT returning tFrom fails row 2 (steep) and row 6;
--- receiveWindowEnd without the `- step` fails row 4; receivePressAt ignoring the flag fails row 5.
+-- receiveWindowEnd without the `- step` fails row 4; receivePressAt ignoring the flag fails row 5. A-266: the candidate
+-- root = the entry root fails row 7 (within 0.05); no band test fails rows 6-9; no cost test fails rows 7-9; the
+-- sweet press unclamped fails row 7; no fallback (nil when no candidate) fails row 9.
 
 local ArmReach = require("../src/shared/ArmReach")
 local BotBrain = require("../src/shared/BotBrain")
 local BotDriver = require("../src/shared/BotDriver")
+local BotLimits = require("../src/shared/BotLimits")
 local Config = require("../src/shared/Config") :: any
 local PoseMath = require("../src/shared/PoseMath")
 local TouchMath = require("../src/shared/TouchMath")
@@ -374,22 +386,22 @@ return function(test)
 						expect.truthy(ic ~= nil, `planned {start} -> {land}`)
 						local i = ic :: BotBrain.Intercept
 						local face = facingFor(i.ball, SETTER)
-						local pressAt = BotBrain.receivePressAt(traj, i.t, i.root, face, 0)
-						local tTo = BotBrain.receiveWindowEnd(
-							traj,
-							i.root,
-							face,
-							i.t,
-							Tune.get("Bot.ReceiveBoxMargin")
-						)
-						expect.truthy(pressAt >= i.t and pressAt <= tTo, "inside the window")
+						-- receiveTask's press: a sweet intercept (A-266) at its t, else the entry window's sweet point
+						local margin = Tune.get("Bot.ReceiveBoxMargin")
+						local pressAt = if i.sweet
+							then BotBrain.receiveSweetPressAt(traj, i.t, i.root, face, 0)
+							else BotBrain.receivePressAt(traj, i.t, i.root, face, 0)
+						local tFrom = BotBrain.receiveWindowStart(traj, i.root, face, i.t, margin)
+						local tTo = BotBrain.receiveWindowEnd(traj, i.root, face, i.t, margin)
+						expect.truthy(pressAt >= tFrom and pressAt <= tTo, "inside the window")
 						local sweet = BotBrain.receiveSweet(i.root, face)
 						local atPress = Trajectory.positionAt(traj, pressAt)
+						local atEntry = Trajectory.positionAt(traj, tFrom)
 						expect.truthy(
-							(atPress - sweet).Magnitude <= (i.ball - sweet).Magnitude + 1e-9,
-							"nearer the platform than at the entry"
+							(atPress - sweet).Magnitude <= (atEntry - sweet).Magnitude + 1e-9,
+							"nearer the platform than at the box entry"
 						)
-						if atPress.Y < i.ball.Y - 0.25 then
+						if atPress.Y < atEntry.Y - 0.25 then
 							lower += 1
 						end
 						scenes += 1
@@ -451,6 +463,203 @@ return function(test)
 				expect.equal(scenes, 6, "scenes")
 				expect.truthy(lower >= 3, `{lower} of 6 touches >= 0.25 lower than the box entry`)
 			end)
+		end
+	)
+	-- A-266 scenes: the ball passes Q (on our side, at the sweet height) at T descending at `deg` at `speed`, coming
+	-- from the net; the bot starts at FROM; the pass target is the setter.
+	local SWEET_Y = STAND + Config.Bot.ReceiveSweet.up
+	local FROM = Vector3.new(21.8, STAND, 1.7) -- near the scenes' sweet root (the ball over the sweet point at T)
+	-- the plan time: when the scene's arc last rose above the floor before T (it passes under the floor earlier)
+	local function nowOf(traj: Trajectory.Trajectory): number
+		local t = T
+		while t > 0 and Trajectory.positionAt(traj, t - 1 / 240).Y > 1 do
+			t -= 1 / 240
+		end
+		return t
+	end
+	local function a266scene(deg: number, speed: number): Trajectory.Trajectory
+		local r = math.rad(deg)
+		local v = Vector3.new(math.cos(r) * speed, -math.sin(r) * speed, 0)
+		return through(Vector3.new(20, SWEET_Y, 1.5), v, T)
+	end
+	local function runCost(root: Vector3): number
+		return 0.12 + (flat(root) - flat(FROM)).Magnitude / 24.4
+	end
+	local function sweetIc(traj: Trajectory.Trajectory, costOf: (Vector3) -> number): BotBrain.Intercept?
+		local ic: BotBrain.Intercept? = nil
+		withFlag(1, function()
+			ic = BotBrain.receiveIntercept(traj, FROM, nowOf(traj), 3, SIDE, SETTER, costOf)
+		end)
+		return ic
+	end
+
+	test(
+		"T-260 row 7 (A-266): flag 1 picks the root for the press: the ball over the sweet point, in the band, in the box",
+		function()
+			local margin = Tune.get("Bot.ReceiveBoxMargin")
+			local band = Tune.get("Bot.ReceiveSweetBand")
+			local n = 0
+			for _, deg in { 60, 30, 10 } do
+				for _, speed in { 30, 70, 120 } do
+					local traj = a266scene(deg, speed)
+					for _, fps in FPS do
+						withStep(1 / fps, function()
+							local ic = sweetIc(traj, runCost)
+							expect.truthy(ic ~= nil, `{deg}/{speed}/{fps}: planned`)
+							local i = ic :: BotBrain.Intercept
+							expect.truthy(i.sweet == true, `{deg}/{speed}/{fps}: a sweet candidate exists`)
+							expect.truthy(
+								math.abs(i.ball.Y - SWEET_Y) <= band + 1e-9,
+								`{deg}/{speed}/{fps}: in the band ({i.ball.Y - SWEET_Y})`
+							)
+							local face = facingFor(i.ball, SETTER)
+							local sweet = BotBrain.receiveSweet(i.root, face)
+							expect.truthy(
+								(flat(i.ball) - flat(sweet)).Magnitude <= 0.05,
+								`{deg}/{speed}/{fps}: over the sweet point ({(flat(i.ball) - flat(sweet)).Magnitude})`
+							)
+							expect.truthy(BotBrain.receiveHolds(i.ball, i.root, face, margin), "in the box")
+							expect.truthy(runCost(i.root) <= i.t - 0.1 - nowOf(traj), "reached by t - 0.1")
+							-- the earliest: no earlier sample on this grid is a makeable candidate
+							local tPrev = i.t - 1 / fps
+							local pPrev = Trajectory.positionAt(traj, tPrev)
+							if
+								math.abs(pPrev.Y - SWEET_Y) <= band
+								and tPrev > nowOf(traj) + BotLimits.reaction()
+							then
+								local f = facingFor(pPrev, SETTER)
+								local r = Vector3.new(pPrev.X, STAND, pPrev.Z)
+									- f * Config.Bot.ReceiveSweet.fwd
+								expect.truthy(
+									runCost(r) > tPrev - 0.1 - nowOf(traj)
+										or not BotBrain.receiveHolds(pPrev, r, f, margin),
+									`{deg}/{speed}/{fps}: the sample before was not makeable`
+								)
+							end
+							-- the press: t itself at no jitter, clamped into the root's box window with jitter
+							expect.equal(
+								BotBrain.receiveSweetPressAt(traj, i.t, i.root, face, 0),
+								i.t,
+								"press at t"
+							)
+							local lo = BotBrain.receiveWindowStart(traj, i.root, face, i.t, margin)
+							local hi = BotBrain.receiveWindowEnd(traj, i.root, face, i.t, margin)
+							for _, j in { -5, -0.01, 0.01, 5 } do
+								local at = BotBrain.receiveSweetPressAt(traj, i.t, i.root, face, j)
+								expect.truthy(
+									at >= lo - 1e-12 and at <= hi + 1e-12,
+									`jitter {j}: inside the window`
+								)
+								expect.truthy(
+									BotBrain.receiveHolds(
+										Trajectory.positionAt(traj, at),
+										i.root,
+										face,
+										margin
+									) or math.abs(at - i.t) < 1e-12,
+									`jitter {j}: the ball in the box at the press`
+								)
+							end
+							n += 1
+						end)
+					end
+				end
+			end
+			expect.equal(n, 27, "rows")
+		end
+	)
+
+	test("T-260 row 8 (A-266): a candidate the bot can't reach in time is skipped for a later one", function()
+		local band = Tune.get("Bot.ReceiveSweetBand")
+		for _, fps in FPS do
+			withStep(1 / fps, function()
+				for _, deg in { 60, 30 } do
+					local traj = a266scene(deg, 30)
+					local first = sweetIc(traj, runCost) :: BotBrain.Intercept
+					expect.truthy(first ~= nil and first.sweet == true, "the free pick")
+					-- a bot that needs the time up to one step after the free pick's (+ 0.1)
+					local late = first.t + 1 / fps
+					local ic = sweetIc(traj, function(_root: Vector3): number
+						return late - 0.1 - nowOf(traj)
+					end)
+					expect.truthy(ic ~= nil, `{deg}/{fps}: planned`)
+					local i = ic :: BotBrain.Intercept
+					expect.truthy(i.sweet == true, `{deg}/{fps}: still a sweet candidate`)
+					expect.truthy(i.t >= late - 1e-9, `{deg}/{fps}: a later sample ({i.t} vs {late})`)
+					expect.truthy(math.abs(i.ball.Y - SWEET_Y) <= band + 1e-9, "in the band")
+				end
+			end)
+		end
+	end)
+
+	test(
+		"T-260 row 9 (A-266): no makeable candidate -> the entry root (flag 0's intercept), its committed press",
+		function()
+			local margin = Tune.get("Bot.ReceiveBoxMargin")
+			for _, fps in FPS do
+				withStep(1 / fps, function()
+					-- the plan ends before the ball comes down into the band (the first descending sample in it)
+					local traj = a266scene(60, 30)
+					local firstBand: number? = nil
+					for k = 1, 400 do
+						local t = nowOf(traj) + k / 240
+						if
+							Trajectory.velocityAt(traj, t).Y < 0
+							and Trajectory.positionAt(traj, t).Y
+								<= SWEET_Y + Tune.get("Bot.ReceiveSweetBand")
+						then
+							firstBand = t
+							break
+						end
+					end
+					local untilT = (firstBand :: number) - 1e-3
+					local got: BotBrain.Intercept? = nil
+					local old: BotBrain.Intercept? = nil
+					withFlag(1, function()
+						got =
+							BotBrain.receiveIntercept(traj, FROM, nowOf(traj), untilT, SIDE, SETTER, runCost)
+					end)
+					withFlag(0, function()
+						old =
+							BotBrain.receiveIntercept(traj, FROM, nowOf(traj), untilT, SIDE, SETTER, runCost)
+					end)
+					expect.truthy(old ~= nil, `{fps}: the entry intercept exists`)
+					local g, o = got :: BotBrain.Intercept, old :: BotBrain.Intercept
+					expect.truthy(g ~= nil and not g.sweet, `{fps}: the fallback is not sweet`)
+					expect.equal(g.t, o.t, "the entry's t")
+					expect.equal(g.root, o.root, "the entry's root")
+					-- its press is the committed receivePressAt (nearest the sweet point inside the entry's window)
+					withFlag(1, function()
+						local face = facingFor(g.ball, SETTER)
+						local tTo = BotBrain.receiveWindowEnd(traj, g.root, face, g.t, margin)
+						local want = BotBrain.receivePressT(
+							traj,
+							g.root,
+							face,
+							g.t,
+							tTo,
+							BotBrain.receiveSweet(g.root, face)
+						)
+						expect.equal(
+							BotBrain.receivePressAt(traj, g.t, g.root, face, 0),
+							want,
+							"the committed press"
+						)
+					end)
+					-- a dig too fast and flat to reach: never sweet, the same as flag 0
+					local hard = through(Vector3.new(30, SWEET_Y, 9), Vector3.new(90, -8, 0), T)
+					local hg: BotBrain.Intercept? = nil
+					local ho: BotBrain.Intercept? = nil
+					withFlag(1, function()
+						hg = BotBrain.receiveIntercept(hard, FROM, T - 0.1, 3, SIDE, SETTER, runCost)
+					end)
+					withFlag(0, function()
+						ho = BotBrain.receiveIntercept(hard, FROM, T - 0.1, 3, SIDE, SETTER, runCost)
+					end)
+					expect.truthy(hg == nil or not hg.sweet, "the hard ball is not a sweet pick")
+					expect.equal(hg and hg.t, ho and ho.t, "the hard ball: flag 0's intercept")
+				end)
+			end
 		end
 	)
 end

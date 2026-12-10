@@ -5042,3 +5042,31 @@ The human's jump (client + server) now follows the T-253 rules. MatchSim / BotBr
 - **T4 still waits** on the human's `high-ping-touch` pick. Next lane B per the order line: T-260 per A-266.
 - `lune run tools/check_all`: **PASS: all 7 checks** (358 specs; test_all 794 passed + 3429 cached + 3 pending = 4226;
   stylua / selene / analyze / skill_sync / rojo ok).
+
+### T-260 per A-266 — BLOCKED on Q-218 (sweep fails 2 of 3 margins; flag stays 0) (Coder B)
+- **What (A-266 items 1–5, flag 1 only; flag 0 is today's path bit for bit):** new `BotBrain.receiveSweetIntercept`
+  scans the samples `receiveIntercept` scans, in the same order; a descending sample whose ball centre is within
+  `Bot.ReceiveSweetBand` (new Tune, **1.0**) of `STANDING_Y + ReceiveSweet.up` is a candidate; its root =
+  `flat(ball) − facing · ReceiveSweet.fwd` at STANDING_Y (receiveTask's facing rule), `netClampRoot`, makeable when inside
+  the court + 8, `costOf(root) ≤ t − 0.1 − now`, `receiveHolds` with `Bot.ReceiveBoxMargin`, R-101 front rule + wait as
+  today. Earliest makeable wins (`Intercept.sweet = true`); none → today's entry root + the committed `receivePressAt`.
+  The press: `receiveSweetPressAt` = t + jitter clamped into that root's box window (`receiveWindowStart` (new) ..
+  `receiveWindowEnd`); the pass is aimed from the press point. One press per ball (the task carries one `pressAt`).
+- **Rows:** `tests/ReceiveSweet.spec` rows 7–9 (steep / 30° / 10° at 30 / 70 / 120 with scan spacing 30 / 60 / 144:
+  in band, ball within 0.05 of the sweet point, inside the box window; an unreachable candidate skipped for a later
+  one; no candidate → the entry root, not sweet). **Mutants 5 / 5 killed** (candidate root = entry root; no band test;
+  no cost test; unclamped press; no fallback). `BotLimits.spec` pin: `BotLimits.reaction()` sites in BotBrain 12 → 13
+  (the new scan's start reads it, as receiveIntercept does).
+- **Sweep (A-266's declared margins; 60 × set, 8500–8559; flag 0 = 80b02373 vs flag 1 = 7e719144, same tree):**
+  side-out +0.5 [−1.9, 2.8] **PASS**; pass error median 2.477 → 2.923, **+0.446 [+0.431, +0.471] FAIL** (≤ +0.25);
+  contact within 1.0 of the sweet height **44.7 % FAIL** (≥ 80; serve 52.1 %, dig 9.3 %, free 100 %, later 94.1 %);
+  contact above the root median 3.99 → 1.82. Kill +4.7 [2.8, 6.7]; attacks −4.5 %; backup saves 94 → 0. Full table and
+  a proposed next build in **Q-218** (candidate at band / 2, digs keep the fallback, an aim diagnosis row first).
+  **Flag not flipped** (A-266: don't flip on a fail).
+- **Hash 80b02373 unchanged (measured:** `tools/default_hash --record`, inputs 09c7fb280439); flag 0 path untouched.
+- **Also:** `tools/skill_sync --fix` (the Architect's 15511e35 vfx-flipbook SKILL.md change had check_all's skill_sync
+  red); the copy rides this commit.
+- **Owed (lane A):** none until the flag flips (then A-249 (b)'s surface-gap re-measure + the Bots6 captures). No Studio here.
+- Next lane B while Q-218 is open: **T-259 part B** per the order line.
+- `lune run tools/check_all`: **PASS: all 7 checks** (fast 264 passed + 3810 cached; total 4246 incl. 3 pending;
+  stylua / selene / compile_gate / analyze / skill_sync / rojo ok).

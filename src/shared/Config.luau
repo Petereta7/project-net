@@ -908,6 +908,7 @@ local Config = {
 		-- FLAG B made:T-260 decide:A-262 rule:none state:BUILT
 		ReceiveAtSweet = 0, -- T-260 (A-262) TUNE: 1 = a bot presses its receive when the ball is nearest the platform's sweet point (Bot.ReceiveSweet) inside the same box window (BotBrain.receivePressT: from the intercept's box entry to the last in-box sample - one INTERCEPT_STEP, the root and facing unchanged), the press inside the box so the touch is at the press; 0 = the press 0.05 s before the box entry, buffered, so the touch is at the entry (the box's top face on a tilted box)
 		ReceiveSweet = { fwd = 1.811, up = -0.294 }, -- T-260, studs in the root frame (root at STANDING_Y): the receive platform's forearm-mid (ArmReach.platformPoint, Anim.ReceiveContact.Proximal) on the ReceiveContact pose, T062 rig, feet planted: the ReceiveContact row of `lune run tools/receive_sweet` (A confirms it against A-249's live forearm numbers)
+		ReceiveSweetBand = 1.0, -- T-260 (A-266) TUNE, studs: with ReceiveAtSweet 1, a sweet candidate is an intercept sample whose ball centre is within this of the sweet height (STANDING_Y + ReceiveSweet.up); 1.0 = A-249's surface-gap bar. The earliest makeable candidate's root puts the ball over the sweet point (BotBrain.receiveIntercept)
 		-- A-187 one-team arm (teamparams search team vs default, side-swapped, 60 x set x 4, tools/team_split): mode 1 dig +4.4
 		-- [3.7, 5.0], its receiving side-out +7.9 [6.8, 8.9], point share 53.0 %, sets 77.5 %; mode 2 no better (+6.4 vs +5.9
 		-- point pts, CIs overlap). Flipped to 1 by A-187's rule.

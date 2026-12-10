@@ -310,7 +310,7 @@ return function(test)
 				},
 				["src/shared/BotBrain.luau"] = {
 					['BotLimits.get("VirtualLatency")'] = 2, -- reaimDelay + the R-065 owner window
-					["BotLimits.reaction()"] = 12, -- A-254: readScan reads it once (was 3); + BotBrain.calledPlan (T-096 part 3 setter-call rule) + apeChoice's window start (T-147)
+					["BotLimits.reaction()"] = 13, -- A-254: readScan reads it once (was 3); + BotBrain.calledPlan (T-096 part 3 setter-call rule) + apeChoice's window start (T-147) + receiveSweetIntercept's scan start (T-260 / A-266)
 				},
 				["src/shared/BotDriver.luau"] = { ['BotLimits.get("GlideNoise")'] = 1 },
 				["tests/MatchSim.luau"] = { ['BotLimits.get("VirtualLatency")'] = 2 }, -- spike path + the R-065 window
