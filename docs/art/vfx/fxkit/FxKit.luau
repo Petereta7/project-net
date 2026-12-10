@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.7 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.7.2 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -162,8 +162,9 @@ export type SurfaceOpts = {
 	EmissiveTint: Color3?,
 	ResampleMode: Enum.ResamplerMode?,
 	fallback: Props?, -- part properties that apply INSTEAD when no SurfaceAppearance can be shown (e.g. Material Neon)
-	-- v2.7: EmissiveStrength x (1 - the part's Transparency) every shown frame, so a fading layer stops glowing as it
-	-- fades (default true); false = the glow is exactly the EmissiveStrength track / constant, whatever the fade
+	-- v2.7.2: an EXTRA fade, EmissiveStrength x (1 - the part's Transparency) every shown frame. Default false: the
+	-- engine already fades the emissive with Transparency (verified in Studio 2026-12-10: about 1 - T), so true
+	-- fades twice (about (1 - T)^2), for a layer that must die out faster than its body
 	glowFade: boolean?,
 }
 
@@ -319,7 +320,7 @@ type MeshState = {
 	surfColor: Track?,
 	surfGlow: Track?,
 	surfTint: Track?,
-	glowFade: boolean, -- v2.7: EmissiveStrength x (1 - Transparency) while shown (surface.glowFade ~= false)
+	glowFade: boolean, -- v2.7.2: EmissiveStrength x (1 - Transparency) while shown, only when surface.glowFade == true
 	surfaceAsked: boolean, -- v2.7: the Look asked for a surface (none shown = its fallback: the row says so)
 	meshSize: Vector3?, -- v2.7: its MeshSource's (recorded in the snapshot row)
 	-- the bones (a skinned template only)
@@ -564,10 +565,10 @@ local ENVELOPE_PROPS: { [string]: boolean } = { Size = true, Transparency = true
 --     ResampleMode are written on acquire; Color / EmissiveStrength / EmissiveTint are also tracks. When none can be
 --     shown (the "special" route, a failed or not-yet-prewarmed creation, no child on the template) the layer takes
 --     surface.fallback's part properties instead (Material Neon is the usual one) and the row says source "none".
---     GLOW FADE (v2.7): while shown, EmissiveStrength = its track (or constant) x (1 - the part's Transparency at
---     that e), so a ring that fades out stops glowing with it; surface.glowFade = false opts a layer out. UNVERIFIED in
---     Studio: whether Neon's glow, or the emissive mask itself, already fades with Transparency (if the engine does
---     it, this fades twice: net-fxkit.md 10 test 9 decides the default; references/roblox-capabilities.md 5 #10).
+--     GLOW FADE (v2.7.2): the engine itself fades a SurfaceAppearance's emissive (and Neon's glow) with the part's
+--     Transparency (verified in Studio 2026-12-10: EmissiveStrength 6 keeps about 0.55 of its glow at T 0.5, 0.08 at
+--     T 0.9, about 1 - T). So by default the kit writes the track / constant as it is; surface.glowFade = true adds
+--     an EXTRA fade (x (1 - Transparency): about (1 - T)^2 on screen). references/roblox-capabilities.md 5 #10.
 --   * LOCAL FILES (v2.7). texturePath / meshPath that are "rbxasset://" paths (look-dev files in Studio's content
 --     folder) and "/netlookdev/" ids exist only on the look-dev PC: outside Studio (RunService:IsStudio() false,
 --     opts.studio) they are ignored and said once, so a key takes its template, else it is missing (no layer).
@@ -1574,7 +1575,7 @@ function FxKit.new(options: Opts?): Kit
 				surfColor = nil,
 				surfGlow = nil,
 				surfTint = nil,
-				glowFade = true,
+				glowFade = false,
 				surfaceAsked = false,
 				meshSize = nil,
 				bones = {},
@@ -1630,7 +1631,7 @@ function FxKit.new(options: Opts?): Kit
 		end
 		m.sa, m.saSource = sa, saSource
 		m.surfColor, m.surfGlow, m.surfTint = nil, nil, nil
-		m.glowFade = surface == nil or surface.glowFade ~= false
+		m.glowFade = surface ~= nil and surface.glowFade == true
 		m.surfaceAsked = surface ~= nil
 		if sa then
 			local info = classInfo("SurfaceAppearance")
@@ -2148,7 +2149,7 @@ function FxKit.new(options: Opts?): Kit
 					sa.Color = c
 				end
 			end
-			if surfGlow or m.glowFade then -- GLOW FADE: x (1 - Transparency) unless opted out
+			if surfGlow or m.glowFade then -- GLOW FADE (opt-in): x (1 - Transparency)
 				local g: number = if surfGlow then FxKit.sample(surfGlow, t) else m.surfGlow0
 				if m.glowFade then
 					g *= 1 - clamp01(alpha)

@@ -1,14 +1,17 @@
 --!strict
 -- Looks/MeshTest: the step-2 test effect of FxKit's mesh layers (references/net-fxkit.md 9 and 10). Four placeholder
--- meshes and two small textures (scripts/tools/net_meshes.py), nothing else: no particles, no beams.
+-- meshes (scripts/tools/net_meshes.py, or net_blender.py's) and the ring's two maps, UPLOADED onto its template, nothing
+-- else: no particles, no beams. Step 2 PASSED in vfx-lab on Dec 10 2026 (references/net-fxkit.md 10).
 --
 --   Cone    the shockwave cone on the CONTACT, its base on the hit, growing along the ball's out direction.
 --           Material NEON: it glows, because the layer is a MeshPart. It plays from 0.42 s, after the slash has
 --           ended (step 2: from f0 it hid the slash on all three cameras, so the bones could not be judged).
 --   Ring    a wake of flared rings on the BALL's path: one every Spacing studs of path, each living Life s, so they
---           die in the order they were made, contact outward. Each wears its template's SurfaceAppearance with an EMISSIVE MASK:
---           EmissiveStrength flashes on its spawn and fades (a glow that is painted, not all-or-nothing). When no
---           SurfaceAppearance can be shown the ring is plain Neon instead (surface.fallback).
+--           die in the order they were made, contact outward. Each wears its TEMPLATE's own SurfaceAppearance, whose
+--           colour map and EMISSIVE MASK are UPLOADED image ids (local rbxasset:// maps draw nothing: step 2, Dec 10
+--           2026; set by ring_surface.luau): EmissiveStrength flashes on its spawn and fades (a painted glow, not
+--           all-or-nothing; the engine also fades it with the ring's Transparency). When no SurfaceAppearance can be
+--           shown the ring is plain Neon instead (surface.fallback).
 --   Spiral  the spiral tube on the CONTACT, turning around the shot axis. Neon.
 --   Slash   the SKINNED slash arc on the contact, sweeping forward: its far end trails for Smear s (4 frames), bent
 --           and stretched through its bones, then relaxes into the clean crescent (inOutCubic: from rest, no pop). Without bones (no template) it is
@@ -231,8 +234,8 @@ function Look.build(_ctx: Ctx, kit: Kit): (e: number) -> ()
 			endE = R.End,
 			pivot = "centre",
 			surface = {
-				-- the maps live on the ring TEMPLATE's own SurfaceAppearance (ColorMapContent / EmissiveMaskContent
-				-- set in Studio, saved in NetFxMeshes.rbxm): CreateSurfaceAppearanceAsync refuses local files (step 2)
+				-- the maps live on the ring TEMPLATE's own SurfaceAppearance: UPLOADED ids (ColorMapContent /
+				-- EmissiveMaskContent, ring_surface.luau, saved in NetFxMeshes.rbxm); local files draw nothing (step 2)
 				Color = T.ringBase,
 				EmissiveTint = T.ringColor,
 				fallback = { Material = Enum.Material.Neon, Color = T.ringColor },
