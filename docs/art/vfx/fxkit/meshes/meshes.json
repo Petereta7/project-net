@@ -1,0 +1,85 @@
+{
+ "format": "net-meshes/1",
+ "convention": "+Z = shot axis; centred on the bounding box; fills a 1 x 1 x 1 stud box (Scale = Size); U around the axis, V along it 0..1 (OBJ: V up)",
+ "lab_path": "rbxasset://meshes/netlookdev/%s.mesh",
+ "meshes": [
+  {
+   "key": "cone",
+   "what": "shockwave cone, open, flared",
+   "design_size_studs": [
+    8.0,
+    8.0,
+    6.0
+   ],
+   "box_studs": [
+    8.0,
+    8.0,
+    6.0
+   ],
+   "file_size_studs": [
+    1,
+    1,
+    1
+   ],
+   "vertices": 1274,
+   "triangles": 2304,
+   "both_faces": true,
+   "obj": "cone.obj",
+   "lab_mesh": "cone.mesh",
+   "lab_id": "rbxasset://meshes/netlookdev/cone.mesh",
+   "preview": "cone.png"
+  },
+  {
+   "key": "ring",
+   "what": "flared ring, a short wide skirt",
+   "design_size_studs": [
+    6.0,
+    6.0,
+    1.2
+   ],
+   "box_studs": [
+    6.0,
+    6.0,
+    1.2
+   ],
+   "file_size_studs": [
+    1,
+    1,
+    1
+   ],
+   "vertices": 686,
+   "triangles": 1152,
+   "both_faces": true,
+   "obj": "ring.obj",
+   "lab_mesh": "ring.mesh",
+   "lab_id": "rbxasset://meshes/netlookdev/ring.mesh",
+   "preview": "ring.png"
+  },
+  {
+   "key": "spiral",
+   "what": "spiral tube, tapered helix around +Z",
+   "design_size_studs": [
+    4.9,
+    4.9,
+    7.0
+   ],
+   "box_studs": [
+    4.9,
+    4.9,
+    7.0
+   ],
+   "file_size_studs": [
+    1,
+    1,
+    1
+   ],
+   "vertices": 1575,
+   "triangles": 2860,
+   "both_faces": false,
+   "obj": "spiral.obj",
+   "lab_mesh": "spiral.mesh",
+   "lab_id": "rbxasset://meshes/netlookdev/spiral.mesh",
+   "preview": "spiral.png"
+  }
+ ]
+}

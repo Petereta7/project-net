@@ -17,6 +17,7 @@
 --         N = { ... },                      -- every number (the game mirrors it into Config.Anim.Fx.Looks.Spike)
 --         build = function(ctx, kit)        -- runs once per play, on the contact
 --             ...                           -- kit.emitter / beam / part / light / attachment / onBeat / tex / rand
+--             ...                           -- kit.mesh / kit.wake: authored 3D meshes, driven by the kit (MESHES below)
 --             return function(e) ... end    -- update: runs every frame, e = seconds since the contact
 --         end,
 --         fallback = { name = "SpikeRows" }, -- what plays instead under Reduce Motion / low quality
@@ -41,8 +42,13 @@
 --     counts (the props.json format: references/net-fxkit.md 4). Lab and game snapshots are diffed by
 --     net_props_diff.py: the 1:1 property check.
 --
--- Allocation: kit.step, kit.emit, kit.rand, kit.camDist and the clock allocate nothing (tables and closures). Per
--- PLAY the kit allocates one ctx table, three closures, a Random and the beat entries; pooled records are reused.
+--   * MESHES. kit.mesh / kit.wake layers are evaluated by the kit itself, every frame, strictly from `e` (keyframe
+--     tracks, a visibility window, two anchors, one basis: the contract is below, at MESHES). No beat moves a mesh,
+--     so a frozen clock reproduces every frame, also when `e` jumps backward.
+--
+-- Allocation: kit.step, kit.emit, kit.rand, kit.camDist, FxKit.sample and the clock allocate nothing (tables and
+-- closures); the mesh path of kit.step makes one CFrame per visible mesh and nothing else. Per PLAY the kit allocates
+-- one ctx table, three closures, a Random, the beat entries and two small lists; pooled records are reused.
 -- Exceptions, all documented where they happen: the per-emit log (two number arrays that grow, only while
 -- opts.record is on), the deterministic collapse of a range (a NumberRange per emitter per play, test runs only), and
 -- kit.snapshot (a string; a test / capture call, never per frame).
@@ -106,10 +112,57 @@ export type ViewerIn = {
 	lowQuality: boolean?,
 }
 
+-- One keyframe of a track. `ease` shapes the way FROM this key TO the next one: "linear" (the default), "outExpo",
+-- "inQuad", or "step" (hold this key's value, then jump: a 1-frame pop is { t = 0, ease = "step" }, { t = 1 / 60 }).
+export type Key = { t: number, v: any, ease: string? }
+
+-- A compiled track (FxKit.keys): parallel arrays, so FxKit.sample allocates nothing.
+export type Track = {
+	kind: string, -- "number" | "Vector3" | "Color3"
+	n: number,
+	t: { number },
+	v: { any },
+	ease: { number },
+}
+
+-- The tracks of a mesh layer: a Track (FxKit.keys / kit.keys), or a list of keys the kit compiles at build. A track
+-- that is not given is a constant (Size / Color / Transparency: the layer's `props`; Spin and Offset: none).
+export type MeshKeys = {
+	Size: any?, -- Vector3, studs: the mesh's bounding box (X, Y across the shot axis, Z along it)
+	Transparency: any?, -- number, 0 = opaque
+	Color: any?, -- Color3: the tint (Part.Color, and the texture's VertexColor)
+	Spin: any?, -- number, degrees around the shot axis (local +Z), applied after the basis
+	Offset: any?, -- Vector3, studs in the basis: X right, Y up, Z along the shot axis
+}
+
+export type MeshOpts = {
+	anchor: string?, -- "contact" (default: ctx.contact + ctx.d) | "ball" (ctx.pathAt(e) + the path's tangent)
+	pivot: string?, -- "base" (default: the mesh's -Z face sits on the anchor) | "centre"
+	startE: number?, -- visible from this e (default 0) ...
+	endE: number?, -- ... to this one (default: to the play's end). Outside: Transparency 1, parked
+	texture: string?, -- a content id from kit.tex(key) ("" / nil: untextured, tinted by Color alone)
+	keys: MeshKeys?, -- key times are `e` (seconds since the contact)
+}
+
+export type WakeOpts = {
+	count: number, -- meshes made at build (the Look's N): the wake never makes one later
+	spacing: number, -- studs of path between two meshes
+	first: number?, -- studs of path to the first one (default: `spacing`)
+	life: number, -- s each one lives after its own spawn: they die in spawn order, contact outward
+	startE: number?, -- the distance is measured from ctx.pathAt(startE) (default 0) ...
+	endE: number?, -- ... and nothing spawns after this e (default: no end)
+	pivot: string?,
+	texture: string?,
+	keys: MeshKeys?, -- key times are the mesh's AGE (e - its spawnE)
+}
+
 export type Opts = {
 	parent: Instance?, -- where the kit's holder goes (default: Workspace)
 	textures: { [string]: string }?, -- key -> content id ("" = not uploaded). The game: its Config ids
 	texturePath: string?, -- lab: a format for keys not in `textures`, e.g. "rbxasset://textures/netlookdev/%s.png"
+	meshes: { [string]: string }?, -- mesh key -> content id ("" = not uploaded: that layer is skipped), like `textures`
+	meshPath: string?, -- lab: a format for keys not in `meshes`, e.g. "rbxasset://meshes/netlookdev/%s.mesh"
+	meshSizes: { [string]: Vector3 }?, -- a mesh's own bounding box in studs when it is not the 1 x 1 x 1 convention
 	viewer: ((own: boolean) -> ViewerIn)?, -- the player's opt-outs, read at each play (default: everything on)
 	flashGate: (() -> boolean)?, -- the global flash limiter, asked once per play (default: always yes)
 	onFallback: ((look: Look, args: PlayArgs, reason: string) -> ())?, -- plays the Look's named fallback
@@ -132,6 +185,11 @@ export type Kit = {
 		tags: Tags?
 	) -> (Beam, Attachment, Attachment),
 	part: (name: string, props: Props, tags: Tags?) -> Part,
+	mesh: (name: string, key: string, props: Props, opts: MeshOpts?, tags: Tags?) -> Part?,
+	wake: (name: string, key: string, props: Props, opts: WakeOpts, tags: Tags?) -> number,
+	keys: (list: { Key }, as: string?) -> Track,
+	sample: (track: Track, t: number) -> any,
+	basis: (direction: Vector3, position: Vector3?) -> CFrame,
 	light: (name: string, props: Props, at: CFrame?, tags: Tags?) -> (Light, Attachment),
 	attachment: (name: string, cf: CFrame?) -> Attachment,
 	onBeat: (t: number, fn: () -> ()) -> (),
@@ -156,9 +214,57 @@ export type Kit = {
 	stats: () -> { created: number, live: number, pooled: number },
 }
 
+-- The state of one mesh layer (a Part + its SpecialMesh). Made once per pooled record, rewritten on every acquire.
+type MeshState = {
+	part: Part,
+	sm: SpecialMesh,
+	key: string,
+	anchor: string, -- "contact" | "ball"
+	base: boolean, -- pivot at the base (false: at the centre)
+	wake: boolean,
+	startE: number,
+	endE: number,
+	life: number, -- wake: s after spawnE
+	spawnE: number, -- wake: the e the ball passed this mesh's distance (math.huge: not yet)
+	liveE: number, -- wake: the scan step that recorded it (visible from there: the same on every route to an e)
+	pos: Vector3, -- contact / a spawned wake mesh: the anchor point and its basis
+	r: Vector3,
+	u: Vector3,
+	f: Vector3,
+	native: Vector3, -- the mesh file's own bounding box (studs)
+	size0: Vector3, -- the constants of the tracks that are not given; with `home`, the parked state
+	color0: Color3,
+	alpha0: number,
+	home: CFrame,
+	size: Track?,
+	alpha: Track?,
+	color: Track?,
+	spin: Track?,
+	offset: Track?,
+	shown: boolean, -- drawn on the last evaluation (false: parked)
+	scan: WakeScan?, -- on a wake's first mesh: the wake's distance scan
+}
+
+-- A wake's distance scan along ctx.pathAt, on a fixed time grid (WAKE_STEP). It only ever moves forward and what it
+-- recorded stays, so a backward jump of `e` reads the same spawn times.
+type WakeScan = {
+	recs: { Rec },
+	count: number,
+	spacing: number,
+	startE: number,
+	endE: number,
+	k: number, -- grid steps scanned
+	dist: number, -- studs of path so far
+	need: number, -- the distance of mesh `next`
+	next: number,
+	started: boolean,
+	pos: Vector3,
+	tan: Vector3, -- the last valid tangent
+}
+
 -- One pooled thing: the instance and what it hangs on. Reused, never reallocated.
 type Rec = {
-	kind: string, -- "emitter" | "beam" | "part" | "light" | "attachment"
+	kind: string, -- "emitter" | "beam" | "part" | "light" | "attachment" | "mesh"
 	class: string,
 	name: string,
 	inst: Instance,
@@ -171,6 +277,7 @@ type Rec = {
 	emitN: { number }, -- and the count
 	emits: number,
 	owner: any, -- the Play holding it (nil while pooled)
+	mesh: MeshState?, -- kind "mesh" only
 }
 
 type Beat = { t: number, fn: () -> (), done: boolean }
@@ -185,6 +292,8 @@ type Play = {
 	update: Update?,
 	beats: { Beat },
 	held: { Rec },
+	meshes: { Rec }, -- the mesh layers, in declared order: the kit evaluates them every frame
+	wakes: { WakeScan },
 	rng: Random,
 	seed: number,
 	silent: boolean, -- a prewarm: nothing drawn, nothing emitted
@@ -203,6 +312,7 @@ type Play = {
 --     FlipbookIncompatible, TextureContent (Texture is its string form), BrickColor (Color), surfaces, velocities.
 -- A property this engine build does not let a script read or write is dropped at Init and listed in
 -- snapshot().skipped, so a new engine property never breaks the kit; add it here to carry it.
+--   * SpecialMesh.MeshId / TextureId are in the list (the pool rewrites them) but the recorder reports their KEYS.
 -- selftest_kit.py checks these lists against Lune's reflection database.
 local CLASSES: { [string]: { string } } = {
 	ParticleEmitter = {
@@ -283,6 +393,7 @@ local CLASSES: { [string]: { string } } = {
 	PointLight = { "Brightness", "Color", "Enabled", "Range", "Shadows" },
 	SpotLight = { "Angle", "Brightness", "Color", "Enabled", "Face", "Range", "Shadows" },
 	SurfaceLight = { "Angle", "Brightness", "Color", "Enabled", "Face", "Range", "Shadows" },
+	SpecialMesh = { "MeshId", "MeshType", "Offset", "Scale", "TextureId", "VertexColor" }, -- a mesh layer's (MESHES)
 }
 
 -- A Look may also write these (they are not in the bag because they are another view of a listed property).
@@ -306,6 +417,47 @@ local ALIASES: { [string]: { [string]: boolean } } = {
 local RANGE_PROPS: { [string]: boolean } =
 	{ Lifetime = true, Speed = true, Rotation = true, RotSpeed = true, FlipbookFramerate = true }
 local ENVELOPE_PROPS: { [string]: boolean } = { Size = true, Transparency = true, Squash = true }
+
+-- MESHES: the contract (references/net-fxkit.md 9).
+--   * MECHANISM. A mesh layer is a pooled Part with a SpecialMesh (MeshType FileMesh). A running script cannot set
+--     MeshPart.MeshId; SpecialMesh.MeshId, TextureId, Scale, Offset and VertexColor are plain script properties, so
+--     one pooled instance can wear any mesh by KEY, exactly as an emitter wears a texture by key, and the kit keeps
+--     no dependency on a folder of templates. Part.Size is written too (the engine culls by it); the mesh is drawn
+--     at Scale = Size / the file's own box.
+--   * ONE AXIS. Every mesh file is authored with its local +Z as the shot axis, centred on its bounding box, filling
+--     a 1 x 1 x 1 stud box (opts.meshSizes names any other box). So a layer's Size IS its bounding box in studs, and
+--     pivot "base" puts the mesh's -Z face on the anchor: it grows forward from the hit. Spin turns it around +Z
+--     after the basis.
+--   * ONE BASIS (FxKit.basis): forward = direction.Unit; up hint Vector3.yAxis, or Vector3.xAxis when
+--     |forward.Y| > UP_SWITCH (a straight-down spike keeps its roll); right = hint x forward, up = forward x right.
+--   * TWO ANCHORS. "contact": ctx.contact and ctx.d, fixed for the play. "ball": ctx.pathAt(e) and the path's
+--     tangent there (a backward difference; when the ball all but stops, the last valid tangent before e).
+--   * PURE IN e. Size, Transparency, Color, Spin and Offset are keyframe tracks sampled at e (a wake mesh: at its
+--     age, e - spawnE). Outside its window a mesh is parked: Transparency 1, back in the state it was acquired in.
+--     Nothing is destroyed, nothing depends on the frames stepped before: e = 0.3, then 0.1, then 0.3 is one state.
+--   * WAKES. kit.wake makes `count` meshes at build. The kit walks ctx.pathAt on a fixed grid (WAKE_STEP, never
+--     ahead of e) and records a mesh's spawnE, place and tangent when the path's length passes its distance; each
+--     then lives `life` s, so they die in spawn order, contact outward. The grid makes the spawn times the same at
+--     any frame rate and on any route through e.
+local UP_SWITCH = 0.98
+local WAKE_STEP = 1 / 240 -- s: the wake scan's grid (a 60 fps frame is 4 steps)
+local TANGENT_STEP = 1 / 120 -- s: the backward difference of the "ball" tangent
+local TANGENT_BACK = 12 -- steps to look back for a valid tangent before falling back to ctx.d
+local MIN_SPEED = 0.25 -- studs/s: below it a path segment has no direction
+local MESH_POOL = "Part+SpecialMesh" -- a mesh layer's pool (a plain kit.part never gets a Part that wears a mesh)
+local EASES: { [string]: number } = { linear = 1, outExpo = 2, inQuad = 3, step = 4 }
+local EASE_OUT_EXPO, EASE_IN_QUAD, EASE_STEP = 2, 3, 4
+local EXPO = 10 -- outExpo: 1 - 2 ^ (-10 k)
+
+-- What a mesh layer's Part is when the Look does not say (the engine's defaults would collide and cast a shadow).
+local MESH_PART: { [string]: any } = {
+	Anchored = true,
+	CanCollide = false,
+	CanQuery = false,
+	CanTouch = false,
+	CastShadow = false,
+	Size = Vector3.one,
+}
 
 local DET_ATTR = "NetFxDeterministic"
 local DET_ACK = "NetFxDeterministicAck"
@@ -485,6 +637,112 @@ local function collapse(prop: string, v: any): any
 	return v
 end
 
+-- Compile a list of keys { t, v, ease? } into a Track. `as` says what the values are when they are plain N values:
+-- "Vector3" takes { x, y, z } or one number (all three axes), "Color3" takes { r, g, b } in 0..255, "number" a number.
+-- Without `as` the first key's own type decides (number, Vector3, Color3). Keys must be sorted by t (strictly).
+function FxKit.keys(list: { Key }, as: string?): Track
+	local n = #list
+	if n == 0 then
+		error("FxKit.keys: no keys", 2)
+	end
+	local kind: string = as or typeof(list[1].v)
+	if kind ~= "number" and kind ~= "Vector3" and kind ~= "Color3" then
+		error(
+			`FxKit.keys: values are number, Vector3 or Color3 (got {kind}; plain tables need the 'as' argument)`,
+			2
+		)
+	end
+	local track: Track =
+		{ kind = kind, n = n, t = table.create(n), v = table.create(n), ease = table.create(n) }
+	for i, key in list do
+		local t, v = key.t, key.v
+		if type(t) ~= "number" or t ~= t or (i > 1 and t <= track.t[i - 1]) then
+			error(`FxKit.keys: key {i}: t must be a number greater than the key before it`, 2)
+		end
+		local ease = EASES[key.ease or "linear"]
+		if ease == nil then
+			error(`FxKit.keys: key {i}: ease "{key.ease}" (linear, outExpo, inQuad, step)`, 2)
+		end
+		if type(v) == "table" and kind == "Vector3" and #v == 3 then
+			v = Vector3.new(v[1], v[2], v[3])
+		elseif type(v) == "number" and kind == "Vector3" then
+			v = Vector3.new(v, v, v)
+		elseif type(v) == "table" and kind == "Color3" and #v == 3 then
+			v = Color3.new(v[1] / 255, v[2] / 255, v[3] / 255)
+		end
+		if typeof(v) ~= kind then
+			error(`FxKit.keys: key {i}: v is a {typeof(v)}, the track is {kind}`, 2)
+		end
+		track.t[i], track.v[i], track.ease[i] = t, v, ease
+	end
+	return track
+end
+
+-- A track's value at t: the first key's before it, the last key's after it, eased between two keys by the earlier
+-- key's ease. No table, no closure; a number track allocates nothing at all, a Vector3 / Color3 track returns a key's
+-- own value when it can (clamped, "step", exactly on a key) and one interpolated value otherwise.
+function FxKit.sample(track: Track, t: number): any
+	local ts, vs = track.t, track.v
+	local n = track.n
+	if not (t > ts[1]) then -- also a NaN t
+		return vs[1]
+	elseif t >= ts[n] then
+		return vs[n]
+	end
+	local i = 1
+	while t >= ts[i + 1] do
+		i += 1
+	end
+	local ease = track.ease[i]
+	if ease == EASE_STEP then
+		return vs[i]
+	end
+	local k = (t - ts[i]) / (ts[i + 1] - ts[i])
+	if ease == EASE_OUT_EXPO then
+		k = 1 - 2 ^ (-EXPO * k)
+	elseif ease == EASE_IN_QUAD then
+		k *= k
+	end
+	if k <= 0 then
+		return vs[i]
+	elseif track.kind == "number" then
+		return vs[i] + (vs[i + 1] - vs[i]) * k
+	end
+	return vs[i]:Lerp(vs[i + 1], k)
+end
+
+-- The one basis of every mesh: (right, up, forward) for a direction. forward = direction.Unit (a zero or NaN
+-- direction: -Z); the up hint is +Y, or +X when the direction is within about 11.5 degrees of vertical (|forward.Y| >
+-- UP_SWITCH), so straight-up and straight-down shots have a defined roll instead of a degenerate cross product.
+function FxKit.axes(direction: Vector3): (Vector3, Vector3, Vector3)
+	local len = direction.Magnitude
+	local f = if len > 1e-6 and len < math.huge then direction / len else Vector3.new(0, 0, -1)
+	local hint = if math.abs(f.Y) > UP_SWITCH then Vector3.xAxis else Vector3.yAxis
+	local r = hint:Cross(f).Unit
+	return r, f:Cross(r), f
+end
+
+-- The same as a CFrame whose +Z axis (ZVector) is the direction: the frame a mesh file's shot axis (+Z) is laid in.
+function FxKit.basis(direction: Vector3, position: Vector3?): CFrame
+	local r, u, f = FxKit.axes(direction)
+	return CFrame.fromMatrix(position or Vector3.zero, r, u, f)
+end
+
+-- A MeshKeys entry -> a Track (nil stays nil): a compiled Track as it is, a list of keys compiled as `as`.
+local function trackOf(v: any, as: string, where: string): Track?
+	if v == nil then
+		return nil
+	elseif type(v) ~= "table" then
+		error(`FxKit: {where}: a track is FxKit.keys(...) or a list of keys`, 4)
+	elseif type(v.n) == "number" and type(v.kind) == "string" then
+		if v.kind ~= as then
+			error(`FxKit: {where}: a {v.kind} track where a {as} track goes`, 4)
+		end
+		return v
+	end
+	return FxKit.keys(v, as)
+end
+
 local NORMALS: { [string]: Vector3 } = {
 	Top = Vector3.new(0, 1, 0),
 	Bottom = Vector3.new(0, -1, 0),
@@ -514,6 +772,9 @@ function FxKit.new(options: Opts?): Kit
 	local record = opts.record ~= false
 	local textures: { [string]: string } = opts.textures or {}
 	local texturePath = opts.texturePath
+	local meshIds: { [string]: string } = opts.meshes or {}
+	local meshPath = opts.meshPath
+	local meshSizes: { [string]: Vector3 } = opts.meshSizes or {}
 	local doEmit: (ParticleEmitter, number) -> () = opts.emit
 		or function(emitter: ParticleEmitter, count: number)
 			emitter:Emit(count)
@@ -601,6 +862,7 @@ function FxKit.new(options: Opts?): Kit
 	local frozen: number? = nil
 	local texKeyOf: { [string]: string } = {} -- content id -> key (for the recorder)
 	local missing: { [string]: boolean } = {}
+	local missingMeshes: { [string]: boolean } = {}
 
 	local function current(what: string): Play
 		local play = building
@@ -618,8 +880,9 @@ function FxKit.new(options: Opts?): Kit
 		return a
 	end
 
-	-- Every listed property: the Look's value, else the engine default. Written only when it differs.
-	local function applyBag(inst: Instance, class: string, props: Props, where: string)
+	-- Every listed property: the Look's value, else `base`'s (a mesh layer's Part), else the engine default. Written
+	-- only when it differs.
+	local function applyBag(inst: Instance, class: string, props: Props, where: string, base: Props?)
 		local info = classInfo(class)
 		for prop in props do
 			if not info.listed[prop] and not (ALIASES[class] and ALIASES[class][prop]) then
@@ -632,6 +895,9 @@ function FxKit.new(options: Opts?): Kit
 		local collapseIt = det and class == "ParticleEmitter"
 		for _, prop in info.names do
 			local v = props[prop]
+			if v == nil and base then
+				v = base[prop]
+			end
 			if v == nil then
 				v = info.defaults[prop]
 			end
@@ -650,10 +916,11 @@ function FxKit.new(options: Opts?): Kit
 	end
 
 	local function take(kind: string, class: string, name: string): (Rec, boolean)
-		local byName = pools[class]
+		local pool = if kind == "mesh" then MESH_POOL else class
+		local byName = pools[pool]
 		if not byName then
 			byName = {}
-			pools[class] = byName
+			pools[pool] = byName
 		end
 		local free = byName[name]
 		if not free then
@@ -684,6 +951,7 @@ function FxKit.new(options: Opts?): Kit
 			emitN = {},
 			emits = 0,
 			owner = nil,
+			mesh = nil,
 		}
 		recOf[inst] = rec
 		return rec, true
@@ -793,6 +1061,208 @@ function FxKit.new(options: Opts?): Kit
 		hold(play, rec, muted)
 		return p
 	end
+
+	-- A mesh key -> its content id, as kit.tex does for a texture ("" = none: the layer is not made).
+	local function meshContent(key: string): string
+		local id = meshIds[key]
+		if id == nil and meshPath then
+			id = string.format(meshPath, key)
+		end
+		if id == nil or id == "" then
+			missingMeshes[key] = true
+			return ""
+		end
+		return id
+	end
+
+	-- One mesh layer out of the pool, reset: the Part's whole bag (the Look's values, else MESH_PART, else the
+	-- engine's), every SpecialMesh property, then parked (Transparency 1 at the contact) until the kit shows it.
+	local function acquireMesh(
+		play: Play,
+		name: string,
+		key: string,
+		id: string,
+		props: Props,
+		pivot: string?,
+		texture: string?,
+		tags: Tags?
+	): MeshState
+		if pivot ~= nil and pivot ~= "base" and pivot ~= "centre" then
+			error(`FxKit: {name}: pivot "{pivot}" (base, centre)`, 3)
+		end
+		local rec = take("mesh", "Part", name)
+		local m: MeshState
+		if rec.mesh then
+			m = rec.mesh
+		else
+			local sm = Instance.new("SpecialMesh")
+			sm.Name = name .. "Mesh"
+			sm.Parent = rec.inst
+			created += 1
+			local made: MeshState = {
+				part = rec.inst :: Part,
+				sm = sm,
+				key = key,
+				anchor = "contact",
+				base = true,
+				wake = false,
+				startE = 0,
+				endE = math.huge,
+				life = 0,
+				spawnE = math.huge,
+				liveE = math.huge,
+				pos = Vector3.zero,
+				r = Vector3.xAxis,
+				u = Vector3.yAxis,
+				f = Vector3.zAxis,
+				native = Vector3.one,
+				size0 = Vector3.one,
+				color0 = Color3.new(1, 1, 1),
+				alpha0 = 0,
+				home = CFrame.identity,
+				size = nil,
+				alpha = nil,
+				color = nil,
+				spin = nil,
+				offset = nil,
+				shown = false,
+				scan = nil,
+			}
+			rec.mesh = made
+			m = made
+		end
+		local part, sm = m.part, m.sm
+		local muted = isMuted(play, tags)
+		applyBag(part, "Part", props, name, MESH_PART)
+		local ctx = play.ctx
+		m.key, m.anchor, m.base, m.wake = key, "contact", pivot ~= "centre", false
+		m.startE, m.endE, m.life, m.spawnE, m.liveE = 0, math.huge, 0, math.huge, math.huge
+		m.pos = ctx.contact
+		m.r, m.u, m.f = FxKit.axes(ctx.d)
+		m.native = meshSizes[key] or Vector3.one
+		m.size0, m.color0, m.alpha0 = part.Size, part.Color, part.Transparency
+		m.home = CFrame.new(ctx.contact)
+		m.size, m.alpha, m.color, m.spin, m.offset = nil, nil, nil, nil, nil
+		m.shown = false
+		part.Transparency = 1
+		part.CFrame = m.home
+		-- every property of CLASSES.SpecialMesh
+		local scale = m.size0 / m.native
+		local tint = Vector3.new(m.color0.R, m.color0.G, m.color0.B)
+		if sm.MeshType ~= Enum.MeshType.FileMesh then
+			sm.MeshType = Enum.MeshType.FileMesh
+		end
+		if sm.MeshId ~= id then
+			sm.MeshId = id
+		end
+		if sm.TextureId ~= (texture or "") then
+			sm.TextureId = texture or ""
+		end
+		if sm.Offset ~= Vector3.zero then
+			sm.Offset = Vector3.zero
+		end
+		if sm.Scale ~= scale then
+			sm.Scale = scale
+		end
+		if sm.VertexColor ~= tint then
+			sm.VertexColor = tint
+		end
+		setParent(part, if muted then shelf else holder)
+		hold(play, rec, muted)
+		table.insert(play.meshes, rec)
+		return m
+	end
+
+	local function setTracks(m: MeshState, keys: MeshKeys?, name: string)
+		if keys then
+			m.size = trackOf(keys.Size, "Vector3", name .. ".keys.Size")
+			m.alpha = trackOf(keys.Transparency, "number", name .. ".keys.Transparency")
+			m.color = trackOf(keys.Color, "Color3", name .. ".keys.Color")
+			m.spin = trackOf(keys.Spin, "number", name .. ".keys.Spin")
+			m.offset = trackOf(keys.Offset, "Vector3", name .. ".keys.Offset")
+		end
+	end
+
+	-- A pooled mesh layer: the mesh `key` (opts.meshes / opts.meshPath) on a Part made with `props` (Material, Color,
+	-- Size and Transparency are the constants of the tracks that are not given). The kit places and animates it every
+	-- frame from `e` alone (MESHES above): the Look writes nothing in update. Returns the Part, or nil when the key
+	-- has no content id (not uploaded yet: the layer is not made, the snapshot lists the key).
+	function kit.mesh(name: string, key: string, props: Props, meshOpts: MeshOpts?, tags: Tags?): Part?
+		local play = current("mesh")
+		local o: MeshOpts = meshOpts or {}
+		local anchor = o.anchor or "contact"
+		if anchor ~= "contact" and anchor ~= "ball" then
+			error(`FxKit: {name}: anchor "{anchor}" (contact, ball)`, 2)
+		end
+		local id = meshContent(key)
+		if id == "" then
+			return nil
+		end
+		local m = acquireMesh(play, name, key, id, props, o.pivot, o.texture, tags)
+		m.anchor = anchor
+		m.startE, m.endE = o.startE or 0, o.endE or math.huge
+		setTracks(m, o.keys, name)
+		return m.part
+	end
+
+	-- A wake: `count` pooled mesh layers named name1 .. nameN, all made now, each shown when the ball has travelled
+	-- its distance along ctx.pathAt (first, first + spacing, ...) at the ball's place and tangent of that moment, for
+	-- `life` s (key times are its age). Returns how many were made (0 when the key has no content id).
+	function kit.wake(name: string, key: string, props: Props, wakeOpts: WakeOpts, tags: Tags?): number
+		local play = current("wake")
+		local o = wakeOpts
+		local count = o.count
+		if type(count) ~= "number" or count < 1 or count ~= math.floor(count) then
+			error(`FxKit: {name}: wake count {count}`, 2)
+		elseif type(o.spacing) ~= "number" or not (o.spacing > 0) then
+			error(`FxKit: {name}: wake spacing {o.spacing}`, 2)
+		elseif type(o.life) ~= "number" or not (o.life > 0) then
+			error(`FxKit: {name}: wake life {o.life}`, 2)
+		end
+		local id = meshContent(key)
+		if id == "" then
+			return 0
+		end
+		local first = acquireMesh(play, name .. 1, key, id, props, o.pivot, o.texture, tags)
+		setTracks(first, o.keys, name)
+		local s: WakeScan = first.scan -- the scan's table lives on the wake's first pooled record
+			or {
+				recs = table.create(count),
+				count = 0,
+				spacing = 0,
+				startE = 0,
+				endE = 0,
+				k = 0,
+				dist = 0,
+				need = 0,
+				next = 1,
+				started = false,
+				pos = Vector3.zero,
+				tan = Vector3.zAxis,
+			}
+		first.scan = s
+		table.clear(s.recs)
+		s.count, s.spacing = count, o.spacing
+		s.startE, s.endE = o.startE or 0, o.endE or math.huge
+		s.k, s.dist, s.need, s.next = 0, 0, o.first or o.spacing, 1
+		s.started = false
+		s.pos, s.tan = play.ctx.contact, play.ctx.d
+		table.insert(play.wakes, s)
+		for i = 1, count do
+			local m = if i == 1
+				then first
+				else acquireMesh(play, name .. i, key, id, props, o.pivot, o.texture, tags)
+			m.anchor, m.wake, m.life = "ball", true, o.life
+			m.size, m.alpha, m.color, m.spin, m.offset =
+				first.size, first.alpha, first.color, first.spin, first.offset
+			s.recs[i] = play.meshes[#play.meshes]
+		end
+		return count
+	end
+
+	kit.keys = FxKit.keys
+	kit.sample = FxKit.sample
+	kit.basis = FxKit.basis
 
 	-- A pooled light on its own pooled Attachment. props.Class picks the class ("PointLight" by default).
 	function kit.light(name: string, props: Props, at: CFrame?, tags: Tags?): (Light, Attachment)
@@ -910,6 +1380,9 @@ function FxKit.new(options: Opts?): Kit
 				(rec.inst :: any).Enabled = false
 			elseif rec.kind == "part" then
 				(rec.inst :: Part).Transparency = 1
+			elseif rec.kind == "mesh" then
+				(rec.inst :: Part).Transparency = 1
+				(rec.mesh :: MeshState).shown = false
 			end
 		end
 	end
@@ -919,12 +1392,141 @@ function FxKit.new(options: Opts?): Kit
 		for i = #play.held, 1, -1 do
 			local rec = play.held[i]
 			rec.owner = nil
-			table.insert(pools[rec.class][rec.name], rec)
+			table.insert(pools[if rec.kind == "mesh" then MESH_POOL else rec.class][rec.name], rec)
 			pooled += 1
 			play.held[i] = nil
 		end
 		play.update = nil
 		table.clear(play.beats)
+		table.clear(play.meshes)
+		table.clear(play.wakes)
+	end
+
+	-- ---- the mesh layers: everything below is a function of e (and of what the wake scans recorded on the way)
+
+	-- The path's direction at e: the newest backward step (TANGENT_STEP) the ball really moved on; ctx.d at the
+	-- contact, or when it has not moved for TANGENT_BACK steps.
+	local function tangentAt(ctx: Ctx, e: number, p: Vector3): Vector3
+		local pathAt = ctx.pathAt
+		local t, b = e, p
+		for _ = 1, TANGENT_BACK do
+			if t <= 0 then
+				break
+			end
+			local t0 = math.max(t - TANGENT_STEP, 0)
+			local a = pathAt(t0)
+			local len = (b - a).Magnitude
+			if len > MIN_SPEED * (t - t0) then
+				return (b - a) / len
+			end
+			t, b = t0, a
+		end
+		return ctx.d
+	end
+
+	-- Walk a wake's grid up to e: grid step k ends at startE + k x WAKE_STEP. A mesh whose distance falls inside a
+	-- step gets its spawn time, place and tangent there (linear inside the step) and is live from the step's end.
+	local function scanWake(s: WakeScan, ctx: Ctx, e: number)
+		if s.next > s.count or e < s.startE then
+			return
+		end
+		local pathAt = ctx.pathAt
+		if not s.started then
+			s.started = true
+			s.pos = pathAt(s.startE)
+		end
+		local limit = math.min(e, s.endE)
+		while s.next <= s.count do
+			local t1 = s.startE + (s.k + 1) * WAKE_STEP
+			if t1 > limit then
+				break
+			end
+			local t0 = s.startE + s.k * WAKE_STEP
+			local p0 = s.pos
+			local p1 = pathAt(t1)
+			local seg = (p1 - p0).Magnitude
+			if seg > MIN_SPEED * WAKE_STEP then
+				s.tan = (p1 - p0) / seg
+			end
+			while s.next <= s.count and s.dist + seg >= s.need do
+				local m = s.recs[s.next].mesh :: MeshState
+				local k = if seg > 0 then (s.need - s.dist) / seg else 0
+				m.spawnE = t0 + (t1 - t0) * k
+				m.liveE = t1
+				m.pos = p0:Lerp(p1, k)
+				m.r, m.u, m.f = FxKit.axes(s.tan)
+				s.next += 1
+				s.need += s.spacing
+			end
+			s.dist += seg
+			s.pos = p1
+			s.k += 1
+		end
+	end
+
+	local function stepMesh(m: MeshState, ctx: Ctx, e: number)
+		local part = m.part
+		local t = e
+		local on: boolean
+		if m.wake then
+			t = e - m.spawnE
+			on = e >= m.liveE and t < m.life
+		else
+			on = e >= m.startE and e <= m.endE
+		end
+		if not on then
+			if m.shown then -- park: back to the state it was acquired in
+				m.shown = false
+				part.Transparency = 1
+				part.Size = m.size0
+				part.Color = m.color0
+				part.CFrame = m.home
+				m.sm.Scale = m.size0 / m.native
+				m.sm.VertexColor = Vector3.new(m.color0.R, m.color0.G, m.color0.B)
+			end
+			return
+		end
+		m.shown = true
+		local size: Vector3 = if m.size then FxKit.sample(m.size, t) else m.size0
+		local alpha: number = if m.alpha then FxKit.sample(m.alpha, t) else m.alpha0
+		local pos, r, u, f = m.pos, m.r, m.u, m.f
+		if m.anchor == "ball" and not m.wake then
+			pos = ctx.pathAt(e)
+			r, u, f = FxKit.axes(tangentAt(ctx, e, pos))
+		end
+		local along = if m.base then size.Z / 2 else 0
+		local offset = m.offset
+		if offset then
+			local o: Vector3 = FxKit.sample(offset, t)
+			pos += r * o.X + u * o.Y
+			along += o.Z
+		end
+		pos += f * along
+		local spin = m.spin
+		if spin then
+			local a = math.rad(FxKit.sample(spin, t))
+			local c, s = math.cos(a), math.sin(a)
+			r, u = r * c + u * s, u * c - r * s
+		end
+		local cf = CFrame.fromMatrix(pos, r, u, f)
+		if part.Transparency ~= alpha then
+			part.Transparency = alpha
+		end
+		if part.Size ~= size then
+			part.Size = size
+			m.sm.Scale = size / m.native
+		end
+		local color = m.color
+		if color then
+			local c: Color3 = FxKit.sample(color, t)
+			if part.Color ~= c then
+				part.Color = c
+				m.sm.VertexColor = Vector3.new(c.R, c.G, c.B)
+			end
+		end
+		if part.CFrame ~= cf then
+			part.CFrame = cf
+		end
 	end
 
 	local function stepPlay(play: Play, e: number)
@@ -934,6 +1536,17 @@ function FxKit.new(options: Opts?): Kit
 			if not beat.done and beat.t <= e + BEAT_EPS then
 				beat.done = true
 				beat.fn()
+			end
+		end
+		local meshes = play.meshes
+		if #meshes > 0 then
+			local ctx = play.ctx
+			local wakes = play.wakes
+			for i = 1, #wakes do
+				scanWake(wakes[i], ctx, e)
+			end
+			for i = 1, #meshes do
+				stepMesh(meshes[i].mesh :: MeshState, ctx, e)
 			end
 		end
 		local update = play.update
@@ -1013,6 +1626,8 @@ function FxKit.new(options: Opts?): Kit
 			update = nil,
 			beats = {},
 			held = {},
+			meshes = {},
+			wakes = {},
 			rng = Random.new(seed),
 			seed = seed,
 			silent = false,
@@ -1126,6 +1741,8 @@ function FxKit.new(options: Opts?): Kit
 				update = nil,
 				beats = {},
 				held = {},
+				meshes = {},
+				wakes = {},
 				rng = Random.new(DEFAULT_SEED),
 				seed = DEFAULT_SEED,
 				silent = true,
@@ -1178,6 +1795,14 @@ function FxKit.new(options: Opts?): Kit
 			missingTextures = strings(missingKeys),
 			livePlays = num(#plays),
 		}
+		local missingMeshKeys: { string } = {}
+		for key in missingMeshes do
+			table.insert(missingMeshKeys, key)
+		end
+		if #missingMeshKeys > 0 then -- only when a mesh key had no id (a play without meshes reads as before)
+			table.sort(missingMeshKeys)
+			top.missingMeshes = strings(missingMeshKeys)
+		end
 		if not play then
 			top.look = "null"
 			top.instances = "[]"
@@ -1204,6 +1829,15 @@ function FxKit.new(options: Opts?): Kit
 			flash = value(ctx.viewer.flash),
 			reduceFlashing = value(ctx.viewer.reduceFlashing),
 		})
+		if #play.meshes > 0 then -- only for a play with mesh layers
+			local active = 0
+			for _, rec in play.meshes do
+				if (rec.mesh :: MeshState).shown and not rec.muted then
+					active += 1
+				end
+			end
+			top.meshes = object({ layers = num(#play.meshes), active = num(active) })
+		end
 		local rows: { string } = table.create(#play.held)
 		for i, rec in play.held do
 			local inst = rec.inst
@@ -1235,19 +1869,26 @@ function FxKit.new(options: Opts?): Kit
 				if extent > 1e-4 then
 					axis = chord / extent
 				end
-			elseif rec.kind == "part" then
+			elseif rec.kind == "part" or rec.kind == "mesh" then
 				local p = inst :: Part
 				local okP, pos = read(p, "Position")
 				world.at = cframe(
 					if okP and typeof(pos) == "Vector3" then p.CFrame - p.CFrame.Position + pos else p.CFrame
 				)
 				extent = math.max(p.Size.X, p.Size.Y, p.Size.Z)
+				if rec.kind == "mesh" then
+					axis = p.CFrame.ZVector -- the mesh's shot axis
+				end
 			end
 			local emits: { string } = table.create(rec.emits)
 			for j = 1, rec.emits do
 				emits[j] = "[" .. num(rec.emitE[j]) .. "," .. num(rec.emitN[j]) .. "]"
 			end
 			local okT, texture = read(inst, "Texture")
+			local m = rec.mesh
+			if rec.kind == "mesh" and m then
+				okT, texture = true, m.sm.TextureId
+			end
 			local row: { [string]: string } = {
 				index = num(i),
 				kind = str(rec.kind),
@@ -1265,6 +1906,26 @@ function FxKit.new(options: Opts?): Kit
 				emitted = num(rec.emitted),
 				emits = "[" .. table.concat(emits, ",") .. "]",
 			}
+			if rec.kind == "mesh" and m then
+				local sm: { [string]: string } = {}
+				for _, prop in classInfo("SpecialMesh").names do
+					if prop ~= "MeshId" and prop ~= "TextureId" then -- reported as keys: `key` here, the row's `texture`
+						sm[prop] = value((m.sm :: any)[prop])
+					end
+				end
+				local fields: { [string]: string } = {
+					key = str(m.key),
+					anchor = str(m.anchor),
+					pivot = str(if m.base then "base" else "centre"),
+					wake = value(m.wake),
+					active = value(m.shown),
+					props = object(sm),
+				}
+				if m.wake and e >= m.liveE then -- a wake mesh's spawn time, once e has reached it
+					fields.spawnE = num(m.spawnE)
+				end
+				row.mesh = object(fields)
+			end
 			rows[i] = object(row)
 		end
 		top.instances = "[" .. table.concat(rows, ",") .. "]"
@@ -1277,5 +1938,6 @@ end
 -- The class lists (for tools: tools/fx_schema, the kit's tests).
 FxKit.CLASSES = CLASSES
 FxKit.ALIASES = ALIASES
+FxKit.EASES = EASES
 
 return FxKit
