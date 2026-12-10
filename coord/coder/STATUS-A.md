@@ -11537,3 +11537,92 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
 - **Note (my miss):** B3 slice 1 (670dded8) was committed but never pushed last iteration. It is rebased onto origin/main as is
   and pushed with this commit, after a check_all on the rebased tree (upstream brought FxKit / T-271 item 3 / R-251 code).
 - **Next (A):** film pass 9 + A-282's Bloom A/B pair → R-246's rows → R-248's lag-0.45 reject row → T-268 B3 slice 2.
+
+### R-251 item 0 re-run (items 3–4, B 94433793) — what items 3–4 target now PASSES: every late dive is held at 2.200 (7 of 7, 5 `hold re-run` lines `y 3.00 -> 2.20`, was `3.00 -> 3.00`), and no freeze is held above 3.000 any more (90 freezes; was up to 3.394). The bar still FAILS in X / Z and in some Y: NEW N16, a report taken mid-lunge is carried at lunge speed for a whole uplink, so the diver is held 3–10 studs past his own root and up to 2.40 high (Coder A)
+- **Pick:** A's order: R-251 items 3–4 CI green (f4ed3f28) → "your R-251 item 0 re-run is unblocked". Claim 1c524ef6.
+- **Session:** one Play Solo in test spike on 1c524ef6 (src = 92027e94 + B's 2e73506c / 94433793). Rojo synced (Studio
+  TechniqueService 37,243 / TechniqueMath 14,271 / PlayerStateService 31,747 bytes = disk). Input lock ON (read back true),
+  OFF at the end (read back false); ShiftLock off, then back on. `IncomingReplicationLag` set on BOTH Client and Server,
+  back to 0 on both. Bots6, BotDebug `stillpoint always` (cooldowns reset every 8 s), back to `auto` at the end. Stamina
+  topped every 2 s (harness only). The harness walks him with `MoveTo` (z ±18 toward x −30) and taps InputInject `Dive`
+  every 2.03–2.53 s. Console: **0 errors** (server and client), 0 `a bot moved`, every `bots held` drift 0.0000. 104
+  freezes; nothing edited or saved in Studio; vfx-compare (the human's Play) not touched.
+- **Measurement (new this run, so the X / Z bar is measurable):** server Heartbeat trace of his root (anchor edge, held,
+  release); client root trace in **PostSimulation** (60 Hz, stamped after physics; the first lag-0.1 block used a
+  RenderStepped trace, which reads up to a frame behind: ~1.3 studs at lunge speed, so its X / Z rows are marked *).
+  `liveNow` in os.clock = the freeze's real start: the `NetFreezeClock` attribute's `start` (exact), or `delivered` + the
+  frozen total before it − (ServerTimeNow − os.clock) (checked against the attribute on 5 freezes: ≤ 1.3 ms). The client
+  root at `liveNow` is interpolated between its two PostSimulation samples (gap 15–19 ms). Log lines (MessageOut) arrive
+  up to ~20 ms deferred, so they are only used to order arrival vs the freeze.
+- **Late dives (pressed within ~uplink + 0.08 s before the freeze; the dive reached the server at / after the freeze, or
+  its newest report predates the lowering): R-251's target.**
+
+  | lag | press before liveNow | how it was held | held Y | client at liveNow (Y) | held − client X / Z | own: last free → anchor → release | verdict |
+  |---|---|---|---|---|---|---|---|
+  | 0.1 | 0.096 s | `hold re-run y 3.00 -> 2.20` | **2.200** | 2.141 | 0.16* | 2.198 → 3.000 (first hold) → 2.19–2.20 flat (max 0.01) | Y PASS, X/Z PASS* |
+  | 0.1 | 0.115 s | path (report stale) | **2.200** | 2.152 | 0.50* | 2.199 → 2.200 → flat 0.01 | Y PASS, X/Z * (RS trace) |
+  | 0.1 | 0.179 s | path | **2.200** | 2.195 | 0.23* | 2.200 → 2.200 → flat 0.01 | PASS* |
+  | 0.2 | 0.148 s | `y 3.00 -> 2.20` | **2.200** | 2.186 | **1.40** (dx +1.25 dz +0.62) | 2.196 → 3.000 → 2.19–2.20 flat 0.01 | Y PASS, **X/Z FAIL** |
+  | 0.2 | 0.147 s | `y 3.00 -> 2.20` | **2.200** | 2.186 | 0.22 | 2.197 → 3.000 → 2.20 flat 0.00 | PASS |
+  | 0.2 | 0.133 s | `y 3.00 -> 2.20` | **2.200** | 2.175 | 0.12 | 2.197 → 3.000 → 2.20 flat 0.01 | PASS |
+  | 0.2 | 0.182 s | `y 3.00 -> 2.20` | **2.200** | 2.196 | **0.82** (dz +0.81) | 2.199 → 3.000 → 2.20 flat 0.02 | Y PASS, **X/Z FAIL** |
+  | 0.2 | 0.279 s | path (stamp − at 0.079 < settle) | **2.200** | 2.200 | 0.01 | 2.200 → 2.200 → flat 0.01 | PASS |
+
+  - The re-run's own view: the client first anchors at the old standing hold (3.000, +0.80) for the ~one downlink until the
+    re-run's CFrame reaches it, then sits at 2.20; the release is flat. That +0.8 flash on the anchor frame is still visible
+    on every re-run row (the anchor replicates before the re-hold); it is no longer held for the whole freeze.
+  - The path rows' X / Z miss (1.40, 0.82) is `DiveMath.predictedRoot(d.start, …)` from `TouchService:DiveStart` vs where
+    his client really started the dive; the two report-anchored late rows are within 0.12–0.23.
+- **Diving freezes known before the freeze (the R-244 case):** lag 0.1: 23 diving freezes (10 RS-trace + 13 PostSimulation);
+  **21 of 23 held 2.20 ± 0.01**. Lag 0.2: 19 diving freezes; **14 of 19 held 2.20 ± 0.01**. Every failure is N16 below.
+  Release flat (max step 0.00–0.03) on every 2.20 row, except where the dive's own recovery ends inside the 10 frames
+  (press 0.82–1.08 s before: the HipHeight restore, steps 0.24–0.39, the same as last run).
+- **NEW N16 (P2, class G; the gap items 3–4 leave): a report stamped mid-lunge is carried at lunge speed for the full
+  uplink, past the end of the lunge, and the dive floor is only a minimum.** `holdOne` → `RootReportService:Latest` →
+  `HistoryStamp.latest` = newest report + its velocity × age. When the report is stamped after `diveAt + DiveReportSettle`
+  (so item 3's path is not used) but inside the lunge (`Dive.Duration` 0.35 s, ~60 studs/s), the hold lands where the lunge
+  *would* be if it never stopped, and a report on the root's small rebound after the 0.8 drop (2.14 → 2.20) is carried up:
+
+  | lag | press before liveNow | report's time into the dive | held Y | client Y | held − client X / Z | own release (10 frames) |
+  |---|---|---|---|---|---|---|
+  | 0.1 | 0.265 s | 0.165 s | **2.399** | 2.200 | **4.77** | 2.33 2.20 2.18 … max 0.13 |
+  | 0.1 | 0.315 s | 0.215 s | **2.228** | 2.200 | **3.20** | max 0.03 |
+  | 0.1 | 0.483 s | 0.383 s (just past the lunge) | 2.200 | 2.200 | 1.09* | flat |
+  | 0.2 | 0.382 s | 0.182 s | **2.296** | 2.197 | **8.57** | max 0.07 |
+  | 0.2 | 0.381 s | 0.181 s | **2.404** | 2.199 | **10.00** | 2.30 2.24 … max 0.10 |
+  | 0.2 | 0.365 s | 0.165 s | **2.369** | 2.197 | **8.97** | 2.29 2.16 … max 0.14 |
+  | 0.2 | 0.383 s | 0.183 s | **2.284** | 2.198 | **8.66** | max 0.08 |
+  | 0.2 | 0.500 s | 0.300 s | 2.202 | 2.200 | **6.27** | flat |
+  | 0.2 | 0.532 s | 0.332 s | 2.200 | 2.200 | **5.23** | flat |
+  | 0.2 | 0.632 s | 0.432 s | **2.217** | 2.200 | 0.02 | max 0.03 |
+
+  - So the window is "report inside the lunge": ~0.1–0.35 s of dive at the report's stamp, i.e. dives pressed about
+    uplink + 0.1 … uplink + 0.35 s before the freeze. That is a wider window than N12's (it hit 6 of 19 diving freezes at
+    lag 0.2). Own view: he is snapped forward 3–10 studs along his dive at the anchor and sits there for the freeze.
+  - The same carry shows after a dive ends (not diving, so the ceiling keeps Y at 3.000, but X / Z): 6.55 studs at lag 0.2
+    (0.36 s after the end), 1.42 at lag 0.1 (0.18 s after), 2.49 at lag 0.2 (0.17 s after).
+  - Options (facts, no pick): (a) while `playerDive` has a record at `liveNow`, carry the report along the dive's own path
+    instead of at its velocity: X / Z = report + (`predictedRoot(liveNow − at)` − `predictedRoot(stamp − at)`), Y =
+    `diveRootY` (the report keeps his real start; the path supplies the stop). (b) Always hold a live diver on
+    `diveHoldPath` (simpler; this run's path rows miss by 0.01–1.40 because of `DiveStart`). (c) Cap the carry age at the
+    lunge end (`min(age, at + Duration − stamp)`) and clamp Y to `diveRootY` while diving (fixes Y; X / Z only to the
+    report's own lunge estimate).
+- **N12b / item 4 (a freeze 0.3–0.4 s after a dive ends):** 4 rows, lag 0.1 0.348 / 0.382 s, lag 0.2 0.348 / 0.364 s after
+  the end: **held 3.000** every time, release max step 0.00–0.01. **PASS.** The highest held Y over all 90 recorded freezes
+  is 3.000 (last run 3.394). **`FlagsAt`:** not readable from MCP (an execute_luau `require` is a separate module copy with
+  no reports); in all four rows his client was already back at 3.000 at `liveNow`, so the ceiling had nothing to cut: these
+  rows don't show what `FlagsAt` reads while the root still rises. The rows inside the rise (0.002–0.07 s after the end:
+  client 2.65 / 2.82 / 2.91 / 2.20 at `liveNow`) are the lifted case: held 3.000, release flat (≤ 0.01). **N10b PASS.**
+- **N11 (pressed after the freeze, reported, not gated):** 12 rows (lag 0.1 +0.020 … +0.149, lag 0.2 +0.185 … +0.266 s):
+  held standing 3.000 every time; the dive plays from the release (steps ≤ 0.28). As ruled in item 5.
+- **Small (P3, no N):** a standing client root at 2.95 (seen on 4 freezes: lastFree 2.950) is held at 3.000 and drops back
+  0.05 at the release (`holdFloorY` = standing). Below every bar.
+- **Lost rows:** 6 lag-0.1 freezes (570777–570828) fell out of my server trace's ring buffer before I read them; not counted.
+- **Verdict:** items 3–4 do what they say (late dives at 2.20, nothing above 3.000). R-251's Studio bar still FAILS on
+  X / Z (2 of 4 late path rows at lag 0.2; N16's 3–10 studs) and on Y for N16's 7 rows (2.22–2.40).
+- **Code:** none. **Hash:** 80b02373 (no src change in this item; check_all warns the tree's default hash is unmeasured
+  since de926639 because of upstream Config / TuneList edits, not mine). **Checks:** `lune run tools/check_all` PASS (7 checks,
+  fingerprint 293babee1622). The first run failed one row, `TestImpact > tests/run --select` (:349, the unknown-row run
+  returned 0), which passes alone (12/12) and on the re-run: a flake in the fast tier, not caused by this entry (no code).
+- **Next (A):** film pass 9 + A-282's Bloom A/B pair → R-246's rows → K5's joiner row + T-271's first-run rows → R-248's
+  lag-0.45 reject row → T-268 B3 slice 2. These dive rows again after an N16 fix.
