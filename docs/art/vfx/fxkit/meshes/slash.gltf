@@ -1,0 +1,222 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "Project NET net_meshes.py"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "slash",
+   "nodes": [
+    0,
+    1
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "slash",
+   "mesh": 0,
+   "skin": 0
+  },
+  {
+   "name": "Root",
+   "translation": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "children": [
+    2
+   ]
+  },
+  {
+   "name": "Arc1",
+   "translation": [
+    -3.6252311481465407,
+    0.0,
+    -1.1547634765185737
+   ],
+   "children": [
+    3
+   ]
+  },
+  {
+   "name": "Arc2",
+   "translation": [
+    1.3959179565727582,
+    0.0,
+    1.0624994743378193
+   ],
+   "children": [
+    4
+   ]
+  },
+  {
+   "name": "Arc3",
+   "translation": [
+    1.480778391332045,
+    0.0,
+    0.4892879070088352
+   ],
+   "children": [
+    5
+   ]
+  },
+  {
+   "name": "Arc4",
+   "translation": [
+    1.4970696004835928,
+    0.0,
+    -4.440892098500626e-16
+   ],
+   "children": [
+    6
+   ]
+  },
+  {
+   "name": "Arc5",
+   "translation": [
+    1.480778391332045,
+    0.0,
+    -0.4892879070088352
+   ]
+  }
+ ],
+ "skins": [
+  {
+   "name": "slashRig",
+   "joints": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "skeleton": 1,
+   "inverseBindMatrices": 5
+  }
+ ],
+ "meshes": [
+  {
+   "name": "slash",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2,
+      "JOINTS_0": 3,
+      "WEIGHTS_0": 4
+     },
+     "indices": 6,
+     "mode": 4
+    }
+   ]
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 22484,
+   "uri": "slash.bin"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 4236,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 4236,
+   "byteLength": 4236,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8472,
+   "byteLength": 2824,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 11296,
+   "byteLength": 1412,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 12708,
+   "byteLength": 5648,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 18356,
+   "byteLength": 384
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 18740,
+   "byteLength": 3744,
+   "target": 34963
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 353,
+   "type": "VEC3",
+   "min": [
+    -3.6252312660217285,
+    -0.05999999865889549,
+    -1.1547634601593018
+   ],
+   "max": [
+    3.6252312660217285,
+    0.05999999865889549,
+    1.1547634601593018
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 353,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 353,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5121,
+   "count": 353,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 353,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5126,
+   "count": 6,
+   "type": "MAT4"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5123,
+   "count": 1872,
+   "type": "SCALAR"
+  }
+ ]
+}

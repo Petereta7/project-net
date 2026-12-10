@@ -1,32 +1,48 @@
 # FxKit mesh layers and the step-2 test (reference for T-275)
 
-Copied from the skill v2.5 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `3fcc631d9ae57681a94dd1d458cc9c419823649846d53950e8f79fb7fa1987d0`), `looks/MeshTest.luau` (sha256 `912b17d586158856f320b2fb9ec5407e9673743431c0c118707910a0d93900ef`), `meshes/` (cone, ring, spiral: `.obj` to upload, `.mesh` for look-dev, `.png` previews, `meshes.json`). The meshes are our own, generated from code.
+Copied from the skill v2.6 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `7015f2b12aa06290c25cf7e9b5fc772300878ca339677d9053cc1f9428a3dd73`), `looks/MeshTest.luau` (sha256 `4bd44f02b5ae1cc9c3d7f84529513dce83c1acd2d2fc419e0af8e0bc2aac8bcf`), `meshes/` (cone, ring, spiral, slash: `.glb` / `.obj` to import or upload, `.mesh` for look-dev, `.png` previews, `meshes.json`; the slash is skinned, Root + Arc1-5). The meshes are our own, generated from code. Verified Roblox capabilities behind these choices: MeshPart (Neon, DoubleSided, SurfaceAppearance emissive mask, script-driven Bone.Transform) over SpecialMesh (no Material, no DoubleSided), with SpecialMesh only as a fallback.
 
-## 9. Mesh layers (v2.5)
+## 9. Mesh layers (v2.6: MeshParts)
 
 Code-built Beam and Part stacks read as blocky and flat. A mesh layer draws an AUTHORED 3D mesh (a shockwave cone, a
-flared ring, a spiral tube) and the kit animates it. The contract was agreed with the owner's reviewer; the kit
-implements it and `selftest_kit.py` holds it.
+flared ring, a spiral tube, a skinned slash arc) and the kit animates it. v2.5 drew it as a Part with a SpecialMesh
+because we believed a script could not give a part a mesh. That was wrong (`roblox-capabilities.md`, verified
+2026-12-10), and it cost us Neon, DoubleSided, emissive masks and bones. **A mesh layer is now a MeshPart.**
 
 ### How a Look uses it
 
 ```lua
--- N (values only): key times in seconds, sizes in studs, colours 0..255, spin in degrees
+-- N (values only): key times in seconds, sizes in studs, colours 0..255, angles in degrees
 Cone = { Mesh = "cone", Start = 0, End = 0.34, Color = { 255, 236, 248 },
     Size  = { { t = 0, v = { 2, 2, 1 }, ease = "outExpo" }, { t = 0.26, v = { 8, 8, 6 }, ease = "linear" } },
     Alpha = { { t = 0, v = 0.1, ease = "inQuad" }, { t = 0.34, v = 1, ease = "linear" } } },
 
 -- build
-kit.mesh("Cone", C.Mesh, { Material = Enum.Material.Neon, Color = coneColor }, {
+kit.mesh("Cone", C.Mesh, { Material = Enum.Material.Neon, Color = coneColor, DoubleSided = true }, {
     anchor = "contact",              -- or "ball"
     pivot = "base",                  -- or "centre"
     startE = C.Start, endE = C.End,  -- the visibility window
-    texture = kit.tex("streak"),     -- optional
+    texture = kit.tex("streak"),     -- optional: MeshPart.TextureID
     keys = { Size = C.Size, Transparency = C.Alpha, Color = ..., Spin = ..., Offset = ... },
 })
-kit.wake("Ring", R.Mesh, { Material = Enum.Material.Neon, Color = ringColor }, {
+
+-- a wake whose glow is PAINTED (an emissive mask) and flashes, then fades, on each ring's own age
+kit.wake("Ring", R.Mesh, { Material = Enum.Material.SmoothPlastic, DoubleSided = true }, {
     count = R.Count, spacing = R.Spacing, first = R.First, life = R.Life, endE = R.End, pivot = "centre",
-    keys = { Size = R.Size, Transparency = R.Alpha },      -- key times = the ring's age
+    surface = {
+        ColorMap = kit.tex(R.ColorTex), EmissiveMask = kit.tex(R.MaskTex),   -- fixed when it is made
+        AlphaMode = Enum.AlphaMode.Transparency,                             -- optional: the ColorMap's alpha cuts the mesh
+        Color = base, EmissiveTint = ringColor, EmissiveStrength = 1,        -- script properties: constants here ...
+        fallback = { Material = Enum.Material.Neon, Color = ringColor },     -- shown INSTEAD when no surface can be
+    },
+    keys = { Size = R.Size, Transparency = R.Alpha, EmissiveStrength = R.Glow },   -- ... or tracks (also SurfaceColor, EmissiveTint)
+})
+
+-- a skinned mesh: bones driven from e (a 4-frame smear, then a relax)
+kit.mesh("Slash", A.Mesh, { Material = Enum.Material.Neon, Color = slashColor, DoubleSided = true }, {
+    pivot = "centre", startE = A.Start, endE = A.End,
+    bones = { Arc2 = { Rotate = bend, Offset = stretch }, Arc3 = { Rotate = bend, Offset = stretch } },
+    keys = { Offset = A.Offset, Transparency = A.Alpha },
 })
 return function(e) end               -- nothing to do: the kit drives every mesh layer
 ```
@@ -36,21 +52,67 @@ return function(e) end               -- nothing to do: the kit drives every mesh
 | `anchor` | `"contact"`: the locked hit position `ctx.contact` and the out direction `ctx.d`, fixed for the play. `"ball"`: `ctx.pathAt(e)` and the path's tangent there. No other anchor exists. | `"contact"` |
 | `pivot` | `"base"`: the mesh's -Z face sits on the anchor, so it grows forward from the hit. `"centre"`: its middle does. | `"base"` |
 | `startE`, `endE` | The visibility window, both ends inside. Outside it the mesh is parked: Transparency 1, back in the state it was acquired in, never destroyed. | 0, the play's end |
-| `texture` | A content id from `kit.tex(key)`. | untextured |
-| `keys.Size` | Vector3 track, studs: the mesh's bounding box (X, Y across the shot axis, Z along it). | `props.Size`, else 1 x 1 x 1 |
+| `texture` | A content id from `kit.tex(key)`: `MeshPart.TextureID`. A `surface` overrides it, as in the engine. | untextured |
+| `surface` | A SurfaceAppearance under the MeshPart (the table below). | none |
+| `bones` | `{ [boneName] = { Rotate = track, Offset = track } }`: Bones of a skinned template, driven every frame. | none |
+| `keys.Size` | Vector3 track, studs: the mesh's bounding box (X, Y across the shot axis, Z along it). Not for a skinned mesh. | `props.Size`, else the template's size |
 | `keys.Transparency` | Number track, 0 = opaque. | `props.Transparency`, else 0 |
-| `keys.Color` | Color3 track: the tint. Written to `Part.Color` (what an untextured mesh shows) and to the SpecialMesh's `VertexColor` (what multiplies a texture). | `props.Color` |
+| `keys.Color` | Color3 track: `MeshPart.Color`. Under a SurfaceAppearance the engine ignores it: use `SurfaceColor`. | `props.Color` |
 | `keys.Spin` | Number track, degrees around the shot axis (local +Z), applied after the basis; positive = counter-clockwise seen from the front. | 0 |
 | `keys.Offset` | Vector3 track, studs in the basis: X right, Y up, Z along the shot axis. | none |
+| `keys.SurfaceColor` | Color3 track: `SurfaceAppearance.Color`, the tint of its ColorMap. | `surface.Color`, else white |
+| `keys.EmissiveStrength` | Number track: how hard the emissive mask glows (0 = not at all; high values clamp to white). | `surface.EmissiveStrength`, else 1 |
+| `keys.EmissiveTint` | Color3 track: the glow's colour. | `surface.EmissiveTint`, else white |
+
+| `surface` field | Meaning |
+|---|---|
+| `ColorMap`, `EmissiveMask`, `NormalMap`, `RoughnessMap`, `MetalnessMap` | Content ids (`kit.tex`). The engine fixes a SurfaceAppearance's maps when it is made, so the kit makes ONE per set of maps with `AssetService:CreateSurfaceAppearanceAsync` (in a `pcall`; it yields, so only in `kit.prewarm`) and gives every pooled layer its own clone. **No map named:** the template MeshPart's own SurfaceAppearance child is used (maps set in Studio). |
+| `AlphaMode`, `Color`, `EmissiveStrength`, `EmissiveTint`, `ResampleMode` | The five script-writable properties: written on every acquire (not given = the engine default, never the last use's). |
+| `fallback` | Part properties that apply INSTEAD of `props` when no SurfaceAppearance can be shown: creation failed, the Look was not prewarmed, the template has no child, or the layer is on the SpecialMesh route. `{ Material = Enum.Material.Neon, Color = ... }` is the usual one. The surface keys then drive nothing. |
+
+`bones`: each named Bone gets `Transform = translation(Offset) x CFrame.Angles(rad(Rotate.X), rad(Rotate.Y),
+rad(Rotate.Z))`, in the bone's own frame, both tracks sampled at the layer's time (a wake mesh: its age), written
+only while the layer is shown; parked or re-acquired, every Bone is back at identity. There is no Scale: a Transform
+is a CFrame. Stretch a span by moving its bones apart with `Offset` (that is the smear). A name the mesh does not
+have is listed in the row (`bonesMissing`) and said once; the layer still plays, rigid.
 
 `kit.wake` opts: `count` (how many meshes are made at build: fixed per Look, from N), `spacing` (studs of path
 between two), `first` (studs to the first; default `spacing`), `life` (s each lives after its own spawn), `startE`
 (the distance is measured from `ctx.pathAt(startE)`; default 0), `endE` (nothing spawns later), `pivot`, `texture`,
-`keys` (the same five tracks; key times are the mesh's AGE, `e - spawnE`).
+`surface`, `bones`, `keys` (the same tracks; key times are the mesh's AGE, `e - spawnE`).
 
-`props` is the Part's bag as for `kit.part` (Material, Color, Reflectance, ...), except that a mesh layer's Part is
-`Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Size = 1, 1, 1` unless
-the Look says otherwise. A property that is not a Part's is the usual error.
+`props` is the MeshPart's bag (`FxKit.CLASSES.MeshPart`): `Material` (Neon included), `DoubleSided`, `Color`,
+`Transparency`, `Reflectance`, `Size`, `TextureID`, `MaterialVariant`, the collision switches. Unless the Look says
+otherwise a mesh layer is `Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow =
+false`, at its template's Size. A property that is not a MeshPart's (`Shape`, `MeshId`) is the usual error.
+
+`kit.meshSource(key)` answers `"template"`, `"created"`, `"special"` or `"none"`: for the rare Look that must know
+(MeshTest gives its slash a Size only when there is no skinned template).
+
+### Where the mesh comes from: the template chain
+
+A script cannot write `MeshPart.MeshId`, so a layer is a **clone** of its key's template MeshPart, pooled per (mesh
+key, layer name). The template of a key is chosen once:
+
+| # | `mesh_source` | Where it comes from | When | Gives |
+|---|---|---|---|---|
+| 1 | `"template"` | The child of `opts.meshTemplates` named by the key, when it is a MeshPart. The game ships the folder (a Rojo `.rbxm` of the imported `.glb` files); the lab reads `ReplicatedStorage.NetFxMeshes`. | Any time (never yields). | Everything: Neon, DoubleSided, SurfaceAppearance, **bones**. |
+| 2 | `"created"` | `AssetService:CreateMeshPartAsync(Content.fromUri(id))` for the key's id (`opts.meshes`, else `opts.meshPath`), in a `pcall`. | **Init only** (it yields): in `FxKit.new` for every id of `opts.meshes`; in `kit.prewarm` for a key the Look's build asks for. | Neon, DoubleSided, SurfaceAppearance. No bones (skinning through this call is reported unsupported). |
+| 3 | `"special"` | A Part with a SpecialMesh (FileMesh) wearing the id. | When 1 and 2 are not there or failed. | Placement, Size, tint, Transparency. **Not** Material / Neon, DoubleSided, SurfaceAppearance, bones. |
+
+- Route 3 is never silent: the snapshot row says `"mesh_source": "special"` with a one-line `warning`, and
+  `opts.warn` (default `warn`) hears it once per key with the reason `CreateMeshPartAsync` gave.
+- **A play never yields.** A key first met by a live play (not in `opts.meshes`, never prewarmed) is not created
+  there: it takes route 1 or 3 for that play (said once), and a later `kit.prewarm(Look)` settles it. So: **prewarm
+  every Look that has mesh layers at Init.** The lab's cue and snapshot chunks do (`net_lint.look_cue`,
+  `snapshot_body`).
+- A key with neither a template nor an id (`""` = not uploaded) makes no layer; the snapshot lists it in
+  `missingMeshes`.
+- The Look says everything: on every acquire the kit writes the whole bag, so nothing of a template's own look
+  (its Material, Color, DoubleSided, TextureID) reaches a layer, and the three routes show the same properties
+  wherever the engine can.
+- Tests replace the two engine calls: `opts.createMeshPart(id) -> MeshPart`, `opts.createSurface(maps) ->
+  SurfaceAppearance`.
 
 ### Keyframes
 
@@ -66,16 +128,18 @@ the Look says otherwise. A property that is not a Part's is the usual error.
 
 Before the first key the value is the first key's, after the last key the last key's. Values are numbers, Vector3
 or Color3; with `as` they may be plain N values (`"Vector3"`: `{ x, y, z }` or one number for all three axes;
-`"Color3"`: `{ r, g, b }` in 0..255). `keys = { ... }` of `kit.mesh` takes compiled tracks or such lists (compiled
-at build: `Size` and `Offset` as Vector3, `Color` as Color3, the others as numbers). `kit.sample` builds no table
-and no closure; a number track allocates nothing at all, and a clamped / stepped / on-key sample returns the key's
-own value. To compile nothing per play, compile once per N and keep the tracks (MeshTest's `tables()`).
+`"Color3"`: `{ r, g, b }` in 0..255). `keys = { ... }` and `bones = { ... }` take compiled tracks or such lists
+(compiled at build: `Size`, `Offset` and a bone's `Rotate` / `Offset` as Vector3, `Color`, `SurfaceColor` and
+`EmissiveTint` as Color3, the others as numbers). `kit.sample` builds no table and no closure; a number track
+allocates nothing at all, and a clamped / stepped / on-key sample returns the key's own value. To compile nothing
+per play, compile once per N and keep the tracks (MeshTest's `tables()`).
 
 ### The contract
 
-1. **Pure in `e`.** Size, Transparency, Color, Spin and Offset come only from `e` (a wake mesh: its age). So
-   `kit.setClock(e)` reproduces a frame whatever was stepped before, also when `e` jumps BACKWARD (scrub filming):
-   0.3 -> 0.1 -> 0.3 gives one state, and 0.1 is the state a fresh play shows at 0.1. No ghost frames.
+1. **Pure in `e`.** Size, Transparency, Color, Spin, Offset, the surface's three channels and every bone's Rotate /
+   Offset come only from `e` (a wake mesh: its age). So `kit.setClock(e)` reproduces a frame whatever was stepped
+   before, also when `e` jumps BACKWARD (scrub filming): 0.3 -> 0.1 -> 0.3 gives one state, and 0.1 is the state a
+   fresh play shows at 0.1. No ghost frames, no bone left bent, no glow left on.
 2. **Two anchors only** (the table above). The `ball` tangent is a backward difference of `ctx.pathAt` over 1/120 s;
    when the ball all but stops (under 0.25 studs/s) it is the last valid tangent before `e` (looked for up to 0.1 s
    back, by reading the path, not by remembering), then `ctx.d`.
@@ -87,107 +151,116 @@ own value. To compile nothing per play, compile once per N and keep the tracks (
    and a wake mesh take their basis once, so they never cross it during a play; only a `ball` mesh whose path
    tangent passes 11.5 degrees off vertical mid-flight sees it, and only if the mesh is not round about its axis.
    Use round meshes (rings) on `ball`, as MeshTest does, or `contact`.
-4. **One authored axis** (the next section).
+4. **One authored axis** (the convention below).
 5. **Visibility window**: outside it, parked, never destroyed.
-6. **Pool reset.** On every acquire the kit writes the Part's whole property list (CFrame, Size, Color,
-   Transparency, Material, CastShadow, Anchored, CanCollide, CanQuery, CanTouch and the rest of `FxKit.CLASSES.Part`)
-   and every SpecialMesh property (`MeshId`, `MeshType`, `Offset`, `Scale`, `TextureId`, `VertexColor`), and drops
-   the layer's tracks, window and wake state. A mesh layer has its own pool: a plain `kit.part` never gets a Part
-   that wears a mesh.
+6. **Pool reset.** On every acquire the kit writes the MeshPart's whole property list (`FxKit.CLASSES.MeshPart`:
+   CFrame, Size, Color, Transparency, Material, DoubleSided, Reflectance, CastShadow, Anchored, the collision
+   switches and the rest), `TextureID`, every listed SurfaceAppearance property (`AlphaMode`, `Color`,
+   `EmissiveStrength`, `EmissiveTint`, `ResampleMode`), `Transform = identity` on EVERY Bone of the clone, and drops
+   the layer's tracks, window, wake state and driven-bone list. A SurfaceAppearance the Look does not ask for is
+   unparented. On the fallback route: every Part and SpecialMesh property. A mesh layer has its own pools: a plain
+   `kit.part` never gets a part that wears a mesh.
 7. **Wakes.** All `count` meshes are acquired in `build`; nothing is acquired in `update`. The kit walks
    `ctx.pathAt` on a fixed 1/240 s grid, never ahead of `e`, and records a mesh's `spawnE`, place and tangent when
    the path's length passes its distance (linear inside the grid step). The mesh stays where the ball was and lives
    `life` s, so the meshes die in spawn order, contact outward. The grid, not the frames, sets the spawn times:
    they are the same at 60 fps, at 30 fps and after one jump, and a recorded spawn is never recomputed, so a
    backward jump shows the same rings. A slow ball uses fewer of the `count` meshes; the rest stay parked.
+8. **Nothing is created in a frame or in a live play.** MeshParts and SurfaceAppearances are created in `FxKit.new`
+   and `kit.prewarm` only; a play clones (when its pool is empty) and never yields.
 
-### The runtime mechanism, and why
+**Allocation.** Per frame the mesh path builds no table, no closure and no string. It makes one CFrame per shown
+mesh and one per driven bone, plus the interpolated Vector3 / Color3 of a track between two keys. Measured under
+Lune: the heap's floor stays flat over 20,000 frames of MeshTest (11 MeshPart layers, 8 emissive surfaces, 4 driven
+bones), and parked layers allocate nothing at all. **What Lune cannot prove:** Lune's Vector3 / CFrame / Color3 are
+collected userdata, so it cannot show what Roblox itself allocates for those values, nor anything inside a property
+write (`Bone.Transform`, `SurfaceAppearance.EmissiveStrength`); that is a Studio measurement (MicroProfiler, Luau
+heap).
 
-A mesh layer is **a pooled Part with a SpecialMesh** (`MeshType = FileMesh`).
+### The snapshot row
 
-- A running game script cannot set `MeshPart.MeshId`. `SpecialMesh.MeshId`, `TextureId`, `Scale`, `Offset` and
-  `VertexColor` are ordinary script properties.
-- So one pooled instance can wear ANY mesh by key, exactly as an emitter wears a texture by key: the pool stays
-  keyed by layer name, the bag resets everything, and the Look sets texture + tint + transparency.
-- The alternative, cloning template MeshParts from a folder the game ships, makes the kit depend on that folder
-  being present and identical in the lab and in the game, pools per mesh instead of per layer, and adds a second
-  way to make an instance. `AssetService:CreateMeshPartAsync` yields, so it cannot run inside a contact.
-- The cost of the choice: a SpecialMesh draws at `Scale`, not at `Part.Size` (the kit writes both: Scale from the
-  Size track, Size so the engine culls by the right box); it has no `DoubleSided` switch (open shells carry both
-  faces in the file); it has no level-of-detail (keep meshes a few thousand triangles).
+A mesh layer's row has class `MeshPart` (the fallback: `Part`), its `props` (the whole bag; the texture is reported
+as its key in `texture`), and `mesh`:
 
-If Studio shows a SpecialMesh cannot give the look (see "What only Studio can show": Neon, texture alpha), the
-fallback is MeshPart templates behind the same `kit.mesh` call; Looks and their N would not change, because Size
-means "the bounding box in studs" either way.
+| `mesh` field | |
+|---|---|
+| `key`, `anchor`, `pivot`, `wake`, `active`, `spawnE` | as before |
+| `mesh_source` | `"template"`, `"created"` or `"special"` |
+| `material`, `doubleSided` | the part's Material; `MeshPart.DoubleSided` (the fallback: always false) |
+| `surface` | `{ source, color, emissiveStrength, emissiveTint, alphaMode }`; `source` is `"created"`, `"template"` or `"none"` (then alone) |
+| `bones` | `{ boneName = Transform (12 numbers) }` for each driven bone; `bonesMissing` = the names asked for that the mesh does not have |
+| `props`, `warning` | the fallback only: the SpecialMesh's Scale / Offset / VertexColor / MeshType, and the one-line warning |
+
+`net_props_diff.py` compares the row field by field, so a lab on MeshParts against a game on the fallback is a FAIL
+that names it.
 
 ### The authoring convention (every mesh a layer wears)
 
 - **Local +Z is the shot axis.** X and Y are across it.
-- **Centred on its bounding box, filling a 1 x 1 x 1 stud box.** The kit draws it at `Scale = Size`, so a layer's
-  Size IS its bounding box in studs, and `pivot = "base"` is done by the kit (the centre goes half a length ahead of
-  the anchor). The file's origin is NOT at the base on purpose: an uploaded mesh is drawn around its bounding-box
-  centre, so a base origin would not survive the upload, and look-dev and the game would differ. A mesh with
-  another box: `opts.meshSizes[key] = Vector3.new(x, y, z)` (its real box in studs).
+- **Pivot: the bounding-box centre.** An imported mesh is drawn around its bounding-box centre, so a "base" origin
+  would not survive the import; `pivot = "base"` is done by the kit (the centre goes half a length ahead of the
+  anchor).
+- **Unskinned meshes fill a 1 x 1 x 1 stud box,** so a layer's Size IS its bounding box in studs (`MeshPart.Size`).
+  The DESIGN SIZE is the Size the shape was drawn at.
+- **A skinned mesh is authored at its design size and keeps it.** Its bones do not follow `MeshPart.Size`, so a
+  skinned layer has no Size track; it moves through its bones, `Offset` and `Spin`. Rig rules (Roblox's): at most
+  4 influences a vertex, no weights on the root bone, every bone at rotation 0 and scale 1; export `.glb` / `.gltf`
+  (or `.fbx`): the Importer does not read a rig from `.obj`.
 - **The bounding box is symmetric around the shot axis** (true by construction for the placeholders; `net_meshes.py`
   refuses a mesh that is not): otherwise the centre is off the axis and a Spin wobbles.
 - **UV:** U runs around the shot axis, V along it from 0 at the base (-Z) to 1 at the front (+Z). A tube (the
-  spiral): U around the tube, V along it.
-- **Open shells carry both faces** (the back faces as their own triangles). Closed shapes: one face.
-- A few thousand triangles at most; triangles only.
+  spiral) or a blade (the slash): U around its section, V along its length.
+- **Real wall thickness, no flipped duplicate shell.** An open shape is a thin SOLID wall (about 0.08 to 0.15 studs
+  at the design size): it reads from inside and outside on every route, lights correctly and can take an ink
+  outline. A single-shell mesh needs `DoubleSided = true` and has no thickness at a grazing angle.
+- **Budget:** 20,000 triangles a mesh is Roblox's limit; an effect mesh stays in the low thousands. Textures on a
+  mesh may be up to 4096 x 4096.
 
-The three placeholders (`python scripts/tools/net_meshes.py --out DIR`):
+The four placeholders (`python scripts/tools/net_meshes.py --out DIR`):
 
-| Key | Shape | Design size (studs, X x Y x Z) | Triangles | Vertices |
-|---|---|---|---|---|
-| `cone` | shockwave cone, open at both ends: 1.2 across at the base, belled out to 8 at the front; both faces | 8 x 8 x 6 | 2304 | 1274 |
-| `ring` | flared ring, a short skirt: 6 across at the back, curving in to 4.2 at the front; both faces | 6 x 6 x 1.2 | 1152 | 686 |
-| `spiral` | helical tube, 3 turns of radius 2 around +Z, 0.9 thick, tapered to a point at both ends; closed | 4.9 x 4.9 x 7 | 2860 | 1575 |
+| Key | Shape | Design size (studs, X x Y x Z) | Triangles | Vertices | Bones |
+|---|---|---|---|---|---|
+| `cone` | shockwave cone, open at both ends: 1.2 across at the base, belled out to 8 at the front; a 0.1 stud solid wall | 8 x 8 x 6 | 2496 | 1470 | none |
+| `ring` | flared ring, a short skirt: 6 across at the back, curving in to 4.2 at the front; a 0.1 stud solid wall | 6 x 6 x 1.2 | 1344 | 882 | none |
+| `spiral` | helical tube, 3 turns of radius 2 around +Z, 0.9 thick, tapered to a point at both ends; closed | 4.9 x 4.9 x 7 | 2860 | 1575 | none |
+| `slash` | crescent blade in the XZ plane bulging along +Z: 7.25 tip to tip, 1.4 wide at the middle, 0.12 thick; closed | 7.25 x 0.12 x 2.31 | 624 | 353 | `Root` (no weights) + the chain `Arc1` .. `Arc5` along the blade; at most 2 influences a vertex |
 
-The design size is the Size the shape was drawn at: give it (or a multiple of it) as the layer's Size to see the
-shape undistorted. Per mesh the tool writes `<key>.obj` (the upload), `<key>.mesh` (look-dev), `<key>.png` (a
-wireframe from the side and down the axis), and `meshes.json` (the manifest).
+Per mesh the tool writes `<key>.glb` (the template: import this), `<key>.obj` and `<key>.mesh` (the same shape in
+the 1-stud box, for the SpecialMesh fallback), `<key>.png` (a wireframe, two views); for `slash` also `slash.gltf` +
+`slash.bin`; the ring's two maps `meshring_color.png` and `meshring_mask.png` (256 x 256); and `meshes.json` (the
+manifest). It validates every glTF it writes (`net_meshes.validate_gltf`: accessors, the skin's joints, the inverse
+bind matrices, weights summing to 1, at most 4 influences, none on Root).
 
 ### How look-dev and the game get the meshes
 
 | Where | How the key resolves | What has to exist |
 |---|---|---|
-| **Look-dev** (vfx-lab, the stage) | `meshPath = "rbxasset://meshes/netlookdev/%s.mesh"` (`net_lint.kit_block` / `snapshot_body` pass it) | Copy `<key>.mesh` into Studio's `content/meshes/netlookdev/` (the folder beside `content/textures/netlookdev/`; create it; redo it after a Studio update, as for textures). `.mesh` is Roblox's own mesh format, version 2.00, written by `net_meshes.py`. |
-| **Look-dev, fallback** | `meshes = { key = "rbxassetid://..." }`: set `NET_MESH_IDS` to a JSON file `{ "cone": "rbxassetid://...", ... }` before `netfilm.py` | Used if Studio does not load a local `.mesh` (not verified yet, see below): upload the three `.obj` once. |
-| **The game** | `opts.meshes = { cone = Config...MeshIds.cone, ... }` in `FxKit.new` | The uploaded ids in Config, as for textures. `""` = not uploaded: the layer is skipped, the snapshot lists the key in `missingMeshes`. |
+| **Look-dev, MeshParts** (vfx-lab) | `meshTemplates = ReplicatedStorage.NetFxMeshes` (`net_lint.kit_block` / `snapshot_body` pass it) | Import the four `.glb` with Studio's 3D Importer (File > Import 3D; `slash`: Rig Type Custom), put the four MeshParts, named `cone`, `ring`, `spiral`, `slash`, in a Folder `NetFxMeshes` under ReplicatedStorage. `vfx-lab` is a local build: redo it after a rebuild, or keep the folder as an `.rbxm` beside the place. |
+| **Look-dev, fallback** | `meshPath = "rbxasset://meshes/netlookdev/%s.mesh"`; or `meshes = { key = "rbxassetid://..." }` (`NET_MESH_IDS` = a JSON file) | Copy `<key>.mesh` into Studio's `content/meshes/netlookdev/`. With no `NetFxMeshes` folder the kit tries `CreateMeshPartAsync` on that path in the prewarm, then draws SpecialMeshes (and says so). |
+| **Look-dev textures** | `texturePath` (`rbxasset://textures/netlookdev/%s.png`) | Copy `meshring_color.png` and `meshring_mask.png` beside the other look-dev textures. If a local file cannot feed `CreateSurfaceAppearanceAsync`, the rings show their Neon fallback; give the `ring` template its own SurfaceAppearance in Studio and drop the two maps from the Look to test the emissive from a template. |
+| **The game** | `opts.meshTemplates = <the shipped folder>` (first choice), `opts.meshes = { cone = Config...MeshIds.cone, ... }` (second) | The templates as an `.rbxm` Rojo syncs (the Coder's task), or the uploaded mesh ids in Config. `kit.prewarm` each Look with meshes at Init. |
 
-**What lane A must upload** (when a Look with meshes is handed over; nothing before step 2 passes): each `<key>.obj`
-as a Mesh asset owned by the game's creator (Studio's 3D importer or Asset Manager bulk import: one mesh per file,
-no rescale, no "import as model" grouping), then the three ids into Config's mesh table under the same keys. After
-the upload check on one instance that a SpecialMesh with `Scale = 1, 1, 1` measures 1 x 1 x 1 stud and that its +Z
-is the shot axis; if the importer rescaled or re-oriented it, re-import (or, for a mesh that will stay another
-size, pass `meshSizes`).
-
-### What only Studio can show (nothing of §9 has rendered yet)
-
-1. That a local `rbxasset://meshes/netlookdev/<key>.mesh` (version 2.00, written from code) loads in a SpecialMesh.
-   If not: the `NET_MESH_IDS` fallback.
-2. That an uploaded `.obj` keeps its size (1 stud), its +Z axis and its handedness (the spiral's turn direction),
-   and that Roblox draws it around its bounding-box centre (the reason the files are centred).
-3. `Material = Neon` on a Part with a FileMesh SpecialMesh: that it glows as a MeshPart would; and that a texture's
-   alpha shows through as wanted (a SpecialMesh's material support is narrower than a MeshPart's).
-4. `VertexColor` tinting a textured mesh, and that `Part.Color` tints the untextured one (MeshTest is untextured).
-5. That writing `Part.Size` every frame beside `Scale` costs nothing visible and culls correctly at the screen edge.
-6. V's direction on the mesh (0 at the base) in both the `.mesh` and the uploaded `.obj`, once a textured mesh is
-   tried.
-7. Transparency sorting of the two faces of the open shells against each other and against particles.
-8. Engine defaults of `SpecialMesh` and CPU at quality 10 and 1 with 10 mesh layers.
+**What lane A must upload** (when a Look with meshes is handed over; nothing before step 2 passes): each `<key>.glb`
+through the 3D Importer (it uploads the mesh assets and makes the MeshParts); save the four MeshParts as the
+templates `.rbxm` for the Coder, and write the mesh ids into Config's mesh table under the same keys for route 2.
+Check once per mesh: the MeshPart's Size (1 x 1 x 1 for the three, 7.25 x 0.12 x 2.31 for the slash), +Z as the shot
+axis, and for the slash six Bones named `Root`, `Arc1` .. `Arc5`.
 
 ## 10. Step 2: film MeshTest
 
-`looks/MeshTest.luau` is the test effect: the cone on `contact` growing along the out direction, eight flared rings
-on `ball` spawned by distance, the spiral on `contact` turning 15 degrees a frame. Nothing else is drawn. Nothing
+`looks/MeshTest.luau` is the test effect: the Neon cone on `contact` growing along the out direction, eight flared
+rings on `ball` spawned by distance whose emissive flashes and fades, the Neon spiral on `contact` turning 15
+degrees a frame, and the skinned slash arc sweeping forward with a 4-frame smear. Nothing else is drawn. Nothing
 further is built (no Blender automation, no lint rules for meshes) until this passes.
 
-1. `python scripts/tools/net_meshes.py --out work\meshtest\meshes`; copy the three `.mesh` files to Studio's
-   `content\meshes\netlookdev\`; restart Studio. (Fallback: upload the `.obj` files, write their ids to a JSON
-   file, set `NET_MESH_IDS` to it.)
-2. Lint: `python scripts/tools/net_lint.py scripts\luau\net\looks\MeshTest.luau`. With nothing filmed, the Edit-mode
-   chunk `net_lint.snapshot_body(look_src)` returns MeshTest's `props.json` (10 mesh rows a frame, §4).
+1. `python scripts/tools/net_meshes.py --out work\meshtest\meshes`. Import the four `.glb` into the lab and put the
+   MeshParts in `ReplicatedStorage.NetFxMeshes` (§9, "How look-dev and the game get the meshes"); copy the two
+   `meshring_*.png` to `content\textures\netlookdev\` and, for the fallback route, the four `.mesh` files to
+   `content\meshes\netlookdev\`; restart Studio.
+2. Lint: `python scripts/tools/net_lint.py scripts\luau\net\looks\MeshTest.luau --textures work\meshtest\meshes`.
+   With nothing filmed, the Edit-mode chunk `net_lint.snapshot_body(look_src)` returns MeshTest's `props.json` (11
+   mesh rows a frame, §4). **Read `mesh_source` in it first:** every row must say `"template"`. `"special"` means
+   the folder was not found; the film would then test the fallback, not the MeshParts.
 3. Film in the lab, deterministic, on the three cameras, a hard spike and a soft tip:
    `python scripts/tools/netfilm.py --lab --deterministic --preset own,side30,floor --touches spike,feint --takes M1 --cue scripts\luau\net\looks\MeshTest.luau --out work\meshtest\film`
    (use FxStage's softest touch for the tip; its name and grade are FxStage's).
@@ -195,19 +268,40 @@ further is built (no Blender automation, no lint rules for meshes) until this pa
    one chunk through `netfilm.py --lab --luau`): play MeshTest with `velocity = Vector3.new(2, -50, -10)` (78
    degrees down) and with `Vector3.new(0, -60, 0)`; `kit.setClock(0.3)`, `kit.step()`, capture; `kit.setClock(0.1)`,
    `kit.step()`, capture; `kit.setClock(0.3)`, `kit.step()`, capture; `kit.setClock(nil)` at the end. `stepcap.py`
-   captures a frozen frame per camera.
+   captures a frozen frame per camera. For the bones, capture `e` = 0, 1/60, 2/60 ... 12/60 the same way.
 5. Properties, lab against game once the game runs the kit: `net_props_diff.py lab_props.json game_props.json`
-   (the mesh rows and the `meshes` counts are compared like every other row).
+   (the mesh rows, with their surface and bones, and the `meshes` counts are compared like every other row).
 
 **The exit bar** (each line is seen on film or on frozen frames, on all three cameras unless it names one):
 
 | # | What must be true | Where it shows |
 |---|---|---|
 | 1 | The cone sits base-on-contact and opens along the ball's out direction; on the steep and the straight-down spike it holds one orientation from f0 to its end (no roll, no flip between frames). | step 3, step 4 |
-| 2 | No ghost frame when `e` jumps backward: the 0.1 capture after 0.3 shows no ring, cone or spiral state from 0.3, and the second 0.3 capture equals the first. | step 4 |
+| 2 | No ghost frame when `e` jumps backward: the 0.1 capture after 0.3 shows no ring, cone, spiral or slash state from 0.3 (no bone left bent, no glow left on), and the second 0.3 capture equals the first. | step 4 |
 | 3 | The rings sit evenly along the path (4 studs apart, the first 3 studs out) on the hard spike AND on the soft tip (fewer rings, the same spacing), each square to the path where it was left. | step 3, `side30` and `floor` |
 | 4 | The rings die in the order they appeared, contact outward. | step 3 |
 | 5 | The spiral turns evenly around the shot axis: no roll pop, no wobble of its axis. | step 3, all three cameras |
-| 6 | Nothing but the three meshes is drawn, and nothing is left after `Done` (1 s). | step 3 |
+| 6 | Nothing but the four meshes is drawn, and nothing is left after `Done` (1 s). | step 3 |
+| 7 | **Neon glows on the MeshPart:** the cone, the spiral and the slash bloom like a Neon part beside them would (put one in the frame once). A flat, unlit-looking colour means the layer is a SpecialMesh: check `mesh_source`. | step 3, `own` |
+| 8 | **The emissive flashes and fades:** each ring is at its brightest on the frame it appears (its front lip, where the mask is white), fades over its 0.3 s, and the dark part of the mask does not glow. Rings that are evenly bright all over are on the Neon fallback: read `surface.source` in the snapshot. | step 3, frame by frame on `side30` |
+| 9 | **DoubleSided shows the inside:** looking into the cone's mouth and through a ring, the inner face is drawn, lit and coloured like the outer one, with no hole and no flicker between the two faces. | step 3, `own` and `floor` |
+| 10 | **The bones bend smoothly:** the slash holds its bent, stretched pose for 4 frames, then relaxes into the clean crescent; no frame pops, no vertex is left behind, no seam opens between two bones. | step 4 (the 13 frozen frames), all three cameras |
 
 A FAIL names its line. What passes here is the mechanism; the placeholder shapes are not the art.
+
+### Studio tests owed
+
+Nothing in §9 has rendered in Studio yet, and Lune stands in for the engine with fakes. These are the unverified
+points this design leans on (`roblox-capabilities.md` §5 has the full list and the sources). Run them with step 2;
+each has a fallback already in the kit.
+
+| # | Test | If it fails |
+|---|---|---|
+| 1 | `AssetService:CreateMeshPartAsync` from a LocalScript in a published private place: does it return a MeshPart, with and without "Allow Mesh / Image APIs"? How long does the first call stall? | Ship template MeshParts (route 1), which is the game's first choice anyway. |
+| 2 | The glTF skin import of our generated file: does the Importer keep `slash.glb`'s six bones by name, its weights, its size in studs (7.25 x 0.12 x 2.31) and +Z as the shot axis? Same for the three unskinned `.glb` (1 x 1 x 1). | Open the `.glb` in Blender and export FBX (Apply Scalings = FBX Unit Scale, Add Leaf Bones off); fix `net_meshes.py` to what the Importer wants. |
+| 3 | Bone count ceiling: no number is documented. The slash has 6. | Keep rigs under what Studio accepts; note the number here. |
+| 4 | SurfaceAppearance alpha sorting: `AlphaMode = Transparency` with part Transparency 0 (cutout) and 0.02+ (blended), against particles, Beams and another transparent mesh, on the three cameras. | Fade with part `Transparency` only (what MeshTest does); keep alpha maps for cutouts. |
+| 5 | A clone of a SurfaceAppearance made by `CreateSurfaceAppearanceAsync`: does it keep its maps under a pooled MeshPart, and do local `rbxasset://` textures work in the call? | Give the template its own SurfaceAppearance (no maps in the Look), or `surface.fallback`. |
+| 6 | Decal UV (`UVOffset` / `UVScale`): does it follow a MeshPart's UV map, stable at distance? (Wanted for scrolling glow; not used yet.) | EditableMesh UVs on the client, or no scroll. |
+| 7 | A skinned MeshPart and `Size`: do the bones follow a runtime Size write? (The kit never does it.) | Stays a rule: skinned layers keep their template's size. |
+| 8 | CPU and memory at quality 10 and 1 with MeshTest's 11 MeshParts, 8 SurfaceAppearances and 4 driven bones; the Luau heap over 60 s (the per-frame allocation Lune cannot measure). | Fewer driven bones; a named fallback Look. |

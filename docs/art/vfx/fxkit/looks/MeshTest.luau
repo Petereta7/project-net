@@ -1,21 +1,30 @@
 --!strict
--- Looks/MeshTest: the step-2 test effect of FxKit's mesh layers (references/net-fxkit.md 9 and 10). Three placeholder
--- meshes (scripts/tools/net_meshes.py), nothing else: no particles, no beams, no textures.
+-- Looks/MeshTest: the step-2 test effect of FxKit's mesh layers (references/net-fxkit.md 9 and 10). Four placeholder
+-- meshes and two small textures (scripts/tools/net_meshes.py), nothing else: no particles, no beams.
 --
---   Cone    the shockwave cone on the CONTACT, its base on the hit, growing along the ball's out direction
+--   Cone    the shockwave cone on the CONTACT, its base on the hit, growing along the ball's out direction.
+--           Material NEON: it glows, because the layer is a MeshPart.
 --   Ring    a wake of flared rings on the BALL's path: one every Spacing studs of path, each living Life s, so they
---           die in the order they were made, contact outward
---   Spiral  the spiral tube on the CONTACT, turning around the shot axis
+--           die in the order they were made, contact outward. Each wears a SurfaceAppearance with an EMISSIVE MASK:
+--           EmissiveStrength flashes on its spawn and fades (a glow that is painted, not all-or-nothing). When no
+--           SurfaceAppearance can be shown the ring is plain Neon instead (surface.fallback).
+--   Spiral  the spiral tube on the CONTACT, turning around the shot axis. Neon.
+--   Slash   the SKINNED slash arc on the contact, sweeping forward: its far end trails for Smear s (4 frames), bent
+--           and stretched through its bones, then relaxes into the clean crescent. Without bones (no template) it is
+--           the rigid crescent.
 --
 -- What step 2 films with it (the exit bar): the cone keeps its orientation on a steep downward spike and leaves no
 -- ghost frame when e jumps backward; the rings space evenly on a hard spike AND on a soft tip, and die contact
--- outward; the spiral turns without a roll pop on the three cameras (own, side30, floor).
+-- outward; the spiral turns without a roll pop on the three cameras (own, side30, floor); Neon glows on the cone; the
+-- rings' emissive flashes and fades; the inside of the cone and the rings is drawn; the slash's bones bend smoothly
+-- with no pop.
 --
 -- Every mesh is the kit's: build declares the layers and their keyframe tracks, the kit places and animates them
 -- from e alone, and update has nothing to do. Key times are seconds since the contact (the rings: since their own
 -- spawn); `ease` shapes the way from a key to the next one (linear, outExpo, inQuad, step; a track's last key has
 -- no next one, its ease is not used). Sizes are studs: the mesh's bounding box, X and Y across the shot axis, Z along
--- it.
+-- it. Bone angles are degrees around the bone's own axes (the slash lies in XZ: +Y bends it in its plane, the far
+-- end toward -Z); bone offsets are studs.
 
 -- N:BEGIN
 local N = {
@@ -44,7 +53,15 @@ local N = {
 		Spacing = 4, -- studs of path between rings
 		Life = 0.3, -- s each ring lives after its own spawn
 		End = 0.7, -- s: no ring spawns after this
-		Color = { 255, 120, 210 },
+		Color = { 255, 120, 210 }, -- the Neon fallback's colour, and the emissive tint
+		ColorTex = "meshring_color", -- the SurfaceAppearance's ColorMap ...
+		MaskTex = "meshring_mask", -- ... and its emissive mask (bright at the front lip)
+		Base = { 120, 40, 96 }, -- SurfaceAppearance.Color: what the ring is where the mask is dark
+		Glow = { -- EmissiveStrength, t = the ring's age: a flash on its spawn, then a fade
+			{ t = 0, v = 6, ease = "step" },
+			{ t = 0.034, v = 3, ease = "outExpo" },
+			{ t = 0.3, v = 0, ease = "linear" },
+		},
 		Size = { -- t = the ring's age
 			{ t = 0, v = { 1.5, 1.5, 0.4 }, ease = "outExpo" },
 			{ t = 0.3, v = { 6, 6, 1.2 }, ease = "linear" },
@@ -72,6 +89,33 @@ local N = {
 		SpinDeg = { -- degrees around the shot axis: an even 15 degrees a frame (a pop would show)
 			{ t = 0, v = 0, ease = "linear" },
 			{ t = 0.6, v = 540, ease = "linear" },
+		},
+	},
+	Slash = {
+		Mesh = "slash", -- design size 7.25 x 0.12 x 2.31 studs; skinned: Root, Arc1 .. Arc5
+		Start = 0,
+		End = 0.4,
+		Color = { 255, 250, 235 },
+		Size = { 7.25, 0.12, 2.31 }, -- only without a template: a skinned MeshPart keeps its template's size
+		Offset = { -- studs in the basis: it sweeps forward along the shot axis
+			{ t = 0, v = { 0, 0, 0.5 }, ease = "outExpo" },
+			{ t = 0.3, v = { 0, 0, 3.5 }, ease = "linear" },
+		},
+		Alpha = {
+			{ t = 0, v = 0, ease = "linear" },
+			{ t = 0.2, v = 0.1, ease = "inQuad" },
+			{ t = 0.4, v = 1, ease = "linear" },
+		},
+		Bones = { "Arc2", "Arc3", "Arc4", "Arc5" }, -- Arc1 is the near tip: it leads
+		BendArcDeg = { -- each bone's Rotate: held for the smear (4 frames), then relaxed
+			{ t = 0, v = { 0, 14, 0 }, ease = "linear" },
+			{ t = 0.067, v = { 0, 14, 0 }, ease = "outExpo" },
+			{ t = 0.3, v = { 0, 0, 0 }, ease = "linear" },
+		},
+		Stretch = { -- each bone's Offset: the spans pulled apart along the blade during the smear
+			{ t = 0, v = { 0.3, 0, 0 }, ease = "linear" },
+			{ t = 0.067, v = { 0.3, 0, 0 }, ease = "outExpo" },
+			{ t = 0.3, v = { 0, 0, 0 }, ease = "linear" },
 		},
 	},
 }
@@ -103,12 +147,19 @@ type Tables = {
 	coneSize: Track,
 	coneAlpha: Track,
 	ringColor: Color3,
+	ringBase: Color3,
+	ringGlow: Track,
 	ringSize: Track,
 	ringAlpha: Track,
 	spiralColor: Color3,
 	spiralSize: Track,
 	spiralAlpha: Track,
 	spiralSpin: Track,
+	slashColor: Color3,
+	slashSize: Vector3,
+	slashOffset: Track,
+	slashAlpha: Track,
+	slashBones: { [string]: { Rotate: Track, Offset: Track } },
 }
 local cached: Tables? = nil
 
@@ -121,18 +172,31 @@ local function tables(n: any, kit: Kit): Tables
 	if T and T.n == n then
 		return T
 	end
+	local bend = kit.keys(n.Slash.BendArcDeg, "Vector3")
+	local stretch = kit.keys(n.Slash.Stretch, "Vector3")
+	local slashBones: { [string]: { Rotate: Track, Offset: Track } } = {}
+	for _, bone in n.Slash.Bones do
+		slashBones[bone] = { Rotate = bend, Offset = stretch }
+	end
 	local made: Tables = {
 		n = n,
 		coneColor = rgb(n.Cone.Color),
 		coneSize = kit.keys(n.Cone.Size, "Vector3"),
 		coneAlpha = kit.keys(n.Cone.Alpha, "number"),
 		ringColor = rgb(n.Rings.Color),
+		ringBase = rgb(n.Rings.Base),
+		ringGlow = kit.keys(n.Rings.Glow, "number"),
 		ringSize = kit.keys(n.Rings.Size, "Vector3"),
 		ringAlpha = kit.keys(n.Rings.Alpha, "number"),
 		spiralColor = rgb(n.Spiral.Color),
 		spiralSize = kit.keys(n.Spiral.Size, "Vector3"),
 		spiralAlpha = kit.keys(n.Spiral.Alpha, "number"),
 		spiralSpin = kit.keys(n.Spiral.SpinDeg, "number"),
+		slashColor = rgb(n.Slash.Color),
+		slashSize = Vector3.new(n.Slash.Size[1], n.Slash.Size[2], n.Slash.Size[3]),
+		slashOffset = kit.keys(n.Slash.Offset, "Vector3"),
+		slashAlpha = kit.keys(n.Slash.Alpha, "number"),
+		slashBones = slashBones,
 	}
 	cached = made
 	return made
@@ -142,9 +206,10 @@ function Look.build(_ctx: Ctx, kit: Kit): (e: number) -> ()
 	local n = Look.N
 	local T = tables(n, kit)
 
-	-- 1. the cone: on the contact, its base on the hit, opening along d
+	-- 1. the cone: on the contact, its base on the hit, opening along d. Neon; DoubleSided because its wall is thin
+	-- (the placeholder has a real wall: a single-shell mesh from Blender needs the switch to show its inside)
 	local C = n.Cone
-	kit.mesh("Cone", C.Mesh, { Material = Enum.Material.Neon, Color = T.coneColor }, {
+	kit.mesh("Cone", C.Mesh, { Material = Enum.Material.Neon, Color = T.coneColor, DoubleSided = true }, {
 		anchor = "contact",
 		pivot = "base",
 		startE = C.Start,
@@ -152,17 +217,30 @@ function Look.build(_ctx: Ctx, kit: Kit): (e: number) -> ()
 		keys = { Size = T.coneSize, Transparency = T.coneAlpha },
 	})
 
-	-- 2. the wake: rings left on the ball's path, by distance
+	-- 2. the wake: rings left on the ball's path, by distance. An emissive mask that flashes and fades; plain Neon
+	-- when the SurfaceAppearance cannot be shown
 	local R = n.Rings
-	kit.wake("Ring", R.Mesh, { Material = Enum.Material.Neon, Color = T.ringColor }, {
-		count = R.Count,
-		first = R.First,
-		spacing = R.Spacing,
-		life = R.Life,
-		endE = R.End,
-		pivot = "centre",
-		keys = { Size = T.ringSize, Transparency = T.ringAlpha },
-	})
+	kit.wake(
+		"Ring",
+		R.Mesh,
+		{ Material = Enum.Material.SmoothPlastic, Color = T.ringBase, DoubleSided = true },
+		{
+			count = R.Count,
+			first = R.First,
+			spacing = R.Spacing,
+			life = R.Life,
+			endE = R.End,
+			pivot = "centre",
+			surface = {
+				ColorMap = kit.tex(R.ColorTex),
+				EmissiveMask = kit.tex(R.MaskTex),
+				Color = T.ringBase,
+				EmissiveTint = T.ringColor,
+				fallback = { Material = Enum.Material.Neon, Color = T.ringColor },
+			},
+			keys = { Size = T.ringSize, Transparency = T.ringAlpha, EmissiveStrength = T.ringGlow },
+		}
+	)
 
 	-- 3. the spiral: on the contact, turning around d
 	local S = n.Spiral
@@ -172,6 +250,24 @@ function Look.build(_ctx: Ctx, kit: Kit): (e: number) -> ()
 		startE = S.Start,
 		endE = S.End,
 		keys = { Size = T.spiralSize, Transparency = T.spiralAlpha, Spin = T.spiralSpin },
+	})
+
+	-- 4. the slash: the skinned arc, sweeping forward; its bones smear, then relax. A skinned template keeps its own
+	-- size (bones do not follow MeshPart.Size); without one the rigid mesh is scaled to the design size
+	local A = n.Slash
+	local rigid = kit.meshSource(A.Mesh) ~= "template"
+	kit.mesh("Slash", A.Mesh, {
+		Material = Enum.Material.Neon,
+		Color = T.slashColor,
+		DoubleSided = true,
+		Size = if rigid then T.slashSize else nil,
+	}, {
+		anchor = "contact",
+		pivot = "centre",
+		startE = A.Start,
+		endE = A.End,
+		bones = T.slashBones,
+		keys = { Offset = T.slashOffset, Transparency = T.slashAlpha },
 	})
 
 	return function(_e: number) end -- the kit drives every mesh layer from e

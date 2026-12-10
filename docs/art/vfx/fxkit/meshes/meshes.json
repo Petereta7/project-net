@@ -1,11 +1,15 @@
 {
- "format": "net-meshes/1",
- "convention": "+Z = shot axis; centred on the bounding box; fills a 1 x 1 x 1 stud box (Scale = Size); U around the axis, V along it 0..1 (OBJ: V up)",
+ "format": "net-meshes/2",
+ "convention": "+Z = shot axis; pivot = the bounding-box centre; unskinned files fill a 1 x 1 x 1 stud box (Size = the box), a skinned file is at its design size; U around the axis, V along it 0..1 (OBJ: V up); solid walls, every triangle faces out",
  "lab_path": "rbxasset://meshes/netlookdev/%s.mesh",
+ "limits": {
+  "triangles": 20000,
+  "influences": 4
+ },
  "meshes": [
   {
    "key": "cone",
-   "what": "shockwave cone, open, flared",
+   "what": "shockwave cone, open, flared, a thin solid wall",
    "design_size_studs": [
     8.0,
     8.0,
@@ -21,9 +25,21 @@
     1,
     1
    ],
-   "vertices": 1274,
-   "triangles": 2304,
-   "both_faces": true,
+   "fallback_file_size_studs": [
+    1,
+    1,
+    1
+   ],
+   "vertices": 1470,
+   "triangles": 2496,
+   "closed": true,
+   "wall_studs": 0.1,
+   "skinned": false,
+   "bones": [],
+   "max_influences": 0,
+   "glb": "cone.glb",
+   "gltf": null,
+   "bin": null,
    "obj": "cone.obj",
    "lab_mesh": "cone.mesh",
    "lab_id": "rbxasset://meshes/netlookdev/cone.mesh",
@@ -31,7 +47,7 @@
   },
   {
    "key": "ring",
-   "what": "flared ring, a short wide skirt",
+   "what": "flared ring, a short wide skirt, a thin solid wall",
    "design_size_studs": [
     6.0,
     6.0,
@@ -47,9 +63,21 @@
     1,
     1
    ],
-   "vertices": 686,
-   "triangles": 1152,
-   "both_faces": true,
+   "fallback_file_size_studs": [
+    1,
+    1,
+    1
+   ],
+   "vertices": 882,
+   "triangles": 1344,
+   "closed": true,
+   "wall_studs": 0.1,
+   "skinned": false,
+   "bones": [],
+   "max_influences": 0,
+   "glb": "ring.glb",
+   "gltf": null,
+   "bin": null,
    "obj": "ring.obj",
    "lab_mesh": "ring.mesh",
    "lab_id": "rbxasset://meshes/netlookdev/ring.mesh",
@@ -57,7 +85,7 @@
   },
   {
    "key": "spiral",
-   "what": "spiral tube, tapered helix around +Z",
+   "what": "spiral tube, tapered helix around +Z, closed",
    "design_size_studs": [
     4.9,
     4.9,
@@ -73,13 +101,138 @@
     1,
     1
    ],
+   "fallback_file_size_studs": [
+    1,
+    1,
+    1
+   ],
    "vertices": 1575,
    "triangles": 2860,
-   "both_faces": false,
+   "closed": true,
+   "wall_studs": null,
+   "skinned": false,
+   "bones": [],
+   "max_influences": 0,
+   "glb": "spiral.glb",
+   "gltf": null,
+   "bin": null,
    "obj": "spiral.obj",
    "lab_mesh": "spiral.mesh",
    "lab_id": "rbxasset://meshes/netlookdev/spiral.mesh",
    "preview": "spiral.png"
+  },
+  {
+   "key": "slash",
+   "what": "slash arc, a crescent blade in the XZ plane bulging along +Z, closed, skinned",
+   "design_size_studs": [
+    7.25,
+    0.12,
+    2.31
+   ],
+   "box_studs": [
+    7.2505,
+    0.12,
+    2.3095
+   ],
+   "file_size_studs": [
+    7.2505,
+    0.12,
+    2.3095
+   ],
+   "fallback_file_size_studs": [
+    1,
+    1,
+    1
+   ],
+   "vertices": 353,
+   "triangles": 624,
+   "closed": true,
+   "wall_studs": null,
+   "skinned": true,
+   "bones": [
+    {
+     "name": "Root",
+     "parent": null,
+     "at_studs": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "name": "Arc1",
+     "parent": "Root",
+     "at_studs": [
+      -3.6252,
+      0.0,
+      -1.1548
+     ]
+    },
+    {
+     "name": "Arc2",
+     "parent": "Arc1",
+     "at_studs": [
+      -2.2293,
+      0.0,
+      -0.0923
+     ]
+    },
+    {
+     "name": "Arc3",
+     "parent": "Arc2",
+     "at_studs": [
+      -0.7485,
+      0.0,
+      0.397
+     ]
+    },
+    {
+     "name": "Arc4",
+     "parent": "Arc3",
+     "at_studs": [
+      0.7485,
+      0.0,
+      0.397
+     ]
+    },
+    {
+     "name": "Arc5",
+     "parent": "Arc4",
+     "at_studs": [
+      2.2293,
+      0.0,
+      -0.0923
+     ]
+    }
+   ],
+   "max_influences": 2,
+   "glb": "slash.glb",
+   "gltf": "slash.gltf",
+   "bin": "slash.bin",
+   "obj": "slash.obj",
+   "lab_mesh": "slash.mesh",
+   "lab_id": "rbxasset://meshes/netlookdev/slash.mesh",
+   "preview": "slash.png"
+  }
+ ],
+ "textures": [
+  {
+   "key": "meshring_color",
+   "file": "meshring_color.png",
+   "size": [
+    256,
+    256
+   ],
+   "what": "the ring's ColorMap: a flat warm white (tinted by SurfaceAppearance.Color), opaque"
+  },
+  {
+   "key": "meshring_mask",
+   "file": "meshring_mask.png",
+   "size": [
+    256,
+    256
+   ],
+   "what": "the ring's emissive mask: white at the front lip (V = 1) falling to black at the back, 12 soft streaks around U"
   }
  ]
 }

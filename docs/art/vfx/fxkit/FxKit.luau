@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.3 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.6 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -8,6 +8,8 @@
 --
 --     local kit = FxKit.new({ textures = ..., viewer = ..., flashGate = ..., deterministic = ... })   -- Init
 --     kit.prewarm(Spike, 2)                                                                         -- Init (pool)
+--     (a kit with mesh layers: opts.meshTemplates / opts.meshes too. FxKit.new and kit.prewarm are the only calls
+--      that may YIELD, and only when a MeshPart or a SurfaceAppearance has to be created: see MESHES)
 --     kit.connect()                                -- RunService.PreRender -> kit.step (or call kit.step yourself)
 --     kit.play(Spike, { contact = p, velocity = v, pathAt = pathAt, own = true })                   -- the contact
 --
@@ -42,13 +44,17 @@
 --     counts (the props.json format: references/net-fxkit.md 4). Lab and game snapshots are diffed by
 --     net_props_diff.py: the 1:1 property check.
 --
---   * MESHES. kit.mesh / kit.wake layers are evaluated by the kit itself, every frame, strictly from `e` (keyframe
---     tracks, a visibility window, two anchors, one basis: the contract is below, at MESHES). No beat moves a mesh,
---     so a frozen clock reproduces every frame, also when `e` jumps backward.
+--   * MESHES. kit.mesh / kit.wake layers are MeshParts (a clone of a template, or one made by
+--     AssetService:CreateMeshPartAsync; a Part + SpecialMesh only as the last fallback), evaluated by the kit itself,
+--     every frame, strictly from `e` (keyframe tracks for the part, its SurfaceAppearance and its bones, a visibility
+--     window, two anchors, one basis: the contract is below, at MESHES). No beat moves a mesh, so a frozen clock
+--     reproduces every frame, also when `e` jumps backward.
 --
 -- Allocation: kit.step, kit.emit, kit.rand, kit.camDist, FxKit.sample and the clock allocate nothing (tables and
--- closures); the mesh path of kit.step makes one CFrame per visible mesh and nothing else. Per PLAY the kit allocates
--- one ctx table, three closures, a Random, the beat entries and two small lists; pooled records are reused.
+-- closures); the mesh path of kit.step makes one CFrame per visible mesh, one per driven bone, and nothing else
+-- (plus the interpolated Vector3 / Color3 of a track between two keys: values, not tables). Per PLAY the kit allocates
+-- one ctx table, three closures, a Random, the beat entries and two small lists (and, per mesh layer that asks for
+-- a surface with maps, one short string: the maps' signature); pooled records are reused.
 -- Exceptions, all documented where they happen: the per-emit log (two number arrays that grow, only while
 -- opts.record is on), the deterministic collapse of a range (a NumberRange per emitter per play, test runs only), and
 -- kit.snapshot (a string; a test / capture call, never per frame).
@@ -130,9 +136,40 @@ export type Track = {
 export type MeshKeys = {
 	Size: any?, -- Vector3, studs: the mesh's bounding box (X, Y across the shot axis, Z along it)
 	Transparency: any?, -- number, 0 = opaque
-	Color: any?, -- Color3: the tint (Part.Color, and the texture's VertexColor)
+	Color: any?, -- Color3: the tint (BasePart.Color; on the SpecialMesh fallback also the texture's VertexColor)
 	Spin: any?, -- number, degrees around the shot axis (local +Z), applied after the basis
 	Offset: any?, -- Vector3, studs in the basis: X right, Y up, Z along the shot axis
+	SurfaceColor: any?, -- Color3: SurfaceAppearance.Color, the tint of its ColorMap (needs `surface`)
+	EmissiveStrength: any?, -- number: SurfaceAppearance.EmissiveStrength, the glow of its emissive mask (0 = none)
+	EmissiveTint: any?, -- Color3: SurfaceAppearance.EmissiveTint
+}
+
+-- A layer's SurfaceAppearance (MeshPart only). The maps are content ids (kit.tex): they are fixed when the instance is
+-- made (the engine cannot swap a map afterwards), so the kit makes one per set of maps at Init
+-- (AssetService:CreateSurfaceAppearanceAsync, in kit.prewarm) and clones it. With NO map named, the template
+-- MeshPart's own SurfaceAppearance child is used. AlphaMode, Color, EmissiveStrength, EmissiveTint and ResampleMode
+-- are script properties: the constants here, and Color / EmissiveStrength / EmissiveTint also as tracks (MeshKeys).
+export type SurfaceOpts = {
+	ColorMap: string?,
+	EmissiveMask: string?, -- grayscale: where and how much it glows (like Neon, but painted)
+	NormalMap: string?,
+	RoughnessMap: string?,
+	MetalnessMap: string?,
+	AlphaMode: Enum.AlphaMode?, -- Transparency: the ColorMap's alpha cuts the mesh (default: the engine's, Overlay)
+	Color: Color3?,
+	EmissiveStrength: number?,
+	EmissiveTint: Color3?,
+	ResampleMode: Enum.ResamplerMode?,
+	fallback: Props?, -- part properties that apply INSTEAD when no SurfaceAppearance can be shown (e.g. Material Neon)
+}
+
+-- The tracks of one driven bone of a skinned template (key times as the layer's other tracks). Each frame the kit
+-- writes Bone.Transform = translation(Offset) x CFrame.Angles(rad(Rotate.X), rad(Rotate.Y), rad(Rotate.Z)), in the
+-- bone's own frame. There is no Scale: a Transform is a CFrame (rotation and translation); stretch a span by moving
+-- its bones apart with Offset.
+export type BoneKeys = {
+	Rotate: any?, -- Vector3, degrees
+	Offset: any?, -- Vector3, studs
 }
 
 export type MeshOpts = {
@@ -140,7 +177,9 @@ export type MeshOpts = {
 	pivot: string?, -- "base" (default: the mesh's -Z face sits on the anchor) | "centre"
 	startE: number?, -- visible from this e (default 0) ...
 	endE: number?, -- ... to this one (default: to the play's end). Outside: Transparency 1, parked
-	texture: string?, -- a content id from kit.tex(key) ("" / nil: untextured, tinted by Color alone)
+	texture: string?, -- a content id from kit.tex(key) ("" / nil: untextured, tinted by Color alone): TextureID
+	surface: SurfaceOpts?, -- a SurfaceAppearance on the MeshPart (overrides `texture`, as in the engine)
+	bones: { [string]: BoneKeys }?, -- bone name -> its tracks (a skinned template only)
 	keys: MeshKeys?, -- key times are `e` (seconds since the contact)
 }
 
@@ -153,6 +192,8 @@ export type WakeOpts = {
 	endE: number?, -- ... and nothing spawns after this e (default: no end)
 	pivot: string?,
 	texture: string?,
+	surface: SurfaceOpts?,
+	bones: { [string]: BoneKeys }?,
 	keys: MeshKeys?, -- key times are the mesh's AGE (e - its spawnE)
 }
 
@@ -160,9 +201,13 @@ export type Opts = {
 	parent: Instance?, -- where the kit's holder goes (default: Workspace)
 	textures: { [string]: string }?, -- key -> content id ("" = not uploaded). The game: its Config ids
 	texturePath: string?, -- lab: a format for keys not in `textures`, e.g. "rbxasset://textures/netlookdev/%s.png"
+	meshTemplates: Instance?, -- its children that are MeshParts, named by mesh key: cloned per layer (first choice)
 	meshes: { [string]: string }?, -- mesh key -> content id ("" = not uploaded: that layer is skipped), like `textures`
 	meshPath: string?, -- lab: a format for keys not in `meshes`, e.g. "rbxasset://meshes/netlookdev/%s.mesh"
-	meshSizes: { [string]: Vector3 }?, -- a mesh's own bounding box in studs when it is not the 1 x 1 x 1 convention
+	meshSizes: { [string]: Vector3 }?, -- SpecialMesh fallback: a file's own box in studs when it is not 1 x 1 x 1
+	createMeshPart: ((id: string) -> MeshPart)?, -- default: AssetService:CreateMeshPartAsync (Init only; may yield)
+	createSurface: ((maps: { [string]: string }) -> SurfaceAppearance)?, -- default: CreateSurfaceAppearanceAsync
+	warn: ((message: string) -> ())?, -- default: warn. Each fallback is said once
 	viewer: ((own: boolean) -> ViewerIn)?, -- the player's opt-outs, read at each play (default: everything on)
 	flashGate: (() -> boolean)?, -- the global flash limiter, asked once per play (default: always yes)
 	onFallback: ((look: Look, args: PlayArgs, reason: string) -> ())?, -- plays the Look's named fallback
@@ -185,8 +230,9 @@ export type Kit = {
 		tags: Tags?
 	) -> (Beam, Attachment, Attachment),
 	part: (name: string, props: Props, tags: Tags?) -> Part,
-	mesh: (name: string, key: string, props: Props, opts: MeshOpts?, tags: Tags?) -> Part?,
+	mesh: (name: string, key: string, props: Props, opts: MeshOpts?, tags: Tags?) -> BasePart?,
 	wake: (name: string, key: string, props: Props, opts: WakeOpts, tags: Tags?) -> number,
+	meshSource: (key: string) -> string, -- "template" | "created" | "special" | "none" (no template and no id)
 	keys: (list: { Key }, as: string?) -> Track,
 	sample: (track: Track, t: number) -> any,
 	basis: (direction: Vector3, position: Vector3?) -> CFrame,
@@ -214,10 +260,20 @@ export type Kit = {
 	stats: () -> { created: number, live: number, pooled: number },
 }
 
--- The state of one mesh layer (a Part + its SpecialMesh). Made once per pooled record, rewritten on every acquire.
+-- Where a mesh key's geometry comes from, decided once (MESHES: the template chain).
+type MeshSource = {
+	source: string, -- "template" | "created" | "special"
+	template: MeshPart?, -- what a layer clones (nil: the SpecialMesh fallback)
+	id: string, -- the content id (the SpecialMesh fallback wears it)
+	base: Props, -- what a layer's part is when the Look does not say (MESH_PART; Size = the template's)
+}
+
+-- The state of one mesh layer (a MeshPart clone, or a Part + its SpecialMesh). Made once per pooled record, rewritten
+-- on every acquire.
 type MeshState = {
-	part: Part,
-	sm: SpecialMesh,
+	part: BasePart,
+	sm: SpecialMesh?, -- the fallback only
+	source: string, -- its MeshSource's
 	key: string,
 	anchor: string, -- "contact" | "ball"
 	base: boolean, -- pivot at the base (false: at the centre)
@@ -243,6 +299,27 @@ type MeshState = {
 	offset: Track?,
 	shown: boolean, -- drawn on the last evaluation (false: parked)
 	scan: WakeScan?, -- on a wake's first mesh: the wake's distance scan
+	-- the SurfaceAppearance (a MeshPart only)
+	sa: SurfaceAppearance?, -- the one under the part on this play (nil: none)
+	saSource: string, -- "template" | "created" | "none"
+	saOwn: SurfaceAppearance?, -- the one this clone got from its template
+	saMade: { [string]: SurfaceAppearance }, -- this record's clone per set of maps
+	saAll: { SurfaceAppearance }, -- every one this record owns (at most one is parented)
+	surfColor0: Color3, -- the constants of the surface tracks that are not given
+	surfGlow0: number,
+	surfTint0: Color3,
+	surfColor: Track?,
+	surfGlow: Track?,
+	surfTint: Track?,
+	-- the bones (a skinned template only)
+	bones: { Bone }, -- every Bone of this clone: all are reset on acquire
+	boneOf: { [string]: Bone },
+	driven: number, -- how many are driven on this play: the four arrays below, 1 .. driven
+	boneName: { string },
+	boneInst: { Bone },
+	boneRot: { [number]: Track? }, -- nil: that bone has no Rotate track
+	boneOff: { [number]: Track? },
+	bonesMissing: { string }, -- asked for by the Look, not in this mesh
 }
 
 -- A wake's distance scan along ctx.pathAt, on a fixed time grid (WAKE_STEP). It only ever moves forward and what it
@@ -277,6 +354,7 @@ type Rec = {
 	emitN: { number }, -- and the count
 	emits: number,
 	owner: any, -- the Play holding it (nil while pooled)
+	pool: string, -- its pool's key (the class; a mesh layer: MESH_POOL, or MESHPART_POOL .. its mesh key)
 	mesh: MeshState?, -- kind "mesh" only
 }
 
@@ -313,6 +391,11 @@ type Play = {
 -- A property this engine build does not let a script read or write is dropped at Init and listed in
 -- snapshot().skipped, so a new engine property never breaks the kit; add it here to carry it.
 --   * SpecialMesh.MeshId / TextureId are in the list (the pool rewrites them) but the recorder reports their KEYS.
+--   * MeshPart: a Part's list without Shape, plus DoubleSided and TextureID (reported as its key). MeshId / MeshContent
+--     are not there: a script cannot write them (a layer's mesh is its template's). Fidelity is fixed at creation.
+--   * SurfaceAppearance: the five script-writable properties; its maps are fixed when it is made (MESHES).
+--   * Bone: Transform, the one property the kit drives (a Bone's CFrame is its bind pose: the template's).
+--   MeshPart, SurfaceAppearance and Bone are read on first use (LAZY), not at Init.
 -- selftest_kit.py checks these lists against Lune's reflection database.
 local CLASSES: { [string]: { string } } = {
 	ParticleEmitter = {
@@ -393,12 +476,37 @@ local CLASSES: { [string]: { string } } = {
 	PointLight = { "Brightness", "Color", "Enabled", "Range", "Shadows" },
 	SpotLight = { "Angle", "Brightness", "Color", "Enabled", "Face", "Range", "Shadows" },
 	SurfaceLight = { "Angle", "Brightness", "Color", "Enabled", "Face", "Range", "Shadows" },
-	SpecialMesh = { "MeshId", "MeshType", "Offset", "Scale", "TextureId", "VertexColor" }, -- a mesh layer's (MESHES)
+	SpecialMesh = { "MeshId", "MeshType", "Offset", "Scale", "TextureId", "VertexColor" }, -- the fallback's (MESHES)
+	MeshPart = { -- a mesh layer's (MESHES)
+		"Anchored",
+		"AudioCanCollide",
+		"CanCollide",
+		"CanQuery",
+		"CanTouch",
+		"CastShadow",
+		"CollisionGroup",
+		"Color",
+		"DoubleSided",
+		"EnableFluidForces",
+		"Locked",
+		"Massless",
+		"Material",
+		"MaterialVariant",
+		"Reflectance",
+		"Size",
+		"CFrame",
+		"TextureID",
+		"Transparency",
+	},
+	SurfaceAppearance = { "AlphaMode", "Color", "EmissiveStrength", "EmissiveTint", "ResampleMode" },
+	Bone = { "Transform" },
 }
+local LAZY: { [string]: boolean } = { MeshPart = true, SurfaceAppearance = true, Bone = true }
 
 -- A Look may also write these (they are not in the bag because they are another view of a listed property).
 local ALIASES: { [string]: { [string]: boolean } } = {
 	Part = { Position = true, Orientation = true },
+	MeshPart = { Position = true, Orientation = true },
 	Attachment = { WorldCFrame = true, WorldPosition = true, Position = true },
 }
 
@@ -418,22 +526,48 @@ local RANGE_PROPS: { [string]: boolean } =
 	{ Lifetime = true, Speed = true, Rotation = true, RotSpeed = true, FlipbookFramerate = true }
 local ENVELOPE_PROPS: { [string]: boolean } = { Size = true, Transparency = true, Squash = true }
 
--- MESHES: the contract (references/net-fxkit.md 9).
---   * MECHANISM. A mesh layer is a pooled Part with a SpecialMesh (MeshType FileMesh). A running script cannot set
---     MeshPart.MeshId; SpecialMesh.MeshId, TextureId, Scale, Offset and VertexColor are plain script properties, so
---     one pooled instance can wear any mesh by KEY, exactly as an emitter wears a texture by key, and the kit keeps
---     no dependency on a folder of templates. Part.Size is written too (the engine culls by it); the mesh is drawn
---     at Scale = Size / the file's own box.
---   * ONE AXIS. Every mesh file is authored with its local +Z as the shot axis, centred on its bounding box, filling
---     a 1 x 1 x 1 stud box (opts.meshSizes names any other box). So a layer's Size IS its bounding box in studs, and
---     pivot "base" puts the mesh's -Z face on the anchor: it grows forward from the hit. Spin turns it around +Z
---     after the basis.
+-- MESHES: the contract (references/net-fxkit.md 9; the engine facts: references/roblox-capabilities.md).
+--   * MECHANISM. A mesh layer is a pooled MESHPART: the engine shows BasePart.Material (Neon), DoubleSided, a
+--     SurfaceAppearance (emissive mask) and skinned bones on a MeshPart and on nothing else. A script cannot write
+--     MeshPart.MeshId, so a layer is a CLONE of its key's template, pooled per (mesh key, layer name). The template
+--     of a key is chosen ONCE, in this order:
+--       1. "template": the child of opts.meshTemplates named by the key, when it is a MeshPart (the game ships them
+--          as a Rojo .rbxm; a skinned mesh keeps its Bones only on this route). Never yields.
+--       2. "created": AssetService:CreateMeshPartAsync for the key's id (opts.meshes / opts.meshPath), in a pcall.
+--          It YIELDS, so it runs at Init only: in FxKit.new for every id of opts.meshes, in kit.prewarm for a key
+--          the Look's build asks for. opts.createMeshPart replaces it (tests).
+--       3. "special": a Part with a SpecialMesh (FileMesh) wearing the id, when 1 and 2 are not there or failed. The
+--          engine does NOT show Material (no Neon glow), DoubleSided, a SurfaceAppearance or bones on a SpecialMesh:
+--          the layer is still placed, sized, tinted and faded. The snapshot row says mesh_source "special" with the
+--          warning, and opts.warn (warn) hears it once per key.
+--     A key first asked for by a LIVE play (not listed in opts.meshes, never prewarmed) is not created there (a
+--     play never yields): it takes route 1 or 3 for that play, and a later kit.prewarm settles it.
+--   * THE BAG. On every acquire the kit writes every listed MeshPart property (CLASSES.MeshPart: the Look's value,
+--     else MESH_PART, else the engine default; Size: else the template's), TextureID, every listed property of its
+--     SurfaceAppearance, and Transform = identity on EVERY Bone of the clone. Nothing of the template's own look
+--     (its Material, Color, DoubleSided, TextureID) is kept: the Look says everything, so the three routes agree.
+--   * SURFACE. opts.surface asks for a SurfaceAppearance under the MeshPart. With maps (ColorMap, EmissiveMask,
+--     NormalMap, RoughnessMap, MetalnessMap: content ids) the kit makes ONE per set of maps with
+--     AssetService:CreateSurfaceAppearanceAsync (pcall; yields: in kit.prewarm only) and clones it per pooled
+--     layer; with no map it is the template's own child. AlphaMode, Color, EmissiveStrength, EmissiveTint and
+--     ResampleMode are written on acquire; Color / EmissiveStrength / EmissiveTint are also tracks. When none can be
+--     shown (the "special" route, a failed or not-yet-prewarmed creation, no child on the template) the layer takes
+--     surface.fallback's part properties instead (Material Neon is the usual one) and the row says source "none".
+--   * BONES. opts.bones drives Bones of a skinned template by name: Bone.Transform = Offset then Rotate, both tracks
+--     sampled at the layer's time, written every frame it is shown, identity when parked. A name the mesh does not
+--     have is listed in the row (bonesMissing) and said once.
+--   * ONE AXIS. Every mesh file is authored with its local +Z as the shot axis, centred on its bounding box; the
+--     unskinned ones fill a 1 x 1 x 1 stud box. A layer's Size IS its bounding box in studs (MeshPart.Size; on the
+--     fallback Scale = Size / the file's box, opts.meshSizes), and pivot "base" puts the mesh's -Z face on the
+--     anchor: it grows forward from the hit. Spin turns it around +Z after the basis. A SKINNED mesh is authored at
+--     its design size and keeps it (no Size track: its bones do not follow MeshPart.Size).
 --   * ONE BASIS (FxKit.basis): forward = direction.Unit; up hint Vector3.yAxis, or Vector3.xAxis when
 --     |forward.Y| > UP_SWITCH (a straight-down spike keeps its roll); right = hint x forward, up = forward x right.
 --   * TWO ANCHORS. "contact": ctx.contact and ctx.d, fixed for the play. "ball": ctx.pathAt(e) and the path's
 --     tangent there (a backward difference; when the ball all but stops, the last valid tangent before e).
---   * PURE IN e. Size, Transparency, Color, Spin and Offset are keyframe tracks sampled at e (a wake mesh: at its
---     age, e - spawnE). Outside its window a mesh is parked: Transparency 1, back in the state it was acquired in.
+--   * PURE IN e. Size, Transparency, Color, Spin, Offset, the surface's three channels and every bone's Rotate /
+--     Offset are keyframe tracks sampled at e (a wake mesh: at its age, e - spawnE). Outside its window a mesh is
+--     parked: Transparency 1, back in the state it was acquired in (surface constants, bones at identity).
 --     Nothing is destroyed, nothing depends on the frames stepped before: e = 0.3, then 0.1, then 0.3 is one state.
 --   * WAKES. kit.wake makes `count` meshes at build. The kit walks ctx.pathAt on a fixed grid (WAKE_STEP, never
 --     ahead of e) and records a mesh's spawnE, place and tangent when the path's length passes its distance; each
@@ -444,12 +578,31 @@ local WAKE_STEP = 1 / 240 -- s: the wake scan's grid (a 60 fps frame is 4 steps)
 local TANGENT_STEP = 1 / 120 -- s: the backward difference of the "ball" tangent
 local TANGENT_BACK = 12 -- steps to look back for a valid tangent before falling back to ctx.d
 local MIN_SPEED = 0.25 -- studs/s: below it a path segment has no direction
-local MESH_POOL = "Part+SpecialMesh" -- a mesh layer's pool (a plain kit.part never gets a Part that wears a mesh)
+local MESH_POOL = "Part+SpecialMesh" -- the fallback's pool (a plain kit.part never gets a Part that wears a mesh)
+local MESHPART_POOL = "MeshPart:" -- .. the mesh key: a clone can never change its mesh
+local SPECIAL_NOTE =
+	"drawn as a SpecialMesh: Material (Neon), DoubleSided, SurfaceAppearance and bones do not apply"
+local SURFACE_MAPS: { string } = { "ColorMap", "EmissiveMask", "MetalnessMap", "NormalMap", "RoughnessMap" }
+local SURFACE_KEYS: { [string]: boolean } = {
+	ColorMap = true,
+	EmissiveMask = true,
+	MetalnessMap = true,
+	NormalMap = true,
+	RoughnessMap = true,
+	AlphaMode = true,
+	Color = true,
+	EmissiveStrength = true,
+	EmissiveTint = true,
+	ResampleMode = true,
+	fallback = true,
+}
+local MESH_ONLY: { [string]: boolean } = { DoubleSided = true, TextureID = true } -- MeshPart's; kept out of a Part's bag
+local TEXTURE_ONLY: { [string]: boolean } = { TextureID = true } -- written by the kit after the bag (props or opts.texture)
 local EASES: { [string]: number } = { linear = 1, outExpo = 2, inQuad = 3, step = 4 }
 local EASE_OUT_EXPO, EASE_IN_QUAD, EASE_STEP = 2, 3, 4
 local EXPO = 10 -- outExpo: 1 - 2 ^ (-10 k)
 
--- What a mesh layer's Part is when the Look does not say (the engine's defaults would collide and cast a shadow).
+-- What a mesh layer's part is when the Look does not say (the engine's defaults would collide and cast a shadow).
 local MESH_PART: { [string]: any } = {
 	Anchored = true,
 	CanCollide = false,
@@ -775,6 +928,23 @@ function FxKit.new(options: Opts?): Kit
 	local meshIds: { [string]: string } = opts.meshes or {}
 	local meshPath = opts.meshPath
 	local meshSizes: { [string]: Vector3 } = opts.meshSizes or {}
+	local meshTemplates = opts.meshTemplates
+	local say: (string) -> () = opts.warn or warn
+	local createMeshPart: (string) -> MeshPart = opts.createMeshPart
+		or function(id: string): MeshPart
+			return game:GetService("AssetService"):CreateMeshPartAsync(
+				Content.fromUri(id),
+				{ CollisionFidelity = Enum.CollisionFidelity.Box }
+			)
+		end
+	local createSurface: ({ [string]: string }) -> SurfaceAppearance = opts.createSurface
+		or function(maps: { [string]: string }): SurfaceAppearance
+			local content: { [string]: Content } = {}
+			for map, id in maps do
+				content[map] = Content.fromUri(id)
+			end
+			return game:GetService("AssetService"):CreateSurfaceAppearanceAsync(content)
+		end
 	local doEmit: (ParticleEmitter, number) -> () = opts.emit
 		or function(emitter: ParticleEmitter, count: number)
 			emitter:Emit(count)
@@ -829,7 +999,9 @@ function FxKit.new(options: Opts?): Kit
 		return made
 	end
 	for class in CLASSES do
-		classInfo(class)
+		if not LAZY[class] then
+			classInfo(class)
+		end
 	end
 
 	-- ---- the deterministic switch
@@ -863,6 +1035,18 @@ function FxKit.new(options: Opts?): Kit
 	local texKeyOf: { [string]: string } = {} -- content id -> key (for the recorder)
 	local missing: { [string]: boolean } = {}
 	local missingMeshes: { [string]: boolean } = {}
+	local sources: { [string]: MeshSource } = {} -- mesh key -> where its geometry comes from (decided once)
+	local lateSources: { [string]: MeshSource } = {} -- a key a live play met before any Init could create it
+	local surfaces: { [string]: SurfaceAppearance } = {} -- set of maps -> the one made for it
+	local surfaceFailed: { [string]: boolean } = {} -- set of maps -> its creation was tried and failed
+	local said: { [string]: boolean } = {}
+
+	local function sayOnce(key: string, message: string)
+		if not said[key] then
+			said[key] = true
+			say(message)
+		end
+	end
 
 	local function current(what: string): Play
 		local play = building
@@ -880,43 +1064,77 @@ function FxKit.new(options: Opts?): Kit
 		return a
 	end
 
-	-- Every listed property: the Look's value, else `base`'s (a mesh layer's Part), else the engine default. Written
-	-- only when it differs.
-	local function applyBag(inst: Instance, class: string, props: Props, where: string, base: Props?)
+	-- Every listed property: `over`'s value (a surface's fallback), else the Look's, else `base`'s (a mesh layer's
+	-- part), else the engine default. Written only when it differs. A property named in `skip` is the caller's: not
+	-- written here, and not an error in `props`.
+	local function applyBag(
+		inst: Instance,
+		class: string,
+		props: Props,
+		where: string,
+		base: Props?,
+		over: Props?,
+		skip: { [string]: boolean }?
+	)
 		local info = classInfo(class)
 		for prop in props do
-			if not info.listed[prop] and not (ALIASES[class] and ALIASES[class][prop]) then
+			if
+				not info.listed[prop]
+				and not (ALIASES[class] and ALIASES[class][prop])
+				and not (skip and skip[prop])
+			then
 				error(
 					`FxKit: {where}: {class}.{prop} is not in the kit's property list (a typo, or add it to CLASSES)`,
 					4
 				)
 			end
 		end
+		if over then
+			for prop in over do
+				if not info.listed[prop] and not (skip and skip[prop]) then
+					error(
+						`FxKit: {where}: surface.fallback.{prop} is not a {class} property of the kit's list`,
+						4
+					)
+				end
+			end
+		end
 		local collapseIt = det and class == "ParticleEmitter"
 		for _, prop in info.names do
-			local v = props[prop]
-			if v == nil and base then
-				v = base[prop]
-			end
-			if v == nil then
-				v = info.defaults[prop]
-			end
-			if collapseIt then
-				v = collapse(prop, v)
-			end
-			if (inst :: any)[prop] ~= v then
-				(inst :: any)[prop] = v
+			if not (skip and skip[prop]) then
+				local v = if over then over[prop] else nil
+				if v == nil then
+					v = props[prop]
+				end
+				if v == nil and base then
+					v = base[prop]
+				end
+				if v == nil then
+					v = info.defaults[prop]
+				end
+				if collapseIt then
+					v = collapse(prop, v)
+				end
+				if (inst :: any)[prop] ~= v then
+					(inst :: any)[prop] = v
+				end
 			end
 		end
 		for prop, v in props do -- aliases (Position ...) and listed properties this engine build skipped
-			if not info.has[prop] then
+			if not info.has[prop] and not (skip and skip[prop]) then
 				write(inst, prop, v)
 			end
 		end
 	end
 
-	local function take(kind: string, class: string, name: string): (Rec, boolean)
-		local pool = if kind == "mesh" then MESH_POOL else class
+	local function take(
+		kind: string,
+		class: string,
+		name: string,
+		poolKey: string?,
+		template: Instance?
+	): (Rec, boolean)
+		local pool = poolKey or class
 		local byName = pools[pool]
 		if not byName then
 			byName = {}
@@ -934,7 +1152,7 @@ function FxKit.new(options: Opts?): Kit
 			pooled -= 1
 			return rec, false
 		end
-		local inst = Instance.new(class)
+		local inst = if template then template:Clone() else Instance.new(class)
 		inst.Name = name
 		created += 1
 		local rec: Rec = {
@@ -951,6 +1169,7 @@ function FxKit.new(options: Opts?): Kit
 			emitN = {},
 			emits = 0,
 			owner = nil,
+			pool = pool,
 			mesh = nil,
 		}
 		recOf[inst] = rec
@@ -975,6 +1194,12 @@ function FxKit.new(options: Opts?): Kit
 	local function setParent(inst: Instance, parent: Instance)
 		if inst.Parent ~= parent then
 			inst.Parent = parent
+		end
+	end
+
+	local function unparent(inst: Instance)
+		if inst.Parent ~= nil then
+			inst.Parent = nil
 		end
 	end
 
@@ -1062,46 +1287,173 @@ function FxKit.new(options: Opts?): Kit
 		return p
 	end
 
-	-- A mesh key -> its content id, as kit.tex does for a texture ("" = none: the layer is not made).
-	local function meshContent(key: string): string
+	-- A mesh key -> where its geometry comes from (MESHES: the template chain), or nil when the key has neither a
+	-- template nor a content id ("" = not uploaded: the layer is not made). `init` = the caller may yield (FxKit.new,
+	-- kit.prewarm): only then is a MeshPart created.
+	local function resolveMesh(key: string, init: boolean): MeshSource?
+		local known = sources[key]
+		if known then
+			return known
+		end
+		local found = if meshTemplates then meshTemplates:FindFirstChild(key) else nil
+		if found and found:IsA("MeshPart") then
+			local base = table.clone(MESH_PART)
+			base.Size = found.Size
+			local src: MeshSource = { source = "template", template = found, id = "", base = base }
+			sources[key] = src
+			return src
+		end
 		local id = meshIds[key]
 		if id == nil and meshPath then
 			id = string.format(meshPath, key)
 		end
 		if id == nil or id == "" then
 			missingMeshes[key] = true
-			return ""
+			return nil
 		end
-		return id
+		if not init then
+			local late = lateSources[key]
+			if not late then
+				late = { source = "special", template = nil, id = id, base = MESH_PART }
+				lateSources[key] = late
+				sayOnce(
+					"late:" .. key,
+					`FxKit: mesh "{key}" has no template and was first asked for by a live play (a MeshPart is only created at Init: list it in opts.meshes or kit.prewarm the Look): {SPECIAL_NOTE}`
+				)
+			end
+			return late
+		end
+		local ok, made = pcall(createMeshPart, id)
+		local src: MeshSource
+		if ok and typeof(made) == "Instance" and made:IsA("MeshPart") then
+			made.Name = key
+			local base = table.clone(MESH_PART)
+			base.Size = made.Size
+			src = { source = "created", template = made, id = id, base = base }
+		else
+			src = { source = "special", template = nil, id = id, base = MESH_PART }
+			sayOnce(
+				"special:" .. key,
+				`FxKit: mesh "{key}" has no template and CreateMeshPartAsync did not make one ({string.match(
+					tostring(made),
+					"[^\n]*"
+				)}): {SPECIAL_NOTE}`
+			)
+		end
+		sources[key] = src
+		return src
+	end
+	for key, id in meshIds do -- Init: every listed id gets its MeshPart now (this is where FxKit.new may yield)
+		if id ~= "" then
+			resolveMesh(key, true)
+		end
 	end
 
-	-- One mesh layer out of the pool, reset: the Part's whole bag (the Look's values, else MESH_PART, else the
-	-- engine's), every SpecialMesh property, then parked (Transparency 1 at the contact) until the kit shows it.
+	-- The SurfaceAppearance a layer shows on this play, or nil (-> surface.fallback). With maps: one is made per set
+	-- of maps (Init only), and this record keeps its own clone of it; with none: the clone's own, from its template.
+	local function surfaceFor(
+		m: MeshState,
+		surface: SurfaceOpts,
+		init: boolean,
+		where: string
+	): (SurfaceAppearance?, string)
+		for field in surface :: any do
+			if not SURFACE_KEYS[field] then
+				error(
+					`FxKit: {where}: surface.{field} (maps, AlphaMode, Color, EmissiveStrength, EmissiveTint, fallback)`,
+					4
+				)
+			end
+		end
+		local s = surface :: any
+		local sig = ""
+		for _, map in SURFACE_MAPS do
+			local id = s[map]
+			if id ~= nil and id ~= "" then
+				sig ..= map .. "=" .. id .. ";"
+			end
+		end
+		if sig == "" then
+			return m.saOwn, if m.saOwn then "template" else "none"
+		end
+		local mine = m.saMade[sig]
+		if mine then
+			return mine, "created"
+		end
+		local known: SurfaceAppearance? = surfaces[sig]
+		if known == nil and not surfaceFailed[sig] then
+			if not init then
+				sayOnce(
+					"surface-late:" .. sig,
+					`FxKit: {where}: its SurfaceAppearance is only created at Init (kit.prewarm the Look): surface.fallback is shown`
+				)
+				return nil, "none"
+			end
+			local maps: { [string]: string } = {}
+			for _, map in SURFACE_MAPS do
+				local id = s[map]
+				if id ~= nil and id ~= "" then
+					maps[map] = id
+				end
+			end
+			local ok, got = pcall(createSurface, maps)
+			if ok and typeof(got) == "Instance" and got:IsA("SurfaceAppearance") then
+				known = got
+				surfaces[sig] = got
+			else
+				surfaceFailed[sig] = true
+				sayOnce(
+					"surface:" .. sig,
+					`FxKit: {where}: CreateSurfaceAppearanceAsync did not make its SurfaceAppearance ({string.match(
+						tostring(got),
+						"[^\n]*"
+					)}): surface.fallback is shown`
+				)
+			end
+		end
+		if not known then
+			return nil, "none"
+		end
+		local clone = known:Clone()
+		clone.Name = "Surface"
+		created += 1
+		m.saMade[sig] = clone
+		table.insert(m.saAll, clone)
+		return clone, "created"
+	end
+
+	-- One mesh layer out of the pool, reset: the part's whole bag (the Look's values, else MESH_PART, else the
+	-- engine's), its texture, its SurfaceAppearance or every SpecialMesh property, every Bone, then parked
+	-- (Transparency 1 at the contact) until the kit shows it.
 	local function acquireMesh(
 		play: Play,
 		name: string,
 		key: string,
-		id: string,
+		src: MeshSource,
 		props: Props,
 		pivot: string?,
 		texture: string?,
+		surface: SurfaceOpts?,
 		tags: Tags?
 	): MeshState
 		if pivot ~= nil and pivot ~= "base" and pivot ~= "centre" then
 			error(`FxKit: {name}: pivot "{pivot}" (base, centre)`, 3)
 		end
-		local rec = take("mesh", "Part", name)
+		local template = src.template
+		local rec: Rec
+		if template then
+			rec = take("mesh", "MeshPart", name, MESHPART_POOL .. key, template)
+		else
+			rec = take("mesh", "Part", name, MESH_POOL)
+		end
 		local m: MeshState
 		if rec.mesh then
 			m = rec.mesh
 		else
-			local sm = Instance.new("SpecialMesh")
-			sm.Name = name .. "Mesh"
-			sm.Parent = rec.inst
-			created += 1
 			local made: MeshState = {
-				part = rec.inst :: Part,
-				sm = sm,
+				part = rec.inst :: BasePart,
+				sm = nil,
+				source = src.source,
 				key = key,
 				anchor = "contact",
 				base = true,
@@ -1127,14 +1479,103 @@ function FxKit.new(options: Opts?): Kit
 				offset = nil,
 				shown = false,
 				scan = nil,
+				sa = nil,
+				saSource = "none",
+				saOwn = nil,
+				saMade = {},
+				saAll = {},
+				surfColor0 = Color3.new(1, 1, 1),
+				surfGlow0 = 1,
+				surfTint0 = Color3.new(1, 1, 1),
+				surfColor = nil,
+				surfGlow = nil,
+				surfTint = nil,
+				bones = {},
+				boneOf = {},
+				driven = 0,
+				boneName = {},
+				boneInst = {},
+				boneRot = {},
+				boneOff = {},
+				bonesMissing = {},
 			}
+			if template then
+				for _, child in rec.inst:GetDescendants() do
+					if child:IsA("Bone") then
+						table.insert(made.bones, child)
+						made.boneOf[child.Name] = child
+					elseif child:IsA("SurfaceAppearance") and made.saOwn == nil then
+						made.saOwn = child
+						table.insert(made.saAll, child)
+					end
+				end
+			else
+				local sm = Instance.new("SpecialMesh")
+				sm.Name = name .. "Mesh"
+				sm.Parent = rec.inst
+				created += 1
+				made.sm = sm
+			end
 			rec.mesh = made
 			m = made
 		end
 		local part, sm = m.part, m.sm
 		local muted = isMuted(play, tags)
-		applyBag(part, "Part", props, name, MESH_PART)
+		local id = props.TextureID or texture or ""
+		-- the SurfaceAppearance of this play (a MeshPart only), or the surface's fallback properties
+		local sa: SurfaceAppearance? = nil
+		local saSource = "none"
+		local over: Props? = nil
+		if surface then
+			if template then
+				sa, saSource = surfaceFor(m, surface, play.silent, name)
+			end
+			if sa == nil then
+				over = surface.fallback
+			end
+		end
+		for _, other in m.saAll do
+			if other == sa then
+				setParent(other, part)
+			else
+				unparent(other)
+			end
+		end
+		m.sa, m.saSource = sa, saSource
+		m.surfColor, m.surfGlow, m.surfTint = nil, nil, nil
+		if sa then
+			local info = classInfo("SurfaceAppearance")
+			for _, prop in info.names do -- every property of CLASSES.SurfaceAppearance
+				local v = (surface :: any)[prop]
+				if v == nil then
+					v = info.defaults[prop]
+				end
+				if (sa :: any)[prop] ~= v then
+					(sa :: any)[prop] = v
+				end
+			end
+			m.surfColor0, m.surfGlow0, m.surfTint0 = sa.Color, sa.EmissiveStrength, sa.EmissiveTint
+		end
+		if template then
+			applyBag(part, "MeshPart", props, name, src.base, over, TEXTURE_ONLY)
+			local mp = part :: MeshPart
+			if mp.TextureID ~= id then
+				mp.TextureID = id
+			end
+		else
+			applyBag(part, "Part", props, name, src.base, over, MESH_ONLY)
+		end
+		-- the bones: every one back to its bind pose, none driven
+		local bones = m.bones
+		for i = 1, #bones do
+			if bones[i].Transform ~= CFrame.identity then
+				bones[i].Transform = CFrame.identity
+			end
+		end
+		m.driven = 0
+		table.clear(m.bonesMissing)
 		local ctx = play.ctx
+		m.source = src.source
 		m.key, m.anchor, m.base, m.wake = key, "contact", pivot ~= "centre", false
 		m.startE, m.endE, m.life, m.spawnE, m.liveE = 0, math.huge, 0, math.huge, math.huge
 		m.pos = ctx.contact
@@ -1146,26 +1587,27 @@ function FxKit.new(options: Opts?): Kit
 		m.shown = false
 		part.Transparency = 1
 		part.CFrame = m.home
-		-- every property of CLASSES.SpecialMesh
-		local scale = m.size0 / m.native
-		local tint = Vector3.new(m.color0.R, m.color0.G, m.color0.B)
-		if sm.MeshType ~= Enum.MeshType.FileMesh then
-			sm.MeshType = Enum.MeshType.FileMesh
-		end
-		if sm.MeshId ~= id then
-			sm.MeshId = id
-		end
-		if sm.TextureId ~= (texture or "") then
-			sm.TextureId = texture or ""
-		end
-		if sm.Offset ~= Vector3.zero then
-			sm.Offset = Vector3.zero
-		end
-		if sm.Scale ~= scale then
-			sm.Scale = scale
-		end
-		if sm.VertexColor ~= tint then
-			sm.VertexColor = tint
+		if sm then -- every property of CLASSES.SpecialMesh
+			local scale = m.size0 / m.native
+			local tint = Vector3.new(m.color0.R, m.color0.G, m.color0.B)
+			if sm.MeshType ~= Enum.MeshType.FileMesh then
+				sm.MeshType = Enum.MeshType.FileMesh
+			end
+			if sm.MeshId ~= src.id then
+				sm.MeshId = src.id
+			end
+			if sm.TextureId ~= id then
+				sm.TextureId = id
+			end
+			if sm.Offset ~= Vector3.zero then
+				sm.Offset = Vector3.zero
+			end
+			if sm.Scale ~= scale then
+				sm.Scale = scale
+			end
+			if sm.VertexColor ~= tint then
+				sm.VertexColor = tint
+			end
 		end
 		setParent(part, if muted then shelf else holder)
 		hold(play, rec, muted)
@@ -1180,34 +1622,74 @@ function FxKit.new(options: Opts?): Kit
 			m.color = trackOf(keys.Color, "Color3", name .. ".keys.Color")
 			m.spin = trackOf(keys.Spin, "number", name .. ".keys.Spin")
 			m.offset = trackOf(keys.Offset, "Vector3", name .. ".keys.Offset")
+			local surfColor = trackOf(keys.SurfaceColor, "Color3", name .. ".keys.SurfaceColor")
+			local surfGlow = trackOf(keys.EmissiveStrength, "number", name .. ".keys.EmissiveStrength")
+			local surfTint = trackOf(keys.EmissiveTint, "Color3", name .. ".keys.EmissiveTint")
+			if m.sa then -- without a SurfaceAppearance these three have nothing to drive
+				m.surfColor, m.surfGlow, m.surfTint = surfColor, surfGlow, surfTint
+			end
 		end
 	end
 
-	-- A pooled mesh layer: the mesh `key` (opts.meshes / opts.meshPath) on a Part made with `props` (Material, Color,
-	-- Size and Transparency are the constants of the tracks that are not given). The kit places and animates it every
-	-- frame from `e` alone (MESHES above): the Look writes nothing in update. Returns the Part, or nil when the key
-	-- has no content id (not uploaded yet: the layer is not made, the snapshot lists the key).
-	function kit.mesh(name: string, key: string, props: Props, meshOpts: MeshOpts?, tags: Tags?): Part?
+	-- opts.bones -> the driven list of this play. A name the clone does not have (the "created" and "special"
+	-- routes have no Bones at all) is listed, said once, and skipped.
+	local function setBones(m: MeshState, bones: { [string]: BoneKeys }?, name: string)
+		if not bones then
+			return
+		end
+		local n = 0
+		for boneName, keys in bones do
+			local rot = trackOf(keys.Rotate, "Vector3", `{name}.bones.{boneName}.Rotate`)
+			local off = trackOf(keys.Offset, "Vector3", `{name}.bones.{boneName}.Offset`)
+			local bone: Bone? = m.boneOf[boneName]
+			if bone == nil then
+				table.insert(m.bonesMissing, boneName)
+			elseif rot or off then
+				n += 1
+				m.boneName[n], m.boneInst[n] = boneName, bone
+				m.boneRot[n], m.boneOff[n] = rot, off
+			end
+		end
+		m.driven = n
+		if #m.bonesMissing > 0 then
+			table.sort(m.bonesMissing)
+			sayOnce(
+				`bones:{m.key}:{name}`,
+				`FxKit: {name}: mesh "{m.key}" ({m.source}) has no Bone named {table.concat(
+					m.bonesMissing,
+					", "
+				)}: not driven (a skinned mesh keeps its Bones only as a template MeshPart)`
+			)
+		end
+	end
+
+	-- A pooled mesh layer: the mesh `key` (its template: opts.meshTemplates, else opts.meshes / opts.meshPath) made
+	-- with `props` (the MeshPart bag: Material, DoubleSided, Color, Size, Transparency ...; Size, Color and
+	-- Transparency are the constants of the tracks that are not given). The kit places and animates it every frame
+	-- from `e` alone (MESHES above): the Look writes nothing in update. Returns the part, or nil when the key has
+	-- neither a template nor a content id (not uploaded yet: the layer is not made, the snapshot lists the key).
+	function kit.mesh(name: string, key: string, props: Props, meshOpts: MeshOpts?, tags: Tags?): BasePart?
 		local play = current("mesh")
 		local o: MeshOpts = meshOpts or {}
 		local anchor = o.anchor or "contact"
 		if anchor ~= "contact" and anchor ~= "ball" then
 			error(`FxKit: {name}: anchor "{anchor}" (contact, ball)`, 2)
 		end
-		local id = meshContent(key)
-		if id == "" then
+		local src = resolveMesh(key, play.silent)
+		if not src then
 			return nil
 		end
-		local m = acquireMesh(play, name, key, id, props, o.pivot, o.texture, tags)
+		local m = acquireMesh(play, name, key, src, props, o.pivot, o.texture, o.surface, tags)
 		m.anchor = anchor
 		m.startE, m.endE = o.startE or 0, o.endE or math.huge
 		setTracks(m, o.keys, name)
+		setBones(m, o.bones, name)
 		return m.part
 	end
 
 	-- A wake: `count` pooled mesh layers named name1 .. nameN, all made now, each shown when the ball has travelled
 	-- its distance along ctx.pathAt (first, first + spacing, ...) at the ball's place and tangent of that moment, for
-	-- `life` s (key times are its age). Returns how many were made (0 when the key has no content id).
+	-- `life` s (key times are its age). Returns how many were made (0 when the key has no template and no id).
 	function kit.wake(name: string, key: string, props: Props, wakeOpts: WakeOpts, tags: Tags?): number
 		local play = current("wake")
 		local o = wakeOpts
@@ -1219,12 +1701,13 @@ function FxKit.new(options: Opts?): Kit
 		elseif type(o.life) ~= "number" or not (o.life > 0) then
 			error(`FxKit: {name}: wake life {o.life}`, 2)
 		end
-		local id = meshContent(key)
-		if id == "" then
+		local src = resolveMesh(key, play.silent)
+		if not src then
 			return 0
 		end
-		local first = acquireMesh(play, name .. 1, key, id, props, o.pivot, o.texture, tags)
+		local first = acquireMesh(play, name .. 1, key, src, props, o.pivot, o.texture, o.surface, tags)
 		setTracks(first, o.keys, name)
+		setBones(first, o.bones, name)
 		local s: WakeScan = first.scan -- the scan's table lives on the wake's first pooled record
 			or {
 				recs = table.create(count),
@@ -1251,13 +1734,36 @@ function FxKit.new(options: Opts?): Kit
 		for i = 1, count do
 			local m = if i == 1
 				then first
-				else acquireMesh(play, name .. i, key, id, props, o.pivot, o.texture, tags)
+				else acquireMesh(play, name .. i, key, src, props, o.pivot, o.texture, o.surface, tags)
 			m.anchor, m.wake, m.life = "ball", true, o.life
-			m.size, m.alpha, m.color, m.spin, m.offset =
-				first.size, first.alpha, first.color, first.spin, first.offset
+			if i > 1 then -- the first one's compiled tracks, on this one's own instances
+				m.size, m.alpha, m.color, m.spin, m.offset =
+					first.size, first.alpha, first.color, first.spin, first.offset
+				if m.sa then
+					m.surfColor, m.surfGlow, m.surfTint = first.surfColor, first.surfGlow, first.surfTint
+				end
+				local n = 0
+				for j = 1, first.driven do
+					local bone: Bone? = m.boneOf[first.boneName[j]]
+					if bone then
+						n += 1
+						m.boneName[n], m.boneInst[n] = first.boneName[j], bone
+						m.boneRot[n], m.boneOff[n] = first.boneRot[j], first.boneOff[j]
+					end
+				end
+				m.driven = n
+			end
 			s.recs[i] = play.meshes[#play.meshes]
 		end
 		return count
+	end
+
+	-- Where a mesh key's geometry comes from: "template", "created", "special" (MESHES), or "none" (no template and
+	-- no id). Outside a live play's build this may create the MeshPart (and yield), as kit.prewarm does.
+	function kit.meshSource(key: string): string
+		local play = building
+		local src = resolveMesh(key, play == nil or play.silent)
+		return if src then src.source else "none"
 	end
 
 	kit.keys = FxKit.keys
@@ -1381,7 +1887,7 @@ function FxKit.new(options: Opts?): Kit
 			elseif rec.kind == "part" then
 				(rec.inst :: Part).Transparency = 1
 			elseif rec.kind == "mesh" then
-				(rec.inst :: Part).Transparency = 1
+				(rec.inst :: BasePart).Transparency = 1
 				(rec.mesh :: MeshState).shown = false
 			end
 		end
@@ -1392,7 +1898,7 @@ function FxKit.new(options: Opts?): Kit
 		for i = #play.held, 1, -1 do
 			local rec = play.held[i]
 			rec.owner = nil
-			table.insert(pools[if rec.kind == "mesh" then MESH_POOL else rec.class][rec.name], rec)
+			table.insert(pools[rec.pool][rec.name], rec)
 			pooled += 1
 			play.held[i] = nil
 		end
@@ -1466,6 +1972,8 @@ function FxKit.new(options: Opts?): Kit
 
 	local function stepMesh(m: MeshState, ctx: Ctx, e: number)
 		local part = m.part
+		local sm = m.sm
+		local sa = m.sa
 		local t = e
 		local on: boolean
 		if m.wake then
@@ -1481,8 +1989,19 @@ function FxKit.new(options: Opts?): Kit
 				part.Size = m.size0
 				part.Color = m.color0
 				part.CFrame = m.home
-				m.sm.Scale = m.size0 / m.native
-				m.sm.VertexColor = Vector3.new(m.color0.R, m.color0.G, m.color0.B)
+				if sm then
+					sm.Scale = m.size0 / m.native
+					sm.VertexColor = Vector3.new(m.color0.R, m.color0.G, m.color0.B)
+				end
+				if sa then
+					sa.Color = m.surfColor0
+					sa.EmissiveStrength = m.surfGlow0
+					sa.EmissiveTint = m.surfTint0
+				end
+				local boneInst = m.boneInst
+				for i = 1, m.driven do
+					boneInst[i].Transform = CFrame.identity
+				end
 			end
 			return
 		end
@@ -1514,18 +2033,83 @@ function FxKit.new(options: Opts?): Kit
 		end
 		if part.Size ~= size then
 			part.Size = size
-			m.sm.Scale = size / m.native
+			if sm then
+				sm.Scale = size / m.native
+			end
 		end
 		local color = m.color
 		if color then
 			local c: Color3 = FxKit.sample(color, t)
 			if part.Color ~= c then
 				part.Color = c
-				m.sm.VertexColor = Vector3.new(c.R, c.G, c.B)
+				if sm then
+					sm.VertexColor = Vector3.new(c.R, c.G, c.B)
+				end
 			end
 		end
 		if part.CFrame ~= cf then
 			part.CFrame = cf
+		end
+		if sa then -- the surface's three channels
+			local surfColor, surfGlow, surfTint = m.surfColor, m.surfGlow, m.surfTint
+			if surfColor then
+				local c: Color3 = FxKit.sample(surfColor, t)
+				if sa.Color ~= c then
+					sa.Color = c
+				end
+			end
+			if surfGlow then
+				local g: number = FxKit.sample(surfGlow, t)
+				if sa.EmissiveStrength ~= g then
+					sa.EmissiveStrength = g
+				end
+			end
+			if surfTint then
+				local c: Color3 = FxKit.sample(surfTint, t)
+				if sa.EmissiveTint ~= c then
+					sa.EmissiveTint = c
+				end
+			end
+		end
+		local driven = m.driven
+		if driven > 0 then -- the bones: Transform = translation(Offset) x Angles(Rotate), one CFrame each
+			local boneInst, boneRot, boneOff = m.boneInst, m.boneRot, m.boneOff
+			for i = 1, driven do
+				local x, y, z = 0, 0, 0
+				local off = boneOff[i]
+				if off then
+					local o: Vector3 = FxKit.sample(off, t)
+					x, y, z = o.X, o.Y, o.Z
+				end
+				local rot = boneRot[i]
+				local pose: CFrame
+				if rot then
+					local a: Vector3 = FxKit.sample(rot, t)
+					local ca, sa1 = math.cos(math.rad(a.X)), math.sin(math.rad(a.X))
+					local cb, sb = math.cos(math.rad(a.Y)), math.sin(math.rad(a.Y))
+					local cc, sc = math.cos(math.rad(a.Z)), math.sin(math.rad(a.Z))
+					pose = CFrame.new( -- the matrix of CFrame.Angles(a.X, a.Y, a.Z): Rx x Ry x Rz
+						x,
+						y,
+						z,
+						cb * cc,
+						-cb * sc,
+						sb,
+						ca * sc + sa1 * sb * cc,
+						ca * cc - sa1 * sb * sc,
+						-sa1 * cb,
+						sa1 * sc - ca * sb * cc,
+						sa1 * cc + ca * sb * sc,
+						ca * cb
+					)
+				else
+					pose = CFrame.new(x, y, z)
+				end
+				local bone = boneInst[i]
+				if bone.Transform ~= pose then
+					bone.Transform = pose
+				end
+			end
 		end
 	end
 
@@ -1844,7 +2428,9 @@ function FxKit.new(options: Opts?): Kit
 			local info = classInfo(rec.class)
 			local props: { [string]: string } = {}
 			for _, prop in info.names do
-				props[prop] = value((inst :: any)[prop])
+				if not (rec.kind == "mesh" and prop == "TextureID") then -- reported as its key: the row's `texture`
+					props[prop] = value((inst :: any)[prop])
+				end
 			end
 			local world: { [string]: string } = {}
 			local axis: Vector3? = nil
@@ -1870,7 +2456,7 @@ function FxKit.new(options: Opts?): Kit
 					axis = chord / extent
 				end
 			elseif rec.kind == "part" or rec.kind == "mesh" then
-				local p = inst :: Part
+				local p = inst :: BasePart
 				local okP, pos = read(p, "Position")
 				world.at = cframe(
 					if okP and typeof(pos) == "Vector3" then p.CFrame - p.CFrame.Position + pos else p.CFrame
@@ -1887,7 +2473,8 @@ function FxKit.new(options: Opts?): Kit
 			local okT, texture = read(inst, "Texture")
 			local m = rec.mesh
 			if rec.kind == "mesh" and m then
-				okT, texture = true, m.sm.TextureId
+				local sm = m.sm
+				okT, texture = true, if sm then sm.TextureId else (inst :: MeshPart).TextureID
 			end
 			local row: { [string]: string } = {
 				index = num(i),
@@ -1907,20 +2494,51 @@ function FxKit.new(options: Opts?): Kit
 				emits = "[" .. table.concat(emits, ",") .. "]",
 			}
 			if rec.kind == "mesh" and m then
-				local sm: { [string]: string } = {}
-				for _, prop in classInfo("SpecialMesh").names do
-					if prop ~= "MeshId" and prop ~= "TextureId" then -- reported as keys: `key` here, the row's `texture`
-						sm[prop] = value((m.sm :: any)[prop])
-					end
-				end
+				local part = m.part
 				local fields: { [string]: string } = {
 					key = str(m.key),
 					anchor = str(m.anchor),
 					pivot = str(if m.base then "base" else "centre"),
 					wake = value(m.wake),
 					active = value(m.shown),
-					props = object(sm),
+					mesh_source = str(m.source),
+					material = value(part.Material),
+					doubleSided = "false", -- a SpecialMesh has none
+					surface = object({ source = str("none") }),
 				}
+				local sm = m.sm
+				if sm then
+					local smProps: { [string]: string } = {}
+					for _, prop in classInfo("SpecialMesh").names do
+						if prop ~= "MeshId" and prop ~= "TextureId" then -- reported as keys: `key` here, the row's `texture`
+							smProps[prop] = value((sm :: any)[prop])
+						end
+					end
+					fields.props = object(smProps)
+					fields.warning = str(SPECIAL_NOTE)
+				else
+					fields.doubleSided = value((part :: MeshPart).DoubleSided)
+				end
+				local sa = m.sa
+				if sa then
+					fields.surface = object({
+						source = str(m.saSource),
+						color = value(sa.Color),
+						emissiveStrength = num(sa.EmissiveStrength),
+						emissiveTint = value(sa.EmissiveTint),
+						alphaMode = value(sa.AlphaMode),
+					})
+				end
+				if m.driven > 0 then
+					local poses: { [string]: string } = {}
+					for j = 1, m.driven do
+						poses[m.boneName[j]] = cframe(m.boneInst[j].Transform)
+					end
+					fields.bones = object(poses)
+				end
+				if #m.bonesMissing > 0 then
+					fields.bonesMissing = strings(m.bonesMissing)
+				end
 				if m.wake and e >= m.liveE then -- a wake mesh's spawn time, once e has reached it
 					fields.spawnE = num(m.spawnE)
 				end

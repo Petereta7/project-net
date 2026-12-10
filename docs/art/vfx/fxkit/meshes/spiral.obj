@@ -1,5 +1,5 @@
-# spiral: spiral tube, tapered helix around +Z. Project NET placeholder mesh (net_meshes.py).
-# +Z = shot axis; centred on the bounding box; fills a 1 x 1 x 1 stud box (Scale = Size); U around the axis, V along it 0..1 (OBJ: V up).
+# spiral: spiral tube, tapered helix around +Z, closed. Project NET placeholder mesh (net_meshes.py).
+# +Z = shot axis; pivot = the bounding-box centre; unskinned files fill a 1 x 1 x 1 stud box (Size = the box), a skinned file is at its design size; U around the axis, V along it 0..1 (OBJ: V up); solid walls, every triangle faces out.
 # design size 4.9 x 4.9 x 7 studs; 1575 vertices, 2860 triangles.
 o spiral
 v 0.408163 0.000000 -0.500000
