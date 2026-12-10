@@ -124,6 +124,17 @@ Two Coder loops run at the same time on the human's PC, each in its **own clone*
   The lock goes off at the end of the session.
 - Sessions that don't need the human's character park it off court by the antenna (R-082) and use spectate / bots-only rows.
 
+## Two Studios on one PC (human 5:2x PM PST Dec 9; T-274, accepted 6:1x PM PST Dec 9)
+- The VFX Discord bot keeps a second Studio open (the look-dev place `vfx-compare`). The lanes' game is the local `ProjectNET.rbxl`.
+- **Studio MCP:** `list_roblox_studios` (no arguments) lists every open Studio as `{id, name, file, mode, state, persistedToCloud[, placeId, universeId]}`.
+  **Every** other Studio tool (`execute_luau`, `get_studio_state`, `start_stop_play`, `get_console_output`, `screen_capture`, `video_capture`,
+  `user_keyboard_input`, `user_mouse_input`, `character_navigation`, `script_read`, `search_game_tree`, `inspect_instance`, `save_place`, …)
+  takes a **required `studio_id`**; there is no default instance and no select tool. Ids change per Studio launch: never hard-code them.
+- **Coder A, every Studio session:** call `list_roblox_studios`, take the id of the entry named `ProjectNET.rbxl`, pass it as `studio_id` to every
+  call. No ProjectNET entry → skip the Studio rows and say so in STATUS-A. Never act in, close, edit or save `vfx-compare`. Film tools run with
+  `STUDIO_NAME=ProjectNET`; while the bot is filming (its banner in `vfx-compare`), wait before raising ours. `tools/rojo_click.ps1` refuses
+  unless exactly one ProjectNET / test spike window (not `vfx-compare`) is open.
+
 
 ## Speed-ups (human 2:40 PM PST Nov 30, T-123)
 - **Read less:** finished tasks, closed reviews, old answers and old notes live in `coord/*/archive/` (verbatim). Coders read the TASKS.md
