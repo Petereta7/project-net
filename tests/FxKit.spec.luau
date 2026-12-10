@@ -501,7 +501,8 @@ return function(test: any)
 			{
 				"textures = FxKitOpts.textures(FX.Kit.Textures),",
 				"viewer = viewer,",
-				"flashGate = FlashGate.tryStart,",
+				"flashGate = flashGate,", -- R-254: FlashGate.tryStart through FxKitOpts.answerGate
+				"\treturn FlashGate.tryStart()\nend)",
 				"onFallback = onFallback,",
 				"deterministic = FX.Deterministic == true,",
 				"local studio = RunService:IsStudio()",

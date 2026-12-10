@@ -17,6 +17,13 @@
 --     culled tier, or the echo of a predict that fell back: the rows then play the graded echo as before). `pending`
 --     = what our last predicted spike did ({ at = its local time, look = the Look drew it }), honoured for `timeout`
 --     seconds (Config.Ball.PredictionTimeout: a prediction the server never answered leaves no stale skip).
+--     R-255: also returns `clearPending` (only an echo of a Spike answers the spike's predict: an own Block echo between
+--     our spike's predict and its echo leaves the entry) and `trail` (whether the Look draws the ball's latest path:
+--     nil = unchanged / decided by the play; false = a new path the rows draw: any "rows" touch on predict / remote,
+--     of any kind, or a Spike echo that routes "rows").
+--   * answerGate(gate) (R-254): wraps the gate FxKitHost hands the kit, so the host can read the kit's one flash
+--     answer for a play: returns (the wrapped gate, take) where take() returns the answer recorded since the last
+--     take() and clears it (nil = the kit did not ask: flash off, Reduce flashing on, impact-off or a fallback).
 --   * pathAt(traj) (T-271 item 2): ctx.pathAt for kit.play: the touch's launched path (the trajectory the ball is
 --     drawn from) at t seconds after its contact; nil traj = nil (the kit's straight line along the velocity).
 
@@ -61,7 +68,7 @@ function FxKitOpts.textures(map: { [string]: any }?): { [string]: string }
 	return out
 end
 
-export type Pending = { at: number, look: boolean }
+export type Pending = { at: number, look: boolean, lit: boolean? }
 export type Route = "play" | "skip" | "rows"
 
 function FxKitOpts.route(
@@ -71,14 +78,32 @@ function FxKitOpts.route(
 	pending: Pending?,
 	now: number,
 	timeout: number
-): Route
+): (Route, boolean, boolean?)
+	local echo = stage == "echo"
+	local clear = echo and kind == "Spike" -- R-255: one Spike echo answers one spike predict
 	if kind ~= "Spike" or not visible then
-		return "rows"
+		return "rows", clear, if echo and kind ~= "Spike" then nil else false
 	end
-	if stage == "echo" and pending ~= nil and now - pending.at <= timeout then
-		return if pending.look then "skip" else "rows"
+	if echo and pending ~= nil and now - pending.at <= timeout then
+		if pending.look then
+			return "skip", clear, nil
+		end
+		return "rows", clear, false
 	end
-	return "play"
+	return "play", clear, nil
+end
+
+function FxKitOpts.answerGate(gate: () -> boolean): (() -> boolean, () -> boolean?)
+	local last: boolean? = nil
+	return function(): boolean
+		local ok = gate()
+		last = ok
+		return ok
+	end, function(): boolean?
+		local answer = last
+		last = nil
+		return answer
+	end
 end
 
 function FxKitOpts.pathAt(traj: Trajectory.Trajectory?): ((t: number) -> Vector3)?

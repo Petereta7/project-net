@@ -103,9 +103,10 @@ local rimFrames = 0 -- of which with the rim
 -- T-271 item 2: what our last predicted spike played (FxKitOpts.route skips its echo when the Look drew it), whether
 -- the kit's last play fell back to the rows (set by the "SpikeRows" fallback during kit.play), and whether the Look
 -- draws the latest spike (the plain trail stays off then).
-local lookPending: FxKitOpts.Pending? = nil
+-- R-254 / R-255: SpikeFxModel.lookTouch keeps both (`pending` = the last spike predict's entry incl. its body flash's
+-- answer, `trail` = the Look draws the ball's latest path).
+local lookState: SpikeFxModel.LookState = { pending = nil, trail = false }
 local fellBack = false
-local lookTrail = false
 
 local function numberSeq(keys: { FxMath.Key }): NumberSequence
 	local points = {}
@@ -507,50 +508,48 @@ local function stepFlash()
 	end
 end
 
--- T-271 item 2: route one published touch (FxKitOpts.route) and play Looks/Spike on the kit when it says so. Returns
--- whether today's rows draw this touch (true for every other kind, a culled tier, a fallen-back play, or the echo of
--- a predict that fell back).
+-- T-271 item 2: route one published touch (FxKitOpts.route) and play Looks/Spike on the kit when it says so
+-- (SpikeFxModel.lookTouch). Returns whether today's rows draw this touch (true for every other kind, a culled tier, a
+-- fallen-back play, or the echo of a predict that fell back). R-254: our body flash on a Look-drawn own spike rides
+-- the kit's one FlashGate answer, in the play frame; a skipped echo never asks again (same-frame rim upgrade only).
 local function spikeLook(imp: TouchImpact, own: boolean): boolean
-	local now = GameClock.localNow()
-	local route = FxKitOpts.route(
-		imp.kind,
-		imp.tier.visible,
-		imp.stage,
-		lookPending,
-		now,
-		Config.Ball.PredictionTimeout
-	)
-	if imp.stage == "echo" then
-		lookPending = nil -- one echo answers one predict
-	end
-	if route == "rows" then
-		if imp.kind == "Spike" then
-			lookTrail = false
-		end
-		return true
-	elseif route == "skip" then
-		return false
-	end
+	local character = Players.LocalPlayer.Character
 	local vOut = imp.vOut
-	if vOut == nil or vOut.Magnitude < 1e-3 then
-		lookTrail = false
-		return true -- no direction to build on: the rows (they handle a missing v_out)
-	end
-	fellBack = false
-	FxKitHost.get().play(SpikeLook :: any, {
-		contact = imp.pos,
-		velocity = vOut,
-		pathAt = FxKitOpts.pathAt(imp.path),
-		own = own,
-		kind = "Spike",
-		grade = imp.tier.tier,
+	local out = SpikeFxModel.lookTouch(lookState, {
+		kind = imp.kind,
+		stage = imp.stage,
+		tier = imp.tier,
+		layers = imp.layers,
+		aimed = vOut ~= nil and vOut.Magnitude >= 1e-3,
+		body = own and character ~= nil and ClientSettings.get("ImpactEffects") == true,
+		flashOn = ClientSettings.get("FlashEffects") == true,
+		reduced = ClientSettings.get("ReduceFlashing") == true,
+		flashPending = flashPending,
+	}, {
+		now = GameClock.localNow(),
+		timeout = Config.Ball.PredictionTimeout,
+		play = function(): boolean
+			fellBack = false
+			FxKitHost.get().play(SpikeLook :: any, {
+				contact = imp.pos,
+				velocity = vOut :: Vector3,
+				pathAt = FxKitOpts.pathAt(imp.path),
+				own = own,
+				kind = "Spike",
+				grade = imp.tier.tier,
+			})
+			return not fellBack
+		end,
+		take = FxKitHost.takeFlashAnswer,
+		ask = function(): boolean
+			return FlashGate.tryStart()
+		end,
 	})
-	local looked = not fellBack
-	if imp.stage == "predict" then
-		lookPending = { at = now, look = looked }
+	local f = out.body
+	if f and character then
+		ownFlash(f, character)
 	end
-	lookTrail = looked
-	return not looked
+	return out.rows
 end
 
 -- T-188 part A: a touch's view (SpikeFxModel.touchView) on a pooled rig, and our own body's flash on its echo.
@@ -567,18 +566,12 @@ function SpikeFx:Touch(imp: TouchImpact)
 	end
 	-- T-271 item 2: a spike plays Looks/Spike once (FxKitOpts.route); the rows below only when it falls back / for others
 	local rows = spikeLook(imp, own)
+	if not rows then
+		return -- the Look drew it (R-254: its body flash too, on the kit's one answer; never a second ask here)
+	end
 	local charge = if imp.tier.kind == "Spike" then FxMath.contactCharge(imp.vOut) else nil
-	local view = if rows
-		then SpikeFxModel.touchView(
-			imp.stage,
-			imp.tier,
-			imp.layers,
-			imp.marker,
-			imp.scale,
-			charge,
-			viewer(own)
-		)
-		else nil
+	local view =
+		SpikeFxModel.touchView(imp.stage, imp.tier, imp.layers, imp.marker, imp.scale, charge, viewer(own))
 	local character = Players.LocalPlayer.Character
 	local f = if own
 			and character
@@ -807,7 +800,7 @@ function SpikeFx:BallFrame(ball: BasePart, track: any, kind: string?, pos: Vecto
 	lastBallPos, lastBallAt = pos, now
 	-- T-271 item 2: the Look's ribbon replaces the plain trail while the Look draws the latest spike
 	local on = ClientSettings.get("ImpactEffects") == true
-		and not lookTrail
+		and not lookState.trail
 		and SpikeFxModel.trailOn(model, now, speed)
 	if on and (not trail.Enabled or relook) then
 		writeTrail(trailLook)
@@ -856,7 +849,7 @@ function SpikeFx:ClearAll(_reason: string)
 	lastTrack, lastBallPos, lastBallAt = nil, nil, nil
 	trailLook = SpikeFxModel.trailLook(nil)
 	FxKitHost.get().stop() -- T-271 item 2: the Look's plays go too
-	lookPending, lookTrail = nil, false
+	lookState.pending, lookState.trail = nil, false
 	if flash and (flashAt ~= nil or flashPending) then
 		endFlash()
 	end

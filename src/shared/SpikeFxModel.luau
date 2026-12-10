@@ -17,6 +17,7 @@
 local Config = require("./Config")
 local FeedbackMath = require("./FeedbackMath")
 local FlashLimit = require("./FlashLimit")
+local FxKitOpts = require("./FxKitOpts")
 local FxMath = require("./FxMath")
 local Tune = require("./Tune")
 
@@ -716,6 +717,101 @@ end
 -- drawn frame.
 function SpikeFxModel.flashShown(elapsed: number, frames: number): boolean
 	return elapsed == elapsed and frames > 0 and elapsed < (frames - 0.5) / 60
+end
+
+-- R-254: our body flash on a Look-drawn own spike rides the touch's ONE FlashGate answer, the kit's (it asks once per
+-- play for the Look's white core). `kitAnswer` = FxKitHost.takeFlashAnswer() after kit.play: the kit's answer, or nil
+-- when it did not ask. When it did not and `wants` (Reduce flashing on: the kit skips its core, our reduced body flash
+-- may still play), the result of ONE `ask()`; else false. Never a second ask after the kit's (FlashLimit's MinGap
+-- would refuse it, or grant it late: a second flash).
+function SpikeFxModel.lookFlash(kitAnswer: boolean?, wants: boolean, ask: () -> boolean): boolean
+	if kitAnswer ~= nil then
+		return kitAnswer
+	end
+	if wants then
+		return ask()
+	end
+	return false
+end
+
+-- R-254 item 4: the skipped echo of our Look-drawn predict asks nothing. Only when it comes in the predict's own frame
+-- (practice / FxStage publish predict + echo in one call: `now == pending.at`), the predict's body flash was lit and
+-- is still pending (not stamped by a RenderStepped yet), it re-requests the body flash with the echo's graded tier
+-- (the perfect rim). A later echo (a match) draws nothing: the flash already happened at the contact.
+function SpikeFxModel.lookEchoFlash(pending: FxKitOpts.Pending?, now: number, flashPending: boolean): boolean
+	return pending ~= nil and pending.lit == true and now == pending.at and flashPending
+end
+
+-- R-254 / R-255: the Look's side of one published touch (SpikeFx.spikeLook), pure so the rows run whole sequences
+-- with an injected kit and gate. `st` is SpikeFx's state (the last spike predict's entry, whether the Look draws the
+-- ball's latest path), updated in place. `io.play()` = kit.play of Looks/Spike (true = the Look drew it, false = it
+-- fell back to the rows), `io.take` = FxKitHost.takeFlashAnswer, `io.ask` = FlashGate.tryStart. Returns whether the
+-- rows draw this touch (then the rows' R-224 path asks for core + body together, unchanged) and the body flash to
+-- request now (nil = none).
+export type LookState = { pending: FxKitOpts.Pending?, trail: boolean }
+export type LookImp = {
+	kind: string,
+	stage: string,
+	tier: FeedbackMath.ImpactTier,
+	layers: FeedbackMath.Layers,
+	aimed: boolean, -- v_out has a direction (else the rows: they handle a missing v_out)
+	body: boolean, -- our own touch, a character, ImpactEffects on: our body flash may draw
+	flashOn: boolean, -- FlashEffects
+	reduced: boolean, -- ReduceFlashing
+	flashPending: boolean, -- a body flash asked for and not stamped yet (R-224 flashPending)
+}
+export type LookIO = {
+	now: number,
+	timeout: number,
+	play: () -> boolean,
+	take: () -> boolean?,
+	ask: () -> boolean,
+}
+export type LookOut = { rows: boolean, body: OwnFlash? }
+function SpikeFxModel.lookTouch(st: LookState, imp: LookImp, io: LookIO): LookOut
+	local pending = st.pending
+	local route, clear, trail =
+		FxKitOpts.route(imp.kind, imp.tier.visible, imp.stage, pending, io.now, io.timeout)
+	if clear then
+		st.pending = nil
+	end
+	if trail ~= nil then
+		st.trail = trail
+	end
+	if route == "rows" then
+		return { rows = true }
+	elseif route == "skip" then
+		local f = if imp.body
+			then SpikeFxModel.ownFlash(imp.stage, imp.tier, imp.layers, imp.reduced)
+			else nil
+		if f and SpikeFxModel.lookEchoFlash(pending, io.now, imp.flashPending) then
+			return { rows = false, body = f }
+		end
+		return { rows = false }
+	end
+	if not imp.aimed then
+		st.trail = false
+		return { rows = true }
+	end
+	io.take() -- a stale answer (a play that never read it) must not light this one
+	local looked = io.play()
+	local answer = io.take()
+	st.trail = looked
+	if not looked then
+		if imp.stage == "predict" then
+			st.pending = { at = io.now, look = false }
+		end
+		return { rows = true }
+	end
+	-- the play frame is the touch's first frame: the whole layers on its tier (a match predict has no grade: no rim)
+	local f = if imp.body
+		then SpikeFxModel.ownFlash("echo", imp.tier, FeedbackMath.wholeLayers(), imp.reduced)
+		else nil
+	local lit = f ~= nil and SpikeFxModel.lookFlash(answer, imp.flashOn, io.ask)
+	if imp.stage == "predict" then
+		st.pending = { at = io.now, look = true, lit = lit }
+	end
+	return { rows = false, body = if lit then f else nil }
 end
 
 return SpikeFxModel

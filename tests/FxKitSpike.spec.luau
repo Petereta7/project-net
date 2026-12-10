@@ -18,11 +18,27 @@
 --  5. FxKitOpts.pathAt: Trajectory.positionAt(traj, traj.t0 + t) (curves, drag), pathAt(0) = the contact; nil -> nil
 --  6. pins: SpikeFx (Spike.N = Config at Init, the SpikeRows fallback, prewarm, kit.play with the drawn path, the
 --     plain trail off while the Look draws, ClearAll stops the kit); ContactFeedback.Impact carries `path`;
---     BallRenderer's Predict / PracticeTouch / StageRemoteTouch pass their traj
+--     BallRenderer's Predict / PracticeTouch / StageRemoteTouch pass their traj; R-254 / R-255: SpikeFx routes through
+--     SpikeFxModel.lookTouch, returns before the rows' ask when the Look drew it; FxKitHost wraps the gate
+--  7. R-255: only a Spike echo clears the pending entry (an own Block echo 1-3 frames before the Spike echo at 30 / 60
+--     / 144 fps: the Spike echo still skips); the trail flag follows the latest new path (Spike -> JumpServe: the
+--     JumpServe's trail is on; a fallen-back spike's echo -> rows, trail off); FxKitOpts.answerGate records / clears
+--  8. R-254 on the real kit + Look (FxKitLune) with a counting gate over FlashLimit: (a) practice own perfect spike
+--     (predict + echo in one call): exactly one ask, body flash requested, the last request has rimFrames 1;
+--     (b) match own spike, echo 0.1 / 0.2 / 0.5 s later: one ask (the kit's), body flash at the play with no rim,
+--     zero asks and no body flash at the echo; (c) Reduce flashing: the kit does not ask, lookFlash asks once, the
+--     reduced body flash; (d) FlashEffects off: zero asks, no body flash; (e) the gate refuses the kit: no body
+--     flash, no second ask; (f) the fallback (Reduce Motion / low quality): the rows draw it, lookTouch asks nothing
+--     and the rows' R-224 single ask (core + body together) is unchanged; (g) 30 / 60 / 144 fps: (a)'s rim upgrade
+--     only in the predict's frame while the flash is still pending
 --
 -- Mutants (run by hand, STATUS-C T-271 item 2, .cache/t271i2-mut.py): (m1) route without the timeout -> row 4;
 -- (m2) route's fallen-back echo -> skip -> row 4; (m3) one N value in Config changed -> row 1; (m4) Kit.Textures.star
 -- "" -> row 2; (m5) BallFrame without `not lookTrail` -> row 6; (m6) pathAt from 0 instead of t0 -> row 5.
+-- R-254 / R-255 mutants (STATUS-C, .cache/r254-mut.py): (m7) lookFlash asks the gate itself after the kit -> row 8
+-- (a) reads 2 asks; (m8) the skipped echo draws the body flash whenever it has one -> row 8 (b); (m9) no take() before
+-- play (a stale true) -> row 8 (e); (m10) every echo clears pending -> row 7; (m11) a rows predict of another kind
+-- leaves the trail flag -> row 7.
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -30,6 +46,9 @@ local serde = require("@lune/serde")
 local Config = require("../src/shared/Config")
 local FxKitOpts = require("../src/shared/FxKitOpts")
 local Trajectory = require("../src/shared/Trajectory")
+local FeedbackMath = require("../src/shared/FeedbackMath")
+local FlashLimit = require("../src/shared/FlashLimit")
+local SpikeFxModel = require("../src/shared/SpikeFxModel")
 local FxKitLune = require("./FxKitLune")
 local expect = require("./expect")
 
@@ -278,12 +297,26 @@ return function(test: any)
 				"FxKitHost.get().play(SpikeLook :: any, {",
 				"pathAt = FxKitOpts.pathAt(imp.path),",
 				"local rows = spikeLook(imp, own)",
-				"local view = if rows",
-				"and not lookTrail",
+				"\tif not rows then\n\t\treturn -- the Look drew it",
+				"local out = SpikeFxModel.lookTouch(lookState, {",
+				"take = FxKitHost.takeFlashAnswer,",
+				"flashPending = flashPending,",
+				"and not lookState.trail",
+				"lookState.pending, lookState.trail = nil, false",
 				"FxKitHost.get().stop()",
 			}
 		do
 			expect.truthy(string.find(fx, pin, 1, true) ~= nil, `SpikeFx: {pin}`)
+		end
+		local host = text("src/client/Fx/FxKitHost.luau")
+		for _, pin in
+			{
+				"local flashGate, takeFlashAnswer = FxKitOpts.answerGate(function(): boolean",
+				"\t\tflashGate = flashGate,\n",
+				"function FxKitHost.takeFlashAnswer(): boolean?\n\treturn takeFlashAnswer()",
+			}
+		do
+			expect.truthy(string.find(host, pin, 1, true) ~= nil, `FxKitHost: {pin}`)
 		end
 		local cf = text("src/client/Controllers/ContactFeedback.luau")
 		expect.truthy(string.find(cf, "\tpath: Trajectory.Trajectory?,\n}", 1, true) ~= nil, "Impact.path")
@@ -301,4 +334,363 @@ return function(test: any)
 			expect.truthy(string.find(br, pin, 1, true) ~= nil, `BallRenderer: {pin}`)
 		end
 	end)
+	test(
+		"7. R-255: only a Spike echo answers the spike predict; the trail flag follows the latest new path",
+		function()
+			local TO = Config.Ball.PredictionTimeout
+			local R = FxKitOpts.route
+			local function trio(...): { any }
+				return table.pack(...)
+			end
+			local p = { at = 0, look = true }
+			local r = trio(R("Block", true, "echo", p, 0, TO))
+			expect.truthy(
+				r[1] == "rows" and r[2] == false and r[3] == nil,
+				"a Block echo leaves pending and the trail"
+			)
+			r = trio(R("Spike", true, "echo", p, 0, TO))
+			expect.truthy(r[1] == "skip" and r[2] == true and r[3] == nil, "the Spike echo clears, skips")
+			r = trio(R("Spike", true, "echo", { at = 0, look = false }, 0, TO))
+			expect.truthy(
+				r[1] == "rows" and r[2] == true and r[3] == false,
+				"a fallen-back spike's echo: rows, trail off"
+			)
+			for _, stage in { "predict", "remote" } do
+				for _, kind in { "JumpServe", "Block", "Set", "Receive" } do
+					r = trio(R(kind, true, stage, nil, 0, TO))
+					expect.truthy(
+						r[1] == "rows" and r[2] == false and r[3] == false,
+						`{kind} {stage}: rows, trail off`
+					)
+				end
+				r = trio(R("Spike", true, stage, nil, 0, TO))
+				expect.truthy(r[1] == "play" and r[2] == false and r[3] == nil, `Spike {stage}: play`)
+			end
+
+			-- the sequence on lookTouch: own Block predict -> own Spike predict (Look) -> Block echo k frames before the
+			-- Spike echo -> Spike echo: skip (one Look burst for one touch)
+			local spikeTier = FeedbackMath.impactTier("Spike", 150, nil, true, 0) :: any
+			local blockTier = FeedbackMath.impactTier("Block", 40, "soft", true, 0) :: any
+			for _, fps in { 30, 60, 144 } do
+				for k = 1, 3 do
+					local st: any = { pending = nil, trail = false }
+					local plays = 0
+					local function io(now: number): any
+						return {
+							now = now,
+							timeout = TO,
+							play = function(): boolean
+								plays += 1
+								return true
+							end,
+							take = function(): boolean?
+								return nil
+							end,
+							ask = function(): boolean
+								return false
+							end,
+						}
+					end
+					local function imp(kind: string, stage: string, tier: any): any
+						return {
+							kind = kind,
+							stage = stage,
+							tier = tier,
+							layers = FeedbackMath.confirmLayers(stage :: any, 0),
+							aimed = true,
+							body = false,
+							flashOn = true,
+							reduced = false,
+							flashPending = false,
+						}
+					end
+					local dt = 1 / fps
+					SpikeFxModel.lookTouch(st, imp("Block", "predict", blockTier), io(0))
+					local o = SpikeFxModel.lookTouch(st, imp("Spike", "predict", spikeTier), io(2 * dt))
+					expect.truthy(
+						not o.rows and plays == 1 and st.trail,
+						`{fps}/{k}: the spike predict plays the Look`
+					)
+					local echoAt = 2 * dt + 0.15
+					o = SpikeFxModel.lookTouch(st, imp("Block", "echo", blockTier), io(echoAt - k * dt))
+					expect.truthy(
+						o.rows and st.pending ~= nil,
+						`{fps}/{k}: the Block echo keeps the spike's entry`
+					)
+					o = SpikeFxModel.lookTouch(st, imp("Spike", "echo", spikeTier), io(echoAt))
+					expect.truthy(
+						not o.rows and plays == 1,
+						`{fps}/{k}: the Spike echo skips (plays {plays})`
+					)
+					expect.equal(st.pending, nil, `{fps}/{k}: answered`)
+					expect.truthy(st.trail, `{fps}/{k}: the Look still draws the spike's path`)
+				end
+			end
+
+			-- Spike (Look) -> JumpServe practice pair: the JumpServe's plain trail is on again
+			local st: any = { pending = nil, trail = false }
+			local function stage(kind: string, stg: string, now: number, looked: boolean)
+				return SpikeFxModel.lookTouch(st, {
+					kind = kind,
+					stage = stg,
+					tier = (if kind == "Spike"
+						then spikeTier
+						else FeedbackMath.impactTier(kind, 150, nil, true, 0)) :: any,
+					layers = FeedbackMath.confirmLayers(stg :: any, 0),
+					aimed = true,
+					body = false,
+					flashOn = true,
+					reduced = false,
+					flashPending = false,
+				}, {
+					now = now,
+					timeout = TO,
+					play = function(): boolean
+						return looked
+					end,
+					take = function(): boolean?
+						return nil
+					end,
+					ask = function(): boolean
+						return false
+					end,
+				})
+			end
+			stage("Spike", "predict", 1, true)
+			stage("Spike", "echo", 1, true)
+			expect.truthy(st.trail, "the Look draws the spike")
+			stage("JumpServe", "predict", 3, true)
+			expect.truthy(not st.trail, "the JumpServe's plain trail is on")
+			-- a fallen-back spike: its predict and echo are rows, trail off
+			stage("Spike", "predict", 5, false)
+			expect.truthy(not st.trail and st.pending ~= nil and st.pending.look == false, "fell back")
+			local o = stage("Spike", "echo", 5.1, true)
+			expect.truthy(
+				o.rows and not st.trail and st.pending == nil,
+				"the fallen-back echo: rows, trail off"
+			)
+
+			-- answerGate: records the gate's answer, take() returns it once
+			local answer = true
+			local gate, take = FxKitOpts.answerGate(function(): boolean
+				return answer
+			end)
+			expect.equal(take(), nil, "nothing asked yet")
+			expect.equal(gate(), true)
+			expect.equal(take(), true)
+			expect.equal(take(), nil, "cleared")
+			answer = false
+			gate()
+			expect.equal(take(), false)
+		end
+	)
+
+	test(
+		"8. R-254: one FlashGate answer per Look-drawn own spike; the body flash in the play frame",
+		function()
+			local TO = Config.Ball.PredictionTimeout
+			local N = FX.Looks.Spike
+			local path = spikePath()
+			local predictTier = FeedbackMath.impactTier("Spike", 150, nil, true, 0) :: any
+			local perfectTier = FeedbackMath.impactTier("Spike", 150, "perfect", true, 0) :: any
+			expect.truthy(
+				predictTier.flashFrames > 0 and perfectTier.flashFrames > 0,
+				"both spike rows flash"
+			)
+
+			-- one sim: the real kit + Look, settings, a counting gate over a FlashLimit state on the sim clock
+			local function sim(set: { [string]: any }): any
+				local L = FxKitLune.load()
+				local Look = loadLook(L)
+				Look.N = N
+				local S = {
+					now = 100,
+					asks = 0,
+					bodies = {} :: { any },
+					flashPending = false,
+					st = { pending = nil, trail = false } :: any,
+					limit = FlashLimit.new(),
+				}
+				local reduced = set.reduceFlashing == true
+				local fellBack = false
+				local gate, take = FxKitOpts.answerGate(function(): boolean
+					S.asks += 1
+					if set.flash == false then
+						return false
+					end
+					return FlashLimit.allow(S.limit, S.now, reduced)
+				end)
+				local kit = L.FxKit.new({
+					textures = FxKitOpts.textures(FX.Kit.Textures),
+					viewer = function(_own: boolean): any
+						return FxKitOpts.viewer({
+							impact = true,
+							flash = set.flash ~= false,
+							reduceFlashing = reduced,
+							reduceMotion = set.reduceMotion == true,
+						}, if set.lowQuality then 1 else 10, FX.LowQuality)
+					end,
+					flashGate = gate,
+					onFallback = function()
+						fellBack = true
+					end,
+					now = function(): number
+						return S.now
+					end,
+					camera = function(): CFrame
+						return CFrame.new(-20, 8, 2) * CFrame.Angles(0, -math.pi / 2, 0)
+					end,
+					emit = function(_em: any, _n: number) end,
+				})
+				S.gate = gate
+				function S.touch(stage: string, tier: any, layers: any): any
+					local out = SpikeFxModel.lookTouch(S.st, {
+						kind = "Spike",
+						stage = stage,
+						tier = tier,
+						layers = layers,
+						aimed = true,
+						body = true,
+						flashOn = set.flash ~= false,
+						reduced = reduced,
+						flashPending = S.flashPending,
+					}, {
+						now = S.now,
+						timeout = TO,
+						play = function(): boolean
+							fellBack = false
+							kit.play(Look, {
+								contact = path.p0,
+								velocity = path.v0,
+								own = true,
+								kind = "Spike",
+								grade = tier.tier,
+							})
+							return not fellBack
+						end,
+						take = take,
+						ask = function(): boolean
+							return gate()
+						end,
+					})
+					if out.body then
+						S.flashPending = true -- SpikeFx's ownFlash
+						table.insert(S.bodies, { at = S.now, f = out.body })
+					end
+					if out.rows then -- SpikeFx:Touch's rows path, unchanged (R-224: one ask for core + body together)
+						local f = SpikeFxModel.ownFlash(stage, tier, layers, reduced)
+						local lit = SpikeFxModel.wantsFlash(nil, f) and gate()
+						if f and lit then
+							S.flashPending = true
+							table.insert(S.bodies, { at = S.now, f = f, rows = true })
+						end
+					end
+					return out
+				end
+				function S.frame(dt: number)
+					S.now += dt
+					S.flashPending = false -- the next RenderStepped stamps it (SpikeFxModel.flashStart)
+					kit.step()
+				end
+				function S.practice()
+					local stages = FeedbackMath.practiceStages("Spike", "perfect")
+					S.touch("predict", predictTier, stages[1].layers)
+					S.touch("echo", perfectTier, stages[2].layers)
+				end
+				return S
+			end
+
+			-- (a) practice own perfect spike: one ask, the body flash with its rim
+			local a = sim({})
+			a.practice()
+			expect.equal(a.asks, 1, "(a) exactly one ask")
+			expect.truthy(#a.bodies >= 1, "(a) the body flash is requested")
+			expect.equal(a.bodies[#a.bodies].f.rimFrames, 1, "(a) the perfect rim (the echo's upgrade)")
+			expect.equal(a.bodies[#a.bodies].at, a.bodies[1].at, "(a) all in the contact frame")
+
+			-- (b) match own spike: the kit's one ask; body flash at the play, no rim; nothing at the echo
+			for _, d in { 0.1, 0.2, 0.5 } do
+				local b = sim({})
+				b.touch("predict", predictTier, FeedbackMath.confirmLayers("predict"))
+				expect.equal(b.asks, 1, `(b {d}) one ask at the play`)
+				expect.truthy(
+					#b.bodies == 1 and b.bodies[1].f.rimFrames == 0,
+					`(b {d}) body flash at the play, no rim`
+				)
+				local frames = math.floor(d * 60 + 0.5)
+				for _ = 1, frames do
+					b.frame(1 / 60)
+				end
+				local o = b.touch("echo", perfectTier, FeedbackMath.confirmLayers("echo", d))
+				expect.truthy(not o.rows, `(b {d}) the echo is skipped`)
+				expect.equal(b.asks, 1, `(b {d}) zero asks at the echo`)
+				expect.equal(#b.bodies, 1, `(b {d}) no body flash at the echo`)
+			end
+
+			-- (c) Reduce flashing: the kit does not ask; lookFlash asks once; the reduced body flash
+			local c = sim({ reduceFlashing = true })
+			c.practice()
+			expect.equal(c.asks, 1, "(c) one ask (ours)")
+			local want = SpikeFxModel.ownFlash("echo", perfectTier, FeedbackMath.wholeLayers(), true) :: any
+			expect.truthy(#c.bodies >= 1, "(c) the reduced body flash")
+			local got = c.bodies[#c.bodies].f
+			expect.truthy(got.fill == want.fill and got.rimFrames == 0, "(c) reduced: no rim, reduced fill")
+
+			-- (d) FlashEffects off: zero asks, no body flash
+			local dd = sim({ flash = false })
+			dd.practice()
+			expect.equal(dd.asks, 0, "(d) zero asks")
+			expect.equal(#dd.bodies, 0, "(d) no body flash")
+
+			-- (e) the gate refuses the kit: no body flash, no second ask
+			local e = sim({})
+			FlashLimit.allow(e.limit, e.now, false) -- a flash just started elsewhere
+			e.practice()
+			expect.equal(e.asks, 1, "(e) one ask (the kit's, refused)")
+			expect.equal(#e.bodies, 0, "(e) no body flash")
+			-- a stale granted answer nobody took must not light a play the kit didn't ask for (Reduce flashing), when our
+			-- own one ask is refused
+			local e2 = sim({ reduceFlashing = true })
+			expect.equal(e2.gate(), true, "(e) an unrelated granted ask, answer left unread")
+			e2.practice()
+			expect.equal(e2.asks, 2, "(e) the stale ask + our one refused ask")
+			expect.equal(#e2.bodies, 0, "(e) a stale true never lights the body flash")
+
+			-- (f) the fallback (Reduce Motion / low quality): rows draw it; lookTouch asks nothing; R-224's one ask unchanged
+			for _, set in { { reduceMotion = true }, { lowQuality = true } } do
+				local f = sim(set)
+				local o1 = f.touch("predict", predictTier, FeedbackMath.confirmLayers("predict"))
+				expect.truthy(o1.rows and o1.body == nil, "(f) predict: rows, no Look body flash")
+				expect.equal(f.asks, 0, "(f) the predict asks nothing (no body flash on a predict)")
+				local o2 = f.touch("echo", perfectTier, FeedbackMath.confirmLayers("echo", 0))
+				expect.truthy(o2.rows and o2.body == nil, "(f) echo: rows")
+				expect.equal(f.asks, 1, "(f) the rows' one ask (core + body together)")
+				expect.truthy(
+					#f.bodies == 1 and f.bodies[1].rows and f.bodies[1].f.rimFrames == 1,
+					"(f) R-224 body flash"
+				)
+			end
+
+			-- (g) 30 / 60 / 144 fps: the rim upgrade only in the predict's frame while still pending
+			for _, fps in { 30, 60, 144 } do
+				local g = sim({})
+				g.touch("predict", predictTier, FeedbackMath.confirmLayers("predict"))
+				g.frame(1 / fps) -- a frame in between: stamped, later
+				g.touch("echo", perfectTier, FeedbackMath.confirmLayers("echo", 1 / fps))
+				expect.equal(#g.bodies, 1, `{fps} fps: an echo one frame later never upgrades`)
+				expect.equal(g.asks, 1, `{fps} fps: one ask`)
+				local h = sim({})
+				h.touch("predict", predictTier, FeedbackMath.confirmLayers("predict"))
+				h.flashPending = false -- this frame's RenderStepped stamped it before the echo's handler ran
+				h.touch("echo", perfectTier, FeedbackMath.confirmLayers("echo", 0))
+				expect.equal(#h.bodies, 1, `{fps} fps: stamped already: no upgrade`)
+				local k = sim({})
+				k.practice()
+				expect.truthy(
+					#k.bodies == 2 and k.bodies[2].f.rimFrames == 1,
+					`{fps} fps: same frame, pending: upgrade`
+				)
+			end
+		end
+	)
 end

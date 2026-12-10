@@ -4153,3 +4153,50 @@ ball's own distance. This removes A's N14 slab on the floor (receiver) lens. Cli
 - **Hash:** unchanged (tools / tests only; no `src` change).
 - **Studio:** none needed.
 - **Next (C):** R-254 + R-255 (one small commit, per A-284), then T-272.
+
+### R-254 FIXED + R-255 FIXED (one FlashGate answer per Look-drawn own spike; only a Spike echo answers the spike predict) (Coder C)
+- **R-254 (major), per its Fix and A-284:**
+  1. `FxKitHost` hands the kit `FlashGate.tryStart` through the new pure `FxKitOpts.answerGate(gate)` (returns the
+     wrapped gate + `take`); `FxKitHost.takeFlashAnswer(): boolean?` = the answer recorded since the last call,
+     cleared (nil = the kit did not ask). No edit to `FxKit.luau` (A-283; the 1:1 sha row still passes).
+  2. The Look branch of `SpikeFx.spikeLook` is now one pure helper, `SpikeFxModel.lookTouch(state, imp, io)`, so the
+     rows run whole touch sequences on the real kit: it takes the answer once before `play` (stale value cleared) and
+     once after it; the predict's entry keeps `lit` (`FxKitOpts.Pending` = `{ at, look, lit? }`).
+  3. On the **play** frame (own, a character, ImpactEffects on): `f = ownFlash("echo", imp.tier, wholeLayers(),
+     reduced)`, `lit = f ~= nil and SpikeFxModel.lookFlash(answer, flashOn, FlashGate.tryStart)`; `lookFlash` = the
+     kit's answer when it asked, else (Reduce flashing on: the kit skips its core) ONE ask when FlashEffects is on,
+     else false. A lit flash goes to `ownFlash` (stamped on the next RenderStepped, R-224's `flashPending`).
+  4. On a **skip** echo: no ask. `SpikeFxModel.lookEchoFlash(pending, now, flashPending)`: only in the predict's own
+     frame (`now == pending.at`, practice / FxStage), with `pending.lit` and the flash still pending, it re-requests
+     the body flash with the echo's graded tier (the perfect rim). A later (match) echo draws nothing.
+  5. `SpikeFx:Touch` returns right after `spikeLook` when the Look drew the touch, so the rows' R-224 single ask
+     (core + body together) only runs on the rows path (other kinds, culled tier, fallback): unchanged.
+     **Wording note:** `lookFlash`'s `wants` argument is `FlashEffects` on; the `f ~= nil` half is checked by the
+     caller (`lit = f ~= nil and lookFlash(...)`), so a Look play with no body flash (a remote, a row without
+     FlashFrames) never asks a second time either.
+- **R-255 (minor):** `FxKitOpts.route` now returns `(route, clearPending, trail)`: `clearPending` only on an echo
+  whose kind is Spike; `trail` = nil (unchanged / set by the play from `looked`) on play / skip / a non-Spike echo,
+  false on any `"rows"` predict / remote of any kind and on a Spike echo that routes rows. `SpikeFx`'s two locals
+  became `lookState = { pending, trail }` (ClearAll resets both); BallFrame's plain trail reads `lookState.trail`.
+- **Rows, `tests/FxKitSpike.spec.luau`:** **7** (R-255): the route triples for Block / JumpServe / Set / Receive /
+  Spike on predict / remote / echo; own Block predict → own Spike predict → the Block echo 1–3 frames before the
+  Spike echo at 30 / 60 / 144 fps → the Spike echo skips (one Look play), entry cleared, trail still the Look's;
+  Spike → JumpServe practice pair: trail off for the JumpServe; a fallen-back spike's echo: rows, trail off;
+  `answerGate` records / clears. **8** (R-254) on the real kit + Look (FxKitLune) with a counting gate over a
+  `FlashLimit` state on the sim clock: (a) practice perfect: exactly 1 ask, the last body request has rimFrames 1, all
+  in the contact frame; (b) match echo 0.1 / 0.2 / 0.5 s: 1 ask, body flash at the play with no rim, 0 asks and no
+  body flash at the echo; (c) Reduce flashing: the kit doesn't ask, 1 ask (ours), the reduced fill, no rim;
+  (d) FlashEffects off: 0 asks, no flash; (e) the limiter refuses the kit: 1 ask, no flash; a stale unread `true` +
+  Reduce flashing + our refused ask: no flash; (f) Reduce Motion / low quality: rows, `lookTouch` asks nothing, the
+  rows' one ask lights core + body (rim on the perfect echo), as before; (g) 30 / 60 / 144 fps: an echo one frame
+  later or after the stamp never upgrades; same frame + pending upgrades. **6** pins updated (lookTouch wiring, the
+  early return, `takeFlashAnswer`, FxKitHost's wrapped gate); `FxKit.spec` row 9's host pin follows the wrapper.
+- **Mutants** (`.cache/r254-mut.py`, 5/5 killed, source restored): m7 `lookFlash` asks again after the kit → 8;
+  m8 the skipped echo draws whenever it has a flash → 8; m9 no `take()` before play → 8; m10 every echo clears
+  pending → 7; m11 a rows predict of another kind leaves the trail flag → 7.
+- **Hash:** unchanged (client draw + pure client-side helpers; no sim input). check_all's default-hash WARN names
+  Config / TuneList changes from upstream since de926639, not this commit.
+- **Studio (owed, lane A, R-254's rows with T-271 item 2's):** FxStage Spike `perfect` own, then a practice spike:
+  body flash + its 1-frame rim on the contact frame, `snapshot` shows the kit's core, no second white frame later;
+  one match spike at `IncomingReplicationLag` 0.2: one flash at the contact, nothing at the echo.
+- **Next (C):** T-272 (no health limits).

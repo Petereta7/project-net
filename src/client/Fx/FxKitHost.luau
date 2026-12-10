@@ -5,7 +5,8 @@
 --   textures      Config.Anim.Fx.Kit.Textures (a Look's texture key -> uploaded id; "" = not uploaded: layer skipped)
 --   viewer        ClientSettings ImpactEffects / FlashEffects / ReduceFlashing / ReduceMotion (T-257) + quality <=
 --                 Config.Anim.Fx.LowQuality (FxKitOpts.viewer)
---   flashGate     FlashGate.tryStart (asked once per play by the kit)
+--   flashGate     FlashGate.tryStart (asked once per play by the kit), wrapped by FxKitOpts.answerGate so the host
+--                 records the kit's answer (R-254: FxKitHost.takeFlashAnswer; our body flash rides that one answer)
 --   onFallback    the Look's named fallback (`look.fallback.name`), registered by whoever owns those rows
 --                 (FxKitHost.setFallback; item 2 registers "SpikeRows" = today's spike rows)
 --   deterministic Config.Anim.Fx.Deterministic; watchWorkspace / record = RunService:IsStudio()
@@ -32,6 +33,9 @@ type Fallback = (look: FxKit.Look, args: FxKit.PlayArgs, reason: string) -> ()
 
 local kit: FxKit.Kit? = nil
 local fallbacks: { [string]: Fallback } = {}
+local flashGate, takeFlashAnswer = FxKitOpts.answerGate(function(): boolean
+	return FlashGate.tryStart()
+end)
 local gameSettings: any = nil
 
 local function quality(): number
@@ -79,7 +83,7 @@ function FxKitHost.get(): FxKit.Kit
 	local k = FxKit.new({
 		textures = FxKitOpts.textures(FX.Kit.Textures),
 		viewer = viewer,
-		flashGate = FlashGate.tryStart,
+		flashGate = flashGate,
 		onFallback = onFallback,
 		deterministic = FX.Deterministic == true,
 		watchWorkspace = studio,
@@ -88,6 +92,12 @@ function FxKitHost.get(): FxKit.Kit
 	RunService.PreRender:Connect(PerfProbe.wrap("FxKit.step", k.step)) -- not kit.connect: probed per frame
 	kit = k
 	return k
+end
+
+-- R-254: the kit's FlashGate answer recorded since the last call (cleared): true / false = the kit asked and got that
+-- answer for its play; nil = it did not ask (flash off, Reduce flashing on, impact-off or a fallback).
+function FxKitHost.takeFlashAnswer(): boolean?
+	return takeFlashAnswer()
 end
 
 -- The rows a Look's `fallback.name` plays under Reduce Motion / low quality (nil = nothing).
