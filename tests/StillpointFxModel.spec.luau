@@ -296,7 +296,7 @@ return function(test)
 			nil,
 			"StillpointController no longer writes the grade"
 		)
-		local click = between(sc, "local function onClick(", "\nend\n")
+		local click = between(sc, "local function pickAt(", "\nend\n") -- the click's path (onClick + the R-246 debug bridge)
 		local fire = string.find(click, "FireServer(payload)", 1, true)
 		local ripple = string.find(click, "StillpointFx:Pick(cell)", 1, true)
 		expect.truthy(fire ~= nil and ripple ~= nil and ripple > fire, "the pick ripple at the send")

@@ -34,7 +34,8 @@
 --
 -- Debug bridge (Studio only): ReplicatedStorage.NetDebugClient.StillpointMapProbe (BindableFunction () -> table?)
 -- returns the last map { cells, blue, red, ms, side, contact } and StillpointCellAt (BindableFunction (x, z) ->
--- "blue" | "red" | "none") the colour of the cell under a floor point.
+-- "blue" | "red" | "none") the colour of the cell under a floor point; StillpointPickDebug (BindableFunction (x, z) ->
+-- string) runs the click's path at that floor point (R-246 rows under the T-107 lock).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -291,27 +292,25 @@ end
 -- gameProcessed is ignored like InputController does (nothing on screen during the map takes clicks; Studio-injected
 -- clicks arrive flagged processed). R-041: a click sends only when the pick state allows it (idle, or no answer
 -- within Ball.PredictionTimeout); a rejected pick allows another click.
-local function onClick(input: InputObject, _processed: boolean)
+-- The click's whole path from a floor point (the mouse's, or the Studio debug bridge's under the T-107 lock); returns
+-- what it did, for the bridge: "no_map" | "waiting" | "predicted_waiting" | "no_cell" | "too_late" | "sent" |
+-- "sent_predicted".
+local function pickAt(hit: Vector3?): string
 	local state = map
-	if
-		not state
-		or input.UserInputType ~= Enum.UserInputType.MouseButton1
-		or InputController:IsInputLocked()
-	then
-		return -- T-107: a real click never picks while the test lock is on
+	if not state then
+		return "no_map"
 	end
 	local now = os.clock()
 	local timeout, interval = Config.Ball.PredictionTimeout, Config.Techniques.Stillpoint.PickInterval
 	if not StillpointMath.canSendPick(state.pick, now, timeout, interval) then
-		return
+		return "waiting"
 	end
 	if state.predicted then
-		return -- R-246: the world already runs on our pick; a second click waits for its answer
+		return "predicted_waiting" -- R-246: the world already runs on our pick; a second click waits for its answer
 	end
-	local hit = floorPointUnderCursor()
 	local cell = hit and StillpointMath.snapToCell(hit, state.side, state.cellSize)
 	if not cell or state.drawn[cellKey(cell)] == nil then
-		return
+		return "no_cell"
 	end
 	local clickReal = GameClock.realNow()
 	if StillpointMath.clickTooLate(clickReal, state.payload.untilT) then
@@ -320,7 +319,7 @@ local function onClick(input: InputObject, _processed: boolean)
 		state.flashUntil = os.clock() + PICK_FLASH
 		state.note.Text = "too late"
 		print("[NET] Pick too late (countdown over)")
-		return
+		return "too_late"
 	end
 	StillpointMath.pickSent(state.pick, now)
 	state.pickCell = cell
@@ -341,10 +340,23 @@ local function onClick(input: InputObject, _processed: boolean)
 			state.predicted = true
 			suspend(state, true)
 			print(string.format("[NET] Pick predicted: released at the click (%.3f)", clickReal))
+			return "sent_predicted"
 		else
 			BallRenderer:CancelPickPrediction(state.payload.contactPos, "refused")
 		end
 	end
+	return "sent"
+end
+
+local function onClick(input: InputObject, _processed: boolean)
+	if
+		not map
+		or input.UserInputType ~= Enum.UserInputType.MouseButton1
+		or InputController:IsInputLocked()
+	then
+		return -- T-107: a real click never picks while the test lock is on
+	end
+	pickAt(floorPointUnderCursor())
 end
 
 -- R-041: the server's answer to our pick (Net.TechniqueResult kind = "pick").
@@ -544,6 +556,17 @@ function StillpointController:Start()
 			return if covered == nil then "none" elseif covered then "blue" else "red"
 		end
 		cellAt.Parent = folder
+		-- R-246 rows: the click's own path (prediction included) at a floor point, for the harness under the T-107 lock
+		-- (a real click never picks while it is on).
+		local pickDebug = Instance.new("BindableFunction")
+		pickDebug.Name = "StillpointPickDebug"
+		pickDebug.OnInvoke = function(x: number, z: number): string
+			if type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z then
+				return "bad_args"
+			end
+			return pickAt(Vector3.new(x, 0, z))
+		end
+		pickDebug.Parent = folder
 	end
 end
 

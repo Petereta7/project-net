@@ -1808,6 +1808,7 @@ local Config = {
 			SoundVolume = 0.8, -- T-043, 0..1, multiplies every contact / bounce / net thump
 			ScreenEffects = 100, -- T-189 part C, %: scales every camera kick, shake and FOV punch (replaces T-162's CameraKick on/off; a saved CameraKick false loads as 0)
 			ReduceFlashing = false, -- T-189 part C, the stricter flash limit (Config.FlashLimit.Reduced*)
+			ReduceMotion = false, -- T-271 FxKitHost's viewer reads it (a Look's fallback); no menu row until T-257
 			EffectsVolume = 1, -- T-189 part C, 0..1, the Effects SoundGroup (every contact / bounce / net sound)
 			CrowdVolume = 1, -- T-189 part C, 0..1, the Crowd SoundGroup
 			UIVolume = 1, -- T-189 part C, 0..1, the UI SoundGroup

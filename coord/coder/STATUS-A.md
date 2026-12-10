@@ -11638,3 +11638,70 @@ The approach heel plant now pivots on the heel: the heel corner stays on the lev
   3. `studio.mjs` already refuses when several Studios are open and `STUDIO_NAME` is unset (good).
 - **Not done:** I could not list the Studio window titles from the shell (a `Get-Process RobloxStudioBeta` window-title read was blocked by the permission classifier), so the exact title format of the two windows is unconfirmed. The rojo_click match relies on the title containing `ProjectNET`, which matches the file name the MCP reports.
 - **Checks:** `lune run tools/check_all` → `PASS: all 7 checks (212 s; cache + affected 26 of 360 specs)`, test_all `297 passed + 3943 cached + 3 pending = 4243`. No `src/` change; the default-hash WARN is about Config / TuneList edits from other lanes since de926639, not this commit (hash 80b02373 untouched by it). No Studio rows run beyond the read-only identity check.
+
+### R-246 Studio rows — PASS at lag 0 / 0.1 / 0.2: the drawn ball leaves the contact on the first frame after the click, the release blend is 1.13 / 0.95 / 0.59 studs (was 5.28 / 21.59 / 27.50), and the answer's correction is 0.000. A rejected pick puts the ball back at the hold on the reject frame, the clock stays frozen, and a re-click is predicted and accepted. NEW N17 (fixed here): since 92027e94 every FxKit Look play threw `unknown setting "ReduceMotion"`, which aborted the pick prediction and every Look-drawn own spike (Coder A)
+- **Pick:** A's order: R-246's rows (C 38dc4746, CI green). I took them ahead of film pass 9 because they close a major. Claim e7d0b985.
+- **Session:** one Play Solo in **ProjectNET** (`list_roblox_studios`; `studio_id` 653a1b80… on every call, nothing done in `vfx-compare`).
+  Rojo synced (Studio's StillpointController 21,880 and Config 353,489 bytes = disk). Bots1 with the bot passive and parked, `autoserve`
+  false. Live Tune `Techniques.Stillpoint.Cooldown` 1, reset at the end (read back 90). Input lock ON the whole session, OFF at the end
+  (read back false). ShiftLock off, then back on. `IncomingReplicationLag` was set on BOTH sides for each row and back to 0 on both at
+  the end. Studio ran at ~60 fps (dt 0.017), except ~15 fps in the last row. Nothing was edited or saved in Studio; Play stopped.
+- **Harness:** root (−4.3, 3, 0) facing +X; `BallDebugLaunch` (−3, 8, 0) v (0, 46, 0); a 0.3 s Jump when the falling ball passes y 25;
+  Technique1 when the falling ball passes y 14.8 with the root airborne (contact 14.3–14.8; the old "closest ball" trigger pressed at
+  10.6–12.2, where the map is small or empty). The pick goes through **the click's own code path**: new Studio-only bridge
+  `NetDebugClient.StillpointPickDebug(x, z)` (below). The cell is the drawn cell nearest a target point (`StillpointCellAt` scan),
+  picked 0.45 s after the server's freeze reached the client. The drawn `workspace.Ball` is logged every RenderStepped.
+- **Rows** (frames are drawn-ball positions relative to the click, from the client clock):
+
+  | lag | contact | cell | first frame after the click | `Freeze released` blend | answer | correction | server |
+  |---|---|---|---|---|---|---|---|
+  | 0 | 14.44 | (30.5, 0) | +0.013 s: (−2.17, 14.14), moving | **1.13** (was 5.28) | accepted +0.056 s | **0.000** | `unfreeze (pick) … at the click, 0.018 s before receipt`; lands (30.50, 0.94, 0.00) |
+  | 0.1 | 14.34 | (30.5, 0) | +0.010 s: (−2.46, 14.14) | **0.95** (was 21.59) | accepted +0.259 s | **0.000** | `… at the click, 0.128 s before receipt` |
+  | 0.2 | 14.40 | (30.5, 0) | +0.007 s: (−2.56, 14.24) | **0.59** (was 27.50) | accepted +0.447 s | **0.000** | `… at the click, 0.229 s before receipt` |
+
+  Each row logged `Pick predicted: released at the click`, and the client's `Net.Freeze { active = false }` carried
+  `endReal` = the click (to 3e-5 s). No client errors in these three rows.
+- **Rejected pick (lag 0.2).** A drawn cell goes stale on the server only: the harness sends a real owner `TuneRequest`
+  `Spike.MaxSpeed` × 0.25 in the same frame as the pick. The server applies it before it judges the pick, while the client still
+  predicts at full speed. Cell (46.5, 24), a far corner the slow ball can't reach:
+  - `Stillpoint pick rejected no_path`. On the client, in one frame: `Prediction cancelled (rejected no_path)`, then `Pick prediction
+    dropped … frozen again at the contact`, then `(click again)`.
+  - Drawn ball at 60 fps: −0.021 s (56.71, 2.88, 28.95), in flight on the prediction; then **+0.006 s (−3.00, 14.60, 0.00)**, the
+    hold, on the reject frame. It stays there in every frame after that: the clock is frozen.
+  - The re-click (sent after the speed restore reached the client) was **`sent_predicted`**: the ball moved on the next frame
+    (+0.038 s), blend 1.21, accepted, `Reconcile Spike: correction 0.000`, lands (46.50, 0.94, 24.00). **PASS.**
+  - Harness notes (not bugs):
+    - A re-click made while the client still held the lowered speed got no path, so it was sent unpredicted (the old behaviour:
+      frozen until the answer, then a 32.26-stud blend). That is the designed fallback when the client can't build the path.
+    - A row with a reachable cell (30.5, 0) was *accepted* at the lower speed. The prediction was then off by `correction 13.203`:
+      the server flew a different path, a harness-made mismatch.
+- **NEW N17 (P1, found and fixed in this commit): every FxKit Look play threw.** The first try logged
+  `FxKitHost:63: unknown setting "ReduceMotion"` from `ClientSettings.get` (SettingsStore errors on keys that are not settings).
+  The stack went `BallRenderer:PredictPick` → `Predict` → `ContactFeedback.Predicted` → `SpikeFx.Touch` → `FxKit.play` →
+  `FxKitHost.viewer`. The throw unwound `pickAt` before `GameClock.predictUnfreeze`, so the ball sat frozen until the answer (blend
+  7.62 at lag 0). `FxKitHost.viewer` has read `ReduceMotion` since 92027e94 (T-271 item 1, pinned by `FxKit.spec` row 9), but T-257,
+  which adds the setting, isn't built. So since the Look wiring (T-271 item 2, 4922b1c8), **every Look-drawn spike (own and remote)
+  threw inside its signal handler**. For own spikes that is inside `BallRenderer:Predict`.
+  - **Fix:** `Config.Settings.Defaults.ReduceMotion = false` (no menu row until T-257, which builds the toggle on
+    `GuiService.ReducedMotionEnabled`). The Look's `fallback.when` reads it. Default false = the Look plays, the same as T-271
+    intended.
+  - **Guard row:** `ClientSettings.spec` "every ClientSettings.get literal in src names a Config.Settings.Defaults key" scans `src/**`
+    (all reads pass). Mutant: without the Config line, the row FAILS on `FxKitHost.luau: ClientSettings.get("ReduceMotion")`.
+  - After the fix, Play restarted: no client errors in any row.
+  - For C / the Architect: film pass 8 and earlier ran before 4922b1c8, so no committed film shows this. Any film of the Look on
+    4922b1c8..2b37c495 drew no Look.
+- **Code (lane A, small):**
+  - `StillpointController`: the click body is now `pickAt(hit)`. `onClick` keeps the T-107 lock / MouseButton1 gate and calls
+    `pickAt(floorPointUnderCursor())`; the behaviour is unchanged. `pickAt` returns what it did (`no_map` / `waiting` /
+    `predicted_waiting` / `no_cell` / `too_late` / `sent` / `sent_predicted`).
+  - New Studio-only `NetDebugClient.StillpointPickDebug` (BindableFunction (x, z) → that string) runs the same path. Without it the
+    lock blocks every click, and firing the remote skips the prediction.
+  - `Config.Settings.Defaults.ReduceMotion` + the guard row.
+  - The `StillpointFxModel.spec` row 8 source needle (the pick ripple after the send) now reads `pickAt`, where the send lives.
+  - **Hash:** 80b02373 not re-measured. Settings defaults don't enter the sim. check_all WARNs that the tree's hash has been
+    unmeasured since de926639 (Config / TuneList edits by every lane).
+- **Checks:** first full run (Config = the full suite, ~38 min) FAILED one fast row: `StillpointFxModel.spec` 8's `onClick` needle (fixed
+  above). Re-run: `lune run tools/check_all` → **PASS: all 7 checks** (fingerprint d8ad32124ea3), test_all 273 passed + 3976 cached
+  + 3 pending = 4252.
+- **Next (A):** film pass 9 (now with C's R-254 + R-255 at 2b37c495 and this fix, so the own Look spike draws) + A-282's Bloom A/B
+  pair → K5's joiner row + T-271's first-run rows → R-248's lag-0.45 reject row → T-268 B3 slice 2.

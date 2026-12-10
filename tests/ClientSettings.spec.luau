@@ -278,4 +278,36 @@ return function(test)
 			)
 		end
 	)
+	test(
+		"every ClientSettings.get literal in src names a Config.Settings.Defaults key (R-246 rows: FxKitHost read an undefined ReduceMotion and threw inside the own-spike prediction)",
+		function()
+			local defaults = Config.Settings.Defaults :: { [string]: any }
+			local seen = 0
+			local function scan(dir: string)
+				for _, name in fs.readDir(dir) do
+					local path = `{dir}/{name}`
+					if fs.isDir(path) then
+						scan(path)
+					elseif string.sub(name, -5) == ".luau" then
+						local src = fs.readFile(path)
+						for key in string.gmatch(src, 'ClientSettings%.get%("([%w_]+)"%)') do
+							seen += 1
+							expect.truthy(
+								defaults[key] ~= nil,
+								`{path}: ClientSettings.get("{key}") is not a setting`
+							)
+						end
+					end
+				end
+			end
+			scan("src")
+			expect.truthy(seen >= 10, `scanned {seen} reads`)
+			-- mutation: the scan flags a key that isn't a default
+			expect.equal(defaults.NoSuchSettingKey, nil)
+			expect.truthy(
+				string.match('ClientSettings.get("ReduceMotion")', 'ClientSettings%.get%("([%w_]+)"%)')
+					== "ReduceMotion"
+			)
+		end
+	)
 end
