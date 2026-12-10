@@ -155,6 +155,13 @@ return function(test)
 			string.find(click, "outside Studio", 1, true),
 			"the click refuses points outside Studio's window"
 		)
+		-- T-274: two Studios on one PC; the click must pick ProjectNET's window or refuse, never "the first Studio"
+		expect.truthy(
+			string.find(click, "refused: no ProjectNET Studio window", 1, true),
+			"refuses without ProjectNET"
+		)
+		expect.truthy(string.find(click, '-notmatch "vfx-compare"', 1, true), "never picks vfx-compare")
+		expect.equal(string.find(click, "$procs[0]", 1, true), nil, "no fallback to the first Studio")
 	end)
 
 	test(

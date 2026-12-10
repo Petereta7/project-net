@@ -52,9 +52,15 @@ public static class RojoClickNative {
 function Get-StudioWindow {
     $procs = @(Get-Process -Name "RobloxStudioBeta" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })
     if ($procs.Count -eq 0) { throw "Roblox Studio is not running (no RobloxStudioBeta window)." }
-    $p = $procs | Where-Object { $_.MainWindowTitle -match "ProjectNET|test spike" } | Select-Object -First 1
-    if (-not $p) { $p = $procs[0] }
-    return $p
+    # T-274: two Studios can be open (the VFX bot keeps "vfx-compare" open). Only the game's window may be raised or
+    # clicked: no fallback to "the first Studio", and never a vfx-compare window.
+    $games = @($procs | Where-Object { $_.MainWindowTitle -match "ProjectNET|test spike" -and $_.MainWindowTitle -notmatch "vfx-compare" })
+    if ($games.Count -eq 0) {
+        $titles = ($procs | ForEach-Object { $_.MainWindowTitle }) -join " | "
+        throw "refused: no ProjectNET Studio window (open: $titles). T-274: act only in ProjectNET."
+    }
+    if ($games.Count -gt 1) { throw "refused: several ProjectNET Studio windows are open; close the extra one first." }
+    return $games[0]
 }
 
 function Show-Studio($p) {

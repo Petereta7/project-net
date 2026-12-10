@@ -76,5 +76,10 @@ only inside Studio's window; up to 3 tries). Only when all 3 fail, add ONE HUMAN
 but only if there isn't already an unticked Rojo-connect line from an earlier iteration (one line per outage).
 Never edit scripts in Studio through MCP (not even Shared.Config for a measurement): if Rojo isn't synced, mark the
 Studio measurement `pending (Rojo not connected)` and do repo-only work.
+Two Studios (T-274): the VFX bot keeps a second Studio (`vfx-compare`) open. Before every Studio session call
+`list_roblox_studios`, take the `id` of the entry named `ProjectNET.rbxl` and pass it as `studio_id` to EVERY Studio MCP
+call; if no ProjectNET entry exists, skip the Studio rows (say so in STATUS-A). Never act in, close, edit or save
+`vfx-compare`. Film tools: `STUDIO_NAME=ProjectNET` (rec.py otherwise falls back to the first Studio window); if the bot is
+filming (`vfx-compare` shows its film banner), wait before raising ours.
 
 Never edit docs/** or coord/architect/**. Never force-push.
