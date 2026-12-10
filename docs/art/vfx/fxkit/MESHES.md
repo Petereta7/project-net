@@ -1,6 +1,6 @@
 # FxKit mesh layers and the step-2 test (reference for T-275)
 
-Copied from the skill v2.7 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `ff99b551bc994775e868101ebd474a0983210dd31f83b34f49f5b4d44413e15b`), `looks/MeshTest.luau` (sha256 `4bd44f02b5ae1cc9c3d7f84529513dce83c1acd2d2fc419e0af8e0bc2aac8bcf`), `meshes/` (cone, ring, spiral, slash: `.glb` / `.obj` to import or upload, `.mesh` for look-dev, `.png` previews, `meshes.json`; the slash is skinned, Root + Arc1-5). The meshes are our own, generated from code. Verified Roblox capabilities behind these choices: MeshPart (Neon, DoubleSided, SurfaceAppearance emissive mask, script-driven Bone.Transform) over SpecialMesh (no Material, no DoubleSided), with SpecialMesh only as a fallback. v2.7 adds: a take on the SpecialMesh fallback FAILS, the imported MeshSize is recorded and checked, emissive glow fades with Transparency (`surface.glowFade`), and `rbxasset://` look-dev paths are ignored outside Studio. New meshes come from headless Blender (`net_blender.py` in the private skill); importing them into `NetFxMeshes` is a human step.
+Copied from the skill v2.7 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `12f4ddf12ed91115699eaad3c9f741830a3d91c8fb91d479b14c9be916b97e81`), `looks/MeshTest.luau` (sha256 `813f91ea74bef5875c043c20291507902f373fbc89b20593e75af5d14214f9d0`), `meshes/` (cone, ring, spiral, slash: `.glb` / `.obj` to import or upload, `.mesh` for look-dev, `.png` previews, `meshes.json`; the slash is skinned, Root + Arc1-5). The meshes are our own, generated from code. Verified Roblox capabilities behind these choices: MeshPart (Neon, DoubleSided, SurfaceAppearance emissive mask, script-driven Bone.Transform) over SpecialMesh (no Material, no DoubleSided), with SpecialMesh only as a fallback. v2.7 adds: a take on the SpecialMesh fallback FAILS, the imported MeshSize is recorded and checked, emissive glow fades with Transparency (`surface.glowFade`), and `rbxasset://` look-dev paths are ignored outside Studio. New meshes come from headless Blender (`net_blender.py` in the private skill); importing them into `NetFxMeshes` is a human step. Step 2 ran on the owner's PC (Dec 10): exit-bar lines 1-7 and 9 PASS on Blender-built templates; CreateSurfaceAppearanceAsync refuses local maps, so painted meshes use the TEMPLATE's own SurfaceAppearance (kit falls back to it), and MeshTest now names no maps, delays the cone past the slash and relaxes the slash with inOutCubic (lines 8 and 10 to re-film).
 
 ## 9. Mesh layers (v2.6: MeshParts)
 
@@ -90,6 +90,18 @@ false`, at its template's Size. A property that is not a MeshPart's (`Shape`, `M
 `kit.meshSource(key)` answers `"template"`, `"created"`, `"special"` or `"none"`: for the rare Look that must know
 (MeshTest gives its slash a Size only when there is no skinned template).
 
+**The working route for a painted mesh (step 2, verified in Studio 2026-12-10):** the TEMPLATE's own
+SurfaceAppearance. Give the template MeshPart a SurfaceAppearance child (named `Surface`) whose `ColorMapContent` /
+`EmissiveMaskContent` are local `rbxasset://textures/netlookdev/...` paths in look-dev and the uploaded image ids
+(`rbxassetid://...`) for the game; set it in Studio's Edit DataModel and save it with the folder
+(`NetFxMeshes.rbxm`). The Look's `surface` then names NO maps (only `Color`, `EmissiveTint`, `EmissiveStrength`,
+`AlphaMode`, `fallback`), and the kit clones the template's child and keys its script properties.
+`scripts/luau/net/ring_surface.luau` does it for MeshTest's ring in one Edit-mode run
+(`node scripts/studio.mjs luau scripts/luau/net/ring_surface.luau Edit`). `AssetService:CreateSurfaceAppearanceAsync`
+takes EditableImage content only (it refused the local maps: "ColorMap value should be an EditableImage Content"), so
+the kit's maps-in-the-Look path is used only with EditableImage content, which the skill does not use; when that
+creation fails the kit now shows the template's own SurfaceAppearance, else the `fallback`.
+
 ### Where the mesh comes from: the template chain
 
 A script cannot write `MeshPart.MeshId`, so a layer is a **clone** of its key's template MeshPart, pooled per (mesh
@@ -134,6 +146,8 @@ key, layer name). The template of a key is chosen once:
 | `"outExpo"` | `a + (b - a) (1 - 2^(-10 k))`: fast, then settling |
 | `"inQuad"` | `a + (b - a) k^2`: slow, then fast (a fade that holds) |
 | `"step"` | `a` until b's time, then `b`. A 1-frame pop: `{ t = 0, v = 1, ease = "step" }, { t = 1 / 60, v = 0 }` |
+| `"outCubic"` (v2.7) | `a + (b - a) (1 - (1 - k)^3)`: fast, then settling; a softer start than outExpo |
+| `"inOutCubic"` (v2.7) | `4k^3` up to k = 0.5, then `1 - 4(1 - k)^3`: at rest at both ends. The relax out of a held pose (MeshTest's slash: outExpo there jumped f4 -> f5) |
 
 Before the first key the value is the first key's, after the last key the last key's. Values are numbers, Vector3
 or Color3; with `as` they may be plain N values (`"Vector3"`: `{ x, y, z }` or one number for all three axes;
@@ -247,7 +261,7 @@ bind matrices, weights summing to 1, at most 4 influences, none on Root).
 |---|---|---|
 | **Look-dev, MeshParts** (vfx-lab) | `meshTemplates = ReplicatedStorage.NetFxMeshes` (`net_lint.kit_block` / `snapshot_body` pass it) | Import the four `.glb` with Studio's 3D Importer (File > Import 3D; `slash`: Rig Type Custom), put the four MeshParts, named `cone`, `ring`, `spiral`, `slash`, in a Folder `NetFxMeshes` under ReplicatedStorage. `vfx-lab` is a local build: keep the folder as `<lab dir>\NetFxMeshes.rbxm` (right-click > Save to File) and every `net_lab.py build` merges it back in (v2.7; `net-lab.md` §2b). `net_lab.py meshes` lists the keys. |
 | **Look-dev, fallback** | `meshPath = "rbxasset://meshes/netlookdev/%s.mesh"`; or `meshes = { key = "rbxassetid://..." }` (`NET_MESH_IDS` = a JSON file) | Copy `<key>.mesh` into Studio's `content/meshes/netlookdev/`. With no `NetFxMeshes` folder the kit tries `CreateMeshPartAsync` on that path in the prewarm, then draws SpecialMeshes (and says so). |
-| **Look-dev textures** | `texturePath` (`rbxasset://textures/netlookdev/%s.png`) | Copy `meshring_color.png` and `meshring_mask.png` beside the other look-dev textures. If a local file cannot feed `CreateSurfaceAppearanceAsync`, the rings show their Neon fallback; give the `ring` template its own SurfaceAppearance in Studio and drop the two maps from the Look to test the emissive from a template. |
+| **Look-dev textures** | `texturePath` (`rbxasset://textures/netlookdev/%s.png`) | Copy `meshring_color.png` and `meshring_mask.png` into Studio's `content\textures\netlookdev\`. Step 2 showed that `CreateSurfaceAppearanceAsync` refuses local maps, so the `ring` template carries its own SurfaceAppearance (`ring_surface.luau`, Edit mode) and MeshTest names no maps. |
 | **The game** | `opts.meshTemplates = <the shipped folder>` (first choice), `opts.meshes = { cone = Config...MeshIds.cone, ... }` (second) | The templates as an `.rbxm` Rojo syncs (the Coder's task), or the uploaded mesh ids in Config. `kit.prewarm` each Look with meshes at Init. |
 
 **What lane A must upload** (when a Look with meshes is handed over; nothing before step 2 passes): each `<key>.glb`
@@ -268,6 +282,9 @@ feature stays "unverified in Studio" until this step's exit bar passes.
    MeshParts in `ReplicatedStorage.NetFxMeshes` (§9, "How look-dev and the game get the meshes"); copy the two
    `meshring_*.png` to `content\textures\netlookdev\` and, for the fallback route, the four `.mesh` files to
    `content\meshes\netlookdev\`; restart Studio.
+   Then give the `ring` template its own SurfaceAppearance (step 2: the Look names no maps):
+   `node scripts/studio.mjs luau scripts/luau/net/ring_surface.luau Edit`, save the place, and save
+   `ReplicatedStorage.NetFxMeshes` to `<lab dir>\NetFxMeshes.rbxm`.
 2. Lint: `python scripts/tools/net_lint.py scripts\luau\net\looks\MeshTest.luau --textures work\meshtest\meshes`.
    With nothing filmed, the Edit-mode chunk `net_lint.snapshot_body(look_src)` returns MeshTest's `props.json` (11
    mesh rows a frame, §4). **Judge it:** `python scripts/tools/net_lint.py scripts\luau\net\looks\MeshTest.luau
@@ -302,6 +319,15 @@ feature stays "unverified in Studio" until this step's exit bar passes.
 
 A FAIL names its line. What passes here is the mechanism; the placeholder shapes are not the art.
 
+**Step 2 results (vfx-lab on the owner's PC, 2026-12-10, Blender-built meshes as templates):** all 11 mesh rows
+`mesh_source "template"`; lines 1-7 and 9 PASS. Line 8 FAILED: the rings' maps were named in the Look and
+`CreateSurfaceAppearanceAsync` refused them (test owed #5, answered NO); fixed by the template's own
+SurfaceAppearance (above, `ring_surface.luau`) and MeshTest naming no maps: film line 8 again. Line 10: the bones bend
+correctly (close-ups with the other layers hidden), but the Neon cone covered the slash on all three cameras and the
+outExpo relax jumped from f4 to f5; MeshTest's cone now plays from 0.42 s (after the slash has ended at 0.4 s) and the
+relax is `inOutCubic` (from rest: f4 -> f5 under 0.1 degree, at most about 3 degrees a frame): film line 10 again
+without hiding anything. Line 1's cone checks now fall on 0.42-0.76 s.
+
 ### Studio tests owed
 
 Nothing in §9 has rendered in Studio yet, and Lune stands in for the engine with fakes. These are the unverified
@@ -314,7 +340,7 @@ each has a fallback already in the kit.
 | 2 | The glTF skin import of our generated file: does the Importer keep `slash.glb`'s six bones by name, its weights, its size in studs (7.25 x 0.12 x 2.31) and +Z as the shot axis? Same for the three unskinned `.glb` (1 x 1 x 1). | Open the `.glb` in Blender and export FBX (Apply Scalings = FBX Unit Scale, Add Leaf Bones off); fix `net_meshes.py` to what the Importer wants. |
 | 3 | Bone count ceiling: no number is documented. The slash has 6. | Keep rigs under what Studio accepts; note the number here. |
 | 4 | SurfaceAppearance alpha sorting: `AlphaMode = Transparency` with part Transparency 0 (cutout) and 0.02+ (blended), against particles, Beams and another transparent mesh, on the three cameras. | Fade with part `Transparency` only (what MeshTest does); keep alpha maps for cutouts. |
-| 5 | A clone of a SurfaceAppearance made by `CreateSurfaceAppearanceAsync`: does it keep its maps under a pooled MeshPart, and do local `rbxasset://` textures work in the call? | Give the template its own SurfaceAppearance (no maps in the Look), or `surface.fallback`. |
+| 5 | **Answered NO (step 2, 2026-12-10):** `CreateSurfaceAppearanceAsync` refuses local `rbxasset://` maps: "ColorMap value should be an EditableImage Content". A SurfaceAppearance made by script in Edit accepts `ColorMapContent` / `EmissiveMaskContent` from local paths. | Done: the template's own SurfaceAppearance (`ring_surface.luau`); the kit shows it when the creation fails. |
 | 6 | Decal UV (`UVOffset` / `UVScale`): does it follow a MeshPart's UV map, stable at distance? (Wanted for scrolling glow; not used yet.) | EditableMesh UVs on the client, or no scroll. |
 | 7 | A skinned MeshPart and `Size`: do the bones follow a runtime Size write? (The kit never does it.) | Stays a rule: skinned layers keep their template's size. |
 | 8 | CPU and memory at quality 10 and 1 with MeshTest's 11 MeshParts, 8 SurfaceAppearances and 4 driven bones; the Luau heap over 60 s (the per-frame allocation Lune cannot measure). | Fewer driven bones; a named fallback Look. |

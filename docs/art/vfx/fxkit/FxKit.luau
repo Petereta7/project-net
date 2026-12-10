@@ -119,7 +119,8 @@ export type ViewerIn = {
 }
 
 -- One keyframe of a track. `ease` shapes the way FROM this key TO the next one: "linear" (the default), "outExpo",
--- "inQuad", or "step" (hold this key's value, then jump: a 1-frame pop is { t = 0, ease = "step" }, { t = 1 / 60 }).
+-- "inQuad", "outCubic", "inOutCubic" (v2.7: at rest at both ends: a relax out of a held pose without a pop), or
+-- "step" (hold this key's value, then jump: a 1-frame pop is { t = 0, ease = "step" }, { t = 1 / 60 }).
 export type Key = { t: number, v: any, ease: string? }
 
 -- A compiled track (FxKit.keys): parallel arrays, so FxKit.sample allocates nothing.
@@ -618,8 +619,9 @@ local SURFACE_KEYS: { [string]: boolean } = {
 }
 local MESH_ONLY: { [string]: boolean } = { DoubleSided = true, TextureID = true } -- MeshPart's; kept out of a Part's bag
 local TEXTURE_ONLY: { [string]: boolean } = { TextureID = true } -- written by the kit after the bag (props or opts.texture)
-local EASES: { [string]: number } = { linear = 1, outExpo = 2, inQuad = 3, step = 4 }
-local EASE_OUT_EXPO, EASE_IN_QUAD, EASE_STEP = 2, 3, 4
+local EASES: { [string]: number } =
+	{ linear = 1, outExpo = 2, inQuad = 3, step = 4, outCubic = 5, inOutCubic = 6 }
+local EASE_OUT_EXPO, EASE_IN_QUAD, EASE_STEP, EASE_OUT_CUBIC, EASE_IN_OUT_CUBIC = 2, 3, 4, 5, 6
 local EXPO = 10 -- outExpo: 1 - 2 ^ (-10 k)
 
 -- What a mesh layer's part is when the Look does not say (the engine's defaults would collide and cast a shadow).
@@ -834,7 +836,10 @@ function FxKit.keys(list: { Key }, as: string?): Track
 		end
 		local ease = EASES[key.ease or "linear"]
 		if ease == nil then
-			error(`FxKit.keys: key {i}: ease "{key.ease}" (linear, outExpo, inQuad, step)`, 2)
+			error(
+				`FxKit.keys: key {i}: ease "{key.ease}" (linear, outExpo, inQuad, step, outCubic, inOutCubic)`,
+				2
+			)
 		end
 		if type(v) == "table" and kind == "Vector3" and #v == 3 then
 			v = Vector3.new(v[1], v[2], v[3])
@@ -875,6 +880,11 @@ function FxKit.sample(track: Track, t: number): any
 		k = 1 - 2 ^ (-EXPO * k)
 	elseif ease == EASE_IN_QUAD then
 		k *= k
+	elseif ease == EASE_OUT_CUBIC then -- v2.7: 1 - (1 - k)^3, a softer start than outExpo
+		local u = 1 - k
+		k = 1 - u * u * u
+	elseif ease == EASE_IN_OUT_CUBIC then -- v2.7: starts and ends at rest (a relax out of a held pose: no pop)
+		k = if k < 0.5 then 4 * k * k * k else 1 - 4 * (1 - k) * (1 - k) * (1 - k)
 	end
 	if k <= 0 then
 		return vs[i]
@@ -1484,7 +1494,9 @@ function FxKit.new(options: Opts?): Kit
 			end
 		end
 		if not known then
-			return nil, "none"
+			-- step 2 (Dec 10): CreateSurfaceAppearanceAsync takes EditableImage content only (local rbxasset:// maps are
+			-- refused), so the template's own SurfaceAppearance is the working route: show it when the maps fail
+			return m.saOwn, if m.saOwn then "template" else "none"
 		end
 		local clone = known:Clone()
 		clone.Name = "Surface"

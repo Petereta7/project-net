@@ -3,14 +3,15 @@
 -- meshes and two small textures (scripts/tools/net_meshes.py), nothing else: no particles, no beams.
 --
 --   Cone    the shockwave cone on the CONTACT, its base on the hit, growing along the ball's out direction.
---           Material NEON: it glows, because the layer is a MeshPart.
+--           Material NEON: it glows, because the layer is a MeshPart. It plays from 0.42 s, after the slash has
+--           ended (step 2: from f0 it hid the slash on all three cameras, so the bones could not be judged).
 --   Ring    a wake of flared rings on the BALL's path: one every Spacing studs of path, each living Life s, so they
---           die in the order they were made, contact outward. Each wears a SurfaceAppearance with an EMISSIVE MASK:
+--           die in the order they were made, contact outward. Each wears its template's SurfaceAppearance with an EMISSIVE MASK:
 --           EmissiveStrength flashes on its spawn and fades (a glow that is painted, not all-or-nothing). When no
 --           SurfaceAppearance can be shown the ring is plain Neon instead (surface.fallback).
 --   Spiral  the spiral tube on the CONTACT, turning around the shot axis. Neon.
 --   Slash   the SKINNED slash arc on the contact, sweeping forward: its far end trails for Smear s (4 frames), bent
---           and stretched through its bones, then relaxes into the clean crescent. Without bones (no template) it is
+--           and stretched through its bones, then relaxes into the clean crescent (inOutCubic: from rest, no pop). Without bones (no template) it is
 --           the rigid crescent.
 --
 -- What step 2 films with it (the exit bar): the cone keeps its orientation on a steep downward spike and leaves no
@@ -21,8 +22,8 @@
 --
 -- Every mesh is the kit's: build declares the layers and their keyframe tracks, the kit places and animates them
 -- from e alone, and update has nothing to do. Key times are seconds since the contact (the rings: since their own
--- spawn); `ease` shapes the way from a key to the next one (linear, outExpo, inQuad, step; a track's last key has
--- no next one, its ease is not used). Sizes are studs: the mesh's bounding box, X and Y across the shot axis, Z along
+-- spawn); `ease` shapes the way from a key to the next one (linear, outExpo, inQuad, outCubic, inOutCubic, step; a
+-- track's last key has no next one, its ease is not used). Sizes are studs: the mesh's bounding box, X and Y across the shot axis, Z along
 -- it. Bone angles are degrees around the bone's own axes (the slash lies in XZ: +Y bends it in its plane, the far
 -- end toward -Z); bone offsets are studs.
 
@@ -30,20 +31,20 @@
 local N = {
 	Seed = 7,
 	Done = 1, -- s: after the last ring's death (Rings.End + Rings.Life)
-	Cone = {
+	Cone = { -- step 2 (Dec 10): it hid the slash on all three cameras, so it plays AFTER the slash (from 0.42 s)
 		Mesh = "cone", -- design size 8 x 8 x 6 studs
-		Start = 0,
-		End = 0.34,
+		Start = 0.42,
+		End = 0.76,
 		Color = { 255, 236, 248 },
 		Size = {
-			{ t = 0, v = { 2, 2, 1 }, ease = "outExpo" },
-			{ t = 0.26, v = { 8, 8, 6 }, ease = "linear" },
-			{ t = 0.34, v = { 9, 9, 6.5 }, ease = "linear" },
+			{ t = 0.42, v = { 2, 2, 1 }, ease = "outExpo" },
+			{ t = 0.68, v = { 8, 8, 6 }, ease = "linear" },
+			{ t = 0.76, v = { 9, 9, 6.5 }, ease = "linear" },
 		},
 		Alpha = {
-			{ t = 0, v = 0.1, ease = "linear" },
-			{ t = 0.1, v = 0.25, ease = "inQuad" },
-			{ t = 0.34, v = 1, ease = "linear" },
+			{ t = 0.42, v = 0.1, ease = "linear" },
+			{ t = 0.52, v = 0.25, ease = "inQuad" },
+			{ t = 0.76, v = 1, ease = "linear" },
 		},
 	},
 	Rings = {
@@ -54,8 +55,6 @@ local N = {
 		Life = 0.3, -- s each ring lives after its own spawn
 		End = 0.7, -- s: no ring spawns after this
 		Color = { 255, 120, 210 }, -- the Neon fallback's colour, and the emissive tint
-		ColorTex = "meshring_color", -- the SurfaceAppearance's ColorMap ...
-		MaskTex = "meshring_mask", -- ... and its emissive mask (bright at the front lip)
 		Base = { 120, 40, 96 }, -- SurfaceAppearance.Color: what the ring is where the mask is dark
 		Glow = { -- EmissiveStrength, t = the ring's age: a flash on its spawn, then a fade
 			{ t = 0, v = 6, ease = "step" },
@@ -109,12 +108,12 @@ local N = {
 		Bones = { "Arc2", "Arc3", "Arc4", "Arc5" }, -- Arc1 is the near tip: it leads
 		BendArcDeg = { -- each bone's Rotate: held for the smear (4 frames), then relaxed
 			{ t = 0, v = { 0, 14, 0 }, ease = "linear" },
-			{ t = 0.067, v = { 0, 14, 0 }, ease = "outExpo" },
+			{ t = 0.067, v = { 0, 14, 0 }, ease = "inOutCubic" }, -- step 2: outExpo popped f4 -> f5
 			{ t = 0.3, v = { 0, 0, 0 }, ease = "linear" },
 		},
 		Stretch = { -- each bone's Offset: the spans pulled apart along the blade during the smear
 			{ t = 0, v = { 0.3, 0, 0 }, ease = "linear" },
-			{ t = 0.067, v = { 0.3, 0, 0 }, ease = "outExpo" },
+			{ t = 0.067, v = { 0.3, 0, 0 }, ease = "inOutCubic" },
 			{ t = 0.3, v = { 0, 0, 0 }, ease = "linear" },
 		},
 	},
@@ -232,8 +231,8 @@ function Look.build(_ctx: Ctx, kit: Kit): (e: number) -> ()
 			endE = R.End,
 			pivot = "centre",
 			surface = {
-				ColorMap = kit.tex(R.ColorTex),
-				EmissiveMask = kit.tex(R.MaskTex),
+				-- the maps live on the ring TEMPLATE's own SurfaceAppearance (ColorMapContent / EmissiveMaskContent
+				-- set in Studio, saved in NetFxMeshes.rbxm): CreateSurfaceAppearanceAsync refuses local files (step 2)
 				Color = T.ringBase,
 				EmissiveTint = T.ringColor,
 				fallback = { Material = Enum.Material.Neon, Color = T.ringColor },
