@@ -774,3 +774,5 @@
   3. In test spike: File → Save to File As → `C:\NET\vfx-lab\test-spike-base.rbxl` (the lab copies its lighting from this file; nothing is changed in test spike).
   4. Keep 20 GB or more free on C: (60 fps films).
   5. Still open from before: Workspace → `PhysicsSteppingMethod` = Fixed in test spike, then save.
+- [ ] (Architect, 5:1x PM PST Dec 9, T-270 / T-271 uploads) **Studio's MCP upload-folder setting needs a place saved to Roblox** ("save to Roblox to edit MCP permissions"); `ProjectNET.rbxl` is a local file, so it can't hold it. When lane A next needs to upload (the 6 N13 library textures), approve `C:\NET\vfx-staging` from a cloud place instead (e.g. open **test spike**, Assistant settings -> MCP Permissions -> upload directories -> add it, close it without saving), or tell the Architect if it must be ProjectNET itself (that would mean saving it to Roblox: your call; it stays private, nothing is published publicly). Lane A: say in STATUS-A which place the upload ran from.
+
