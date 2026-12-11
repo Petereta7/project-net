@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.11.2 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.11.3 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -58,6 +58,10 @@
 --     direction, X = right), so on a receive (the ball flies steeply up) an axis, an orbit plane or a tendril never
 --     leans toward the ball; kit.anchorFrame(anchor) hands a Look that frame as a CFrame for its emitters, beams and
 --     lights (a lightning squiggle placed with FxKit.basis(ctx.d) leans along the shot).
+--   * v2.11.3 (opt-in): kit.mesh opts.pivotOffset = { x, y, z } (studs in the mesh's local space, scaled with Size):
+--     the point the layer is placed by and turns about (Spin, Orbit, axis), instead of its box centre. An open arc
+--     (a lightribbon / crescent / slash under 360 degrees) has its box centre off its own centre, so it wobbled when
+--     spun; pivotOffset = the Blender report's arc_centre spins it about its own centre. Default nil: unchanged.
 --
 --   * MESHES. kit.mesh / kit.wake layers are MeshParts (a clone of a template, or one made by
 --     AssetService:CreateMeshPartAsync; a Part + SpecialMesh only as the last fallback), evaluated by the kit itself,
@@ -234,6 +238,10 @@ export type MeshOpts = {
 	orbit: OrbitOpts?, -- v2.11: go round the axis (with keys.Orbit / keys.Radius)
 	maxSize: number?, -- v2.11: the largest side, in character heights (ctx.characterHeight); Size is scaled down to fit
 	look: string?, -- v2.11: "light": read as light, not as a shaded solid (LIGHT below)
+	-- v2.11.3: { x, y, z } or a Vector3, studs in the mesh's local space at the layer's props Size (scaled with the
+	-- Size track): the point placed on the anchor and turned about (Spin, Orbit, axis) instead of the box centre.
+	-- An open arc: the Blender report's arc_centre. Default nil = the box centre (unchanged)
+	pivotOffset: any?,
 }
 
 export type WakeOpts = {
@@ -445,6 +453,9 @@ type MeshState = {
 	charH: number, -- the height it was measured against
 	charHFrom: string, -- "character" | "default" | "opts"
 	clampNow: number, -- the scale the guard applied on the last evaluation (1 = none)
+	pivotOn: boolean, -- v2.11.3: opts.pivotOffset given
+	pivotOff: Vector3, -- its value (studs, mesh-local, at size0)
+	pivotNow: Vector3, -- scaled with the last evaluation's Size (the snapshot's)
 	lightOn: boolean, -- opts.look == "light"
 	lightRoute: string, -- "surface" | "neon"
 	lightRough: string, -- the shown SurfaceAppearance's RoughnessMap: "set" | "missing" | "unknown" | "none"
@@ -827,6 +838,10 @@ local MESH_PART: { [string]: any } = {
 --     or the frame's forward when the axis is within 11.5 degrees of that up.
 --   * ORBIT: the centre goes round the axis at Radius studs and angle phase + Orbit degrees; 0 is the axis basis's
 --     +X. Offset and pivot then work in the orbiting frame, Spin last (around its +Z).
+--   * PIVOT OFFSET (v2.11.3, opts.pivotOffset): after the basis, Orbit, Offset, the base shift and Spin, the part's
+--     centre is moved by -(r x p.X + u x p.Y + f x p.Z), p = pivotOffset x (Size / the layer's props Size, per axis):
+--     the mesh-local point p lands where the box centre would have been, and every rotation turns about it. Give it
+--     at the layer's props Size (props.Size = the report's design_size_studs: pivotOffset = report.arc_centre).
 --   * MAX SIZE: Size x min(1, maxSize x height / its largest side), every frame (the snapshot row says the scale).
 --     height = the character's (GetExtentsSize().Y), else opts.characterHeight, else DEFAULT_HEIGHT.
 --   * LIGHT (opts.look = "light", references/net-fxkit.md 9c): CastShadow false, Reflectance 0, Transparency at least
@@ -1928,6 +1943,9 @@ function FxKit.new(options: Opts?): Kit
 				charH = 0,
 				charHFrom = "",
 				clampNow = 1,
+				pivotOn = false,
+				pivotOff = Vector3.zero,
+				pivotNow = Vector3.zero,
 				lightOn = false,
 				lightRoute = "",
 				lightRough = "",
@@ -2027,6 +2045,7 @@ function FxKit.new(options: Opts?): Kit
 		m.orbitOn, m.orbitFace, m.orbitR0, m.orbitPhase, m.orbitT, m.radiusT = false, 1, 0, 0, nil, nil
 		m.orbitNow, m.radiusNow = 0, 0
 		m.maxDim, m.maxK, m.charH, m.charHFrom, m.clampNow = math.huge, 0, 0, "", 1
+		m.pivotOn, m.pivotOff, m.pivotNow = false, Vector3.zero, Vector3.zero -- v2.11.3
 		m.lightOn, m.lightRoute, m.lightRough, m.lightMetal = false, "", "", ""
 		part.Transparency = 1
 		part.CFrame = m.home
@@ -2210,6 +2229,10 @@ function FxKit.new(options: Opts?): Kit
 			m.orbitNow, m.radiusNow = m.orbitPhase, m.orbitR0
 		end
 		setGuard(play, m, o.maxSize, o.look, name)
+		if o.pivotOffset ~= nil then -- v2.11.3: turn about this mesh-local point, not the box centre
+			m.pivotOn, m.pivotOff = true, vec3Of(o.pivotOffset, name .. ".pivotOffset")
+			m.pivotNow = m.pivotOff
+		end
 		return m.part
 	end
 
@@ -2818,6 +2841,17 @@ function FxKit.new(options: Opts?): Kit
 			local a = math.rad(FxKit.sample(spin, t))
 			local c, s = math.cos(a), math.sin(a)
 			r, u = r * c + u * s, u * c - r * s
+		end
+		if m.pivotOn then -- v2.11.3 PIVOT OFFSET: the mesh-local point p sits at pos; every rotation turned about it
+			local s0 = m.size0
+			local p = m.pivotOff
+				* Vector3.new(
+					if s0.X ~= 0 then size.X / s0.X else 1,
+					if s0.Y ~= 0 then size.Y / s0.Y else 1,
+					if s0.Z ~= 0 then size.Z / s0.Z else 1
+				)
+			m.pivotNow = p
+			pos -= r * p.X + u * p.Y + f * p.Z
 		end
 		local cf = CFrame.fromMatrix(pos, r, u, f)
 		if part.Transparency ~= alpha then
@@ -3493,6 +3527,10 @@ function FxKit.new(options: Opts?): Kit
 						clamped = value(m.clampNow < 1),
 					})
 				end
+				if m.pivotOn then -- v2.11.3
+					fields.pivotOffset = vec3(m.pivotOff)
+					fields.pivotScaled = vec3(m.pivotNow)
+				end
 				if m.lightOn then
 					fields.look = str("light")
 					fields.light = object({
@@ -3537,6 +3575,6 @@ end
 FxKit.CLASSES = CLASSES
 FxKit.ALIASES = ALIASES
 FxKit.EASES = EASES
-FxKit.VERSION = "v2.11.2" -- the kit's version (the header names it too)
+FxKit.VERSION = "v2.11.3" -- the kit's version (the header names it too)
 
 return FxKit
