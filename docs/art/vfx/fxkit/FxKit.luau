@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.11 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.11.1 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -33,7 +33,9 @@
 --   * PROPERTY BAG. On every acquire the kit writes EVERY property of the class's list (CLASSES below): the value the
 --     Look gave, else the engine default read once from a fresh Instance.new. A pooled instance can never carry a
 --     value over from its last use, and a property the Look did not set is the engine default, exactly as it was in
---     look-dev (the LightInfluence leak of the row model cannot happen).
+--     look-dev (the LightInfluence leak of the row model cannot happen). v2.11.1: one exception, KIT_DEFAULTS below:
+--     an emitter's or a beam's LightInfluence is 0 unless the Look says otherwise (the engine's own default depends
+--     on how the instance was made: 1 from Studio's tools, 0 from Instance.new).
 --   * ONE CLOCK. ctx.clock() = seconds since the contact. kit.setClock(e) freezes it for every play (frame-exact
 --     capture: no real-time recorder needed); kit.setClock(nil) releases it. A Look never reads os.clock.
 --   * DETERMINISTIC SWITCH. opts.deterministic (the game: Config.Anim.Fx.Deterministic) or the Workspace attribute
@@ -301,7 +303,10 @@ export type Opts = {
 	floorY: number?,
 	-- v2.11: a character's height in studs when it cannot be measured (default 5); opts.maxSize is in these
 	characterHeight: number?,
-	-- v2.11: where kit.tint's ColorCorrectionEffect goes while shown (default: Lighting)
+	-- v2.11: where kit.tint's ColorCorrectionEffect goes while shown (default: Lighting). v2.11.1: the kit runs on
+	-- the client, so either way only this client sees it; Roblox documents that an effect under the Camera shows for
+	-- that player only while one placed in Lighting by the place / the server shows for everyone, so the GAME passes
+	-- workspace.CurrentCamera here (it also keeps the tint apart from the place's own Lighting effects).
 	tintParent: Instance?,
 	-- v2.11: kit.preload's engine call (default ContentProvider:PreloadAsync; tests replace it). It may yield
 	preload: ((list: { Instance }, done: (id: string, status: any) -> ()) -> ())?,
@@ -677,6 +682,17 @@ local ALIASES: { [string]: { [string]: boolean } } = {
 	Part = { Position = true, Orientation = true },
 	MeshPart = { Position = true, Orientation = true },
 	Attachment = { WorldCFrame = true, WorldPosition = true, Position = true },
+}
+
+-- KIT DEFAULTS (v2.11.1): the few properties whose "engine default" is NOT one value. Roblox documents that a
+-- ParticleEmitter's LightInfluence is 1 when inserted with Studio's tools and 0 from Instance.new, and Brightness only
+-- shows when LightInfluence is below 1 (references/net-web-research.md 1). The kit makes its instances with
+-- Instance.new, so an emitter the Look left alone was already 0; these rows make that the KIT's rule for emitters and
+-- beams whatever the engine build or the creation route says (a Beam's Instance.new default is not documented). A Look
+-- that wants scene light (smoke) says LightInfluence itself. Under Lune (default 0) every snapshot is unchanged.
+local KIT_DEFAULTS: { [string]: { [string]: any } } = {
+	ParticleEmitter = { LightInfluence = 0 },
+	Beam = { LightInfluence = 0 },
 }
 
 -- DETERMINISTIC: the contract (the same one Emit.luau gave v2.2 cues; lab and game run this very code, so it holds on
@@ -1244,7 +1260,8 @@ function FxKit.new(options: Opts?): Kit
 			if ok and write(fresh, prop, v) then
 				table.insert(made.names, prop)
 				made.has[prop] = true
-				made.defaults[prop] = v
+				local kitDefault = KIT_DEFAULTS[class]
+				made.defaults[prop] = if kitDefault and kitDefault[prop] ~= nil then kitDefault[prop] else v
 			else
 				table.insert(made.skipped, prop)
 			end
@@ -3488,6 +3505,6 @@ end
 FxKit.CLASSES = CLASSES
 FxKit.ALIASES = ALIASES
 FxKit.EASES = EASES
-FxKit.VERSION = "v2.11" -- v2.11: the kit's version (the header names it too)
+FxKit.VERSION = "v2.11.1" -- the kit's version (the header names it too)
 
 return FxKit
