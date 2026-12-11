@@ -1,6 +1,6 @@
 # FxKit mesh layers and the step-2 test (reference for T-275)
 
-Copied from the skill v2.7 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `841b4364fce17a00d56c33ea59c1de1af81738088f5361f5522b27cf2895510a`), `looks/MeshTest.luau` (sha256 `8e28d4d9f930868873729a08eebe8622acf9726750f744758dc45b6381402d5c`), `meshes/` (cone, ring, spiral, slash: `.glb` / `.obj` to import or upload, `.mesh` for look-dev, `.png` previews, `meshes.json`; the slash is skinned, Root + Arc1-5). The meshes are our own, generated from code. Verified Roblox capabilities behind these choices: MeshPart (Neon, DoubleSided, SurfaceAppearance emissive mask, script-driven Bone.Transform) over SpecialMesh (no Material, no DoubleSided), with SpecialMesh only as a fallback. v2.7 adds: a take on the SpecialMesh fallback FAILS, the imported MeshSize is recorded and checked, emissive glow fades with Transparency (`surface.glowFade`), and `rbxasset://` look-dev paths are ignored outside Studio. New meshes come from headless Blender (`net_blender.py` in the private skill); importing them into `NetFxMeshes` is a human step. **Step 2 PASSED on the owner's PC, Dec 10 2026** (3 runs, Blender-built templates in vfx-lab): every exit-bar line holds. Verified there: SurfaceAppearance renders nothing from local rbxasset:// maps (uploaded rbxassetid:// maps only; ring maps uploaded as color rbxassetid://114444840722165, mask rbxassetid://137663423106194, on the ring TEMPLATE's own SurfaceAppearance); the engine already fades emissive and Neon with part Transparency, so `surface.glowFade` now defaults to false (v2.7.2). v2.9.1 adds `kit.highlight` (a pooled Highlight on `ctx.character` / `ctx.target`, keyed from e: silhouettes; game wiring for the coders in §9b).
+Copied from the skill v2.7 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `c7beab4c3617d63a4cc4c7f9a505198db703db6f9cec5f141d45cc4ab492e246`, v2.11), `looks/MeshTest.luau` (sha256 `8e28d4d9f930868873729a08eebe8622acf9726750f744758dc45b6381402d5c`), `meshes/` (cone, ring, spiral, slash: `.glb` / `.obj` to import or upload, `.mesh` for look-dev, `.png` previews, `meshes.json`; the slash is skinned, Root + Arc1-5). The meshes are our own, generated from code. Verified Roblox capabilities behind these choices: MeshPart (Neon, DoubleSided, SurfaceAppearance emissive mask, script-driven Bone.Transform) over SpecialMesh (no Material, no DoubleSided), with SpecialMesh only as a fallback. v2.7 adds: a take on the SpecialMesh fallback FAILS, the imported MeshSize is recorded and checked, emissive glow fades with Transparency (`surface.glowFade`), and `rbxasset://` look-dev paths are ignored outside Studio. New meshes come from headless Blender (`net_blender.py` in the private skill); importing them into `NetFxMeshes` is a human step. **Step 2 PASSED on the owner's PC, Dec 10 2026** (3 runs, Blender-built templates in vfx-lab): every exit-bar line holds. Verified there: SurfaceAppearance renders nothing from local rbxasset:// maps (uploaded rbxassetid:// maps only; ring maps uploaded as color rbxassetid://114444840722165, mask rbxassetid://137663423106194, on the ring TEMPLATE's own SurfaceAppearance); the engine already fades emissive and Neon with part Transparency, so `surface.glowFade` now defaults to false (v2.7.2). v2.9.1 adds `kit.highlight` (a pooled Highlight on `ctx.character` / `ctx.target`, keyed from e: silhouettes; game wiring for the coders in §9b). v2.11 adds (all opt-in; old Looks snapshot byte-identical): tilted orbits, `anchor = "floor"`, `maxSize`, `look = "light"` (§9c) and the screen tint `kit.tint` (§9d), plus `kit.preload`. Game tasks owed: FxStage's `snapshot` op needs paging like the lab's `Lab.page` (big multi-frame snapshots exceed one MCP reply), and the floor camera must keep its corrected frame through the effect (the lab fixed this in `Lab.sequence`).
 
 ## 9. Mesh layers (v2.6: MeshParts)
 
@@ -396,3 +396,106 @@ each has a fallback already in the kit.
 | 9 | **Answered (2026-12-10):** the engine ALREADY fades the emissive with part Transparency (raw EmissiveStrength 6 keeps about 0.55 of its glow at T 0.5 and 0.08 at T 0.9, about 1 - T; the old default x (1 - T) gave about (1 - T)^2, a double fade). Neon fades by itself too (bloom weaker at 0.5, none at 0.9). | Done in v2.7.2: `surface.glowFade` defaults to false (true = the extra fade). |
 | 10 | v2.7: the importer and `MeshPart.MeshSize`: read in the snapshot (`meshSize`) for the four `.glb` and for a `net_blender.py` mesh; `net_lint --props ... --meshes DIR` must report no `mesh-size` finding. | Re-import with the file's axes (glTF +Y up, +Z the shot axis), or fix the export in `net_blender.py` / `net_meshes.py`. |
 | 11 | v2.7: outside Studio (a published private place, a LocalScript): a Look whose N still names an `rbxasset://` path draws no layer from it and the kit says so once (`FxKit.new` with `IsStudio()` false). | `net_lint --for-game` / `net_export` already refuse such a Look. |
+
+## 9c. v2.11: tilted orbits, the floor, the size guard, light not plastic
+
+The second capability test copied the owner's clip (a red / pink burst, crescent arcs orbiting the player, lightning,
+embers, shards, a pink screen tint) and the builder logged what the kit could not do. Each is an opt-in option of
+`kit.mesh` (and, for `maxSize` and `look`, `kit.wake`); a Look that uses none of them is unchanged, byte for byte.
+
+```lua
+-- N: three crescent planes round the player, like a gyroscope (axes are plain vectors: no angle maths in the Look)
+Gyro = { Mesh = "crescent", Axes = { { 0, 1, 0 }, { 0.87, 0.5, 0 }, { -0.87, 0.5, 0 } }, Radius = 3, MaxSize = 1.6,
+    Orbit = { { t = 0, v = 0, ease = "outCubic" }, { t = 0.6, v = 300 } } },
+
+for i, a in n.Gyro.Axes do
+    kit.mesh("Arc" .. i, n.Gyro.Mesh, { Color = arcColor, DoubleSided = true }, {
+        anchor = "character", axis = a, pivot = "centre", look = "light", maxSize = n.Gyro.MaxSize,
+        orbit = { radius = n.Gyro.Radius, phase = (i - 1) * 120 }, keys = { Orbit = n.Gyro.Orbit, Transparency = ... },
+    })
+end
+kit.mesh("FootGlow", "ring", { Color = glow }, { anchor = "floor", pivot = "centre", look = "light", keys = { Size = ... } })
+kit.mesh("Streak", "streak", {}, { anchor = "floor", axis = { 0, 0, 1 }, ... })   -- lies along the ground, down the shot
+```
+
+- **`anchor = "character"`**: the touching player's root (`HumanoidRootPart`, else the Model's PrimaryPart, else any
+  part; no character: the contact), read ONCE at the play's first layer that needs it, so the layer stays pure in `e`:
+  the player's later motion is not followed. Its frame is level: Z = the shot's flat direction (straight up or down:
+  -Z), Y = world up, X = right.
+- **`anchor = "floor"`**: `(root.X, opts.floorY, root.Z)` (0: NET's court floor), the same level frame, and the
+  layer's +Z is world UP unless `axis` says otherwise, so a ring, a disc or a glow lies flat whatever the shot's
+  direction, its +Y down the shot. `axis = { 0, 0, 1 }` lays a streak or a flat crescent along the ground.
+- **`axis`**: the layer's own +Z (its spin axis). The rest of the basis follows the frame's up, or the frame's forward
+  when the axis is within 11.5 degrees of that up (the kit's usual switch); `{ 0, 0, 1 }` is exactly the old basis. A
+  `"ball"` layer re-reads it in the ball's frame every frame. **A tilt is allowed only when the owner asked for one**
+  (SKILL.md 2.10): his clip's crescents are on tilted planes, so they may be.
+- **`orbit`** (with `keys.Orbit` in degrees and `keys.Radius` in studs, both tracks of the layer's time): the centre
+  goes round the axis on the plane square to it; angle 0 is the axis basis's +X. `face`: `"out"` (default: +Z points
+  out from the axis, +Y along it, +X the way it travels: a crescent drawn in its XZ plane lies in the orbit plane,
+  bulging outward), `"axis"` (+Z along the axis: a ring parallel to the plane), `"along"` (+Z the way it travels: a
+  comet head). `pivot`, `Offset` then work in that orbiting frame, `Spin` last. Pure in `e` like every track.
+- **`maxSize`**: the layer's largest side is at most `maxSize` x the character's height (`GetExtentsSize().Y` of the
+  character; else `opts.characterHeight`; else 5 studs); the Size is scaled down on the frames that would pass it,
+  proportions kept. The reference kept its arcs within about two player widths, about 1.5 character heights.
+- **`look = "light"`**: see below.
+
+### Light, not plastic (`look = "light"`)
+
+In the test the arcs (Blender ribbons with a SurfaceAppearance: ColorMap + EmissiveMask / EmissiveTint) read as glossy
+plastic tubes with hard white specular bands in daylight. What the sources say, and what the option does:
+
+| Fact | Source | Confidence |
+|---|---|---|
+| A SurfaceAppearance with no RoughnessMap is shaded with a fallback roughness map that is all 0.5 (a staff reply: 0 "would be a better default", not changed) | DevForum t/2805864, Roblox staff, 2025-09-25 | stated by staff; observed in the test |
+| "SurfaceAppearances are intended to completely overwrite the visual properties of the base material" (so the part's Neon Material does not make a surfaced mesh glow) | the same thread, staff | stated by staff |
+| Roughness 100 % = "light and reflections evenly scatter ... a matte-like surface"; metalness 0 % = non-metal | create.roblox.com, art/modeling/surface-appearance | documented; that a white map pixel is 100 % is the standard PBR convention, not quoted |
+| Emissive: "Final Color = (EmissiveMask x EmissiveStrength x EmissiveTint + Combined light) x Color Map" | DevForum t/4034414 (emissive masks beta announcement) | documented; whether the specular term sits outside that sum is NOT stated: a high EmissiveStrength makes the light term small next to the glow, it does not remove a highlight |
+| The emissive (and Neon's glow) fades with the part's Transparency by itself | `roblox-capabilities.md` §5 #10, Studio 2026-12-10 | verified |
+| A script cannot set a SurfaceAppearance's maps in a live game (the template's own, or `CreateSurfaceAppearanceAsync` with EditableImage content only) | `roblox-capabilities.md` §1 | verified |
+
+What `look = "light"` sets (defaults only: a value the Look gives wins): `CastShadow = false`, `Reflectance = 0`,
+`Transparency` at least 0.02 on every frame (a smooth blend, never an opaque solid: `net-recipes.md`'s soft edges),
+and then one of two routes:
+- **with a `surface`**: `EmissiveStrength` 2 when the Look gives none, `surface.fallback = { Material = Neon }` when
+  it gives none, and the row records whether the shown SurfaceAppearance has a RoughnessMap / MetalnessMap. **The kit
+  cannot remove the specular band by itself**: give the TEMPLATE flat maps, once per mesh key. A Blender `light`
+  bake writes them (`<name>_roughness.png` / `<name>_metalness.png`) and `net_lab.py meshes add --report` uploads and
+  sets them by itself (v2.11 integration; ASSETS.json `surface.roughness` / `surface.metalness` too). For any other
+  mesh: `python scripts/tools/net_lab.py flatmaps --out work\maps` (writes `light_rough.png`, white, and
+  `light_metal.png`, black), upload both with `net_assets.py upload --file <png> --type image`, then
+  `python scripts/tools/net_lab.py meshes surface --key KEY --roughness ID --metalness ID`. Without them the kit says
+  once which key needs them and the row says `roughnessMap: "missing"`.
+- **without a surface**: `Material = Neon` when the Look gives no Material: Neon draws the part's Color flat and
+  glowing (MeshTest's Neon cone in step 2 bloomed and showed no shading; that Neon has no specular term is observed,
+  not documented).
+
+**When to use which:** Neon (no surface) for a small, solid, evenly hot shape: a core line, a 1-2 frame pop, a thin
+bolt; it is all-or-nothing on the whole mesh and takes no painted detail. An emissive SurfaceAppearance (with the flat
+roughness / metalness maps) for a shape whose glow is PAINTED: a crescent whose mask fades to its edges, a ring with
+a hot lip, anything the theme card names maps for. Either way the colour is carried by the emission (EmissiveTint /
+Color), the shape fades by Transparency, and `CastShadow` stays off. What still needs Studio: whether a flat white
+RoughnessMap removes every visible highlight under the game's Lighting (Studio test owed, §10 #12).
+
+## 9d. v2.11: the screen tint (`kit.tint`)
+
+The owner's clip turns the screen pink for a few frames. Before v2.11 that was "game-side" (`net-recipes.md` §2.4);
+now it is a layer like any other, so it is filmed, snapshotted and measured:
+
+```lua
+kit.tint("Pink", { TintColor = Color3.fromRGB(255, 205, 225) }, {
+    endE = n.Tint.End,                                     -- 0.3 s
+    keys = { Saturation = n.Tint.Sat, Brightness = n.Tint.Bright, Contrast = n.Tint.Con, TintColor = n.Tint.Color },
+}, { flash = true })                                       -- a strong pulse: Reduce flashing keeps it off
+```
+
+- A pooled `ColorCorrectionEffect`, created and pooled like every layer (the bag on every acquire, so nothing of the
+  last use stays). Shown only inside its window, under `opts.tintParent` (default `Lighting`).
+- Outside its window, at the play's end, on `kit.stop` (a cancel) and on release: disabled, its constants back, and
+  off the DataModel, so the picture is exactly what it was. The game's own grade (`NetColorCorrection`) is never
+  touched: ColorCorrectionEffects add up (`roblox-kit.md`: a total Saturation below -1 inverts colour; keep the sum
+  above -1).
+- Pure in `e`; nothing allocated per frame (number tracks), a parked tint costs nothing.
+- The snapshot row: kind `tint`, class `ColorCorrectionEffect`, its five properties, `tint: { active, startE, endE,
+  parent }`, so `net_check` can measure its colour and timing.
+- It is the viewer's whole screen: the Look decides with `ctx.viewer.own` whether a remote viewer gets it.
+

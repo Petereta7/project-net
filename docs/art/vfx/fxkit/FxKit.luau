@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.9.1 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.11 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -21,6 +21,7 @@
 --             ...                           -- kit.emitter / beam / part / light / attachment / onBeat / tex / rand
 --             ...                           -- kit.mesh / kit.wake: authored 3D meshes, driven by the kit (MESHES below)
 --             ...                           -- kit.highlight: the touching player's silhouette (v2.9.1; ctx.character)
+--             ...                           -- kit.tint: a screen tint (v2.11: a pooled ColorCorrectionEffect)
 --             return function(e) ... end    -- update: runs every frame, e = seconds since the contact
 --         end,
 --         fallback = { name = "SpikeRows" }, -- what plays instead under Reduce Motion / low quality
@@ -44,6 +45,13 @@
 --     effective property, the attachments' world CFrames, its axis against d, its extent, texture key and emit
 --     counts (the props.json format: references/net-fxkit.md 4). Lab and game snapshots are diffed by
 --     net_props_diff.py: the 1:1 property check.
+--
+--   * v2.11 (all opt-in; a Look that does not ask is drawn exactly as before): mesh layers may turn about any axis
+--     (opts.axis) and ORBIT around it (opts.orbit, keys.Orbit / keys.Radius: crescents on tilted planes around the
+--     player), anchor to the player ("character") or to the floor under them ("floor"), read as LIGHT (opts.look =
+--     "light"), and keep under a size relative to the character's height (opts.maxSize). kit.tint is a screen tint
+--     (a ColorCorrectionEffect, enveloped over e). kit.preload(Look) preloads the mesh templates and the textures a
+--     Look uses (ContentProvider:PreloadAsync) before the first take.
 --
 --   * MESHES. kit.mesh / kit.wake layers are MeshParts (a clone of a template, or one made by
 --     AssetService:CreateMeshPartAsync; a Part + SpecialMesh only as the last fallback), evaluated by the kit itself,
@@ -149,6 +157,19 @@ export type MeshKeys = {
 	SurfaceColor: any?, -- Color3: SurfaceAppearance.Color, the tint of its ColorMap (needs `surface`)
 	EmissiveStrength: any?, -- number: SurfaceAppearance.EmissiveStrength, the glow of its emissive mask (0 = none)
 	EmissiveTint: any?, -- Color3: SurfaceAppearance.EmissiveTint
+	Orbit: any?, -- v2.11, number, degrees travelled around the layer's axis (opts.orbit): 0 = the axis basis's +X
+	Radius: any?, -- v2.11, number, studs from the axis (opts.orbit; default orbit.radius)
+}
+
+-- v2.11: an orbit around the layer's axis (opts.orbit). The layer's centre goes round the anchor on the plane square
+-- to the axis, at keys.Radius (else `radius`) studs, at the angle `phase` + keys.Orbit degrees. `face` says how the
+-- mesh sits on its circle: "out" (default: +Z points out from the axis, +Y along the axis, +X the way it travels: a
+-- crescent drawn in its XZ plane lies in the orbit plane, bulging outward), "axis" (+Z along the axis, +X outward: a
+-- ring or disc parallel to the orbit plane), "along" (+Z the way it travels, +Y the axis: a comet head).
+export type OrbitOpts = {
+	radius: number?,
+	phase: number?, -- degrees (default 0)
+	face: string?,
 }
 
 -- A layer's SurfaceAppearance (MeshPart only). The maps are content ids (kit.tex): they are fixed when the instance is
@@ -184,7 +205,11 @@ export type BoneKeys = {
 }
 
 export type MeshOpts = {
-	anchor: string?, -- "contact" (default: ctx.contact + ctx.d) | "ball" (ctx.pathAt(e) + the path's tangent)
+	-- "contact" (default: ctx.contact + ctx.d) | "ball" (ctx.pathAt(e) + the path's tangent) | v2.11: "character"
+	-- (the touching player's root at the contact, level: X right, Y world up, Z the shot's flat direction) | "floor"
+	-- (the floor under the player, else under the contact, at opts.floorY of FxKit.new: the same level frame; the
+	-- layer's +Z is world UP unless `axis` says otherwise, so a ring or a disc lies flat)
+	anchor: string?,
 	pivot: string?, -- "base" (default: the mesh's -Z face sits on the anchor) | "centre"
 	startE: number?, -- visible from this e (default 0) ...
 	endE: number?, -- ... to this one (default: to the play's end). Outside: Transparency 1, parked
@@ -192,6 +217,14 @@ export type MeshOpts = {
 	surface: SurfaceOpts?, -- a SurfaceAppearance on the MeshPart (overrides `texture`, as in the engine)
 	bones: { [string]: BoneKeys }?, -- bone name -> its tracks (a skinned template only)
 	keys: MeshKeys?, -- key times are `e` (seconds since the contact)
+	-- v2.11: the layer's own +Z (its spin axis): { x, y, z } or a Vector3 in the anchor's frame (X right, Y up, Z
+	-- along the shot; "floor": Z along the flat shot, Y up), or in world axes with axisFrame = "world". Default: the
+	-- anchor's own (+Z along the shot; "floor": world up). A tilt only when the owner asked for one (SKILL.md 2.10)
+	axis: any?,
+	axisFrame: string?, -- "anchor" (default) | "world"
+	orbit: OrbitOpts?, -- v2.11: go round the axis (with keys.Orbit / keys.Radius)
+	maxSize: number?, -- v2.11: the largest side, in character heights (ctx.characterHeight); Size is scaled down to fit
+	look: string?, -- v2.11: "light": read as light, not as a shaded solid (LIGHT below)
 }
 
 export type WakeOpts = {
@@ -206,6 +239,23 @@ export type WakeOpts = {
 	surface: SurfaceOpts?,
 	bones: { [string]: BoneKeys }?,
 	keys: MeshKeys?, -- key times are the mesh's AGE (e - its spawnE)
+	maxSize: number?, -- v2.11: as kit.mesh's
+	look: string?, -- v2.11: as kit.mesh's
+}
+
+-- v2.11: a screen tint (kit.tint): the tracks the kit samples at e (key times are e). A track that is not given is
+-- the layer's `props` constant (the engine's default: no change to the picture).
+export type TintKeys = {
+	TintColor: any?, -- Color3: multiplies the picture (white = none)
+	Saturation: any?, -- number, -1 .. 1 (0 = none; the game's own grade adds up with it)
+	Brightness: any?, -- number (0 = none)
+	Contrast: any?, -- number (0 = none)
+}
+
+export type TintOpts = {
+	startE: number?, -- shown from this e (default 0) ...
+	endE: number?, -- ... to this one (default: the play's end); outside it is disabled and off the DataModel
+	keys: TintKeys?,
 }
 
 -- v2.9.1: a Highlight layer (kit.highlight): the tracks the kit samples at e (key times are e). A track that is not
@@ -247,6 +297,14 @@ export type Opts = {
 	-- v2.7: is this Studio? (default: RunService:IsStudio(); true when it cannot be asked, e.g. under Lune). Outside
 	-- Studio a local look-dev file (texturePath / meshPath "rbxasset://...", a "/netlookdev/" id) is ignored, said once
 	studio: boolean?,
+	-- v2.11: the floor's height for anchor = "floor" (default 0: NET's court floor)
+	floorY: number?,
+	-- v2.11: a character's height in studs when it cannot be measured (default 5); opts.maxSize is in these
+	characterHeight: number?,
+	-- v2.11: where kit.tint's ColorCorrectionEffect goes while shown (default: Lighting)
+	tintParent: Instance?,
+	-- v2.11: kit.preload's engine call (default ContentProvider:PreloadAsync; tests replace it). It may yield
+	preload: ((list: { Instance }, done: (id: string, status: any) -> ()) -> ())?,
 }
 
 export type Kit = {
@@ -268,6 +326,7 @@ export type Kit = {
 	basis: (direction: Vector3, position: Vector3?) -> CFrame,
 	light: (name: string, props: Props, at: CFrame?, tags: Tags?) -> (Light, Attachment),
 	highlight: (name: string, props: Props, opts: HighlightOpts?, tags: Tags?) -> Highlight,
+	tint: (name: string, props: Props, opts: TintOpts?, tags: Tags?) -> ColorCorrectionEffect,
 	attachment: (name: string, cf: CFrame?) -> Attachment,
 	onBeat: (t: number, fn: () -> ()) -> (),
 	tex: (key: string) -> string,
@@ -286,6 +345,7 @@ export type Kit = {
 	setClock: (e: number?) -> (),
 	stop: () -> (),
 	prewarm: (look: Look, copies: number?) -> (),
+	preload: (looks: any?) -> { [string]: any },
 	snapshot: () -> string,
 	deterministic: () -> boolean,
 	stats: () -> { created: number, live: number, pooled: number },
@@ -355,6 +415,27 @@ type MeshState = {
 	boneRot: { [number]: Track? }, -- nil: that bone has no Rotate track
 	boneOff: { [number]: Track? },
 	bonesMissing: { string }, -- asked for by the Look, not in this mesh
+	-- v2.11 (opt-in; every one off on acquire)
+	axisOn: boolean, -- opts.axis given: the layer turns about it (a "ball" layer re-reads it every frame)
+	axLocal: Vector3, -- the axis in the anchor's frame (axWorld: in world axes)
+	axWorld: boolean,
+	orbitOn: boolean, -- opts.orbit / keys.Orbit / keys.Radius: the layer goes round its axis
+	orbitFace: number, -- 1 "out", 2 "axis", 3 "along"
+	orbitR0: number, -- the radius when keys.Radius is not given
+	orbitPhase: number, -- degrees
+	orbitT: Track?,
+	radiusT: Track?,
+	orbitNow: number, -- the angle and radius of the last evaluation (the snapshot's)
+	radiusNow: number,
+	maxDim: number, -- the largest side allowed, studs (math.huge: no guard)
+	maxK: number, -- opts.maxSize (character heights)
+	charH: number, -- the height it was measured against
+	charHFrom: string, -- "character" | "default" | "opts"
+	clampNow: number, -- the scale the guard applied on the last evaluation (1 = none)
+	lightOn: boolean, -- opts.look == "light"
+	lightRoute: string, -- "surface" | "neon"
+	lightRough: string, -- the shown SurfaceAppearance's RoughnessMap: "set" | "missing" | "unknown" | "none"
+	lightMetal: string,
 }
 
 -- A wake's distance scan along ctx.pathAt, on a fixed time grid (WAKE_STEP). It only ever moves forward and what it
@@ -390,9 +471,24 @@ type HighlightState = {
 	shown: boolean, -- drawn on the last evaluation
 }
 
+-- v2.11: the state of one screen tint (kit.tint), rewritten on every acquire.
+type TintState = {
+	startE: number,
+	endE: number,
+	tint0: Color3, -- the constants of the tracks that are not given
+	sat0: number,
+	bright0: number,
+	con0: number,
+	tint: Track?,
+	sat: Track?,
+	bright: Track?,
+	con: Track?,
+	shown: boolean,
+}
+
 -- One pooled thing: the instance and what it hangs on. Reused, never reallocated.
 type Rec = {
-	kind: string, -- "emitter" | "beam" | "part" | "light" | "attachment" | "mesh" | "highlight"
+	kind: string, -- "emitter" | "beam" | "part" | "light" | "attachment" | "mesh" | "highlight" | "tint"
 	class: string,
 	name: string,
 	inst: Instance,
@@ -408,6 +504,7 @@ type Rec = {
 	pool: string, -- its pool's key (the class; a mesh layer: MESH_POOL, or MESHPART_POOL .. its mesh key)
 	mesh: MeshState?, -- kind "mesh" only
 	hl: HighlightState?, -- kind "highlight" only
+	tn: TintState?, -- kind "tint" only (v2.11)
 }
 
 type Beat = { t: number, fn: () -> (), done: boolean }
@@ -424,11 +521,18 @@ type Play = {
 	held: { Rec },
 	meshes: { Rec }, -- the mesh layers, in declared order: the kit evaluates them every frame
 	highlights: { Rec }, -- v2.9.1: the drawn Highlight layers, evaluated every frame like the meshes
+	tints: { Rec }, -- v2.11: the drawn screen tints, evaluated every frame
 	wakes: { WakeScan },
 	rng: Random,
 	seed: number,
 	silent: boolean, -- a prewarm: nothing drawn, nothing emitted
 	ended: boolean, -- past its Done, kept only so snapshot() can still read it
+	-- v2.11: the character, measured once at the first layer that needs it (pure in e: the contact's moment)
+	charRead: boolean,
+	charPos: Vector3, -- its root's position (else the contact)
+	charFrom: string, -- "root" | "pivot" | "contact"
+	charH: number,
+	charHFrom: string, -- "character" | "opts" | "default"
 }
 
 -- ================================================================================================= the class lists
@@ -562,9 +666,11 @@ local CLASSES: { [string]: { string } } = {
 		"OutlineColor",
 		"OutlineTransparency",
 	},
+	-- v2.11 (kit.tint): a screen tint; its parent (Lighting) is the kit's
+	ColorCorrectionEffect = { "Brightness", "Contrast", "Enabled", "Saturation", "TintColor" },
 }
 local LAZY: { [string]: boolean } =
-	{ MeshPart = true, SurfaceAppearance = true, Bone = true, Highlight = true }
+	{ MeshPart = true, SurfaceAppearance = true, Bone = true, Highlight = true, ColorCorrectionEffect = true }
 
 -- A Look may also write these (they are not in the bag because they are another view of a listed property).
 local ALIASES: { [string]: { [string]: boolean } } = {
@@ -685,6 +791,28 @@ local MESH_PART: { [string]: any } = {
 	CastShadow = false,
 	Size = Vector3.one,
 }
+
+-- v2.11 (all opt-in): the anchors, the orbit faces, the guard's default height and the LIGHT look.
+--   * ANCHORS "character" / "floor": the touching player's root (HumanoidRootPart, else the Model's PrimaryPart /
+--     pivot; no character: the contact) read ONCE per play, at its first layer that needs it, so a layer stays pure
+--     in e (the player's later motion is not followed). The frame is level: Z = the shot's flat direction (straight
+--     up or down: -Z), Y = world up, X = right. "floor" sits at (root.X, opts.floorY or 0, root.Z), its +Z world up.
+--   * AXIS: opts.axis replaces the layer's +Z; the rest of its basis follows the frame's up (a roll that cannot flip),
+--     or the frame's forward when the axis is within 11.5 degrees of that up.
+--   * ORBIT: the centre goes round the axis at Radius studs and angle phase + Orbit degrees; 0 is the axis basis's
+--     +X. Offset and pivot then work in the orbiting frame, Spin last (around its +Z).
+--   * MAX SIZE: Size x min(1, maxSize x height / its largest side), every frame (the snapshot row says the scale).
+--     height = the character's (GetExtentsSize().Y), else opts.characterHeight, else DEFAULT_HEIGHT.
+--   * LIGHT (opts.look = "light", references/net-fxkit.md 9c): CastShadow false, Reflectance 0, Transparency at least
+--     LIGHT_MIN_ALPHA (a soft blend, never an opaque solid); with a surface its EmissiveStrength defaults to LIGHT_GLOW
+--     and its fallback to Neon; without one the Material defaults to Neon. What the kit cannot do: a script cannot set
+--     a SurfaceAppearance's maps, and with no RoughnessMap the engine shades it at roughness 0.5 (Roblox staff,
+--     DevForum t/2805864): white specular bands in daylight. So the row says whether the shown surface has a
+--     RoughnessMap / MetalnessMap, and the kit says once when it has not (net_lab.py meshes surface --roughness).
+local ORBIT_FACES: { [string]: number } = { out = 1, axis = 2, along = 3 }
+local DEFAULT_HEIGHT = 5 -- studs: a character's height when it cannot be measured (opts.characterHeight)
+local LIGHT_GLOW = 2 -- the light look's EmissiveStrength when the Look gives none
+local LIGHT_MIN_ALPHA = 0.02 -- the light look's least Transparency (smooth blending, never an opaque solid)
 
 local DET_ATTR = "NetFxDeterministic"
 local DET_ACK = "NetFxDeterministicAck"
@@ -978,6 +1106,49 @@ local function trackOf(v: any, as: string, where: string): Track?
 	return FxKit.keys(v, as)
 end
 
+-- v2.11: a basis (right, up, forward) whose forward is `a`, rolled so its up follows `hint` (or `alt` when `a` is
+-- within about 11.5 degrees of `hint`): FxKit.axes with the frame's own up instead of world Y.
+local function axesAbout(a: Vector3, hint: Vector3, alt: Vector3): (Vector3, Vector3, Vector3)
+	local len = a.Magnitude
+	local f = if len > 1e-6 and len < math.huge then a / len else hint
+	local h = if math.abs(f:Dot(hint)) > UP_SWITCH then alt else hint
+	local r = h:Cross(f).Unit
+	return r, f:Cross(r), f
+end
+
+-- v2.11: { x, y, z } or a Vector3 -> a Vector3 (an error names the layer otherwise)
+local function vec3Of(v: any, where: string): Vector3
+	if typeof(v) == "Vector3" then
+		return v
+	elseif
+		type(v) == "table"
+		and type(v[1]) == "number"
+		and type(v[2]) == "number"
+		and type(v[3]) == "number"
+	then
+		return Vector3.new(v[1], v[2], v[3])
+	end
+	error(`FxKit: {where}: a Vector3 or \{ x, y, z }`, 4)
+end
+
+-- v2.11: a SurfaceAppearance map's content id ("" = none); nil when this engine build does not let a script read it.
+local function mapId(sa: Instance, map: string): string?
+	local ok, c = read(sa, map .. "Content")
+	if ok and c ~= nil and type(c) ~= "string" then
+		local okU, uri = pcall(function(): any
+			return (c :: any).Uri
+		end)
+		if okU then
+			return if type(uri) == "string" then uri else ""
+		end
+	end
+	local okS, sv = read(sa, map)
+	if okS and type(sv) == "string" then
+		return sv
+	end
+	return nil
+end
+
 local NORMALS: { [string]: Vector3 } = {
 	Top = Vector3.new(0, 1, 0),
 	Bottom = Vector3.new(0, -1, 0),
@@ -1036,6 +1207,8 @@ function FxKit.new(options: Opts?): Kit
 			local cam = workspace.CurrentCamera
 			return if cam then cam.CFrame else CFrame.identity
 		end
+	local floorY: number = if type(opts.floorY) == "number" then opts.floorY else 0 -- v2.11
+	local tintParent: Instance? = opts.tintParent -- v2.11: resolved on the first tint shown (default Lighting)
 
 	-- ---- the holders. Everything drawn hangs on `holder` (at the origin, so an attachment's CFrame is its world
 	-- frame); a muted instance hangs on `shelf`, which is never in the DataModel.
@@ -1334,6 +1507,78 @@ function FxKit.new(options: Opts?): Kit
 
 	local function isMuted(play: Play, tags: Tags?): boolean
 		return play.silent or (tags ~= nil and tags.flash == true and not play.ctx.viewer.flash)
+	end
+
+	-- v2.11: the touching player's root and height, read once per play (the contact's moment: pure in e).
+	local function readCharacter(play: Play)
+		if play.charRead then
+			return
+		end
+		play.charRead = true
+		local ctx = play.ctx
+		play.charPos, play.charFrom = ctx.contact, "contact"
+		play.charH, play.charHFrom = DEFAULT_HEIGHT, "default"
+		if type(opts.characterHeight) == "number" and opts.characterHeight > 0 then
+			play.charH, play.charHFrom = opts.characterHeight, "opts"
+		end
+		local ch = ctx.character
+		if ch == nil then
+			return
+		end
+		local root: Instance? = ch:FindFirstChild("HumanoidRootPart")
+		if not (root and root:IsA("BasePart")) then
+			root = if ch:IsA("Model") then ch.PrimaryPart else nil
+		end
+		if not root then
+			root = ch:FindFirstChildWhichIsA("BasePart", true)
+		end
+		if root and root:IsA("BasePart") then
+			play.charPos, play.charFrom = root.CFrame.Position, "root"
+		end
+		if ch:IsA("Model") and root then
+			local ok, size = pcall(function(): any
+				return (ch :: Model):GetExtentsSize()
+			end)
+			if ok and typeof(size) == "Vector3" and size.Y > 1 then
+				play.charH, play.charHFrom = size.Y, "character"
+			end
+		end
+	end
+
+	-- v2.11: the level frame of the "character" / "floor" anchors: Z = the shot's flat direction, Y = world up.
+	local function levelFrame(ctx: Ctx): (Vector3, Vector3, Vector3)
+		local d = ctx.d
+		local flat = Vector3.new(d.X, 0, d.Z)
+		return FxKit.axes(if flat.Magnitude > 1e-4 then flat else Vector3.new(0, 0, -1))
+	end
+
+	-- v2.11: opts.look = "light": the bag and the surface a layer is acquired with (LIGHT above). Copies; the Look's
+	-- own tables are never written.
+	local function lightBag(props: Props, surface: SurfaceOpts?): (Props, SurfaceOpts?)
+		local b = table.clone(props)
+		if b.CastShadow == nil then
+			b.CastShadow = false
+		end
+		if b.Reflectance == nil then
+			b.Reflectance = 0
+		end
+		if b.Transparency == nil then
+			b.Transparency = LIGHT_MIN_ALPHA
+		end
+		local sf: SurfaceOpts? = nil
+		if surface then
+			local c = table.clone(surface :: any) :: SurfaceOpts
+			if c.EmissiveStrength == nil then
+				c.EmissiveStrength = LIGHT_GLOW
+			end
+			if c.fallback == nil then
+				c.fallback = { Material = Enum.Material.Neon }
+			end
+			sf = c
+		elseif b.Material == nil then
+			b.Material = Enum.Material.Neon
+		end
+		return b, sf
 	end
 
 	local kit = {} :: Kit
@@ -1638,6 +1883,26 @@ function FxKit.new(options: Opts?): Kit
 				boneRot = {},
 				boneOff = {},
 				bonesMissing = {},
+				axisOn = false,
+				axLocal = Vector3.zAxis,
+				axWorld = false,
+				orbitOn = false,
+				orbitFace = 1,
+				orbitR0 = 0,
+				orbitPhase = 0,
+				orbitT = nil,
+				radiusT = nil,
+				orbitNow = 0,
+				radiusNow = 0,
+				maxDim = math.huge,
+				maxK = 0,
+				charH = 0,
+				charHFrom = "",
+				clampNow = 1,
+				lightOn = false,
+				lightRoute = "",
+				lightRough = "",
+				lightMetal = "",
 			}
 			if template then
 				for _, child in rec.inst:GetDescendants() do
@@ -1728,6 +1993,12 @@ function FxKit.new(options: Opts?): Kit
 		m.home = CFrame.new(ctx.contact)
 		m.size, m.alpha, m.color, m.spin, m.offset = nil, nil, nil, nil, nil
 		m.shown = false
+		-- v2.11: nothing of the last use's axis, orbit, guard or light look stays (kit.mesh / kit.wake set them)
+		m.axisOn, m.axLocal, m.axWorld = false, Vector3.zAxis, false
+		m.orbitOn, m.orbitFace, m.orbitR0, m.orbitPhase, m.orbitT, m.radiusT = false, 1, 0, 0, nil, nil
+		m.orbitNow, m.radiusNow = 0, 0
+		m.maxDim, m.maxK, m.charH, m.charHFrom, m.clampNow = math.huge, 0, 0, "", 1
+		m.lightOn, m.lightRoute, m.lightRough, m.lightMetal = false, "", "", ""
 		part.Transparency = 1
 		part.CFrame = m.home
 		if sm then -- every property of CLASSES.SpecialMesh
@@ -1811,22 +2082,105 @@ function FxKit.new(options: Opts?): Kit
 	-- Transparency are the constants of the tracks that are not given). The kit places and animates it every frame
 	-- from `e` alone (MESHES above): the Look writes nothing in update. Returns the part, or nil when the key has
 	-- neither a template nor a content id (not uploaded yet: the layer is not made, the snapshot lists the key).
+	-- v2.11: opts.maxSize and opts.look = "light" on a mesh layer (kit.mesh and every mesh of a wake).
+	local function setGuard(play: Play, m: MeshState, maxSize: any, look: string?, name: string)
+		if maxSize ~= nil then
+			if type(maxSize) ~= "number" or not (maxSize > 0) then
+				error(`FxKit: {name}: maxSize {maxSize} (character heights, > 0)`, 4)
+			end
+			readCharacter(play)
+			m.maxK, m.charH, m.charHFrom = maxSize, play.charH, play.charHFrom
+			m.maxDim = maxSize * play.charH
+		end
+		if look == "light" then
+			m.lightOn = true
+			local sa = m.sa
+			if sa then
+				local rough, metal = mapId(sa, "RoughnessMap"), mapId(sa, "MetalnessMap")
+				m.lightRoute = "surface"
+				m.lightRough = if rough == nil then "unknown" elseif rough == "" then "missing" else "set"
+				m.lightMetal = if metal == nil then "unknown" elseif metal == "" then "missing" else "set"
+				if m.lightRough == "missing" and not play.silent then
+					sayOnce(
+						`light:{m.key}`,
+						`FxKit: {name}: look "light" on mesh "{m.key}": its SurfaceAppearance has no RoughnessMap, so the engine shades it at roughness 0.5 (white specular bands in daylight). Give the template flat maps: python scripts/tools/net_lab.py meshes surface --key {m.key} --roughness ID --metalness ID`
+					)
+				end
+			else
+				m.lightRoute, m.lightRough, m.lightMetal = "neon", "none", "none"
+			end
+		end
+	end
+
+	-- v2.11: a layer's axis turned into its basis (r, u, f = the axis), from the anchor's frame (r, u, f).
+	local function turned(m: MeshState, r: Vector3, u: Vector3, f: Vector3): (Vector3, Vector3, Vector3)
+		local a = m.axLocal
+		local w = if m.axWorld then a else r * a.X + u * a.Y + f * a.Z
+		return axesAbout(w, u, f)
+	end
+
 	function kit.mesh(name: string, key: string, props: Props, meshOpts: MeshOpts?, tags: Tags?): BasePart?
 		local play = current("mesh")
 		local o: MeshOpts = meshOpts or {}
 		local anchor = o.anchor or "contact"
-		if anchor ~= "contact" and anchor ~= "ball" then
-			error(`FxKit: {name}: anchor "{anchor}" (contact, ball)`, 2)
+		if anchor ~= "contact" and anchor ~= "ball" and anchor ~= "character" and anchor ~= "floor" then
+			error(`FxKit: {name}: anchor "{anchor}" (contact, ball, character, floor)`, 2)
+		end
+		if o.look ~= nil and o.look ~= "light" then
+			error(`FxKit: {name}: look "{o.look}" (light)`, 2)
+		end
+		if o.axisFrame ~= nil and o.axisFrame ~= "anchor" and o.axisFrame ~= "world" then
+			error(`FxKit: {name}: axisFrame "{o.axisFrame}" (anchor, world)`, 2)
+		end
+		local orbit = o.orbit
+		if orbit ~= nil and orbit.face ~= nil and ORBIT_FACES[orbit.face] == nil then
+			error(`FxKit: {name}: orbit.face "{orbit.face}" (out, axis, along)`, 2)
 		end
 		local src = resolveMesh(key, play.silent)
 		if not src then
 			return nil
 		end
-		local m = acquireMesh(play, name, key, src, props, o.pivot, o.texture, o.surface, tags)
+		local bag, surface = props, o.surface
+		if o.look == "light" then
+			bag, surface = lightBag(props, o.surface)
+		end
+		local m = acquireMesh(play, name, key, src, bag, o.pivot, o.texture, surface, tags)
 		m.anchor = anchor
 		m.startE, m.endE = o.startE or 0, o.endE or math.huge
 		setTracks(m, o.keys, name)
 		setBones(m, o.bones, name)
+		-- v2.11 (opt-in): the two level anchors, the axis, the orbit, the guard, the light look
+		if anchor == "character" or anchor == "floor" then
+			readCharacter(play)
+			local pos = play.charPos
+			if anchor == "floor" then
+				pos = Vector3.new(pos.X, floorY, pos.Z)
+			end
+			m.pos = pos
+			m.r, m.u, m.f = levelFrame(play.ctx)
+			m.home = CFrame.new(pos)
+			if o.axis == nil and anchor == "floor" then -- flat on the floor: the layer's +Z is world up
+				m.axisOn, m.axLocal = true, Vector3.yAxis
+			end
+		end
+		if o.axis ~= nil then
+			m.axisOn, m.axLocal, m.axWorld = true, vec3Of(o.axis, name .. ".axis"), o.axisFrame == "world"
+		end
+		if m.axisOn and anchor ~= "ball" then -- a fixed anchor: its basis once
+			m.r, m.u, m.f = turned(m, m.r, m.u, m.f)
+		end
+		local keys = o.keys
+		if orbit ~= nil or (keys and (keys.Orbit ~= nil or keys.Radius ~= nil)) then
+			local ob: OrbitOpts = orbit or {}
+			m.orbitOn = true
+			m.orbitFace = ORBIT_FACES[ob.face or "out"]
+			m.orbitR0 = if type(ob.radius) == "number" then ob.radius else 0
+			m.orbitPhase = if type(ob.phase) == "number" then ob.phase else 0
+			m.orbitT = trackOf(keys and keys.Orbit, "number", name .. ".keys.Orbit")
+			m.radiusT = trackOf(keys and keys.Radius, "number", name .. ".keys.Radius")
+			m.orbitNow, m.radiusNow = m.orbitPhase, m.orbitR0
+		end
+		setGuard(play, m, o.maxSize, o.look, name)
 		return m.part
 	end
 
@@ -1844,11 +2198,18 @@ function FxKit.new(options: Opts?): Kit
 		elseif type(o.life) ~= "number" or not (o.life > 0) then
 			error(`FxKit: {name}: wake life {o.life}`, 2)
 		end
+		if o.look ~= nil and o.look ~= "light" then
+			error(`FxKit: {name}: look "{o.look}" (light)`, 2)
+		end
 		local src = resolveMesh(key, play.silent)
 		if not src then
 			return 0
 		end
-		local first = acquireMesh(play, name .. 1, key, src, props, o.pivot, o.texture, o.surface, tags)
+		local bag, surface = props, o.surface
+		if o.look == "light" then
+			bag, surface = lightBag(props, o.surface)
+		end
+		local first = acquireMesh(play, name .. 1, key, src, bag, o.pivot, o.texture, surface, tags)
 		setTracks(first, o.keys, name)
 		setBones(first, o.bones, name)
 		local s: WakeScan = first.scan -- the scan's table lives on the wake's first pooled record
@@ -1877,8 +2238,9 @@ function FxKit.new(options: Opts?): Kit
 		for i = 1, count do
 			local m = if i == 1
 				then first
-				else acquireMesh(play, name .. i, key, src, props, o.pivot, o.texture, o.surface, tags)
+				else acquireMesh(play, name .. i, key, src, bag, o.pivot, o.texture, surface, tags)
 			m.anchor, m.wake, m.life = "ball", true, o.life
+			setGuard(play, m, o.maxSize, o.look, name .. i) -- v2.11 (opt-in)
 			if i > 1 then -- the first one's compiled tracks, on this one's own instances
 				m.size, m.alpha, m.color, m.spin, m.offset =
 					first.size, first.alpha, first.color, first.spin, first.offset
@@ -1986,6 +2348,44 @@ function FxKit.new(options: Opts?): Kit
 		return h
 	end
 
+	-- v2.11: a pooled screen tint, a ColorCorrectionEffect (TintColor, Saturation, Brightness, Contrast as tracks
+	-- sampled at e, drawn from startE to endE). Shown, it hangs under opts.tintParent (default Lighting); outside its
+	-- window, at the play's end, on kit.stop and when the play is released it is disabled and off the DataModel, so the
+	-- picture is back as it was (the game's own grade is never touched: ColorCorrectionEffects add up). Tag a strong
+	-- pulse { flash = true }: Reduce flashing / FlashEffects off then keep it off. A tint is every viewer's whole
+	-- screen: a Look decides with ctx.viewer.own whether the remote viewers get it.
+	function kit.tint(name: string, props: Props, topts: TintOpts?, tags: Tags?): ColorCorrectionEffect
+		local play = current("tint")
+		local o: TintOpts = topts or {}
+		local rec = take("tint", "ColorCorrectionEffect", name)
+		local cc = rec.inst :: ColorCorrectionEffect
+		local muted = isMuted(play, tags)
+		applyBag(cc, "ColorCorrectionEffect", props, name)
+		local keys: TintKeys = o.keys or {}
+		rec.tn = {
+			startE = o.startE or 0,
+			endE = o.endE or math.huge,
+			tint0 = cc.TintColor,
+			sat0 = cc.Saturation,
+			bright0 = cc.Brightness,
+			con0 = cc.Contrast,
+			tint = trackOf(keys.TintColor, "Color3", name .. ".keys.TintColor"),
+			sat = trackOf(keys.Saturation, "number", name .. ".keys.Saturation"),
+			bright = trackOf(keys.Brightness, "number", name .. ".keys.Brightness"),
+			con = trackOf(keys.Contrast, "number", name .. ".keys.Contrast"),
+			shown = false,
+		}
+		if cc.Enabled then
+			cc.Enabled = false -- the kit shows it inside its window
+		end
+		setParent(cc, shelf)
+		hold(play, rec, muted)
+		if not muted then
+			table.insert(play.tints, rec)
+		end
+		return cc
+	end
+
 	-- `fn` runs once, on the first frame whose e >= t. Beats that fall due on the same frame run in the order they
 	-- were declared.
 	function kit.onBeat(t: number, fn: () -> ())
@@ -2087,6 +2487,14 @@ function FxKit.new(options: Opts?): Kit
 				local st = rec.hl :: HighlightState
 				st.shown = false
 				setParent(h, shelf) -- off the DataModel: no Highlight slot held
+			elseif rec.kind == "tint" then -- v2.11: the screen back as it was
+				local cc = rec.inst :: ColorCorrectionEffect
+				local tn = rec.tn :: TintState
+				cc.Enabled = false
+				tn.shown = false
+				cc.TintColor, cc.Saturation, cc.Brightness, cc.Contrast =
+					tn.tint0, tn.sat0, tn.bright0, tn.con0
+				setParent(cc, shelf)
 			end
 		end
 	end
@@ -2108,6 +2516,60 @@ function FxKit.new(options: Opts?): Kit
 		table.clear(play.meshes)
 		table.clear(play.wakes)
 		table.clear(play.highlights)
+		table.clear(play.tints)
+	end
+
+	-- v2.11: a screen tint at e: its window, then its four tracks. Pure in e; allocates nothing.
+	local function stepTint(rec: Rec, e: number)
+		local tn = rec.tn :: TintState
+		local cc = rec.inst :: ColorCorrectionEffect
+		if not (e >= tn.startE and e <= tn.endE) then
+			if tn.shown then -- park: disabled, the constants back, off the DataModel
+				tn.shown = false
+				cc.Enabled = false
+				cc.TintColor, cc.Saturation, cc.Brightness, cc.Contrast =
+					tn.tint0, tn.sat0, tn.bright0, tn.con0
+				setParent(cc, shelf)
+			end
+			return
+		end
+		if not tn.shown then
+			tn.shown = true
+			local parent = tintParent
+			if parent == nil then
+				local ok, lighting = pcall(function(): Instance
+					return game:GetService("Lighting")
+				end)
+				parent = if ok then lighting else holder
+				tintParent = parent
+			end
+			setParent(cc, parent :: Instance)
+			cc.Enabled = true
+		end
+		if tn.tint then
+			local c: Color3 = FxKit.sample(tn.tint, e)
+			if cc.TintColor ~= c then
+				cc.TintColor = c
+			end
+		end
+		if tn.sat then
+			local x: number = FxKit.sample(tn.sat, e)
+			if cc.Saturation ~= x then
+				cc.Saturation = x
+			end
+		end
+		if tn.bright then
+			local x: number = FxKit.sample(tn.bright, e)
+			if cc.Brightness ~= x then
+				cc.Brightness = x
+			end
+		end
+		if tn.con then
+			local x: number = FxKit.sample(tn.con, e)
+			if cc.Contrast ~= x then
+				cc.Contrast = x
+			end
+		end
 	end
 
 	-- v2.9.1: a Highlight layer at e: its window, then its four tracks. Pure in e; allocates nothing.
@@ -2250,16 +2712,49 @@ function FxKit.new(options: Opts?): Kit
 				for i = 1, m.driven do
 					boneInst[i].Transform = CFrame.identity
 				end
+				m.orbitNow, m.radiusNow, m.clampNow = m.orbitPhase, m.orbitR0, 1 -- v2.11: as acquired
 			end
 			return
 		end
 		m.shown = true
 		local size: Vector3 = if m.size then FxKit.sample(m.size, t) else m.size0
 		local alpha: number = if m.alpha then FxKit.sample(m.alpha, t) else m.alpha0
+		if m.maxDim < math.huge then -- v2.11 MAX SIZE: the largest side at most maxSize character heights
+			local big = math.max(size.X, size.Y, size.Z)
+			if big > m.maxDim then
+				m.clampNow = m.maxDim / big
+				size *= m.clampNow
+			else
+				m.clampNow = 1
+			end
+		end
+		if m.lightOn and alpha < LIGHT_MIN_ALPHA then -- v2.11 LIGHT: a soft blend, never an opaque solid
+			alpha = LIGHT_MIN_ALPHA
+		end
 		local pos, r, u, f = m.pos, m.r, m.u, m.f
 		if m.anchor == "ball" and not m.wake then
 			pos = ctx.pathAt(e)
 			r, u, f = FxKit.axes(tangentAt(ctx, e, pos))
+			if m.axisOn then -- v2.11: its own axis in the ball's frame
+				r, u, f = turned(m, r, u, f)
+			end
+		end
+		if m.orbitOn then -- v2.11 ORBIT: round the axis f at Radius, angle phase + Orbit (0 = the basis's +X)
+			local ang = m.orbitPhase + (if m.orbitT then FxKit.sample(m.orbitT, t) :: number else 0)
+			local radius: number = if m.radiusT then FxKit.sample(m.radiusT, t) else m.orbitR0
+			m.orbitNow, m.radiusNow = ang, radius
+			local a = math.rad(ang)
+			local rho = r * math.cos(a) + u * math.sin(a)
+			local tau = f:Cross(rho)
+			pos += rho * radius
+			local face = m.orbitFace
+			if face == 1 then -- "out": +Z outward, +Y the axis, +X the way it travels
+				r, u, f = tau, f, rho
+			elseif face == 2 then -- "axis": +Z the axis, +X outward
+				r, u = rho, tau
+			else -- "along": +Z the way it travels, +Y the axis
+				r, u, f = -rho, f, tau
+			end
 		end
 		local along = if m.base then size.Z / 2 else 0
 		local offset = m.offset
@@ -2388,6 +2883,10 @@ function FxKit.new(options: Opts?): Kit
 		for i = 1, #highlights do
 			stepHighlight(highlights[i], e)
 		end
+		local tints = play.tints
+		for i = 1, #tints do
+			stepTint(tints[i], e)
+		end
 		local update = play.update
 		if update then
 			update(e)
@@ -2469,11 +2968,17 @@ function FxKit.new(options: Opts?): Kit
 			held = {},
 			meshes = {},
 			highlights = {},
+			tints = {},
 			wakes = {},
 			rng = Random.new(seed),
 			seed = seed,
 			silent = false,
 			ended = false,
+			charRead = false,
+			charPos = contact,
+			charFrom = "contact",
+			charH = DEFAULT_HEIGHT,
+			charHFrom = "default",
 		}
 		building = play
 		local ok, result = pcall(look.build, ctx, kit)
@@ -2587,11 +3092,17 @@ function FxKit.new(options: Opts?): Kit
 				held = {},
 				meshes = {},
 				highlights = {},
+				tints = {},
 				wakes = {},
 				rng = Random.new(DEFAULT_SEED),
 				seed = DEFAULT_SEED,
 				silent = true,
 				ended = false,
+				charRead = false,
+				charPos = Vector3.zero,
+				charFrom = "contact",
+				charH = DEFAULT_HEIGHT,
+				charHFrom = "default",
 			}
 			building = play
 			local ok, result = pcall(look.build, ctx, kit)
@@ -2607,6 +3118,102 @@ function FxKit.new(options: Opts?): Kit
 		for _, p in made do
 			release(p)
 		end
+	end
+
+	-- v2.11: preload what a Look draws before its first play is filmed or seen (Init; it YIELDS): each Look given is
+	-- prewarmed (its meshes resolved, its textures asked for), then ContentProvider:PreloadAsync gets the template
+	-- MeshParts of its mesh keys, the maps of their SurfaceAppearances and every texture id kit.tex handed out (each
+	-- id through a Decal: PreloadAsync takes Instances, and does nothing with a SurfaceAppearance itself). No Look:
+	-- every MeshPart of opts.meshTemplates. Returns { ok, templates, maps, textures, items, failed = { ids }, error? }.
+	function kit.preload(looks: any?): { [string]: any }
+		if building then
+			error("FxKit: kit.preload is the host's (Init), never inside a Look's build", 2)
+		end
+		local list: { any } = {}
+		if type(looks) == "table" and type(looks.build) == "function" then
+			list = { looks }
+		elseif type(looks) == "table" then
+			list = looks
+		end
+		for _, look in list do
+			kit.prewarm(look)
+		end
+		local report: { [string]: any } = { ok = true, templates = 0, maps = 0, textures = 0, failed = {} }
+		local items: { Instance } = {}
+		local temp: { Instance } = {}
+		local seen: { [string]: boolean } = {}
+		local function addId(id: string?, what: string)
+			if id and id ~= "" and not seen[id] then
+				seen[id] = true
+				local d = Instance.new("Decal")
+				d.Texture = id
+				table.insert(items, d)
+				table.insert(temp, d)
+				report[what] += 1
+			end
+		end
+		local tpls: { MeshPart } = {}
+		local had: { [Instance]: boolean } = {}
+		local function addTemplate(t: MeshPart?)
+			if t and not had[t] then
+				had[t] = true
+				table.insert(tpls, t)
+			end
+		end
+		local keys: { string } = {}
+		for key in sources do
+			table.insert(keys, key)
+		end
+		table.sort(keys)
+		for _, key in keys do
+			addTemplate(sources[key].template)
+		end
+		if #list == 0 and meshTemplates then
+			for _, ch in meshTemplates:GetChildren() do
+				if ch:IsA("MeshPart") then
+					addTemplate(ch)
+				end
+			end
+		end
+		for _, t in tpls do
+			table.insert(items, t)
+			report.templates += 1
+			for _, d in t:GetDescendants() do
+				if d:IsA("SurfaceAppearance") then
+					for _, map in SURFACE_MAPS do
+						addId(mapId(d, map), "maps")
+					end
+				end
+			end
+		end
+		local ids: { string } = {}
+		for id in texKeyOf do
+			table.insert(ids, id)
+		end
+		table.sort(ids)
+		for _, id in ids do
+			addId(id, "textures")
+		end
+		report.items = #items
+		local engine = opts.preload
+			or function(l: { Instance }, done: (string, any) -> ())
+				game:GetService("ContentProvider"):PreloadAsync(l, done)
+			end
+		local ok, err = pcall(engine, items, function(id: string, status: any)
+			local good = status == "Success"
+				or (typeof(status) == "EnumItem" and (status :: any).Name == "Success")
+			if not good then
+				table.insert(report.failed, tostring(id))
+			end
+		end)
+		for _, d in temp do
+			d:Destroy()
+		end
+		if not ok then
+			report.error = string.match(tostring(err), "[^\n]*")
+		end
+		report.ok = ok and #report.failed == 0
+		return report
 	end
 
 	function kit.deterministic(): boolean
@@ -2811,6 +3418,41 @@ function FxKit.new(options: Opts?): Kit
 				if m.wake and e >= m.liveE then -- a wake mesh's spawn time, once e has reached it
 					fields.spawnE = num(m.spawnE)
 				end
+				-- v2.11: only the options a Look asked for (a Look without them reads byte for byte as before)
+				if m.anchor == "character" or m.anchor == "floor" then
+					fields.anchorFrom = str(play.charFrom)
+				end
+				if m.axisOn then
+					fields.axis = vec3(m.axLocal)
+					fields.axisFrame = str(if m.axWorld then "world" else "anchor")
+				end
+				if m.orbitOn then
+					local faces = { "out", "axis", "along" }
+					fields.orbit = object({
+						angle = num(m.orbitNow),
+						radius = num(m.radiusNow),
+						face = str(faces[m.orbitFace]),
+					})
+				end
+				if m.maxDim < math.huge then
+					fields.maxSize = object({
+						limit = num(m.maxK),
+						height = num(m.charH),
+						heightFrom = str(m.charHFrom),
+						studs = num(m.maxDim),
+						scale = num(m.clampNow),
+						clamped = value(m.clampNow < 1),
+					})
+				end
+				if m.lightOn then
+					fields.look = str("light")
+					fields.light = object({
+						route = str(m.lightRoute),
+						roughnessMap = str(m.lightRough),
+						metalnessMap = str(m.lightMetal),
+						minAlpha = num(LIGHT_MIN_ALPHA),
+					})
+				end
 				row.mesh = object(fields)
 			end
 			local hl = rec.hl
@@ -2821,6 +3463,16 @@ function FxKit.new(options: Opts?): Kit
 					active = value(hl.shown),
 					startE = num(hl.startE),
 					endE = if hl.endE == math.huge then "null" else num(hl.endE),
+				})
+			end
+			local tn = rec.tn
+			if rec.kind == "tint" and tn then -- v2.11
+				local parent = inst.Parent
+				row.tint = object({
+					active = value(tn.shown),
+					startE = num(tn.startE),
+					endE = if tn.endE == math.huge then "null" else num(tn.endE),
+					parent = str(if tn.shown and parent then parent.ClassName else ""),
 				})
 			end
 			rows[i] = object(row)
@@ -2836,5 +3488,6 @@ end
 FxKit.CLASSES = CLASSES
 FxKit.ALIASES = ALIASES
 FxKit.EASES = EASES
+FxKit.VERSION = "v2.11" -- v2.11: the kit's version (the header names it too)
 
 return FxKit
