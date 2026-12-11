@@ -1,6 +1,6 @@
 # FxKit mesh layers and the step-2 test (reference for T-275)
 
-Copied from the skill v2.7 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `735300e2b701c6b7fefc531b048e889d73d73510591b8800496400e38f991517`), `looks/MeshTest.luau` (sha256 `8e28d4d9f930868873729a08eebe8622acf9726750f744758dc45b6381402d5c`), `meshes/` (cone, ring, spiral, slash: `.glb` / `.obj` to import or upload, `.mesh` for look-dev, `.png` previews, `meshes.json`; the slash is skinned, Root + Arc1-5). The meshes are our own, generated from code. Verified Roblox capabilities behind these choices: MeshPart (Neon, DoubleSided, SurfaceAppearance emissive mask, script-driven Bone.Transform) over SpecialMesh (no Material, no DoubleSided), with SpecialMesh only as a fallback. v2.7 adds: a take on the SpecialMesh fallback FAILS, the imported MeshSize is recorded and checked, emissive glow fades with Transparency (`surface.glowFade`), and `rbxasset://` look-dev paths are ignored outside Studio. New meshes come from headless Blender (`net_blender.py` in the private skill); importing them into `NetFxMeshes` is a human step. **Step 2 PASSED on the owner's PC, Dec 10 2026** (3 runs, Blender-built templates in vfx-lab): every exit-bar line holds. Verified there: SurfaceAppearance renders nothing from local rbxasset:// maps (uploaded rbxassetid:// maps only; ring maps uploaded as color rbxassetid://114444840722165, mask rbxassetid://137663423106194, on the ring TEMPLATE's own SurfaceAppearance); the engine already fades emissive and Neon with part Transparency, so `surface.glowFade` now defaults to false (v2.7.2).
+Copied from the skill v2.7 reference (net-fxkit.md sections 9 and 10). Files: `FxKit.luau` (sha256 `841b4364fce17a00d56c33ea59c1de1af81738088f5361f5522b27cf2895510a`), `looks/MeshTest.luau` (sha256 `8e28d4d9f930868873729a08eebe8622acf9726750f744758dc45b6381402d5c`), `meshes/` (cone, ring, spiral, slash: `.glb` / `.obj` to import or upload, `.mesh` for look-dev, `.png` previews, `meshes.json`; the slash is skinned, Root + Arc1-5). The meshes are our own, generated from code. Verified Roblox capabilities behind these choices: MeshPart (Neon, DoubleSided, SurfaceAppearance emissive mask, script-driven Bone.Transform) over SpecialMesh (no Material, no DoubleSided), with SpecialMesh only as a fallback. v2.7 adds: a take on the SpecialMesh fallback FAILS, the imported MeshSize is recorded and checked, emissive glow fades with Transparency (`surface.glowFade`), and `rbxasset://` look-dev paths are ignored outside Studio. New meshes come from headless Blender (`net_blender.py` in the private skill); importing them into `NetFxMeshes` is a human step. **Step 2 PASSED on the owner's PC, Dec 10 2026** (3 runs, Blender-built templates in vfx-lab): every exit-bar line holds. Verified there: SurfaceAppearance renders nothing from local rbxasset:// maps (uploaded rbxassetid:// maps only; ring maps uploaded as color rbxassetid://114444840722165, mask rbxassetid://137663423106194, on the ring TEMPLATE's own SurfaceAppearance); the engine already fades emissive and Neon with part Transparency, so `surface.glowFade` now defaults to false (v2.7.2). v2.9.1 adds `kit.highlight` (a pooled Highlight on `ctx.character` / `ctx.target`, keyed from e: silhouettes; game wiring for the coders in §9b).
 
 ## 9. Mesh layers (v2.6: MeshParts)
 
@@ -95,10 +95,12 @@ SurfaceAppearance with UPLOADED maps. A SurfaceAppearance draws NOTHING from loc
 EmissiveMask; made in Edit or at runtime; our files or Studio's built-in textures: the property takes the path and
 reads it back, no map is rendered); uploaded images (`rbxassetid://`) render and their emissive glows under
 ShadowMap. `AssetService:CreateSurfaceAppearanceAsync` refuses local maps ("ColorMap value should be an EditableImage
-Content": EditableImage content only, which the skill does not use). So: upload the maps (a human step,
+Content": EditableImage content only, which the skill does not use). So: upload the maps (v2.8, no Studio:
+`net_assets.py upload --type image`, an IMAGE id, never a Decal's; by hand in the Asset Manager without a key,
 `net-lab.md` §2b), give the template MeshPart a SurfaceAppearance named `Surface` with those ids
-(`ColorMapContent` / `EmissiveMaskContent`; `scripts/luau/net/ring_surface.luau KEY=... COLOR=... MASK=...`, Edit
-mode), save it with the folder (`NetFxMeshes.rbxm`), and let the Look's `surface` name NO maps (only `Color`,
+(`ColorMapContent` / `EmissiveMaskContent`; v2.8: `net_lab.py meshes add ... --color ID --mask ID` or `meshes surface`
+writes it into `NetFxMeshes.rbxm` by Lune; in Studio `scripts/luau/net/ring_surface.luau KEY=... COLOR=... MASK=...`,
+Edit mode, then save the folder as `NetFxMeshes.rbxm`), and let the Look's `surface` name NO maps (only `Color`,
 `EmissiveTint`, `EmissiveStrength`, `AlphaMode`, `fallback`): the kit clones the template's child and keys its
 script properties live (EmissiveStrength written at runtime responds: 1.5 soft, 10 hard). When a maps-in-the-Look
 creation fails, the kit shows the template's own SurfaceAppearance, else the `fallback`. Local `netlookdev` textures
@@ -261,16 +263,58 @@ bind matrices, weights summing to 1, at most 4 influences, none on Root).
 
 | Where | How the key resolves | What has to exist |
 |---|---|---|
-| **Look-dev, MeshParts** (vfx-lab) | `meshTemplates = ReplicatedStorage.NetFxMeshes` (`net_lint.kit_block` / `snapshot_body` pass it) | Import the four `.glb` with Studio's 3D Importer (File > Import 3D; `slash`: Rig Type Custom), put the four MeshParts, named `cone`, `ring`, `spiral`, `slash`, in a Folder `NetFxMeshes` under ReplicatedStorage. `vfx-lab` is a local build: keep the folder as `<lab dir>\NetFxMeshes.rbxm` (right-click > Save to File) and every `net_lab.py build` merges it back in (v2.7; `net-lab.md` §2b). `net_lab.py meshes` lists the keys. |
+| **Look-dev, MeshParts** (vfx-lab) | `meshTemplates = ReplicatedStorage.NetFxMeshes` (`net_lint.kit_block` / `snapshot_body` pass it) | **v2.8, the automatic route first** (`net-lab.md` §2b): `net_assets.py upload --type model` each `.glb`, `net_lab.py meshes add --key KEY --asset ID --report R --out LABDIR [--color ID --mask ID]` writes the MeshPart (its Bones, its SurfaceAppearance) into `<lab dir>\NetFxMeshes.rbxm`, `net_lab.py build` merges it. Unverified until the first run: bones kept through Open Cloud (#12), delivery as `.rbxm` (#13), Studio loading the Lune-written part (#14), `roblox-capabilities.md` §5. **The fallback (bones lost, no key):** import the four `.glb` with Studio's 3D Importer (File > Import 3D; `slash`: Rig Type Custom), put the four MeshParts, named `cone`, `ring`, `spiral`, `slash`, in a Folder `NetFxMeshes` under ReplicatedStorage. `vfx-lab` is a local build: keep the folder as `<lab dir>\NetFxMeshes.rbxm` (right-click > Save to File) and every `net_lab.py build` merges it back in (v2.7; `net-lab.md` §2b). `net_lab.py meshes` lists the keys. |
 | **Look-dev, fallback** | `meshPath = "rbxasset://meshes/netlookdev/%s.mesh"`; or `meshes = { key = "rbxassetid://..." }` (`NET_MESH_IDS` = a JSON file) | Copy `<key>.mesh` into Studio's `content/meshes/netlookdev/`. With no `NetFxMeshes` folder the kit tries `CreateMeshPartAsync` on that path in the prewarm, then draws SpecialMeshes (and says so). |
 | **Look-dev textures** | `texturePath` (`rbxasset://textures/netlookdev/%s.png`) | Copy `meshring_color.png` and `meshring_mask.png` into Studio's `content\textures\netlookdev\`. Step 2 showed that `CreateSurfaceAppearanceAsync` refuses local maps, so the `ring` template carries its own SurfaceAppearance (`ring_surface.luau`, Edit mode) and MeshTest names no maps. |
 | **The game** | `opts.meshTemplates = <the shipped folder>` (first choice), `opts.meshes = { cone = Config...MeshIds.cone, ... }` (second) | The templates as an `.rbxm` Rojo syncs (the Coder's task), or the uploaded mesh ids in Config. `kit.prewarm` each Look with meshes at Init. |
 
 **What lane A must upload** (when a Look with meshes is handed over; step 2 passed Dec 10 2026): each `<key>.glb`
-through the 3D Importer (it uploads the mesh assets and makes the MeshParts); save the four MeshParts as the
+through the 3D Importer (it uploads the mesh assets and makes the MeshParts), or (v2.8) the lab's own
+`NetFxMeshes.rbxm` from the automatic route, whose MeshParts already point at uploaded ids; save the MeshParts as the
 templates `.rbxm` for the Coder, and write the mesh ids into Config's mesh table under the same keys for route 2.
 Check once per mesh: the MeshPart's Size (1 x 1 x 1 for the three, 7.25 x 0.12 x 2.31 for the slash), +Z as the shot
 axis, and for the slash six Bones named `Root`, `Arc1` .. `Arc5`.
+
+## 9b. Highlight layers: the player's silhouette (v2.9.1)
+
+The owner's clip (the first capability test) turns the receiving player into a BLACK silhouette at f0-1, then dark
+red by f6, gone by f15. FxKit had no character and no Highlight, so this was impossible. Now:
+
+```lua
+kit.highlight("Silhouette", {
+	FillColor = Color3.new(0, 0, 0), FillTransparency = 0,
+	OutlineColor = n.Sil.Edge, OutlineTransparency = n.Sil.EdgeAlpha,
+	DepthMode = Enum.HighlightDepthMode.Occluded,
+}, {
+	endE = n.Sil.End, -- 0.25 s
+	keys = {
+		FillColor = { { t = 0.02, v = Color3.new(0, 0, 0) }, { t = 0.1, v = n.Sil.Red } },
+		FillTransparency = { { t = 0.1, v = 0 }, { t = n.Sil.End, v = 0.6 } },
+	},
+})
+```
+
+- **The target.** It is `opts.target`, else `ctx.target`, else `ctx.character`. `kit.play` takes `character` (the
+  touching player's Model) and `target` (anything else to adorn). With no target the layer is not drawn, and the
+  kit says so once.
+- **Pure in `e`.** The four tracks are sampled at `e`. Outside its window the layer is disabled, its constants come
+  back, and it leaves the DataModel. On release its `Adornee` is cleared, so the pool never keeps a character alive.
+  A parked layer allocates nothing per frame.
+- **The snapshot row** has kind `highlight`, the Highlight's six properties, and
+  `highlight: { target (its Name), active, startE, endE }`. `net_check` measures it (what `highlight`, colour with
+  `at`, timing: `net-effect-plan.md` §4).
+- **Who passes the character:**
+  - in the lab and on the stage, `netfilm.py`'s cue passes `Players.LocalPlayer.Character` (the player FxStage
+    serves to);
+  - `net_lint.snapshot_body` passes a stand-in Model, so Edit-mode snapshots record the layer.
+
+**Game-side wiring, for the Coders (a T-275-style note; the Architect files the task):** wherever the game calls
+`kit.play(Look, { contact, velocity, pathAt, own, kind, grade })` on a touch (`Fx` / `TouchEffects`, the
+client-side view of a touch event), add `character = <the touching player's Character>`. That is the receiver for a
+receive / dig, the hitter for a spike / set / serve, and the blocker for a block, taken from the touch event's player
+(`Players:GetPlayerByUserId(event.userId).Character`; nil when gone). FxKit.luau is byte-copied as always. A Look that
+uses `kit.highlight` needs nothing else; one that does not is unchanged (Spike's snapshot is byte-identical). Keep
+the client's Highlight budget in mind: at most a few live at once, all pooled and parked off the DataModel.
 
 ## 10. Step 2: film MeshTest
 

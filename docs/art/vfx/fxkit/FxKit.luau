@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.7.2 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.9.1 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -20,6 +20,7 @@
 --         build = function(ctx, kit)        -- runs once per play, on the contact
 --             ...                           -- kit.emitter / beam / part / light / attachment / onBeat / tex / rand
 --             ...                           -- kit.mesh / kit.wake: authored 3D meshes, driven by the kit (MESHES below)
+--             ...                           -- kit.highlight: the touching player's silhouette (v2.9.1; ctx.character)
 --             return function(e) ... end    -- update: runs every frame, e = seconds since the contact
 --         end,
 --         fallback = { name = "SpikeRows" }, -- what plays instead under Reduce Motion / low quality
@@ -88,6 +89,9 @@ export type Ctx = {
 	deterministic: boolean,
 	kind: string?,
 	grade: string?,
+	-- v2.9.1: the touching player's character (the receiver / hitter), for kit.highlight; nil when the host has none
+	character: Model?,
+	target: Instance?, -- what kit.highlight adorns by default (args.target, else the character)
 }
 
 export type Update = (e: number) -> ()
@@ -108,6 +112,8 @@ export type PlayArgs = {
 	own: boolean?,
 	kind: string?,
 	grade: string?,
+	character: Model?, -- v2.9.1: the touching player's character (kit.highlight's default target)
+	target: Instance?, -- v2.9.1: another Model / part to adorn instead
 }
 
 export type ViewerIn = {
@@ -202,6 +208,22 @@ export type WakeOpts = {
 	keys: MeshKeys?, -- key times are the mesh's AGE (e - its spawnE)
 }
 
+-- v2.9.1: a Highlight layer (kit.highlight): the tracks the kit samples at e (key times are e). A track that is not
+-- given is the layer's `props` constant.
+export type HighlightKeys = {
+	FillColor: any?, -- Color3
+	FillTransparency: any?, -- number, 0 = a solid silhouette
+	OutlineColor: any?, -- Color3
+	OutlineTransparency: any?, -- number
+}
+
+export type HighlightOpts = {
+	target: Instance?, -- what it adorns (default: ctx.target, else ctx.character); none: the layer is not drawn
+	startE: number?, -- drawn from this e (default 0) ...
+	endE: number?, -- ... to this one (default: to the play's end); outside it is disabled and off the DataModel
+	keys: HighlightKeys?,
+}
+
 export type Opts = {
 	parent: Instance?, -- where the kit's holder goes (default: Workspace)
 	textures: { [string]: string }?, -- key -> content id ("" = not uploaded). The game: its Config ids
@@ -245,6 +267,7 @@ export type Kit = {
 	sample: (track: Track, t: number) -> any,
 	basis: (direction: Vector3, position: Vector3?) -> CFrame,
 	light: (name: string, props: Props, at: CFrame?, tags: Tags?) -> (Light, Attachment),
+	highlight: (name: string, props: Props, opts: HighlightOpts?, tags: Tags?) -> Highlight,
 	attachment: (name: string, cf: CFrame?) -> Attachment,
 	onBeat: (t: number, fn: () -> ()) -> (),
 	tex: (key: string) -> string,
@@ -351,9 +374,25 @@ type WakeScan = {
 	tan: Vector3, -- the last valid tangent
 }
 
+-- v2.9.1: the state of one Highlight layer, rewritten on every acquire.
+type HighlightState = {
+	target: Instance?,
+	startE: number,
+	endE: number,
+	fill0: Color3, -- the constants of the tracks that are not given
+	fillA0: number,
+	line0: Color3,
+	lineA0: number,
+	fill: Track?,
+	fillA: Track?,
+	line: Track?,
+	lineA: Track?,
+	shown: boolean, -- drawn on the last evaluation
+}
+
 -- One pooled thing: the instance and what it hangs on. Reused, never reallocated.
 type Rec = {
-	kind: string, -- "emitter" | "beam" | "part" | "light" | "attachment" | "mesh"
+	kind: string, -- "emitter" | "beam" | "part" | "light" | "attachment" | "mesh" | "highlight"
 	class: string,
 	name: string,
 	inst: Instance,
@@ -368,6 +407,7 @@ type Rec = {
 	owner: any, -- the Play holding it (nil while pooled)
 	pool: string, -- its pool's key (the class; a mesh layer: MESH_POOL, or MESHPART_POOL .. its mesh key)
 	mesh: MeshState?, -- kind "mesh" only
+	hl: HighlightState?, -- kind "highlight" only
 }
 
 type Beat = { t: number, fn: () -> (), done: boolean }
@@ -383,6 +423,7 @@ type Play = {
 	beats: { Beat },
 	held: { Rec },
 	meshes: { Rec }, -- the mesh layers, in declared order: the kit evaluates them every frame
+	highlights: { Rec }, -- v2.9.1: the drawn Highlight layers, evaluated every frame like the meshes
 	wakes: { WakeScan },
 	rng: Random,
 	seed: number,
@@ -512,8 +553,18 @@ local CLASSES: { [string]: { string } } = {
 	},
 	SurfaceAppearance = { "AlphaMode", "Color", "EmissiveStrength", "EmissiveTint", "ResampleMode" },
 	Bone = { "Transform" },
+	-- v2.9.1 (kit.highlight): Adornee is the kit's (the layer's target, recorded by name)
+	Highlight = {
+		"DepthMode",
+		"Enabled",
+		"FillColor",
+		"FillTransparency",
+		"OutlineColor",
+		"OutlineTransparency",
+	},
 }
-local LAZY: { [string]: boolean } = { MeshPart = true, SurfaceAppearance = true, Bone = true }
+local LAZY: { [string]: boolean } =
+	{ MeshPart = true, SurfaceAppearance = true, Bone = true, Highlight = true }
 
 -- A Look may also write these (they are not in the bag because they are another view of a listed property).
 local ALIASES: { [string]: { [string]: boolean } } = {
@@ -1248,6 +1299,7 @@ function FxKit.new(options: Opts?): Kit
 			owner = nil,
 			pool = pool,
 			mesh = nil,
+			hl = nil,
 		}
 		recOf[inst] = rec
 		return rec, true
@@ -1885,6 +1937,55 @@ function FxKit.new(options: Opts?): Kit
 		return l, a
 	end
 
+	-- v2.9.1: a pooled Highlight adorning the touching player's character (opts.target, else ctx.target, else
+	-- ctx.character): a silhouette, a fill flash, an ink outline. The bag on acquire like every layer (Adornee is the
+	-- kit's); FillColor / FillTransparency / OutlineColor / OutlineTransparency are tracks sampled at e (opts.keys),
+	-- drawn from startE to endE. Outside its window, and when the play ends, it is disabled AND off the DataModel (a
+	-- disabled Highlight still takes one of the client's 255 slots). No target: not drawn, said once.
+	function kit.highlight(name: string, props: Props, hopts: HighlightOpts?, tags: Tags?): Highlight
+		local play = current("highlight")
+		local o: HighlightOpts = hopts or {}
+		local rec = take("highlight", "Highlight", name)
+		local h = rec.inst :: Highlight
+		local target: Instance? = o.target or play.ctx.target or play.ctx.character
+		if target == nil and not play.silent then
+			sayOnce(
+				`highlight:{play.look.name}:{name}`,
+				`FxKit: {play.look.name}: highlight "{name}" has no target (ctx.character / ctx.target / opts.target): not drawn`
+			)
+		end
+		local muted = isMuted(play, tags) or target == nil
+		applyBag(h, "Highlight", props, name)
+		local keys: HighlightKeys = o.keys or {}
+		local st: HighlightState = {
+			target = target,
+			startE = o.startE or 0,
+			endE = o.endE or math.huge,
+			fill0 = h.FillColor,
+			fillA0 = h.FillTransparency,
+			line0 = h.OutlineColor,
+			lineA0 = h.OutlineTransparency,
+			fill = trackOf(keys.FillColor, "Color3", name .. ".keys.FillColor"),
+			fillA = trackOf(keys.FillTransparency, "number", name .. ".keys.FillTransparency"),
+			line = trackOf(keys.OutlineColor, "Color3", name .. ".keys.OutlineColor"),
+			lineA = trackOf(keys.OutlineTransparency, "number", name .. ".keys.OutlineTransparency"),
+			shown = false,
+		}
+		rec.hl = st
+		if h.Enabled then
+			h.Enabled = false -- the kit draws it inside its window
+		end
+		if h.Adornee ~= target then
+			h.Adornee = target
+		end
+		setParent(h, shelf)
+		hold(play, rec, muted)
+		if not muted then
+			table.insert(play.highlights, rec)
+		end
+		return h
+	end
+
 	-- `fn` runs once, on the first frame whose e >= t. Beats that fall due on the same frame run in the order they
 	-- were declared.
 	function kit.onBeat(t: number, fn: () -> ())
@@ -1980,6 +2081,12 @@ function FxKit.new(options: Opts?): Kit
 			elseif rec.kind == "mesh" then
 				(rec.inst :: BasePart).Transparency = 1
 				(rec.mesh :: MeshState).shown = false
+			elseif rec.kind == "highlight" then
+				local h = rec.inst :: Highlight
+				h.Enabled = false
+				local st = rec.hl :: HighlightState
+				st.shown = false
+				setParent(h, shelf) -- off the DataModel: no Highlight slot held
 			end
 		end
 	end
@@ -1988,6 +2095,9 @@ function FxKit.new(options: Opts?): Kit
 		hide(play)
 		for i = #play.held, 1, -1 do
 			local rec = play.held[i]
+			if rec.kind == "highlight" then
+				(rec.inst :: Highlight).Adornee = nil -- never keep a character alive from the pool
+			end
 			rec.owner = nil
 			table.insert(pools[rec.pool][rec.name], rec)
 			pooled += 1
@@ -1997,6 +2107,53 @@ function FxKit.new(options: Opts?): Kit
 		table.clear(play.beats)
 		table.clear(play.meshes)
 		table.clear(play.wakes)
+		table.clear(play.highlights)
+	end
+
+	-- v2.9.1: a Highlight layer at e: its window, then its four tracks. Pure in e; allocates nothing.
+	local function stepHighlight(rec: Rec, e: number)
+		local st = rec.hl :: HighlightState
+		local h = rec.inst :: Highlight
+		if not (e >= st.startE and e <= st.endE) then
+			if st.shown then -- park: disabled, the constants back, off the DataModel
+				st.shown = false
+				h.Enabled = false
+				h.FillColor, h.FillTransparency = st.fill0, st.fillA0
+				h.OutlineColor, h.OutlineTransparency = st.line0, st.lineA0
+				setParent(h, shelf)
+			end
+			return
+		end
+		if not st.shown then
+			st.shown = true
+			setParent(h, holder)
+			h.Enabled = true
+		end
+		local fill, fillA, line, lineA = st.fill, st.fillA, st.line, st.lineA
+		if fill then
+			local c: Color3 = FxKit.sample(fill, e)
+			if h.FillColor ~= c then
+				h.FillColor = c
+			end
+		end
+		if fillA then
+			local a: number = FxKit.sample(fillA, e)
+			if h.FillTransparency ~= a then
+				h.FillTransparency = a
+			end
+		end
+		if line then
+			local c: Color3 = FxKit.sample(line, e)
+			if h.OutlineColor ~= c then
+				h.OutlineColor = c
+			end
+		end
+		if lineA then
+			local a: number = FxKit.sample(lineA, e)
+			if h.OutlineTransparency ~= a then
+				h.OutlineTransparency = a
+			end
+		end
 	end
 
 	-- ---- the mesh layers: everything below is a function of e (and of what the wake scans recorded on the way)
@@ -2227,6 +2384,10 @@ function FxKit.new(options: Opts?): Kit
 				stepMesh(meshes[i].mesh :: MeshState, ctx, e)
 			end
 		end
+		local highlights = play.highlights
+		for i = 1, #highlights do
+			stepHighlight(highlights[i], e)
+		end
 		local update = play.update
 		if update then
 			update(e)
@@ -2293,6 +2454,8 @@ function FxKit.new(options: Opts?): Kit
 			deterministic = det,
 			kind = args.kind,
 			grade = args.grade,
+			character = args.character,
+			target = args.target or args.character,
 		}
 		play = {
 			id = nextId,
@@ -2305,6 +2468,7 @@ function FxKit.new(options: Opts?): Kit
 			beats = {},
 			held = {},
 			meshes = {},
+			highlights = {},
 			wakes = {},
 			rng = Random.new(seed),
 			seed = seed,
@@ -2408,6 +2572,8 @@ function FxKit.new(options: Opts?): Kit
 				deterministic = true,
 				kind = nil,
 				grade = nil,
+				character = nil,
+				target = nil,
 			}
 			play = {
 				id = 0,
@@ -2420,6 +2586,7 @@ function FxKit.new(options: Opts?): Kit
 				beats = {},
 				held = {},
 				meshes = {},
+				highlights = {},
 				wakes = {},
 				rng = Random.new(DEFAULT_SEED),
 				seed = DEFAULT_SEED,
@@ -2645,6 +2812,16 @@ function FxKit.new(options: Opts?): Kit
 					fields.spawnE = num(m.spawnE)
 				end
 				row.mesh = object(fields)
+			end
+			local hl = rec.hl
+			if rec.kind == "highlight" and hl then -- v2.9.1
+				local target = hl.target
+				row.highlight = object({
+					target = str(if target then target.Name else ""),
+					active = value(hl.shown),
+					startE = num(hl.startE),
+					endE = if hl.endE == math.huge then "null" else num(hl.endE),
+				})
 			end
 			rows[i] = object(row)
 		end

@@ -240,7 +240,7 @@ end
 -- sha256(canonical(Config.Anim.Fx.Looks.Spike)) == look.n_sha256      (N holds no empty table)
 ```
 
-  For the files in this folder: `FxKit.luau` sha256 `735300e2b701c6b7fefc531b048e889d73d73510591b8800496400e38f991517` (v2.7.2: glowFade default false after step 2; v2.7.1 `12f4ddf1…`: v2.6's MeshPart mesh layers, the four mesh-trap fixes, the template-SurfaceAppearance fallback and the outCubic / inOutCubic eases: `MESHES.md`; was `ff99b551…` in v2.7, `7015f2b1…` in v2.6, `a86cda58…` before T-275), `looks/Spike.luau` sha256 `b0ced9f2c841e31d4864633eb3871d70cd5c564d53419b28755a0d13f606bc21`, N canonical
+  For the files in this folder: `FxKit.luau` sha256 `841b4364fce17a00d56c33ea59c1de1af81738088f5361f5522b27cf2895510a` (v2.9.1: + `kit.highlight` / `ctx.character`; v2.7.2 `735300e2…`: glowFade default false after step 2; v2.7.1 `12f4ddf1…`: v2.6's MeshPart mesh layers, the four mesh-trap fixes, the template-SurfaceAppearance fallback and the outCubic / inOutCubic eases: `MESHES.md`; was `ff99b551…` in v2.7, `7015f2b1…` in v2.6, `a86cda58…` before T-275), `looks/Spike.luau` sha256 `b0ced9f2c841e31d4864633eb3871d70cd5c564d53419b28755a0d13f606bc21`, N canonical
   sha256 `b1af0ec533a9b19021f013f9d0fb57fb4e32c720d5aa0b268dd308e612c4dbde` (654 values).
 - **The 1:1 property check** (lane A): `net_props_diff.py <the lab's props.json> <the game's FxStage snapshot>` is
   PASS: every layer present on both sides, every property equal.
