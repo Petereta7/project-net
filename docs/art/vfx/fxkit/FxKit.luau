@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.11.1 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.11.2 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -54,6 +54,10 @@
 --     "light"), and keep under a size relative to the character's height (opts.maxSize). kit.tint is a screen tint
 --     (a ColorCorrectionEffect, enveloped over e). kit.preload(Look) preloads the mesh templates and the textures a
 --     Look uses (ContentProvider:PreloadAsync) before the first take.
+--   * v2.11.2: the "character" anchor's frame is UPRIGHT whatever the shot (Y = world up, Z = the shot's FLAT
+--     direction, X = right), so on a receive (the ball flies steeply up) an axis, an orbit plane or a tendril never
+--     leans toward the ball; kit.anchorFrame(anchor) hands a Look that frame as a CFrame for its emitters, beams and
+--     lights (a lightning squiggle placed with FxKit.basis(ctx.d) leans along the shot).
 --
 --   * MESHES. kit.mesh / kit.wake layers are MeshParts (a clone of a template, or one made by
 --     AssetService:CreateMeshPartAsync; a Part + SpecialMesh only as the last fallback), evaluated by the kit itself,
@@ -219,9 +223,12 @@ export type MeshOpts = {
 	surface: SurfaceOpts?, -- a SurfaceAppearance on the MeshPart (overrides `texture`, as in the engine)
 	bones: { [string]: BoneKeys }?, -- bone name -> its tracks (a skinned template only)
 	keys: MeshKeys?, -- key times are `e` (seconds since the contact)
-	-- v2.11: the layer's own +Z (its spin axis): { x, y, z } or a Vector3 in the anchor's frame (X right, Y up, Z
-	-- along the shot; "floor": Z along the flat shot, Y up), or in world axes with axisFrame = "world". Default: the
-	-- anchor's own (+Z along the shot; "floor": world up). A tilt only when the owner asked for one (SKILL.md 2.10)
+	-- v2.11: the layer's own +Z (its spin axis): { x, y, z } or a Vector3 in the anchor's frame, or in world axes with
+	-- axisFrame = "world". The anchor's frame: "contact" / "ball": X right, Y up, Z ALONG the shot (it tips with a
+	-- steep shot); v2.11.2 "character" / "floor": UPRIGHT whatever the shot: Y = world up, Z = the shot's FLAT
+	-- direction, X = right, so { 0, 1, 0 } is world up even on a receive that flies straight up. Default: the
+	-- anchor's own +Z (along the shot; "character": the flat shot; "floor": world up). A tilt only when the owner
+	-- asked for one (SKILL.md 2.10)
 	axis: any?,
 	axisFrame: string?, -- "anchor" (default) | "world"
 	orbit: OrbitOpts?, -- v2.11: go round the axis (with keys.Orbit / keys.Radius)
@@ -324,6 +331,7 @@ export type Kit = {
 	) -> (Beam, Attachment, Attachment),
 	part: (name: string, props: Props, tags: Tags?) -> Part,
 	mesh: (name: string, key: string, props: Props, opts: MeshOpts?, tags: Tags?) -> BasePart?,
+	anchorFrame: (anchor: string) -> CFrame, -- v2.11.2: "contact" | "character" | "floor" (X right, Y up, Z forward)
 	wake: (name: string, key: string, props: Props, opts: WakeOpts, tags: Tags?) -> number,
 	meshSource: (key: string) -> string, -- "template" | "created" | "special" | "none" (no template and no id)
 	keys: (list: { Key }, as: string?) -> Track,
@@ -811,8 +819,10 @@ local MESH_PART: { [string]: any } = {
 -- v2.11 (all opt-in): the anchors, the orbit faces, the guard's default height and the LIGHT look.
 --   * ANCHORS "character" / "floor": the touching player's root (HumanoidRootPart, else the Model's PrimaryPart /
 --     pivot; no character: the contact) read ONCE per play, at its first layer that needs it, so a layer stays pure
---     in e (the player's later motion is not followed). The frame is level: Z = the shot's flat direction (straight
---     up or down: -Z), Y = world up, X = right. "floor" sits at (root.X, opts.floorY or 0, root.Z), its +Z world up.
+--     in e (the player's later motion is not followed). The frame is UPRIGHT (level): Z = the shot's flat direction
+--     (straight up or down: -Z), Y = world up, X = right, however steep the shot (a receive). "floor" sits at
+--     (root.X, opts.floorY or 0, root.Z), its +Z world up. v2.11.2: kit.anchorFrame(anchor) returns that frame
+--     (or "contact"'s) as a CFrame for emitters, beams and lights.
 --   * AXIS: opts.axis replaces the layer's +Z; the rest of its basis follows the frame's up (a roll that cannot flip),
 --     or the frame's forward when the axis is within 11.5 degrees of that up.
 --   * ORBIT: the centre goes round the axis at Radius studs and angle phase + Orbit degrees; 0 is the axis basis's
@@ -1563,6 +1573,8 @@ function FxKit.new(options: Opts?): Kit
 	end
 
 	-- v2.11: the level frame of the "character" / "floor" anchors: Z = the shot's flat direction, Y = world up.
+	-- v2.11.2: this is what keeps a receive's arcs, axes and tendrils standing up: the shot's VERTICAL part never
+	-- enters the frame (a straight-up or straight-down shot: Z = -Z world). Never FxKit.axes(ctx.d) here.
 	local function levelFrame(ctx: Ctx): (Vector3, Vector3, Vector3)
 		local d = ctx.d
 		local flat = Vector3.new(d.X, 0, d.Z)
@@ -2199,6 +2211,26 @@ function FxKit.new(options: Opts?): Kit
 		end
 		setGuard(play, m, o.maxSize, o.look, name)
 		return m.part
+	end
+
+	-- v2.11.2: the frame a mesh layer of `anchor` stands in, as a CFrame (X right, Y up, Z forward), so a Look can
+	-- place its emitters, beams and lights round the player the same way: "contact" (ctx.contact, Z along the shot:
+	-- FxKit.basis), "character" (the player's root, UPRIGHT: Y world up, Z the shot's flat direction), "floor" (under
+	-- the root at opts.floorY, the same upright frame). The player is read once per play, like the anchors: pure in e.
+	function kit.anchorFrame(anchor: string): CFrame
+		local play = current("anchorFrame")
+		if anchor == "contact" then
+			return FxKit.basis(play.ctx.d, play.ctx.contact)
+		elseif anchor ~= "character" and anchor ~= "floor" then
+			error(`FxKit: anchorFrame "{anchor}" (contact, character, floor)`, 2)
+		end
+		readCharacter(play)
+		local pos = play.charPos
+		if anchor == "floor" then
+			pos = Vector3.new(pos.X, floorY, pos.Z)
+		end
+		local r, u, f = levelFrame(play.ctx)
+		return CFrame.fromMatrix(pos, r, u, f)
 	end
 
 	-- A wake: `count` pooled mesh layers named name1 .. nameN, all made now, each shown when the ball has travelled
@@ -3505,6 +3537,6 @@ end
 FxKit.CLASSES = CLASSES
 FxKit.ALIASES = ALIASES
 FxKit.EASES = EASES
-FxKit.VERSION = "v2.11.1" -- the kit's version (the header names it too)
+FxKit.VERSION = "v2.11.2" -- the kit's version (the header names it too)
 
 return FxKit
