@@ -137,6 +137,16 @@ so keep a fallback texture per role. Ids stay in the private skill (standing rul
 - Do NOT install the vault's hooks unreviewed (they run scripts on every tool call).
 - Reuse plan (P5): port his helix-ribbon aura build, the readability rules and the quality-score rubrics into the skill with credit; consider his make-model kit for meshes. His slash module needs his separate asset pack (not in the vault).
 
+**VFX Forge installed (Dec 12, website licence + Plus; launcher 1.3.0 dragged into the local Plugins folder, then
+"Start").** After Start, `shared.vfx` exists in Studio's Edit context with: emit, emitWithDepth, sequence, enable,
+disable, pause, resume, isPaused, setSpeed, getSpeed, getEffectiveSpeed, retime, resize, recolor, prepare, init,
+deinit, cacheAttributes, restoreAttributes, hookProperty, hookAttribute, setBudget, getBudget, setFrameBudget,
+getFrameBudget, effects, scope, setup, PausedChanged, SpeedChanged; plus shared.vfx_forge_sequencer_posed (sequencer
+rig state), shared.forge_perf, shared.vfx_forge_hosted. Before Start only shared.VFXForgeLaunchers exists. Sine VFX:
+shared.sv (enable / emit / disable). -> F1: the bot plays the pro answer-key files with Forge (ground truth beside our
+FxKit copy, same lab camera), uses setSpeed for slow-motion filming, Forge lightning for pinned crackles; the launcher
+must be Started each Studio session (check for an auto-start setting); Plus MCP setup still to read.
+
 ## 3. v4.9 backlog (not started: the human said "don't start yet")
 
 Guard: **G1** feature contract (FEATURES list, each with a selftest; backfill every version's README),
