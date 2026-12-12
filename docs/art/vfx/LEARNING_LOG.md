@@ -118,6 +118,8 @@ Assets: **P1** review Fakella's VFX md + picture-to-model kit (private), **P2** 
 **P3** VFX Studio: price, library contents, licence for published games (look-dev only until cleared).
 Verify: **V1** Roblox particle Size vs drawn width.
 
+**Assets decision (Dec 12):** the human will buy **Sine VFX** (Creator Store, $7.99; 14k+ assets: textures, beams, meshes, mesh flipbooks; Studio API `shared.sv` + an in-game runtime). Sine VFX's Discord told him the library may be used in his published game. Library asset ids stay private (never this public repo). v4.9: library textures first, ChatGPT paintings / Blender fill gaps (P4). Probe its API from the command bar after install.
+
 ## 4. Human taste (from his notes, Dec 12)
 
 - Arcs swirl around the body starting at the floor, rising; 4 distinct arcs; tight to the body.
