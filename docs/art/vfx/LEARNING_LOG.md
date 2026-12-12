@@ -94,7 +94,10 @@ tilted planes (no mesh), riding a spin group to rise; recipe "particle slash / o
 
 **fwjelaa vault 0.1.0 + claude-eyes v1 (Dec 12; the YouTuber "Fakella" is fwjelaa, FWJ STUDIOS).** Reviewed, nothing
 run or installed. Licence: notes / skills CC BY 4.0 (credit "fwjelaa vault"); the make-map / make-anim / make-model
-packs, the UI kit and the VFX method are (c) fwjelaa: take ideas, not code.
+packs, the UI kit and the VFX method are (c) fwjelaa, and he says in his videos they are free to use as long as he is
+credited and nobody claims them as their own (human, Dec 12: "we can take it all"). So: code and kits usable, with a
+CREDITS line naming fwjelaa vault / FWJ STUDIOS. Roblox asset ids inside his builds belong to VFX Studio's library
+and other uploaders: his permission doesn't cover those (VFX Studio not cleared; Sine VFX is).
 - **His blue aura, from his own build notes:** the spiral ribbons are **22 curved Beam segments along a 2-turn
   helix** per ribbon (two ribbons 180 deg apart), each ribbon = a sheet layer + a bright edge + a rim, width tapered,
   transparency fading at both ends, tail flicked outward; FaceCamera OFF (hence the flat bands). Beam facts: with
@@ -128,6 +131,7 @@ packs, the UI kit and the VFX method are (c) fwjelaa: take ideas, not code.
 - His "VFX method" doc is a role prompt (levels, categories, a 7-step process: interpret, decompose, pick the tech,
   timeline, implement, test, refine), useful as a checklist, no new technique.
 - Do NOT install the vault's hooks unreviewed (they run scripts on every tool call).
+- Reuse plan (P5): port his helix-ribbon aura build, the readability rules and the quality-score rubrics into the skill with credit; consider his make-model kit for meshes. His slash module needs his separate asset pack (not in the vault).
 
 ## 3. v4.9 backlog (not started: the human said "don't start yet")
 
