@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.11.3 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.12.0 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -22,6 +22,7 @@
 --             ...                           -- kit.mesh / kit.wake: authored 3D meshes, driven by the kit (MESHES below)
 --             ...                           -- kit.highlight: the touching player's silhouette (v2.9.1; ctx.character)
 --             ...                           -- kit.tint: a screen tint (v2.11: a pooled ColorCorrectionEffect)
+--             ...                           -- kit.spinGroup / helixArc / beamTrio / feed: the pro helpers (v2.12)
 --             return function(e) ... end    -- update: runs every frame, e = seconds since the contact
 --         end,
 --         fallback = { name = "SpikeRows" }, -- what plays instead under Reduce Motion / low quality
@@ -62,6 +63,14 @@
 --     the point the layer is placed by and turns about (Spin, Orbit, axis), instead of its box centre. An open arc
 --     (a lightribbon / crescent / slash under 360 degrees) has its box centre off its own centre, so it wobbled when
 --     spun; pivotOffset = the Blender report's arc_centre spins it about its own centre. Default nil: unchanged.
+--
+--   * v2.12 (opt-in): the pro helpers. kit.spinGroup: an invisible Part the kit turns about an axis (tps or a track,
+--     a speed curve, a rise, a scale), carrying the emitters (LockedToPart), beams, meshes and attachments made
+--     through it. kit.helixArc: a ribbon of short curved Beams along a helix in three layers (a soft glow, a pale
+--     core that clips to white, a thin dark line), FaceCamera on by default, the texture continuous across the
+--     segments, a head that grows along the path and a tail that erodes. kit.beamTrio: outer / core / ink Beams on
+--     one curve. kit.feed: an emitter fed from the EFFECT clock (a count, then a rate for a while). All four are
+--     pure in e and recorded by kit.snapshot (SPIN GROUPS, HELIX ARCS below; references/net-fxkit.md 9e).
 --
 --   * MESHES. kit.mesh / kit.wake layers are MeshParts (a clone of a template, or one made by
 --     AssetService:CreateMeshPartAsync; a Part + SpecialMesh only as the last fallback), evaluated by the kit itself,
@@ -291,6 +300,158 @@ export type HighlightOpts = {
 	keys: HighlightKeys?,
 }
 
+-- v2.12 (all opt-in): the pro helpers. A SPIN GROUP is an invisible anchored Part the kit turns about an axis,
+-- strictly from e; what is made THROUGH it rides it (the "Spin Model" of the pro kits). SPIN GROUPS below.
+export type SpinKeys = {
+	Spin: any?, -- number, degrees turned about the axis at e (replaces tps / ease)
+	Rise: any?, -- number, studs climbed along the axis at e (replaces rise)
+	Scale: any?, -- number, the scale of the children's places at e (replaces scale0 / scale1)
+}
+
+export type SpinOpts = {
+	-- where it stands: "character" (default: the player's root, UPRIGHT; no character: the contact) | "floor" (under
+	-- the player at opts.floorY: the feet) | "contact" | "ball" (its origin follows ctx.pathAt(e), upright)
+	follow: string?,
+	anchor: string?, -- the same thing under kit.mesh's name (`follow` wins)
+	offset: any?, -- { x, y, z } or a Vector3, studs in that frame (X right, Y up, Z forward)
+	axis: any?, -- { x, y, z } or a Vector3 in that frame (axisFrame = "world": world axes). Default { 0, 1, 0 }: up
+	axisFrame: string?, -- "anchor" (default) | "world"
+	tps: number?, -- turns per second; positive = counter-clockwise seen from the axis's tip (default 0)
+	phase: number?, -- degrees at the start (default 0)
+	startE: number?, -- it starts to turn / rise / scale at this e (default 0)
+	duration: number?, -- s the speed curve and the scale run over (default: to the Look's N.Done)
+	-- the speed curve: the turn goes 0 -> tps x duration turns over `duration`, shaped by this ease ("outCubic": fast
+	-- at first, at rest at the end). nil: a steady tps for as long as the play lasts
+	ease: string?,
+	rise: any?, -- studs per second along the axis (a number), or a track of studs (FxKit.keys / a list of keys)
+	scale0: number?, -- the children's places x this at startE (default 1) ...
+	scale1: number?, -- ... to this at startE + duration (default scale0), eased by `scaleEase` (default "outCubic")
+	scaleEase: string?,
+	keys: SpinKeys?, -- tracks over e instead of the numbers above
+}
+
+-- What kit.spinGroup returns. Its methods are the kit's own makers with the same arguments, but `at` / `cf` are in
+-- the GROUP's frame (X right, Y the axis, Z forward at angle 0), and what they make turns, rises and scales with it.
+export type SpinGroup = {
+	name: string,
+	part: Part, -- the invisible carrier (anchored, no collisions, no shadow)
+	-- `volume` ({ x, y, z } or a Vector3, studs): the emitter sits on its own invisible Part of that size instead of
+	-- a point, so Shape (Cylinder, Sphere, Box, Disc) has a volume to fill: the engine gives a shape to an emitter on
+	-- a Part only, an emitter on an Attachment emits from one point
+	emitter: (
+		self: SpinGroup,
+		name: string,
+		props: Props,
+		at: CFrame?,
+		tags: Tags?,
+		volume: any?
+	) -> (ParticleEmitter, Attachment),
+	beam: (
+		self: SpinGroup,
+		name: string,
+		props: Props,
+		a0: Attachment?,
+		a1: Attachment?,
+		tags: Tags?
+	) -> (Beam, Attachment, Attachment),
+	mesh: (
+		self: SpinGroup,
+		name: string,
+		key: string,
+		props: Props,
+		opts: MeshOpts?,
+		tags: Tags?
+	) -> BasePart?,
+	attachment: (self: SpinGroup, name: string, cf: CFrame?) -> Attachment,
+	helixArc: (self: SpinGroup, name: string, opts: HelixOpts?) -> HelixArc,
+	cframe: (self: SpinGroup) -> CFrame, -- its frame at the last evaluated e
+	angle: (self: SpinGroup) -> number, -- degrees turned at the last evaluated e
+}
+
+-- One layer of a helix arc / a beam trio: `width` (x the band's width) and `repeats` (helix: texture repeats along
+-- the whole arc), plus any Beam property of the kit's list (Color: a Color3, { r, g, b } in 0..255 or a
+-- ColorSequence; Transparency: one number, the layer's own see-through; Brightness, LightEmission, Texture,
+-- TextureSpeed, ZOffset, FaceCamera, Segments ...).
+export type BandLayer = { [string]: any }
+
+export type HelixOpts = {
+	group: SpinGroup?, -- ride this spin group (then follow / anchor do not apply)
+	follow: string?, -- "character" (default) | "floor" | "contact": the frame it stands in (X right, Y up, Z forward)
+	anchor: string?, -- the same (`follow` wins)
+	offset: any?, -- { x, y, z } or a Vector3, studs in that frame: the helix's foot
+	tilt: number?, -- degrees the helix's axis leans from the frame's up (the plane tilt; default 0) ...
+	tiltDir: number?, -- ... about the level line at this azimuth, degrees (default 0)
+	turns: number?, -- the arc's length in turns: 0.5 = half a turn (default 0.5)
+	phase: number?, -- degrees round the axis where it starts (default 0: the frame's +X)
+	dir: number?, -- 1 (default: counter-clockwise seen from the axis's tip, a spin group's positive sense) | -1
+	-- studs, or { heights = n } (x the character's height, as opts.maxSize measures it)
+	radius: any?, -- both ends (default 3)
+	radius0: any?, -- at the tail (the start)
+	radius1: any?, -- at the head (the end)
+	height: any?, -- both ends, along the axis from the frame's origin (default 0)
+	height0: any?,
+	height1: any?,
+	segments: number?, -- Beams along the arc (default 11 per turn, 22 for 2 turns, at least 2)
+	width: any?, -- the BAND's width at its widest, studs or { heights = n } (default 1)
+	taper0: number?, -- the width at the tail end, x width (default 0.3) ...
+	taper1: number?, -- ... and at the head end (default 0.3) ...
+	taperSpan: number?, -- ... each reached over this share of the arc (default 0.35)
+	fade: any?, -- the share of the arc that fades out at each end: a number or { tail, head } (default 0.2)
+	faceCamera: boolean?, -- default TRUE: a band keeps its width from any angle. false: a flat sheet ribbon
+	color: any?, -- the element's hue: a Color3 or { r, g, b } in 0..255 (default white)
+	layers: { string }?, -- which of "glow", "core", "ink" are made (default all three; drawn in that order)
+	glow: BandLayer?,
+	core: BandLayer?,
+	ink: BandLayer?,
+	props: Props?, -- Beam properties for every layer (a layer's own table wins)
+	-- the head runs along the arc (a reveal): seconds from startE (a number), { t0, t1, ease? }, or a track 0..1
+	grow: any?,
+	erode: any?, -- the tail chases it, the same forms (default: never)
+	edge: number?, -- the soft front of grow / erode, a share of the arc (default 0.08)
+	startE: number?, -- drawn from this e (default 0) ...
+	endE: number?, -- ... to this one (default: the play's end)
+	zOffset: number?, -- the glow layer's ZOffset; core and ink sit 0.05 and 0.1 in front of it (default 0)
+}
+
+export type HelixArc = {
+	name: string,
+	segments: number,
+	nodes: { Attachment }, -- segments + 1, tail first
+	beams: { [string]: { Beam } }, -- layer -> its Beams, tail first
+}
+
+export type TrioOpts = {
+	width: any?, -- the BAND's width at Attachment0, studs or { heights = n } (default 1) ...
+	width1: any?, -- ... and at Attachment1 (default: width)
+	curve0: number?, -- CurveSize0, studs along Attachment0's +X (default 0)
+	curve1: number?, -- CurveSize1, studs against Attachment1's +X (default 0)
+	segments: number?, -- Beam.Segments (default 16)
+	fade: number?, -- the share of the curve that fades out at each end (default 0: none)
+	faceCamera: boolean?, -- default TRUE
+	color: any?, -- a Color3 or { r, g, b } in 0..255 (default white)
+	layers: { string }?, -- which of "outer", "core", "ink" are made (default all three; drawn in that order)
+	outer: BandLayer?,
+	core: BandLayer?,
+	ink: BandLayer?,
+	props: Props?,
+	zOffset: number?,
+}
+
+export type BeamTrio = {
+	name: string,
+	outer: Beam?,
+	core: Beam?,
+	ink: Beam?,
+	beams: { Beam }, -- drawn order: outer, core, ink
+}
+
+export type FeedOpts = {
+	count: number?, -- particles at `at` (default 0)
+	rate: number?, -- then this many per second ... (default 0)
+	duration: number?, -- ... for this long, s (default 0)
+	at: number?, -- e of the first emit (default 0)
+}
+
 export type Opts = {
 	parent: Instance?, -- where the kit's holder goes (default: Workspace)
 	textures: { [string]: string }?, -- key -> content id ("" = not uploaded). The game: its Config ids
@@ -348,6 +509,11 @@ export type Kit = {
 	light: (name: string, props: Props, at: CFrame?, tags: Tags?) -> (Light, Attachment),
 	highlight: (name: string, props: Props, opts: HighlightOpts?, tags: Tags?) -> Highlight,
 	tint: (name: string, props: Props, opts: TintOpts?, tags: Tags?) -> ColorCorrectionEffect,
+	-- v2.12: the pro helpers (SPIN GROUPS, HELIX ARCS)
+	spinGroup: (name: string, opts: SpinOpts?) -> SpinGroup,
+	helixArc: (name: string, opts: HelixOpts?) -> HelixArc,
+	beamTrio: (name: string, a0: Attachment, a1: Attachment, opts: TrioOpts?) -> BeamTrio,
+	feed: (emitter: ParticleEmitter, opts: FeedOpts?) -> number,
 	attachment: (name: string, cf: CFrame?) -> Attachment,
 	onBeat: (t: number, fn: () -> ()) -> (),
 	tex: (key: string) -> string,
@@ -460,6 +626,7 @@ type MeshState = {
 	lightRoute: string, -- "surface" | "neon"
 	lightRough: string, -- the shown SurfaceAppearance's RoughnessMap: "set" | "missing" | "unknown" | "none"
 	lightMetal: string,
+	group: SpinState?, -- v2.12: made through a spin group: moved with it (nil on acquire)
 }
 
 -- A wake's distance scan along ctx.pathAt, on a fixed time grid (WAKE_STEP). It only ever moves forward and what it
@@ -510,6 +677,79 @@ type TintState = {
 	shown: boolean,
 }
 
+-- v2.12: the state of one spin group (kit.spinGroup), rewritten on every acquire.
+type SpinState = {
+	name: string,
+	part: Part,
+	follow: string,
+	ball: boolean, -- follow = "ball": the origin is re-read from ctx.pathAt(e)
+	shift: Vector3, -- ball: the offset, in world axes
+	base: CFrame, -- its frame at angle 0, no rise: X right, Y the axis, Z forward
+	axis: Vector3, -- world
+	startE: number,
+	tps: number,
+	phase: number,
+	riseRate: number,
+	scale0: number,
+	spinT: Track?,
+	riseT: Track?,
+	scaleT: Track?,
+	angleNow: number, -- the last evaluation (the snapshot's, and what its children read)
+	riseNow: number,
+	scaleNow: number,
+	rel: CFrame, -- its frame now x the inverse of `base`: what moves a mesh child
+	atts: { Attachment }, -- the children's attachments and their places at scale 1, 1 .. n
+	home: { CFrame },
+	n: number,
+	scaleDone: number, -- the scale `atts` are written at
+	vols: { Part }, -- the volume Parts of its emitters and the attachment each one follows, 1 .. nv
+	volAtt: { Attachment },
+	nv: number,
+}
+
+-- v2.12: one layer of a helix arc (kit.helixArc): its Beams, tail first.
+type HelixLayer = {
+	name: string,
+	recs: { Rec },
+	alpha0: number, -- the layer's own Transparency where the arc is fully drawn
+	reps: number, -- TextureLength per segment (Stretch): a whole number keeps the texture continuous
+	continuous: boolean,
+}
+
+-- v2.12: the state of one helix arc. Made per play (a build-time table, like a beat).
+type HelixState = {
+	name: string,
+	n: number, -- segments
+	layers: { HelixLayer },
+	group: SpinState?,
+	startE: number,
+	endE: number,
+	growT: Track?,
+	erodeT: Track?,
+	edge: number,
+	fadeTail: number,
+	fadeHead: number,
+	curve0: { number }, -- per segment: CurveSize0 / CurveSize1 at scale 1
+	curve1: { number },
+	turns: number,
+	headNow: number, -- the last evaluation
+	tailNow: number,
+	doneHead: number, -- what the Beams are written at (NaN: not yet)
+	doneTail: number,
+	doneScale: number,
+}
+
+-- v2.12: one fed burst (kit.feed).
+type FeedState = {
+	emitter: ParticleEmitter,
+	count: number,
+	rate: number,
+	duration: number,
+	at: number,
+	total: number,
+	sent: number,
+}
+
 -- One pooled thing: the instance and what it hangs on. Reused, never reallocated.
 type Rec = {
 	kind: string, -- "emitter" | "beam" | "part" | "light" | "attachment" | "mesh" | "highlight" | "tint"
@@ -529,6 +769,16 @@ type Rec = {
 	mesh: MeshState?, -- kind "mesh" only
 	hl: HighlightState?, -- kind "highlight" only
 	tn: TintState?, -- kind "tint" only (v2.11)
+	-- v2.12 (every one nil on acquire: `hold` clears them)
+	spin: SpinState?, -- a spin group's Part
+	feed: FeedState?, -- an emitter fed by kit.feed
+	hx: HelixState?, -- a helix arc's Beam: its arc, its layer, its segment (1 = the tail)
+	hxLayer: HelixLayer?,
+	hxI: number?,
+	trio: string?, -- a beam trio's Beam: the trio's name and its layer
+	trioLayer: string?,
+	volOf: string?, -- a volume Part: the emitter it carries (its row names it)
+	volPart: Part?, -- an emitter on a volume Part: that Part
 }
 
 type Beat = { t: number, fn: () -> (), done: boolean }
@@ -546,6 +796,10 @@ type Play = {
 	meshes: { Rec }, -- the mesh layers, in declared order: the kit evaluates them every frame
 	highlights: { Rec }, -- v2.9.1: the drawn Highlight layers, evaluated every frame like the meshes
 	tints: { Rec }, -- v2.11: the drawn screen tints, evaluated every frame
+	groups: { Rec }, -- v2.12: the spin groups, evaluated every frame before everything they carry
+	helixes: { HelixState }, -- v2.12: the helix arcs
+	feeds: { FeedState }, -- v2.12: the fed emitters
+	trios: number, -- v2.12: beam trios made (the snapshot's ctx carries the ruler for a play that used a helper)
 	wakes: { WakeScan },
 	rng: Random,
 	seed: number,
@@ -1532,6 +1786,9 @@ function FxKit.new(options: Opts?): Kit
 		rec.muted = muted
 		rec.owner = play
 		rec.emitted, rec.emits = 0, 0
+		rec.spin, rec.feed, rec.hx, rec.hxLayer, rec.hxI, rec.trio, rec.trioLayer =
+			nil, nil, nil, nil, nil, nil, nil
+		rec.volOf, rec.volPart = nil, nil
 		table.insert(play.held, rec)
 	end
 
@@ -1680,6 +1937,8 @@ function FxKit.new(options: Opts?): Kit
 			end
 			applyBag(rec.a0 :: Attachment, "Attachment", {}, name)
 			applyBag(rec.a1 :: Attachment, "Attachment", {}, name)
+			setParent(rec.a0 :: Attachment, holder) -- v2.12: a spin group may have carried them on its last use
+			setParent(rec.a1 :: Attachment, holder)
 		end
 		applyBag(b, "Beam", props, name)
 		if b.Attachment0 ~= rec.a0 then
@@ -2048,6 +2307,7 @@ function FxKit.new(options: Opts?): Kit
 		m.pivotOn, m.pivotOff, m.pivotNow = false, Vector3.zero, Vector3.zero -- v2.11.3
 		m.lightOn, m.lightRoute, m.lightRough, m.lightMetal = false, "", "", ""
 		part.Transparency = 1
+		m.group = nil -- v2.12
 		part.CFrame = m.home
 		if sm then -- every property of CLASSES.SpecialMesh
 			local scale = m.size0 / m.native
@@ -2458,6 +2718,735 @@ function FxKit.new(options: Opts?): Kit
 		return cc
 	end
 
+	-- ------------------------------------------------------------------------------ v2.12: the pro helpers
+	-- SPIN GROUPS, HELIX ARCS, BEAM TRIOS, FEEDS (references/net-fxkit.md 9e; all opt-in: a Look that calls none of
+	-- them is drawn, and snapshots, byte for byte as before).
+	--   * SPIN GROUP (kit.spinGroup): a pooled invisible Part (anchored, no collisions, no queries, no touches, no
+	--     shadow) whose CFrame the kit writes every frame strictly from e: base frame x a turn about its Y (the axis),
+	--     lifted along the axis by the rise. What a Look makes through the group (group:emitter / beam / attachment /
+	--     helixArc) hangs on attachments PARENTED to that Part, so the engine carries them round; an emitter made
+	--     through it gets LockedToPart = true unless the Look says otherwise, so its live particles ride too (the pro
+	--     "Spin Model": Speed about 0, a Cylinder shape, and the sparks orbit). The engine gives an emitter's Shape a
+	--     volume only on a Part (on an Attachment it is one point), so group:emitter's `volume` puts the emitter on
+	--     its own invisible Part of that size, moved with the group every frame. group:mesh layers are moved by the kit
+	--     (same turn, rise and scale about the group's origin). Scale moves the children's PLACES (radius), never a
+	--     width or a particle size.
+	--   * HELIX ARC (kit.helixArc): a ribbon of N short curved Beams along a helix, each layer ("glow", "core",
+	--     "ink") its own set on shared nodes. Node frame = CFrame.fromMatrix(pos, tangent, tangent:Cross(radial)): X
+	--     along travel on both ends of every Beam, so CurveSize0 and CurveSize1 are both POSITIVE (a negative one
+	--     overshoots and leaves a bright crease at each joint); with FaceCamera off the width runs along the node's Y
+	--     (the helix's axis for a level arc: a sheet wrapping a cylinder). FaceCamera is ON by default: a neon band
+	--     keeps its width from any angle. TEXTURE: a Beam has no texture offset, so every segment is drawn in
+	--     TextureMode Stretch with a WHOLE number of repeats (TextureLength): a texture that tiles along its length
+	--     then runs through every joint without a seam, also while it scrolls (one TextureSpeed for the layer).
+	--     grow / erode are tracks 0..1 of the head and the tail along the arc: the kit writes each Beam's Transparency
+	--     (5 keypoints) and Enabled from them, only on a frame where they changed.
+	--   * BEAM TRIO (kit.beamTrio): outer / core / ink Beams on one curve between two attachments.
+	--   * FEED (kit.feed): `count` particles at `at`, then `rate` a second for `duration`, emitted by the kit from the
+	--     EFFECT clock (kit.emit, so the recorder counts them): a frozen or stepped clock feeds exactly what real time
+	--     would. Never Enabled + Rate (those run on real time: a preview and a take would disagree).
+	-- CREDITS: the helix-of-Beam-segments ribbon (its node frame, the positive CurveSize rule, the taper and the end
+	-- fades) and the readability rules behind the three band layers are adapted from the fwjelaa vault (FWJ STUDIOS)
+	-- notes, CC BY 4.0. The spin group follows VFX Forge's "Spin Model". references/net-credits.md.
+	-- Allocation: per play, one state table per group / arc / feed and the group's closures; per frame nothing for a
+	-- group (one CFrame for the Part, one per child attachment only while its scale changes) and a feed; an arc
+	-- writes one NumberSequence per Beam only on a frame where its head, its tail or its group's scale changed.
+	local WHITE = Color3.new(1, 1, 1)
+	local GROUP_PART: Props = {
+		Anchored = true,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Transparency = 1,
+		Size = Vector3.one * 0.1,
+	}
+	-- a band's layers: width x the band, the colour (the hue mixed toward white, then darkened), and the glow recipe
+	-- that reads on the daylight court: a pale core that clips to white (Brightness 16, LightEmission 0), a soft wide
+	-- glow behind it (Brightness 3, LightEmission 0.5), a thin dark saturated line in front
+	local BAND: { [string]: { [string]: number } } = {
+		glow = {
+			width = 3.5,
+			white = 0.25,
+			dark = 1,
+			Brightness = 3,
+			LightEmission = 0.5,
+			alpha = 0.35,
+			z = 0,
+		},
+		core = {
+			width = 1 / 3,
+			white = 0.8,
+			dark = 1,
+			Brightness = 16,
+			LightEmission = 0,
+			alpha = 0,
+			z = 0.05,
+		},
+		ink = { width = 0.1, white = 0, dark = 0.3, Brightness = 1, LightEmission = 0, alpha = 0, z = 0.1 },
+	}
+	BAND.outer = BAND.glow
+	local HELIX_ORDER: { string } = { "glow", "core", "ink" } -- back to front
+	local TRIO_ORDER: { string } = { "outer", "core", "ink" }
+	local LAYER_SUFFIX: { [string]: string } = { glow = "Glow", core = "Core", ink = "Ink", outer = "Outer" }
+	local ARC_KEYS = 4 -- an arc Beam's Transparency has ARC_KEYS + 1 keypoints
+	local HELIX_MIN_SEGMENTS = 8 -- the default is 11 Beams a turn (22 for 2 turns), never under 8: a smooth half turn
+	local MAX_BEND = 2 * math.pi / 3 -- the most one Beam segment may bend (a cubic Bezier stays a clean arc)
+
+	local function smooth01(x: number): number
+		local k = clamp01(x)
+		return k * k * (3 - 2 * k)
+	end
+
+	-- studs (a number), or { heights = n } x the character's height (read once per play, as opts.maxSize does)
+	local function studsOf(play: Play, v: any, default: number, where: string): number
+		if v == nil then
+			return default
+		elseif type(v) == "number" then
+			return v
+		elseif type(v) == "table" and type(v.heights) == "number" then
+			readCharacter(play)
+			return v.heights * play.charH
+		end
+		error(`FxKit: {where}: studs (a number) or \{ heights = n }`, 3)
+	end
+
+	local function color3Of(v: any, default: Color3, where: string): Color3
+		if v == nil then
+			return default
+		elseif typeof(v) == "Color3" then
+			return v
+		elseif
+			type(v) == "table"
+			and type(v[1]) == "number"
+			and type(v[2]) == "number"
+			and type(v[3]) == "number"
+		then
+			return Color3.new(v[1] / 255, v[2] / 255, v[3] / 255)
+		end
+		error(`FxKit: {where}: a Color3 or \{ r, g, b } in 0..255`, 3)
+	end
+
+	-- the frame a group or an arc stands in (X right, Y up, Z forward): kit.anchorFrame's, plus "ball" at e = 0
+	local function frameOf(play: Play, follow: string, where: string): CFrame
+		local ctx = play.ctx
+		if follow == "contact" then
+			return FxKit.basis(ctx.d, ctx.contact)
+		elseif follow ~= "character" and follow ~= "floor" and follow ~= "ball" then
+			error(`FxKit: {where}: follow "{follow}" (character, floor, contact, ball)`, 3)
+		end
+		local r, u, f = levelFrame(ctx)
+		if follow == "ball" then
+			return CFrame.fromMatrix(ctx.pathAt(0), r, u, f)
+		end
+		readCharacter(play)
+		local pos = play.charPos
+		if follow == "floor" then
+			pos = Vector3.new(pos.X, floorY, pos.Z)
+		end
+		return CFrame.fromMatrix(pos, r, u, f)
+	end
+
+	local function listed(list: { string }, name: string): boolean
+		for _, x in list do
+			if x == name then
+				return true
+			end
+		end
+		return false
+	end
+
+	-- a spin group takes an attachment the kit just made: it hangs on the group's Part and scales with it
+	local function adopt(st: SpinState, a: Attachment)
+		if a.Parent == holder then
+			a.Parent = st.part
+		end
+		local n = st.n + 1
+		st.n = n
+		st.atts[n] = a
+		st.home[n] = a.CFrame
+	end
+
+	-- One layer's Beam bag: the role's defaults, then `common` (opts.props), then the layer's own table. Returns the
+	-- bag (the caller adds widths and curves), its width x the band, its own Transparency (a number), its repeats and
+	-- whether it is tagged a flash.
+	local function bandBag(
+		role: string,
+		spec: BandLayer?,
+		common: Props?,
+		color: Color3,
+		face: boolean,
+		z0: number,
+		where: string
+	): (Props, number, number, number?, boolean)
+		local d = BAND[role]
+		local bag: Props = {}
+		local wide, alpha = d.width, d.alpha
+		local reps: number? = nil
+		local flash = false
+		if common then
+			for k, v in common do
+				bag[k] = v
+			end
+		end
+		if spec then
+			for k, v in spec do
+				if k == "width" then
+					wide = v
+				elseif k == "repeats" then
+					reps = v
+				elseif k == "flash" then
+					flash = v == true
+				elseif type(k) == "string" and string.match(k, "^%u") ~= nil then
+					bag[k] = v
+				else
+					error(
+						`FxKit: {where}.{role}.{k}: a layer takes width, repeats, flash and Beam properties`,
+						3
+					)
+				end
+			end
+		end
+		if type(bag.Transparency) == "number" then
+			alpha = bag.Transparency
+			bag.Transparency = nil
+		end
+		local c = bag.Color
+		if c == nil then
+			local mixed = color:Lerp(WHITE, d.white)
+			bag.Color = ColorSequence.new(Color3.new(mixed.R * d.dark, mixed.G * d.dark, mixed.B * d.dark))
+		elseif typeof(c) ~= "ColorSequence" then
+			bag.Color = ColorSequence.new(color3Of(c, WHITE, `{where}.{role}.Color`))
+		end
+		if bag.Brightness == nil then
+			bag.Brightness = d.Brightness
+		end
+		if bag.LightEmission == nil then
+			bag.LightEmission = d.LightEmission
+		end
+		if bag.LightInfluence == nil then
+			bag.LightInfluence = 0
+		end
+		if bag.FaceCamera == nil then
+			bag.FaceCamera = face
+		end
+		if bag.ZOffset == nil then
+			bag.ZOffset = z0 + d.z
+		end
+		return bag, wide, alpha, reps, flash
+	end
+
+	-- grow / erode -> a track 0..1 over e: seconds from startE (a number), { t0 = , t1 = , ease = }, a list of keys,
+	-- or a compiled track
+	local function revealTrack(v: any, startE: number, where: string): Track?
+		if v == nil then
+			return nil
+		elseif type(v) == "number" then
+			if not (v > 0) then
+				error(`FxKit: {where}: seconds (> 0), \{ t0 = , t1 = }, or a track 0..1`, 3)
+			end
+			return FxKit.keys({ { t = startE, v = 0 }, { t = startE + v, v = 1 } }, "number")
+		elseif type(v) == "table" and (v.t0 ~= nil or v.t1 ~= nil) then
+			local t0: number = if type(v.t0) == "number" then v.t0 else startE
+			local t1: number = if type(v.t1) == "number" then v.t1 else t0
+			if not (t1 > t0) then
+				error(`FxKit: {where}: t1 must be after t0`, 3)
+			end
+			return FxKit.keys({ { t = t0, v = 0, ease = v.ease }, { t = t1, v = 1 } }, "number")
+		end
+		return trackOf(v, "number", where)
+	end
+
+	-- v2.12: a pooled invisible Part that turns about an axis, rises and scales, strictly from e (SPIN GROUPS above).
+	-- Returns the group: make its children with group:emitter / beam / mesh / attachment / helixArc.
+	function kit.spinGroup(name: string, spinOpts: SpinOpts?): SpinGroup
+		local play = current("spinGroup")
+		local o: SpinOpts = spinOpts or {}
+		local follow: string = o.follow or o.anchor or "character"
+		if o.axisFrame ~= nil and o.axisFrame ~= "anchor" and o.axisFrame ~= "world" then
+			error(`FxKit: {name}: axisFrame "{o.axisFrame}" (anchor, world)`, 2)
+		end
+		if o.ease ~= nil and EASES[o.ease] == nil then
+			error(`FxKit: {name}: ease "{o.ease}" (linear, outExpo, inQuad, step, outCubic, inOutCubic)`, 2)
+		end
+		local frame = frameOf(play, follow, name)
+		local origin = frame.Position
+		local shift = Vector3.zero
+		if o.offset ~= nil then
+			shift = frame:VectorToWorldSpace(vec3Of(o.offset, name .. ".offset"))
+			origin += shift
+		end
+		local up, fwd = frame.YVector, frame.ZVector
+		local axis = up
+		if o.axis ~= nil then
+			local a = vec3Of(o.axis, name .. ".axis")
+			local w = if o.axisFrame == "world" then a else frame:VectorToWorldSpace(a)
+			if w.Magnitude > 1e-6 then
+				axis = w.Unit
+			end
+		end
+		-- the base frame: Y = the axis, Z = the frame's forward (its up when the axis IS the forward), X = Y x Z.
+		-- With the default axis it is the anchor's own frame
+		local hint = if math.abs(axis:Dot(fwd)) > UP_SWITCH then up else fwd
+		local bx = axis:Cross(hint).Unit
+		local base = CFrame.fromMatrix(origin, bx, axis, bx:Cross(axis))
+		local startE: number = o.startE or 0
+		local duration: number = o.duration or math.max(play.done - startE, 1 / 60)
+		if not (duration > 0) then
+			error(`FxKit: {name}: duration {duration} (s, > 0)`, 2)
+		end
+		local tps: number = o.tps or 0
+		local keys: SpinKeys = o.keys or {}
+		local spinT = trackOf(keys.Spin, "number", name .. ".keys.Spin")
+		if spinT == nil and o.ease ~= nil then -- the speed curve: 0 -> tps x duration turns, eased
+			spinT = FxKit.keys({
+				{ t = startE, v = 0, ease = o.ease },
+				{ t = startE + duration, v = 360 * tps * duration },
+			}, "number")
+		end
+		local riseT = trackOf(keys.Rise, "number", name .. ".keys.Rise")
+		local riseRate = 0
+		if riseT == nil and o.rise ~= nil then
+			if type(o.rise) == "number" then
+				riseRate = o.rise
+			else
+				riseT = trackOf(o.rise, "number", name .. ".rise")
+			end
+		end
+		local scale0: number = o.scale0 or 1
+		local scale1: number = o.scale1 or scale0
+		local scaleT = trackOf(keys.Scale, "number", name .. ".keys.Scale")
+		if scaleT == nil and scale1 ~= scale0 then
+			scaleT = FxKit.keys({
+				{ t = startE, v = scale0, ease = o.scaleEase or "outCubic" },
+				{ t = startE + duration, v = scale1 },
+			}, "number")
+		end
+
+		local rec = take("part", "Part", name)
+		local part = rec.inst :: Part
+		local bag = table.clone(GROUP_PART)
+		bag.CFrame = base
+		applyBag(part, "Part", bag, name)
+		setParent(part, if play.silent then shelf else holder)
+		hold(play, rec, play.silent)
+		local st: SpinState = {
+			name = name,
+			part = part,
+			follow = follow,
+			ball = follow == "ball",
+			shift = shift,
+			base = base,
+			axis = axis,
+			startE = startE,
+			tps = tps,
+			phase = o.phase or 0,
+			riseRate = riseRate,
+			scale0 = scale0,
+			spinT = spinT,
+			riseT = riseT,
+			scaleT = scaleT,
+			angleNow = o.phase or 0,
+			riseNow = 0,
+			scaleNow = scale0,
+			rel = CFrame.identity,
+			atts = {},
+			home = {},
+			n = 0,
+			scaleDone = 1,
+			vols = {},
+			volAtt = {},
+			nv = 0,
+		}
+		rec.spin = st
+		table.insert(play.groups, rec)
+
+		local g = {} :: any
+		g.name, g.part = name, part
+		function g.emitter(_self: SpinGroup, n: string, props: Props, at: CFrame?, tags: Tags?, volume: any?)
+			local own = props
+			if props.LockedToPart == nil then -- the particles ride the group
+				own = table.clone(props)
+				own.LockedToPart = true
+			end
+			local e, a = kit.emitter(n, own, at, tags)
+			adopt(st, a)
+			if volume ~= nil then -- its own invisible Part: the volume its Shape fills (an Attachment is one point)
+				local muted = isMuted(play, tags)
+				local vrec = take("part", "Part", n .. "Volume")
+				local vpart = vrec.inst :: Part
+				local vbag = table.clone(GROUP_PART)
+				vbag.Size = vec3Of(volume, n .. ".volume")
+				vbag.CFrame = part.CFrame * a.CFrame
+				applyBag(vpart, "Part", vbag, n)
+				setParent(vpart, if muted then shelf else holder)
+				hold(play, vrec, muted)
+				vrec.volOf = n
+				setParent(e, vpart)
+				recOf[e].volPart = vpart
+				local nv = st.nv + 1
+				st.nv = nv
+				st.vols[nv], st.volAtt[nv] = vpart, a
+			end
+			return e, a
+		end
+		function g.beam(
+			_self: SpinGroup,
+			n: string,
+			props: Props,
+			a0: Attachment?,
+			a1: Attachment?,
+			tags: Tags?
+		)
+			local b, x0, x1 = kit.beam(n, props, a0, a1, tags)
+			if not (a0 and a1) then -- its own pair rides the group (given ones ride what made them)
+				adopt(st, x0)
+				adopt(st, x1)
+			end
+			return b, x0, x1
+		end
+		function g.mesh(_self: SpinGroup, n: string, key: string, props: Props, mo: MeshOpts?, tags: Tags?)
+			local p = kit.mesh(n, key, props, mo, tags)
+			local mrec = if p then recOf[p] else nil
+			if mrec and mrec.mesh then
+				mrec.mesh.group = st
+			end
+			return p
+		end
+		function g.attachment(_self: SpinGroup, n: string, cf: CFrame?)
+			local a = kit.attachment(n, cf)
+			adopt(st, a)
+			return a
+		end
+		function g.helixArc(self: SpinGroup, n: string, ho: HelixOpts?)
+			local own: HelixOpts = if ho then table.clone(ho) else {}
+			own.group = self
+			return kit.helixArc(n, own)
+		end
+		function g.cframe(_self: SpinGroup): CFrame
+			return part.CFrame
+		end
+		function g.angle(_self: SpinGroup): number
+			return st.angleNow
+		end
+		return g :: SpinGroup
+	end
+
+	-- v2.12: a ribbon of short curved Beams along a helix, in up to three layers (HELIX ARC above). The shape is fixed
+	-- at build; grow / erode and a spin group move it.
+	function kit.helixArc(name: string, helixOpts: HelixOpts?): HelixArc
+		local play = current("helixArc")
+		local o: HelixOpts = helixOpts or {}
+		local gst: SpinState? = nil
+		local frame: CFrame
+		local group = o.group
+		if group ~= nil then
+			local grec = recOf[group.part]
+			gst = if grec and grec.owner == play then grec.spin else nil
+			if gst == nil then
+				error(`FxKit: {name}: group is not a spin group of this play (kit.spinGroup)`, 2)
+			end
+			frame = CFrame.identity
+		else
+			frame = frameOf(play, o.follow or o.anchor or "character", name)
+		end
+		if o.offset ~= nil then
+			frame *= CFrame.new(vec3Of(o.offset, name .. ".offset"))
+		end
+		frame *= CFrame.Angles(0, math.rad(o.tiltDir or 0), 0) * CFrame.Angles(math.rad(o.tilt or 0), 0, 0)
+		local turns: number = o.turns or 0.5
+		if o.dir ~= nil and o.dir ~= 1 and o.dir ~= -1 then
+			error(`FxKit: {name}: dir {o.dir} (1 or -1)`, 2)
+		end
+		if not (math.abs(turns) > 1e-6) then
+			error(`FxKit: {name}: turns {turns} (the arc's length in turns, not 0)`, 2)
+		end
+		local sweep = (o.dir or 1) * 2 * math.pi * turns
+		local phase = math.rad(o.phase or 0)
+		local both = o.radius
+		local r0 = studsOf(play, if o.radius0 ~= nil then o.radius0 else both, 3, name .. ".radius0")
+		local r1 = studsOf(play, if o.radius1 ~= nil then o.radius1 else both, r0, name .. ".radius1")
+		local hBoth = o.height
+		local h0 = studsOf(play, if o.height0 ~= nil then o.height0 else hBoth, 0, name .. ".height0")
+		local h1 = studsOf(play, if o.height1 ~= nil then o.height1 else hBoth, h0, name .. ".height1")
+		local n: number = o.segments or math.max(HELIX_MIN_SEGMENTS, math.ceil(11 * math.abs(turns) - 1e-9))
+		if type(n) ~= "number" or n < 1 or n ~= math.floor(n) then
+			error(`FxKit: {name}: segments {n} (a whole number, 1 or more)`, 2)
+		end
+		local bend = math.abs(sweep) / n
+		if bend > MAX_BEND + 1e-9 then
+			error(
+				`FxKit: {name}: {n} segments for {turns} turns: one Beam bends at most 120 degrees (give it more segments)`,
+				2
+			)
+		end
+		local width = studsOf(play, o.width, 1, name .. ".width")
+		local taper0: number, taper1: number = o.taper0 or 0.3, o.taper1 or 0.3
+		local span = math.max(o.taperSpan or 0.35, 1e-3)
+		local fadeTail, fadeHead = 0.2, 0.2
+		local fade = o.fade
+		if type(fade) == "number" then
+			fadeTail, fadeHead = fade, fade
+		elseif type(fade) == "table" then
+			fadeTail, fadeHead = fade[1] or 0.2, fade[2] or 0.2
+		elseif fade ~= nil then
+			error(`FxKit: {name}: fade (a share of the arc, or \{ tail, head })`, 2)
+		end
+		local startE: number = o.startE or 0
+
+		-- the nodes: pos on the helix, X = the tangent (along travel), Y = tangent x radial
+		local nodes: { Attachment } = table.create(n + 1)
+		local speed: { number } = table.create(n + 1) -- |dP/ds| at each node
+		for i = 0, n do
+			local s = i / n
+			local th = phase + sweep * s
+			local c, sn = math.cos(th), math.sin(th)
+			local rho = Vector3.new(c, 0, -sn)
+			local tau = Vector3.new(-sn, 0, -c)
+			local radius = r0 + (r1 - r0) * s
+			local pos = rho * radius + Vector3.new(0, h0 + (h1 - h0) * s, 0)
+			local dP = rho * (r1 - r0) + tau * (radius * sweep) + Vector3.new(0, h1 - h0, 0)
+			local len = dP.Magnitude
+			local tangent = if len > 1e-6 then dP / len else tau
+			local y = tangent:Cross(rho)
+			y = if y.Magnitude > 1e-6 then y.Unit else Vector3.yAxis
+			local a = kit.attachment(name .. "N" .. i, frame * CFrame.fromMatrix(pos, tangent, y))
+			if gst then
+				adopt(gst, a)
+			end
+			nodes[i + 1] = a
+			speed[i + 1] = len
+		end
+		-- the handles of each segment's cubic Bezier: (4 / 3) tan(bend / 4) x the radius for a circle's arc
+		local k = if bend > 1e-3 then (4 / 3) * math.tan(bend / 4) / bend else 1 / 3
+		local curve0: { number }, curve1: { number } = table.create(n), table.create(n)
+		for i = 1, n do
+			curve0[i] = speed[i] / n * k
+			curve1[i] = speed[i + 1] / n * k
+		end
+		local function widthAt(s: number): number
+			return width
+				* (taper0 + (1 - taper0) * smooth01(s / span))
+				* (taper1 + (1 - taper1) * smooth01((1 - s) / span))
+		end
+
+		local want: { string } = o.layers or HELIX_ORDER
+		for _, lname in want do
+			if not listed(HELIX_ORDER, lname) then
+				error(`FxKit: {name}: layer "{lname}" (glow, core, ink)`, 2)
+			end
+		end
+		local color = color3Of(o.color, WHITE, name .. ".color")
+		local face = o.faceCamera ~= false
+		local z0: number = o.zOffset or 0
+		local scale = if gst then gst.scaleNow else 1
+		local h: HelixState = {
+			name = name,
+			n = n,
+			layers = {},
+			group = gst,
+			startE = startE,
+			endE = o.endE or math.huge,
+			growT = revealTrack(o.grow, startE, name .. ".grow"),
+			erodeT = revealTrack(o.erode, startE, name .. ".erode"),
+			edge = math.max(o.edge or 0.08, 1e-3),
+			fadeTail = fadeTail,
+			fadeHead = fadeHead,
+			curve0 = curve0,
+			curve1 = curve1,
+			turns = turns,
+			headNow = 0,
+			tailNow = 0,
+			doneHead = 0 / 0,
+			doneTail = 0 / 0,
+			doneScale = scale,
+		}
+		local beams: { [string]: { Beam } } = {}
+		for _, lname in HELIX_ORDER do -- back to front, whatever order the Look listed them in
+			if listed(want, lname) then
+				local bag, wide, alpha, reps, flash =
+					bandBag(lname, (o :: any)[lname], o.props, color, face, z0, name)
+				if bag.Transparency ~= nil then
+					error(
+						`FxKit: {name}.{lname}.Transparency: one number (the kit writes the fade, grow and erode)`,
+						2
+					)
+				end
+				local continuous = true
+				local per = 1
+				if bag.TextureMode == nil and bag.TextureLength == nil then
+					per = math.max(1, math.floor((reps or n) / n + 0.5))
+					if reps ~= nil and reps < n then
+						-- fewer repeats than segments: the stroke would have to span several Beams, and a Beam has
+						-- no texture offset, so it restarts on every segment. Said, and the row is honest about it
+						continuous = false
+						if not play.silent then
+							sayOnce(
+								`helix-repeats:{play.look.name}:{name}:{lname}`,
+								`FxKit: {name}.{lname}: repeats {reps} is under its {n} segments: a Beam has no texture offset, so the texture restarts on every segment (it draws {n} repeats, and the row says continuous false). Use repeats >= segments with a texture that tiles along its length, or fewer segments (segments = {math.max(
+									1,
+									math.floor(reps)
+								)})`
+							)
+						end
+					end
+					bag.TextureMode = Enum.TextureMode.Stretch
+					bag.TextureLength = per
+				else -- the Look's own mapping: continuous only in Stretch with a whole number of repeats
+					local len = bag.TextureLength
+					per = if type(len) == "number" then len else 1
+					continuous = bag.TextureMode == Enum.TextureMode.Stretch
+						and per >= 1
+						and per == math.floor(per)
+				end
+				bag.Enabled = false -- the kit draws it from its window, grow and erode
+				bag.Transparency = NumberSequence.new(1)
+				local layer: HelixLayer = {
+					name = lname,
+					recs = table.create(n),
+					alpha0 = alpha,
+					reps = per,
+					continuous = continuous,
+				}
+				local list: { Beam } = table.create(n)
+				local tags: Tags? = if flash then { flash = true } else nil
+				for i = 1, n do
+					bag.Width0 = widthAt((i - 1) / n) * wide
+					bag.Width1 = widthAt(i / n) * wide
+					bag.CurveSize0 = curve0[i] * scale
+					bag.CurveSize1 = curve1[i] * scale
+					local b = kit.beam(name .. LAYER_SUFFIX[lname] .. i, bag, nodes[i], nodes[i + 1], tags)
+					local brec = recOf[b]
+					brec.hx, brec.hxLayer, brec.hxI = h, layer, i
+					layer.recs[i] = brec
+					list[i] = b
+				end
+				table.insert(h.layers, layer)
+				beams[lname] = list
+			end
+		end
+		table.insert(play.helixes, h)
+		return { name = name, segments = n, nodes = nodes, beams = beams }
+	end
+
+	-- v2.12: outer / core / ink Beams on ONE curve between two attachments (kit.attachment / group:attachment): the
+	-- curved Beam trio of a slash or a ring. The layers share the curve, so they cannot drift apart.
+	function kit.beamTrio(name: string, a0: Attachment, a1: Attachment, trioOpts: TrioOpts?): BeamTrio
+		local play = current("beamTrio")
+		local o: TrioOpts = trioOpts or {}
+		if typeof(a0) ~= "Instance" or typeof(a1) ~= "Instance" then
+			error(`FxKit: {name}: beamTrio needs two attachments (kit.attachment / group:attachment)`, 2)
+		end
+		local w0 = studsOf(play, o.width, 1, name .. ".width")
+		local w1 = studsOf(play, o.width1, w0, name .. ".width1")
+		local fade: number = o.fade or 0
+		if fade < 0 or fade >= 0.5 then
+			error(`FxKit: {name}: fade {fade} (a share of the curve at each end, under 0.5)`, 2)
+		end
+		local want: { string } = o.layers or TRIO_ORDER
+		for _, lname in want do
+			if not listed(TRIO_ORDER, lname) then
+				error(`FxKit: {name}: layer "{lname}" (outer, core, ink)`, 2)
+			end
+		end
+		local color = color3Of(o.color, WHITE, name .. ".color")
+		local trio: BeamTrio = { name = name, outer = nil, core = nil, ink = nil, beams = {} }
+		play.trios += 1
+		for _, lname in TRIO_ORDER do
+			if listed(want, lname) then
+				local bag, wide, alpha, reps, flash = bandBag(
+					lname,
+					(o :: any)[lname],
+					o.props,
+					color,
+					o.faceCamera ~= false,
+					o.zOffset or 0,
+					name
+				)
+				bag.Width0, bag.Width1 = w0 * wide, w1 * wide
+				if bag.CurveSize0 == nil then
+					bag.CurveSize0 = o.curve0 or 0
+				end
+				if bag.CurveSize1 == nil then
+					bag.CurveSize1 = o.curve1 or 0
+				end
+				if bag.Segments == nil then
+					bag.Segments = o.segments or 16
+				end
+				if reps ~= nil then
+					bag.TextureMode = Enum.TextureMode.Stretch
+					bag.TextureLength = reps
+				end
+				if bag.Transparency == nil then
+					bag.Transparency = if fade > 0
+						then NumberSequence.new({
+							NumberSequenceKeypoint.new(0, 1),
+							NumberSequenceKeypoint.new(fade, alpha),
+							NumberSequenceKeypoint.new(1 - fade, alpha),
+							NumberSequenceKeypoint.new(1, 1),
+						})
+						else NumberSequence.new(alpha)
+				end
+				local b = kit.beam(
+					name .. LAYER_SUFFIX[lname],
+					bag,
+					a0,
+					a1,
+					if flash then { flash = true } else nil
+				)
+				local brec = recOf[b]
+				brec.trio, brec.trioLayer = name, lname
+				table.insert(trio.beams, b);
+				(trio :: any)[lname] = b
+			end
+		end
+		return trio
+	end
+
+	-- v2.12: a fed burst: `count` particles at `at`, then `rate` a second for `duration`, emitted by the kit from the
+	-- effect clock (FEED above). The burst is on screen for duration + the emitter's Lifetime. Returns the total.
+	function kit.feed(emitter: ParticleEmitter, feedOpts: FeedOpts?): number
+		local play = current("feed")
+		local rec = recOf[emitter]
+		if rec == nil or rec.kind ~= "emitter" or rec.owner ~= play then
+			error("FxKit: kit.feed takes an emitter this Look made (kit.emitter / group:emitter)", 2)
+		end
+		if rec.feed ~= nil then
+			error(`FxKit: {rec.name}: fed twice (one kit.feed per emitter)`, 2)
+		end
+		local o: FeedOpts = feedOpts or {}
+		local count: number, rate: number, duration: number = o.count or 0, o.rate or 0, o.duration or 0
+		if count < 0 or rate < 0 or duration < 0 or count ~= math.floor(count) then
+			error(`FxKit: {rec.name}: feed count (a whole number), rate and duration are 0 or more`, 2)
+		end
+		-- the feed is the only source: the engine's own Rate (20 by default) and Enabled run on REAL time and would
+		-- emit on top of it, differently in a preview and in a take
+		if emitter.Rate ~= 0 then
+			if not play.silent and (rec.inst :: ParticleEmitter).Rate ~= 20 then
+				sayOnce(
+					`feed-rate:{play.look.name}:{rec.name}`,
+					`FxKit: {rec.name}: kit.feed sets its Rate {emitter.Rate} to 0 (a fed emitter emits from the effect clock only; put the per-second count in feed's rate)`
+				)
+			end
+			emitter.Rate = 0
+		end
+		if emitter.Enabled then
+			emitter.Enabled = false
+		end
+		local f: FeedState = {
+			emitter = emitter,
+			count = count,
+			rate = rate,
+			duration = duration,
+			at = o.at or 0,
+			total = count + math.floor(rate * duration + 1e-6),
+			sent = 0,
+		}
+		rec.feed = f
+		table.insert(play.feeds, f)
+		return f.total
+	end
+
 	-- `fn` runs once, on the first frame whose e >= t. Beats that fall due on the same frame run in the order they
 	-- were declared.
 	function kit.onBeat(t: number, fn: () -> ())
@@ -2589,6 +3578,9 @@ function FxKit.new(options: Opts?): Kit
 		table.clear(play.wakes)
 		table.clear(play.highlights)
 		table.clear(play.tints)
+		table.clear(play.groups)
+		table.clear(play.helixes)
+		table.clear(play.feeds)
 	end
 
 	-- v2.11: a screen tint at e: its window, then its four tracks. Pure in e; allocates nothing.
@@ -2687,6 +3679,110 @@ function FxKit.new(options: Opts?): Kit
 			if h.OutlineTransparency ~= a then
 				h.OutlineTransparency = a
 			end
+		end
+	end
+
+	-- ---- v2.12: spin groups, helix arcs and feeds at e. Pure in e (a feed only ever adds: what was emitted stays).
+
+	local function stepGroup(st: SpinState, ctx: Ctx, e: number)
+		local t = math.max(e - st.startE, 0)
+		local spinT, riseT, scaleT = st.spinT, st.riseT, st.scaleT
+		local ang: number = st.phase + (if spinT then FxKit.sample(spinT, e) :: number else 360 * st.tps * t)
+		local rise: number = if riseT then FxKit.sample(riseT, e) else st.riseRate * t
+		local scale: number = if scaleT then FxKit.sample(scaleT, e) else st.scale0
+		st.angleNow, st.riseNow, st.scaleNow = ang, rise, scale
+		local base = st.base
+		local at = base
+		if st.ball then
+			at = base - base.Position + (ctx.pathAt(e) + st.shift)
+		end
+		local cf = (at + st.axis * rise) * CFrame.Angles(0, math.rad(ang), 0)
+		local part = st.part
+		if part.CFrame ~= cf then
+			part.CFrame = cf
+		end
+		st.rel = cf * base:Inverse()
+		if scale ~= st.scaleDone then -- the children's places x the scale (their own turn is kept)
+			st.scaleDone = scale
+			local atts, home = st.atts, st.home
+			for i = 1, st.n do
+				local h = home[i]
+				atts[i].CFrame = h - h.Position + h.Position * scale
+			end
+		end
+		local vols, volAtt = st.vols, st.volAtt
+		for i = 1, st.nv do -- an emitter's volume Part: where its attachment is, turned with the group
+			local at2 = cf * volAtt[i].CFrame
+			if vols[i].CFrame ~= at2 then
+				vols[i].CFrame = at2
+			end
+		end
+	end
+
+	local arcKeys: { NumberSequenceKeypoint } = table.create(ARC_KEYS + 1)
+	local function stepHelix(h: HelixState, e: number)
+		local head, tail = 0, 0
+		if e >= h.startE and e <= h.endE then
+			local growT, erodeT = h.growT, h.erodeT
+			head = if growT then clamp01(FxKit.sample(growT, e)) else 1
+			tail = if erodeT then clamp01(FxKit.sample(erodeT, e)) else 0
+		end
+		h.headNow, h.tailNow = head, tail
+		local group = h.group
+		local scale = if group then group.scaleNow else 1
+		local reshape = scale ~= h.doneScale
+		if head == h.doneHead and tail == h.doneTail and not reshape then
+			return
+		end
+		h.doneHead, h.doneTail, h.doneScale = head, tail, scale
+		-- the drawn window along the arc: full up to front - edge, nothing from front; nothing up to back, full from
+		-- back + edge. head 1 / tail 0 push both soft edges off the arc
+		local n, edge = h.n, h.edge
+		local front = head * (1 + edge)
+		local back = tail * (1 + edge) - edge
+		local fadeTail, fadeHead = h.fadeTail, h.fadeHead
+		for _, layer in h.layers do
+			local solid = 1 - layer.alpha0
+			for i = 1, n do
+				local rec = layer.recs[i]
+				local b = rec.inst :: Beam
+				local drawn = false
+				for j = 0, ARC_KEYS do
+					local s = (i - 1 + j / ARC_KEYS) / n
+					local v = clamp01((front - s) / edge) * clamp01((s - back) / edge)
+					if fadeTail > 0 then
+						v *= smooth01(s / fadeTail)
+					end
+					if fadeHead > 0 then
+						v *= smooth01((1 - s) / fadeHead)
+					end
+					if v > 1e-3 then
+						drawn = true
+					end
+					arcKeys[j + 1] = NumberSequenceKeypoint.new(j / ARC_KEYS, 1 - solid * v)
+				end
+				if b.Enabled ~= drawn then
+					b.Enabled = drawn
+				end
+				b.Transparency = NumberSequence.new(arcKeys) -- also when nothing is drawn: one state per e
+				if reshape then
+					b.CurveSize0 = h.curve0[i] * scale
+					b.CurveSize1 = h.curve1[i] * scale
+				end
+			end
+		end
+	end
+
+	local function stepFeed(f: FeedState, e: number)
+		local t = e - f.at
+		if t < -BEAT_EPS then
+			return
+		end
+		local due = f.count + math.floor(f.rate * math.clamp(t, 0, f.duration) + 1e-6)
+		if due > f.sent then
+			local more = due - f.sent
+			f.sent = due
+			kit.emit(f.emitter, more)
 		end
 	end
 
@@ -2854,6 +3950,11 @@ function FxKit.new(options: Opts?): Kit
 			pos -= r * p.X + u * p.Y + f * p.Z
 		end
 		local cf = CFrame.fromMatrix(pos, r, u, f)
+		local grp = m.group
+		if grp then -- v2.12: a spin group's child: turned, lifted and scaled about the group's origin
+			local o = grp.base.Position
+			cf = grp.rel * (cf - cf.Position + (o + (cf.Position - o) * grp.scaleNow))
+		end
 		if part.Transparency ~= alpha then
 			part.Transparency = alpha
 		end
@@ -2950,6 +4051,18 @@ function FxKit.new(options: Opts?): Kit
 				beat.done = true
 				beat.fn()
 			end
+		end
+		local groups = play.groups -- v2.12: the groups first (their children read them), then the arcs and feeds
+		for i = 1, #groups do
+			stepGroup(groups[i].spin :: SpinState, play.ctx, e)
+		end
+		local helixes = play.helixes
+		for i = 1, #helixes do
+			stepHelix(helixes[i], e)
+		end
+		local feeds = play.feeds
+		for i = 1, #feeds do
+			stepFeed(feeds[i], e)
 		end
 		local meshes = play.meshes
 		if #meshes > 0 then
@@ -3052,6 +4165,10 @@ function FxKit.new(options: Opts?): Kit
 			meshes = {},
 			highlights = {},
 			tints = {},
+			groups = {},
+			helixes = {},
+			feeds = {},
+			trios = 0,
 			wakes = {},
 			rng = Random.new(seed),
 			seed = seed,
@@ -3176,6 +4293,10 @@ function FxKit.new(options: Opts?): Kit
 				meshes = {},
 				highlights = {},
 				tints = {},
+				groups = {},
+				helixes = {},
+				feeds = {},
+				trios = 0,
 				wakes = {},
 				rng = Random.new(DEFAULT_SEED),
 				seed = DEFAULT_SEED,
@@ -3350,7 +4471,7 @@ function FxKit.new(options: Opts?): Kit
 		top.e = num(e)
 		top.frame = num(math.floor(e * 60 + 0.5))
 		top.seed = num(play.seed)
-		top.ctx = object({
+		local ctxRow: { [string]: string } = {
 			contact = vec3(ctx.contact),
 			velocity = vec3(ctx.velocity),
 			d = vec3(d),
@@ -3358,7 +4479,17 @@ function FxKit.new(options: Opts?): Kit
 			cam = cframe(ctx.cam()),
 			kind = value(ctx.kind),
 			grade = value(ctx.grade),
-		})
+		}
+		-- v2.12: the ruler the tools measure against, only for a play that read the character (a "character" /
+		-- "floor" anchor, maxSize, { heights = n }) or used a v2.12 helper: every other snapshot reads as before
+		if play.charRead or #play.groups > 0 or #play.helixes > 0 or #play.feeds > 0 or play.trios > 0 then
+			ctxRow.floorY = num(floorY)
+			ctxRow.charH = num(play.charH)
+			if play.charRead then -- the feet the level anchors stand on: under the root, on the floor
+				ctxRow.feet = vec3(Vector3.new(play.charPos.X, floorY, play.charPos.Z))
+			end
+		end
+		top.ctx = object(ctxRow)
 		top.viewer = object({
 			own = value(ctx.viewer.own),
 			flash = value(ctx.viewer.flash),
@@ -3373,6 +4504,20 @@ function FxKit.new(options: Opts?): Kit
 			end
 			top.meshes = object({ layers = num(#play.meshes), active = num(active) })
 		end
+		-- v2.12: an attachment on a spin group's Part: its world frame is the Part's x its own (what WorldCFrame is in
+		-- Roblox; pieced together here so Lune agrees), and the row names the group
+		local function groupOf(att: Attachment): Rec?
+			local parent = att.Parent
+			local prec = if parent then recOf[parent] else nil
+			return if prec and prec.spin then prec else nil
+		end
+		local function attWorld(att: Attachment): CFrame
+			local prec = groupOf(att)
+			if prec then
+				return (prec.inst :: Part).CFrame * att.CFrame
+			end
+			return worldOf(att)
+		end
 		local rows: { string } = table.create(#play.held)
 		for i, rec in play.held do
 			local inst = rec.inst
@@ -3386,10 +4531,13 @@ function FxKit.new(options: Opts?): Kit
 			local world: { [string]: string } = {}
 			local axis: Vector3? = nil
 			local extent = 0
+			local carrier: Rec? = nil -- v2.12: the spin group this row rides
 			if rec.kind == "attachment" then
-				world.at = cframe(worldOf(inst :: Attachment))
+				world.at = cframe(attWorld(inst :: Attachment))
+				carrier = groupOf(inst :: Attachment)
 			elseif rec.kind == "emitter" or rec.kind == "light" then
-				local cf = worldOf(rec.a0 :: Attachment)
+				local cf = attWorld(rec.a0 :: Attachment)
+				carrier = groupOf(rec.a0 :: Attachment)
 				world.at = cframe(cf)
 				if rec.kind == "emitter" then
 					local em = inst :: ParticleEmitter
@@ -3399,7 +4547,8 @@ function FxKit.new(options: Opts?): Kit
 					end
 				end
 			elseif rec.kind == "beam" then
-				local c0, c1 = worldOf(rec.a0 :: Attachment), worldOf(rec.a1 :: Attachment)
+				local c0, c1 = attWorld(rec.a0 :: Attachment), attWorld(rec.a1 :: Attachment)
+				carrier = groupOf(rec.a0 :: Attachment)
 				world.a0, world.a1 = cframe(c0), cframe(c1)
 				local chord = c1.Position - c0.Position
 				extent = chord.Magnitude
@@ -3531,6 +4680,9 @@ function FxKit.new(options: Opts?): Kit
 					fields.pivotOffset = vec3(m.pivotOff)
 					fields.pivotScaled = vec3(m.pivotNow)
 				end
+				if m.group then -- v2.12
+					fields.group = str(m.group.name)
+				end
 				if m.lightOn then
 					fields.look = str("light")
 					fields.light = object({
@@ -3541,6 +4693,65 @@ function FxKit.new(options: Opts?): Kit
 					})
 				end
 				row.mesh = object(fields)
+			end
+			-- v2.12: only on the rows of a Look that uses the helpers (every other row reads as before)
+			if carrier then
+				row.group = str(carrier.name)
+			end
+			local sp = rec.spin
+			if sp then -- a spin group's own Part
+				row.spin = object({
+					follow = str(sp.follow),
+					axis = vec3(sp.axis),
+					origin = vec3(sp.base.Position),
+					tps = num(sp.tps),
+					startE = num(sp.startE),
+					angle = num(sp.angleNow),
+					turns = num((sp.angleNow - sp.phase) / 360),
+					rise = num(sp.riseNow),
+					scale = num(sp.scaleNow),
+					children = num(sp.n),
+				})
+			end
+			local hx, hxLayer, hxI = rec.hx, rec.hxLayer, rec.hxI
+			if hx and hxLayer and hxI then -- one Beam of a helix arc
+				local b = inst :: Beam
+				row.helix = object({
+					arc = str(hx.name),
+					layer = str(hxLayer.name),
+					segment = num(hxI),
+					segments = num(hx.n),
+					s0 = num((hxI - 1) / hx.n),
+					s1 = num(hxI / hx.n),
+					turns = num(hx.turns),
+					head = num(hx.headNow),
+					tail = num(hx.tailNow),
+					drawn = value(b.Enabled),
+					u0 = num((hxI - 1) * hxLayer.reps),
+					u1 = num(hxI * hxLayer.reps),
+					continuous = value(hxLayer.continuous),
+				})
+			end
+			if rec.volOf then -- the invisible Part an emitter's Shape fills
+				row.volume = object({ emitter = str(rec.volOf), size = vec3((inst :: Part).Size) })
+			end
+			local vp = rec.volPart
+			if vp then
+				row.shape = object({ part = str(vp.Name), size = vec3(vp.Size) })
+			end
+			if rec.trio and rec.trioLayer then
+				row.trio = object({ name = str(rec.trio), layer = str(rec.trioLayer) })
+			end
+			local fd = rec.feed
+			if fd then
+				row.feed = object({
+					count = num(fd.count),
+					rate = num(fd.rate),
+					duration = num(fd.duration),
+					at = num(fd.at),
+					total = num(fd.total),
+					sent = num(fd.sent),
+				})
 			end
 			local hl = rec.hl
 			if rec.kind == "highlight" and hl then -- v2.9.1
@@ -3575,6 +4786,6 @@ end
 FxKit.CLASSES = CLASSES
 FxKit.ALIASES = ALIASES
 FxKit.EASES = EASES
-FxKit.VERSION = "v2.11.3" -- the kit's version (the header names it too)
+FxKit.VERSION = "v2.12.0" -- the kit's version (the header names it too)
 
 return FxKit

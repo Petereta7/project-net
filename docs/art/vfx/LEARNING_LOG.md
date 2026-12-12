@@ -151,7 +151,7 @@ must be Started each Studio session (check for an auto-start setting); Plus MCP:
 
 **Forge-only rounds 2-5 (Dec 12):** round 2 fixed scale (arcs ~3-3.5 H) but arcs became a stacked white coil and the burst a pink fog; round 3 got 4 tilted half-turn strokes, a red spiky burst and a real break-up, but overcorrected into flat dark red with no glow; round 4 ~65%: bands still thin and scratchy, contact too big and flat, arcs a flat ring at chest height, silhouette back too early, too many white cross-stars; the owner then saw later rounds get WORSE (patches piling up). Lessons L-09: keep the best version and revert a worse round; fix only the top 2 differences per round; rebuild clean from the full spec after 3 patch rounds; guard against overcorrection by checking brightness / coverage / size every round. L-10: FaceCamera ON for neon-band arcs; texture continuous across beam segments; fire particles on the effect clock. Written into the v4.9 spec before the build.
 
-## 3. v4.9 backlog (not started: the human said "don't start yet")
+## 3. v4.9 backlog (BUILT Dec 12: skill v2.12.0 + bot v4.9.0; audited; see the bot README v4.9.0 and the skill CHANGELOG)
 
 Guard: **G1** feature contract (FEATURES list, each with a selftest; backfill every version's README),
 **G2** release check vs the previous zip (blocks a release on a lost feature), **G3** restore the paint step
@@ -188,3 +188,6 @@ Verify: **V1** Roblox particle Size vs drawn width.
 - Sparks rise WITH the arcs, wrapping them.
 - An electric forcefield sphere around the body (see above).
 - His numbers beat measured ones (standing rule).
+
+## 5. Delivered (Dec 12)
+- Skill v2.12.0 (zip sha256 7e15442080232fa5...), bot v4.9.0 (d2a632fcbc742044...). Built by four Fable agents (S1 FxKit/lints/recipes, S2 measures/sheets/Blender/filming, B1 paint/guard/Forge/assets, B2 study/plan/rules/loop/repo), then an independent Fable audit (1 blocker: net_check could not find helixArc/beamTrio rows; 8 should-fix; all fixed) and a re-run of every suite: skill 15 suites green (selftest_kit 467 with lune), bot 909/0 (911/0 with the skill installed), release_check CLEAN, 107 contract features held. Not verifiable here: Studio (Beam/FaceCamera/LockedToPart behaviour, graphics-quality writes), Blender (frayed/crackle/compositor glow), Forge OAuth in the bot profile, Windows taskkill / Credential Manager.
