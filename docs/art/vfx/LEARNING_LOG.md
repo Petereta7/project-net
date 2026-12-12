@@ -97,7 +97,11 @@ run or installed. Licence: notes / skills CC BY 4.0 (credit "fwjelaa vault"); th
 packs, the UI kit and the VFX method are (c) fwjelaa, and he says in his videos they are free to use as long as he is
 credited and nobody claims them as their own (human, Dec 12: "we can take it all"). So: code and kits usable, with a
 CREDITS line naming fwjelaa vault / FWJ STUDIOS. Roblox asset ids inside his builds belong to VFX Studio's library
-and other uploaders: his permission doesn't cover those (VFX Studio not cleared; Sine VFX is).
+and other uploaders. Roblox's asset privacy rule: an image or mesh only loads in another creator's game if its owner
+set it to Open Use (any creator, any game) or granted access; Restricted assets fail with an Output error. Human
+decision (Dec 12): public Open Use assets, including VFX Studio's library and the ids in fwjelaa's builds, are fair
+to use. Check: an id must load in the lab without an Output error (= Open Use); re-uploads can be taken down later,
+so keep a fallback texture per role. Ids stay in the private skill (standing rule), never this repo.
 - **His blue aura, from his own build notes:** the spiral ribbons are **22 curved Beam segments along a 2-turn
   helix** per ribbon (two ribbons 180 deg apart), each ribbon = a sheet layer + a bright edge + a rim, width tapered,
   transparency fading at both ends, tail flicked outward; FaceCamera OFF (hence the flat bands). Beam facts: with
@@ -112,8 +116,8 @@ and other uploaders: his permission doesn't cover those (VFX Studio not cleared;
   -> **the helix-of-Beam-segments ribbon is the construction for arcs that wrap and rise around the body** (B6),
   with our dark centre line as a third Beam inside (his "edge + rim" maps to our outer glow).
 - **VFX Studio's library catalogue is a public JSON** (about 9,178 entries: id, name, keywords, flipbook grid /
-  resolution) and ~400 default meshes ship in the plugin. Location and ids: private skill note. VFX Studio's
-  licence for published games is NOT cleared (Sine VFX is): look-dev reference only.
+  resolution) and ~400 default meshes ship in the plugin. Location and ids: private skill note. Usable when the id loads
+  (Open Use), per the human's decision above.
 - **fwjelaa-vfx kit (combat presets; his own asset pack not included, much "untested in Studio"):** rules worth
   adopting (R3): three tones every frame (thin white core, element body, SATURATED dark ink, never grey); flash small
   (~0.6x body), 1-2 frames, 1 frame after contact, at the blade / crescent head, ahead of the body; escalate a FEW
