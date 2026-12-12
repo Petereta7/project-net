@@ -145,7 +145,7 @@ getFrameBudget, effects, scope, setup, PausedChanged, SpeedChanged; plus shared.
 rig state), shared.forge_perf, shared.vfx_forge_hosted. Before Start only shared.VFXForgeLaunchers exists. Sine VFX:
 shared.sv (enable / emit / disable). -> F1: the bot plays the pro answer-key files with Forge (ground truth beside our
 FxKit copy, same lab camera), uses setSpeed for slow-motion filming, Forge lightning for pinned crackles; the launcher
-must be Started each Studio session (check for an auto-start setting); Plus MCP setup still to read. **Verified (Dec 12):** `shared.vfx.emit(workspace["Flame Color Practice"])` plays the pro flame original in the lab (inserted from the human's rbxm; removed after, never saved into vfx-lab).
+must be Started each Studio session (check for an auto-start setting); Plus MCP: Forge settings > MCP: Studio Bridge ON; permissions set (Dec 12): Screenshots, Access The Place, Edit Effects, Write Effect Code, Edit Library, Edit Asset Lab, Edit Themes, Generate Images And Meshes = Allowed (generation uses his Plus credits, his choice); Run Code, Edit Scripts, Network, Upload Assets = Blocked; nothing on Ask (the bot runs unattended). No API key (per the human). Agent-side connection (URL / command) still to find: zili.dev account or docs.zili.dev/forge. **Verified (Dec 12):** `shared.vfx.emit(workspace["Flame Color Practice"])` plays the pro flame original in the lab (inserted from the human's rbxm; removed after, never saved into vfx-lab).
 
 ## 3. v4.9 backlog (not started: the human said "don't start yet")
 
