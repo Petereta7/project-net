@@ -18,6 +18,8 @@ Public file: no third-party asset ids, no answer-key numbers (those stay in the 
 | L-04 | 104 PASS on a take that looked wrong | measured PASS outranks the vision judge; plan rows only cover the plan | NOT ENFORCED YET (v4.9 C3) |
 | L-05 | Our effects read "clean / procedural" | Blender meshes carry the look (about half of the 31 elements on W1); pros use 1-10 simple meshes and let emitters / Beams / textures carry it | NOT ENFORCED YET (v4.9 B5) |
 | L-06 | I approved the W1 plan (helped set thickness 0.4 H) without catching the missing motion | reviewed the bot's written plan, not the clip | process: review from frames (v4.9 flow R1) |
+| L-11 | The first v4.9 plan file (red aura, Dec 12) pointed at the full 13 s clip while the build is one 1.17 s burst | a plan file carries a time window in its notes, but nothing confirms the bot's side-by-side and judges honour it | process: trim the reference to the burst being built (re-encode, keep the plan's times) before a plan is pushed; NOT ENFORCED YET in the bot |
+| L-12 | A check that reads "a dark red line inside a white-hot band" lets a judge pass white or candy-pink arcs (the W1 failure) | colour checks were written from measured bands, not from the owner's words, and named no dominant colour | process: colour checks lead with the owner's words and state what reads at a glance ("the arcs read RED"); NOT ENFORCED YET in the bot |
 
 ## 2. Sources and what each taught (Dec 12)
 
