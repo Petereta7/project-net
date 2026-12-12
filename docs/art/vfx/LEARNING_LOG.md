@@ -1,0 +1,128 @@
+# VFX learning log (Architect)
+
+Started Dec 12. Everything the human sent about VFX technique, what it taught, what failed and why, and the
+v4.9 backlog. **Rule: every lesson names the tool, rule, helper or check that enforces it, or says
+`NOT ENFORCED YET`.** A lesson only written here (or in a reference doc) does not count as done: that is
+how the pro answer-key lessons went unused (see L-01).
+
+Public file: no third-party asset ids, no answer-key numbers (those stay in the private skill:
+`references/net-answer-key-*.md`, `net-recipes.md` §9 / §1.13).
+
+## 1. Failures and their causes
+
+| ID | What went wrong | Cause | Enforced by |
+|---|---|---|---|
+| L-01 | Pro answer-key techniques (Beam trio, spin groups, feed, ink twins per element) never reached builds | written into references only; the bot's build prompt still orders "every shaped element (arc, slash, ring, spiral, shard, cone, shell) is a Blender mesh" (v4.4 rule); FxKit has no trio / spin-group / feed helper; checks don't test for them | NOT ENFORCED YET (v4.9 B1-B4) |
+| L-02 | v4.8.2 paint step regressed: lost the 2 reference PNGs per painting, the 4x4 flipbook sheets, clean prompts (P2 came out a swirl from a pasted plan fragment) | rewrite routed around the old path (`paint.public()` / `missing()` blank `refs`, `from_requests` drops them); nothing compared user-visible output across versions | NOT ENFORCED YET (v4.9 G1-G3: feature contract + release check) |
+| L-03 | Red W1 receive (Dec 12): arcs came out of the head as flat candy-pink slabs, not 4 arcs rising from the floor; sparks from the head; no forcefield; lightning a tall whip | clip study records size / time / count / colour but not ORIGIN, PATH, or distance from the body; no motion rows; checker judges 19 stills; builder fixed checklist rows, not the visual gap | NOT ENFORCED YET (v4.9 S1-S4, C1-C3) |
+| L-04 | 104 PASS on a take that looked wrong | measured PASS outranks the vision judge; plan rows only cover the plan | NOT ENFORCED YET (v4.9 C3) |
+| L-05 | Our effects read "clean / procedural" | Blender meshes carry the look (about half of the 31 elements on W1); pros use 1-10 simple meshes and let emitters / Beams / textures carry it | NOT ENFORCED YET (v4.9 B5) |
+| L-06 | I approved the W1 plan (helped set thickness 0.4 H) without catching the missing motion | reviewed the bot's written plan, not the clip | process: review from frames (v4.9 flow R1) |
+
+## 2. Sources and what each taught (Dec 12)
+
+**Bot runs on the same model as me** (`claude-opus-5-5`, `CLAUDE_MODEL` empty). The gap is inputs, memory and
+rules, not intelligence. Effort level of the build session: unknown, check (E1).
+
+**Blender Builder channel (beginner tutorials, ~20 transcripts).**
+- Frayed / broken shapes: subdivided mesh, Vertex Weight Edit with a cloud-noise texture, Mask modifier at a
+  threshold, Smooth, Simple Deform twist 360; stack copies at different scale / rotation / threshold. Gives the
+  ragged feathery edge our arcs lacked. -> new Blender mesh kind `frayed`, baked to a few frames (K1).
+- Lightning pinned at both ends: thin strip, Displace by animated noise (an empty), weight paint holds the ends
+  still; several copies with offset noise. -> pinned crackles that cling to arcs / the forcefield (K2).
+- One copy plain black; dark base colour under bright emission (inner / outer tone). Confirms ink twins.
+- Bloom via compositor Glare (Fog Glow): bake the soft halo INTO our flipbook renders (K3).
+- Rigid-body shatter baked to frames: chips / shards for spike landings (later).
+- Roblox's Blender add-on (upload as auto-updating packages): needs browser login, not for the bot.
+- Live modifiers and Blender Bloom do not exist in Roblox: everything is baked.
+
+**Forge "Spin Model" (bilibili 永远的孤月).** A Model with an invisible Part that Forge rotates (SpinRotation,
+SpinDuration, speed / scale curves); ParticleEmitters on it with LockedToPart = true, Speed 0, a Cylinder
+Volume shape: particles ride the rotation and orbit the centre. Beams and other emitters in the same model turn
+with it. -> FxKit spin group carrying emitters / Beams / meshes (B2); recipe "orbiting particles" (cylinder,
+locked, Speed 0, slight upward acceleration = sparks spiralling up WITH the arcs). The private fancy-slash key
+already shows a spun curved-Beam trio slash.
+
+**Fakella / "with Jella" 1 h 34 min course (Opus 5.5 at "Extra" effort shown).**
+- His ChatGPT aura image was matched closely in Studio. Why: (1) Claude built it from **VFX Studio's own
+  texture / mesh library** (it could not click the plugin either); (2) it switched the scene to night
+  (ClockTime 14.5 -> 0.3): glow on black flatters everything, our court is daylight; (3) effort "Extra";
+  (4) target = one still of a looping aura, front camera. His spiral ribbons are still flat see-through bands.
+- Picture-to-model kit: study image, Blender script, render, COMPARE to the picture, fix, repeat. Our builder
+  compares to checklist rows instead. -> key-frame matching (C2).
+- "A reference video is all you need" for animation: frames split, per-frame matching.
+- His Discord has a VFX md file, picture-to-model kit, ~25 skills, thousands of reference images: ask the human
+  to download; review before use; private (P1).
+- ForgeGUI: AI images / GUI / icons / thumbnails / 3D GLB via MCP; no VFX found. Possible automated texture
+  source for the paint step: free tier test (P2). Never fed SPIKED UI (rule).
+
+**"How to make GLOWING VFX" (Studio).** LightInfluence 0; a PALE colour (not full saturation); Brightness 2-4;
+LightEmission ~0.2 -> white-hot core with a coloured rim (full red stays flat red). Same principle as the
+pro "clip white" (higher Brightness on greyscale textures). "Run your VFX": Roblox cuts particle counts at lower
+graphics quality -> **check and lock the lab's filming quality to maximum (Q1, first)**; W1's 0.29x coverage
+and "barely any embers" may partly be filming quality.
+
+**Slash VFX tutorial (TERKUNGTH_BRUH, uses VFX Studio panels).** A full slash from particles only:
+- slash layers: flipbook crescent texture (4x4 recommended), Orientation VelocityPerpendicular, LightInfluence 0,
+  LightEmission 1, Brightness 10, size ~8 (fit a size-guide part), single emit, size curve fast ease-out,
+  RotSpeed high (about -300..-650), Rotation = slash angle, EmissionDirection Top/Bottom flips the spin; 3-5
+  layered copies with different crescents / Rotation / RotSpeed;
+- wind / swirl layers: STATIC crescent texture, longer life (0.2-1.2), slower spin (RotSpeed -100..-360),
+  Speed 0.001, SpreadAngle 5-15, transparency curve;
+- spec sparks: EmissionDirection Front, Lifetime 0.3-1, RotSpeed +-500-600, Speed 20-65, SpreadAngle 10-145,
+  Drag 4-5 (push out, then slow);
+- fire bits: like specs, RotSpeed 0, EmitCount 10-20, texture scale like the slash layer;
+- flash: Lifetime 0.05-0.15, Speed 0, ZOffset 1, big, EmitCount 4-5, own attachment ON the slash line,
+  size curve 0 -> 1-2 at t 0.15-0.25 -> 0;
+- final sparks: VelocityParallel, SpreadAngle 360, Speed 5-45, Drag 4-5.
+Shown on a dark grid with LightEmission 1 (additive): on our daylight court prefer clip white + ink.
+-> **arcs that spin around the player can be VelocityPerpendicular crescent particles with RotSpeed** on
+tilted planes (no mesh), riding a spin group to rise; recipe "particle slash / orbit arc" (R2).
+
+**deso.mp4 (an AI pipeline: Unreal Niagara -> filmed frames -> Roblox flipbooks; Opus 5.5 and Fable 5.2).**
+- Pipeline: real video -> AI builds it in Unreal (one script, a specs table per layer) -> his notes -> AI
+  corrects -> films every frame -> flipbook sheets -> Roblox plays them. "Make it run by itself: open Unreal,
+  build, film, close" (~30 s a run).
+- **Black-and-white trick:** film every frame twice, on black and on white, to recover true alpha so dark
+  streaks don't vanish (difference matte). Relevant wherever a render or capture has no clean alpha (K4).
+- Anime look: one toon shader; colour over life cools in 5 steps (white / yellow core -> red / orange -> near
+  black); noise-eroded holes. Note to the AI: "reach the quality of the videos, not copy ours".
+- Stepped anime timing: each piece switches to a new shape every few frames; "make the aura's edge new every
+  single frame so it crackles".
+- Claim: "in Roblox a particle's Size is half its width": VERIFY against our measured sizes (V1).
+- 3D glass shields built with a script + Blender in front of a projectile (meshes for real 3D only).
+
+## 3. v4.9 backlog (not started: the human said "don't start yet")
+
+Guard: **G1** feature contract (FEATURES list, each with a selftest; backfill every version's README),
+**G2** release check vs the previous zip (blocks a release on a lost feature), **G3** restore the paint step
+(2 refs per item: clip crop + shape guide; 4x4 sheets on black for flame / smoke / wisp / ring / spark; clean
+prompts; sheet-aware cleaner `--sheet` / `--bg`).
+Study: **S1** per-element origin / path / distance from the body / core vs edge colour (ask when unsure),
+**S2** body map (effect share at feet / torso / head per beat; centre-height curve), **S3** "what's missing"
+pass (study + Gemini), **S4** ask the one or two things the effect must get right; top-weighted rows.
+Checks: **C1** motion rows (start point, path) scored by S2, **C2** key-frame matching with a matched camera
+(pull 4-6 stills, compare / fix each), **C3** ranked visual-difference list opens every round; a dispute by the
+independent check beats a measured PASS. **Q1** lab filming at maximum graphics quality.
+Build: **B1** rewrite the "every shaped element is a mesh" rule (arcs / slashes / rings default to Beam trio or
+particle crescents), **B2** FxKit spin group (emitters LockedToPart, Beams, meshes; speed / scale curves),
+**B3** FxKit Beam-trio + feed helpers, **B4** check: every bright arc / slash / ring has its own dark copy,
+**B5** mesh budget near the pro ratio; art plan says why each mesh is a mesh, **R2** recipes (orbiting particles,
+particle slash / orbit arc, glow model from the glow tutorial).
+Blender: **K1** `frayed` mesh kind, **K2** pinned crackles, **K3** glow baked into flipbooks, **K4** black/white
+double render where alpha is unreliable.
+Flow: **R1** private repo `project-net-vfx` (human creates it; Claude GitHub app): Architect does study / plan /
+audit, bot builds / films / measures; memory files (START-HERE, taste, lessons, decisions, FEATURES); bot
+"build from a plan file" + result push. **E1** check / set the build session's effort level.
+Assets: **P1** review Fakella's VFX md + picture-to-model kit (private), **P2** ForgeGUI free-tier texture test,
+**P3** VFX Studio: price, library contents, licence for published games (look-dev only until cleared).
+Verify: **V1** Roblox particle Size vs drawn width.
+
+## 4. Human taste (from his notes, Dec 12)
+
+- Arcs swirl around the body starting at the floor, rising; 4 distinct arcs; tight to the body.
+- Arc look: dark red neon centre line, light neon outer glow, frayed edges.
+- Lightning compact, clinging to the arcs and the forcefield; never long whips.
+- Sparks rise WITH the arcs, wrapping them.
+- An electric forcefield hugging the body.
+- His numbers beat measured ones (standing rule).
