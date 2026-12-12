@@ -147,6 +147,8 @@ shared.sv (enable / emit / disable). -> F1: the bot plays the pro answer-key fil
 FxKit copy, same lab camera), uses setSpeed for slow-motion filming, Forge lightning for pinned crackles; the launcher
 must be Started each Studio session (check for an auto-start setting); Plus MCP: Forge settings > MCP: Studio Bridge ON; permissions set (Dec 12): Screenshots, Access The Place, Edit Effects, Write Effect Code, Edit Library, Edit Asset Lab, Edit Themes, Generate Images And Meshes = Allowed (generation uses his Plus credits, his choice); Run Code, Edit Scripts, Network, Upload Assets = Blocked; nothing on Ask (the bot runs unattended). No API key (per the human). Agent side (docs, Dec 12): remote MCP `https://mcp.zili.dev/forge`, OAuth in the browser (no key), approve on zili.dev ("Connect an agent", 10-minute one-time request); Claude Code: `claude mcp add --transport http --scope user vfx-forge https://mcp.zili.dev/forge`, then `/mcp`. Tools: guides (effect_guide, library_guide, lab_node_guide, lab_shader_guide, theme_guide), studio_list/target/ping/request_permission, studio_screenshot(+crop), studio_execute_luau (sandbox), effect_read/add/set/preview, effect_code_read/edit/write, library_list/search/read/preview/scan/import/edit/apply/upload/jobs, lab_node_* (Asset lab: textures render in an open https://lab.zili.dev tab; meshes in Studio; lab_node_render compares with a target texture), lab_mesh_read/edit/write/render (Luau mesh generators), lab_shader_* (web Lab shader nodes), theme_*. Relay time 40 h/week with Plus (Monday 00:00 UTC reset). **The bot runs Claude with --strict-mcp-config (runner.py), so a user-scope server is ignored: v4.9 adds vfx-forge to the bot's mcp.json + ALLOWED_TOOLS (F2) and a --check that it is authenticated.** **Connected (Dec 12, 9:26 PM):** Claude Code (user scope) signed in to vfx-forge; studio_ping: VFX Forge plugin 3.5.0, vfx-lab.rbxl (place id 0, local); held: place, lab, effects, effect_code, library, themes, screenshots, generate; blocked: edit_scripts, run_code, network, upload. Web Lab: no node files yet; renderer absent until a lab.zili.dev tab is open. **Verified (Dec 12):** `shared.vfx.emit(workspace["Flame Color Practice"])` plays the pro flame original in the lab (inserted from the human's rbxm; removed after, never saved into vfx-lab).
 
+**Forge-only test (Dec 12, 13.5 min, Claude Code + vfx-forge, no pipeline):** right construction (helix arcs, a shell), wrong energy: everything about a third of the clip's size, the contact burst nearly empty, arcs thin clean lines without a clipped-white glowing core, arcs late (0.3 s vs 0.05-0.15 s), silhouette dark red at contact (should be black), no visible crackles, few sparks. Lesson L-07: an agent with tools but no measurements underbuilds; size in player heights, screen coverage, the body map and key-frame matching must gate every round. Lesson L-08: check the human's words against his frames before passing them on.
+
 ## 3. v4.9 backlog (not started: the human said "don't start yet")
 
 Guard: **G1** feature contract (FEATURES list, each with a selftest; backfill every version's README),
@@ -177,9 +179,10 @@ Verify: **V1** Roblox particle Size vs drawn width.
 
 ## 4. Human taste (from his notes, Dec 12)
 
-- Arcs swirl around the body starting at the floor, rising; 4 distinct arcs; tight to the body.
+- Arcs swirl around the body starting at the floor, rising; 4 distinct arcs. **Corrected Dec 12 (after the Forge-only test):** the arcs swirl FARTHER OUT than the forcefield, wide (about 3.5-4 player heights across in the clip), not tight to the body; "too far apart" was never "hug the body" (my mistake passing it on unchecked).
+- The forcefield is a SPHERE around the body (not an oval / body-shaped shell); the arcs swirl outside it.
 - Arc look: dark red neon centre line, light neon outer glow, frayed edges.
 - Lightning compact, clinging to the arcs and the forcefield; never long whips.
 - Sparks rise WITH the arcs, wrapping them.
-- An electric forcefield hugging the body.
+- An electric forcefield sphere around the body (see above).
 - His numbers beat measured ones (standing rule).
