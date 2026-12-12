@@ -92,6 +92,43 @@ tilted planes (no mesh), riding a spin group to rise; recipe "particle slash / o
 - Claim: "in Roblox a particle's Size is half its width": VERIFY against our measured sizes (V1).
 - 3D glass shields built with a script + Blender in front of a projectile (meshes for real 3D only).
 
+**fwjelaa vault 0.1.0 + claude-eyes v1 (Dec 12; the YouTuber "Fakella" is fwjelaa, FWJ STUDIOS).** Reviewed, nothing
+run or installed. Licence: notes / skills CC BY 4.0 (credit "fwjelaa vault"); the make-map / make-anim / make-model
+packs, the UI kit and the VFX method are (c) fwjelaa: take ideas, not code.
+- **His blue aura, from his own build notes:** the spiral ribbons are **22 curved Beam segments along a 2-turn
+  helix** per ribbon (two ribbons 180 deg apart), each ribbon = a sheet layer + a bright edge + a rim, width tapered,
+  transparency fading at both ends, tail flicked outward; FaceCamera OFF (hence the flat bands). Beam facts: with
+  FaceCamera off the width runs along the attachment's Y axis, so a ribbon wrapping a cylinder builds each
+  attachment as `CFrame.fromMatrix(pos, tangent, tangent:Cross(radial))`; a positive CurveSize1 when both X axes
+  point along travel (negative overshoots and leaves bright creases at joints); `Model:ScaleTo` scales beam widths,
+  curves, particle sizes / speeds, billboards, not PointLight.Range. Pillar = core / glow / haze FaceCamera Beams +
+  thin streak Beams; halo ring meshes precessing; ground rings, two counter-spinning pinwheels, SurfaceGui glow /
+  swirl / ripple images; billboard crescents orbiting; crystals = two cones base to base + neon core; 4-point star
+  billboards; flat ground ripples via a VelocityPerpendicular emitter; a burst folder with EmitCount / EmitDelay /
+  EmitDuration attributes (the VFX Studio / Forge convention). Night lighting, as noted above.
+  -> **the helix-of-Beam-segments ribbon is the construction for arcs that wrap and rise around the body** (B6),
+  with our dark centre line as a third Beam inside (his "edge + rim" maps to our outer glow).
+- **VFX Studio's library catalogue is a public JSON** (about 9,178 entries: id, name, keywords, flipbook grid /
+  resolution) and ~400 default meshes ship in the plugin. Location and ids: private skill note. VFX Studio's
+  licence for published games is NOT cleared (Sine VFX is): look-dev reference only.
+- **fwjelaa-vfx kit (combat presets; his own asset pack not included, much "untested in Studio"):** rules worth
+  adopting (R3): three tones every frame (thin white core, element body, SATURATED dark ink, never grey); flash small
+  (~0.6x body), 1-2 frames, 1 frame after contact, at the blade / crescent head, ahead of the body; escalate a FEW
+  layers and cut one for each added (his scores DROPPED 8.1 -> 7.7 when he added layers; the limit is the screen and
+  the silhouette, not the particle cap); large translucent layers spawn ahead of the body, never wash the character;
+  ground rings expand while fading (no stamps); sparks short, draggy, directional, in frame; erosion by cross-fading
+  baked stages with soft-edged textures; budgets ~30-70 particles a cast, caps 900 PC / 360 touch.
+- **Scoring by a blind panel:** 3 reviewers score a rubric (read at distance, timing layers, colour / value, motion
+  curves, sync, direction), median per criterion, bar 8.5. -> our independent check becomes a 3-judge panel with a
+  median (C4).
+- **claude-eyes:** frame sheets + a side-by-side compare at the same % of each trimmed clip: we already have it
+  (study sheets, sbs.py synced at the impact). Gotchas worth keeping: Studio's capture can return an empty dark
+  viewport (Studio's fault, not the scene); a Client `execute_luau` that waits during a cutscene resets the camera
+  when it returns (wait server-side); version-history notes must pass text moderation.
+- His "VFX method" doc is a role prompt (levels, categories, a 7-step process: interpret, decompose, pick the tech,
+  timeline, implement, test, refine), useful as a checklist, no new technique.
+- Do NOT install the vault's hooks unreviewed (they run scripts on every tool call).
+
 ## 3. v4.9 backlog (not started: the human said "don't start yet")
 
 Guard: **G1** feature contract (FEATURES list, each with a selftest; backfill every version's README),
@@ -107,7 +144,7 @@ independent check beats a measured PASS. **Q1** lab filming at maximum graphics 
 Build: **B1** rewrite the "every shaped element is a mesh" rule (arcs / slashes / rings default to Beam trio or
 particle crescents), **B2** FxKit spin group (emitters LockedToPart, Beams, meshes; speed / scale curves),
 **B3** FxKit Beam-trio + feed helpers, **B4** check: every bright arc / slash / ring has its own dark copy,
-**B5** mesh budget near the pro ratio; art plan says why each mesh is a mesh, **R2** recipes (orbiting particles,
+**B5** mesh budget near the pro ratio; art plan says why each mesh is a mesh, **B6** helix-of-Beam-segments ribbons for wrapping / rising arcs, **R3** fwjelaa readability rules, **C4** 3-judge blind panel (median), **R2** recipes (orbiting particles,
 particle slash / orbit arc, glow model from the glow tutorial).
 Blender: **K1** `frayed` mesh kind, **K2** pinned crackles, **K3** glow baked into flipbooks, **K4** black/white
 double render where alpha is unreliable.
