@@ -21,7 +21,8 @@ These are the mistakes we have made more than once and the rule that now prevent
 | L13 | Coder A / Architect | Pose fits matched angle tables from a different camera than the reference, and the run came out stiff (R-191 passes 1–2) | Judge poses on **filled silhouettes** from three cameras (the reference's, the side, the gameplay camera), and follow the pose rules ([MOTION_POSE_DESIGN §5](../research/library/MOTION_POSE_DESIGN.md)) | none (review) |
 | L12 | Architect | Timing data was misread: coder commits are stamped PST, Architect commits UTC | Convert before measuring gaps or ages | none |
 | L14 | Coder lanes | Two lanes used the same `/tmp/rc.bak` (Git Bash `/tmp` is shared); C's restore read A's backup (T-207, caught by check_all) | Scratch files live in the lane's own worktree (`.cache/<task>-*`), never a shared `/tmp` | check_all ✓ |
-| L15 | Architect | Half the week's reviews (51 of 120, R-090 … R-209) named no bug class, so the weekly look-back could not count them (Dec 6) | Every R header says `class <A–L>` or a quoted named class (e.g. `class "sim ≠ game"`) | T-217 coord_lint rule (queued) |
+| L15 | Architect | Half the week's reviews (51 of 120, R-090 … R-209) named no bug class, so the weekly look-back could not count them (Dec 6); again 18 of 51 (R-210 … R-260, Dec 13) while the check was still OPEN | Every R header says `class <A–L>` or a quoted named class (e.g. `class "sim ≠ game"`) | T-217 coord_lint rule (queued) |
+| L16 | Architect / Coder C | A check that only CI ran turned main red, twice in one week: `selftest` (R-234, check_all didn't run `test_coord_lint.py`) and `skill_sync` (R-236, the Architect's commit; its hook runs only coord_lint) | Before pushing, run every check CI runs on the paths you changed; when CI has a check your local run lacks, add it to the local run in the same commit | R-234: check_all runs `test_coord_lint.py` ✓; R-236: T-276 (pre-commit mirror compare) |
 
 ## Retired
 (none yet)
