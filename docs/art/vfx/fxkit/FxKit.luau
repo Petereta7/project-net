@@ -1,5 +1,5 @@
 --!strict
--- FxKit (reference implementation, vfx-designer v2.12.0 / Project NET T-271): the small runtime every Look runs on.
+-- FxKit (reference implementation, vfx-designer v2.13.0 / Project NET T-271): the small runtime every Look runs on.
 --
 -- Why: a look-dev prototype used to be free-form code (per-cast Instance.new, its own clock, its own randomness) that a
 -- coder then re-built on the game's particle-only row model, and every re-build drifted. With FxKit the prototype IS
@@ -23,6 +23,7 @@
 --             ...                           -- kit.highlight: the touching player's silhouette (v2.9.1; ctx.character)
 --             ...                           -- kit.tint: a screen tint (v2.11: a pooled ColorCorrectionEffect)
 --             ...                           -- kit.spinGroup / helixArc / beamTrio / feed: the pro helpers (v2.12)
+--             ...                           -- kit.crossfade / warp / beamSmear / caps: alive surfaces (v2.13)
 --             return function(e) ... end    -- update: runs every frame, e = seconds since the contact
 --         end,
 --         fallback = { name = "SpikeRows" }, -- what plays instead under Reduce Motion / low quality
@@ -72,6 +73,16 @@
 --     one curve. kit.feed: an emitter fed from the EFFECT clock (a count, then a rate for a while). All four are
 --     pure in e and recorded by kit.snapshot (SPIN GROUPS, HELIX ARCS below; references/net-fxkit.md 9e).
 --
+--   * v2.13 (opt-in): alive surfaces, from two owner-supplied answer keys (a sun, a crescent slash). kit.crossfade:
+--     a stack of layers ("front" bright and clean, "glow" its additive twin, "back" darker), each an emitter of
+--     long-lived, nearly static copies at seeded random rotations that fade in and out, fed from the effect clock so
+--     `copies` of them overlap at any moment (camera-facing, or flat sheets). kit.warp / `warp = ` / `detail = ` in
+--     an emitter's bag: the ParticleEmitter Warp / Detail properties (maps that slide over a static sprite), written
+--     only where kit.caps() finds them, with a fallback everywhere else (said once, recorded in the snapshot).
+--     kit.beamSmear: N straight Beams on two attachments, each with its own TextureSpeed / TextureLength, a light ->
+--     dark colour ramp and a Transparency window. A Look that uses none of them snapshots byte for byte as in v2.12
+--     (ALIVE SURFACES, CAPS / WARP below; references/net-fxkit.md 9f).
+--
 --   * MESHES. kit.mesh / kit.wake layers are MeshParts (a clone of a template, or one made by
 --     AssetService:CreateMeshPartAsync; a Part + SpecialMesh only as the last fallback), evaluated by the kit itself,
 --     every frame, strictly from `e` (keyframe tracks for the part, its SurfaceAppearance and its bones, a visibility
@@ -85,7 +96,8 @@
 -- a surface with maps, one short string: the maps' signature); pooled records are reused.
 -- Exceptions, all documented where they happen: the per-emit log (two number arrays that grow, only while
 -- opts.record is on), the deterministic collapse of a range (a NumberRange per emitter per play, test runs only), and
--- kit.snapshot (a string; a test / capture call, never per frame).
+-- kit.snapshot (a string; a test / capture call, never per frame). v2.13: a crossfade layer with a seeded random
+-- rotation makes one NumberRange (a value) per copy it emits; kit.caps() returns one frozen table, made once.
 --
 -- Our own code, written for Project NET. No dependency: the game passes its Config / ClientSettings / FlashGate in
 -- through `opts`, the lab passes a local texture map. Runs under Lune's roblox library for the kit's own tests
@@ -452,6 +464,182 @@ export type FeedOpts = {
 	at: number?, -- e of the first emit (default 0)
 }
 
+-- v2.13 (all opt-in): ALIVE SURFACES. What the two owner-supplied answer keys (a sun, a crescent slash) do, as a few
+-- lines of a Look: kit.crossfade (a stack of long-lived, nearly static sprites that cross-fade), kit.warp (the
+-- ParticleEmitter Warp / Detail properties behind a capability check, with a fallback) and kit.beamSmear (layered
+-- straight Beams whose textures slide at different speeds). ALIVE SURFACES below; references/net-fxkit.md 9f.
+
+-- What this client's engine can do (kit.caps()). Probed once, on a scratch ParticleEmitter, in a pcall.
+export type Caps = {
+	warp: boolean, -- every Warp* property can be read and written
+	detail: boolean, -- every Detail* property can be read and written
+	erosion: boolean, -- AlphaErosion can be read and written
+	content: boolean, -- a Content value can be made from an id (Content.fromUri): Warp / Detail textures need it
+}
+
+-- What is drawn where Warp / Detail are not there. "default" (or nil): the kit's own (a slow turn of RotSpeed +-6
+-- degrees a second when the Look gave the sprite none, and 1.5x the copies in a kit.crossfade layer); false / "none":
+-- nothing in their place; a table: your own.
+export type WarpFallback = {
+	rotSpeed: any?, -- degrees a second: a number r (the range -r .. r), or { lo, hi }; 0 = no turn (a directional shape)
+	copies: number?, -- x the copies of a kit.crossfade layer, 1 or more (kit.warp returns it for a Look's own feed)
+	props: Props?, -- ParticleEmitter properties written on top (a rougher texture, a flipbook ...)
+}
+
+-- A value over a particle's life is a number, a NumberSequence, or a list of { t, v } pairs; a range is a number, a
+-- NumberRange or { lo, hi } (its midpoint when deterministic).
+export type WarpSpec = {
+	texture: string?, -- the distortion map: a content id (kit.tex("key")) -> WarpContent
+	strength: any?, -- BaseWarpStrength: how far the map pushes the picture (0.3 a clean layer .. 3 a torn one)
+	size: any?, -- WarpSize: the map's scale on the sprite
+	squash: any?, -- WarpSquash
+	rotation: any?, -- WarpRotation, degrees (a range)
+	rotSpeed: any?, -- WarpRotSpeed, degrees a second (a range)
+	scrollX: any?, -- WarpScrollSpeedX: the map slides along the sprite's X ...
+	scrollY: any?, -- ... and Y (WarpScrollSpeedY)
+	fallback: any?, -- a WarpFallback, "default", or false
+}
+
+export type DetailSpec = {
+	texture: string?, -- the detail map: a content id (kit.tex("key")) -> DetailContent
+	size: any?, -- DetailSize
+	squash: any?, -- DetailSquash
+	warp: any?, -- DetailWarpStrength: how much the warp map bends the detail too
+	rotation: any?, -- DetailRotation, degrees (a range)
+	rotSpeed: any?, -- DetailRotSpeed, degrees a second (a range)
+	scrollX: any?, -- DetailScrollSpeedX
+	scrollY: any?, -- DetailScrollSpeedY: streaks running through the body
+	fallback: any?,
+}
+
+export type WarpOpts = {
+	warp: any?, -- a WarpSpec (false: none)
+	detail: any?, -- a DetailSpec (false: none)
+	erosion: any?, -- AlphaErosion over the particle's life (skipped where the engine has none; no fallback needed)
+	fallback: any?, -- one fallback for the emitter (else warp.fallback, else detail.fallback, else "default")
+}
+
+-- What kit.warp returns, and what a kit.crossfade layer carries as `warp`.
+export type WarpReport = {
+	asked: { string }, -- "warp" / "detail" / "erosion", as asked
+	-- "applied", "applied (refused: <props>)", "warp unsupported -> fallback", "... -> none", "erosion unsupported ->
+	-- skipped", "off" (nothing asked): the snapshot row's warp.state
+	state: string,
+	supported: boolean, -- EVERYTHING asked for was written
+	warp: string, -- "applied" | "fallback" | "off"
+	detail: string,
+	erosion: string, -- "applied" | "skipped" | "off"
+	fallback: string, -- "" (not needed) | "default" | "custom" | "none"
+	copies: number, -- the fallback's copies multiplier (1 when applied): scale your own feed by it
+	rotSpeed: number, -- the fallback's turn AS WRITTEN, degrees a second (0: none written; 0 when deterministic)
+	vals: { [string]: string }, -- the properties written (the snapshot's, as JSON text)
+	refused: { string }, -- options of an applied part whose write the engine refused (then supported is false)
+}
+
+-- One layer of a kit.crossfade stack: its role's preset, then these, then any ParticleEmitter property of the kit's
+-- list (Brightness, LightEmission, ZOffset, Squash, Acceleration ...).
+export type CrossfadeLayer = { [string]: any }
+--   role      "front" (the bright clean layer, nearest) | "glow" (its additive twin, LightEmission 1) | "back"
+--             (a darker tint of the same hue, low Brightness, behind)
+--   name      its suffix (default "Front" / "Glow" / "Back", "Back2" ...): the emitter is <stack name><suffix>
+--   texture   a content id (kit.tex("key")); default: the stack's `textures` in turn, else `texture`
+--   scale     x the stack's size        grow      x its size at the end of a copy's life
+--   copies    alive at a time           prefill   emitted at startE          lifetime  s, or { lo, hi }
+--   tint      its colour outright (a Color3, { r, g, b } or a ColorSequence); else the hue x `dark` (0..1)
+--   alpha     Transparency where a copy is fully shown    fadeIn / fadeOut    shares of its life
+--   rotation / rotSpeed / zOffset / warp / detail / erosion / fallback / flash: as the stack's
+
+export type CrossfadeOpts = {
+	group: SpinGroup?, -- ride this spin group (LockedToPart; then follow / at do not apply)
+	follow: string?, -- "character" (default) | "floor" | "contact" | "ball" (at e = 0): the frame it stands in
+	anchor: string?, -- the same (`follow` wins)
+	at: CFrame?, -- a world frame outright (wins over follow)
+	offset: any?, -- { x, y, z } or a Vector3, studs in that frame
+	texture: string?, -- a content id (kit.tex("key")) for every layer ...
+	textures: { string }?, -- ... or several, taken in turn by the layers (back to front)
+	size: any?, -- a copy's ParticleEmitter Size, studs or { heights = n } (default 4)
+	grow: number?, -- x its size at the end of its life (default 1; about 1.8 = a slow swell)
+	lifetime: any?, -- s, or { lo, hi } (default 2)
+	copies: number?, -- copies alive per layer once it runs (default 6): Rate x Lifetime, fed by the kit
+	prefill: number?, -- copies emitted at startE so the surface is there at once (default half of `copies`)
+	facing: string?, -- "camera" (default: FacingCamera) | "flat" (VelocityPerpendicular: a sheet facing `normal`)
+	normal: any?, -- flat: the way the sheet faces, { x, y, z } or a Vector3 in the frame (default up)
+	lift: number?, -- flat: studs between two layers along the normal (default 0: ZOffset alone orders them)
+	rotation: any?, -- degrees: "random" (default: -180 .. 180, seeded), a number, or { lo, hi }
+	rotSpeed: any?, -- degrees a second: a number or { lo, hi } (default 0: the cross-fade is the motion)
+	speed: number?, -- studs a second (default 0.001: nearly static; flat needs a direction, so never 0)
+	fadeIn: number?, -- the share of its life a copy fades in over (default 0.25) ...
+	fadeOut: number?, -- ... and out over (default 0.35)
+	alpha: number?, -- Transparency where a copy is fully shown (default: the role's)
+	color: any?, -- the ONE hue: a Color3 or { r, g, b } in 0..255 (default white)
+	layers: { any }?, -- roles or CrossfadeLayer tables (default { "back", "glow", "front" }); drawn back, glow, front
+	zOffset: number?, -- the back-most layer's ZOffset (default 0) ...
+	zStep: number?, -- ... and the step to the next one, front nearest (default 0.05)
+	locked: boolean?, -- LockedToPart (default: true in a spin group, the engine's false otherwise)
+	startE: number?, -- fed from this e (default 0) ...
+	duration: number?, -- ... for this long (default: so the last copy has died by endE)
+	endE: number?, -- default: the Look's N.Done
+	warp: any?, -- a WarpSpec for every layer that has none of its own (a layer's `warp = false`: none)
+	detail: any?,
+	erosion: any?,
+	fallback: any?,
+	flash: boolean?, -- every layer is tagged a flash
+	props: Props?, -- ParticleEmitter properties for every layer (a layer's own win)
+}
+
+export type CrossfadeLayerInfo = {
+	name: string,
+	role: string,
+	emitter: ParticleEmitter,
+	attachment: Attachment,
+	copies: number, -- alive at a time (the fallback's multiplier included)
+	rate: number, -- copies / the mean lifetime, a second
+	total: number, -- particles it is fed over the play
+	zOffset: number,
+	warp: WarpReport?,
+}
+
+export type Crossfade = {
+	name: string,
+	layers: { CrossfadeLayerInfo }, -- drawn order: back, glow, front
+	emitters: { ParticleEmitter },
+	front: ParticleEmitter?, -- the first layer of each role
+	glow: ParticleEmitter?,
+	back: ParticleEmitter?,
+	copies: number, -- alive at a time, all layers
+	total: number, -- particles fed over the play, all layers
+}
+
+-- One layer of a kit.beamSmear: `role` ("dim" | "bright" | "glow"), `width` (x the smear's), `speed` (TextureSpeed),
+-- `length` (TextureLength, studs), `texture`, `window`, `alpha`, `flash`, plus any Beam property of the kit's list.
+export type SmearLayer = { [string]: any }
+
+export type SmearOpts = {
+	layers: any?, -- how many (default 5: dim, bright, dim, bright, glow), or a list of roles / SmearLayer tables
+	width: any?, -- Width0 (at a0), studs or { heights = n } (default 1) ...
+	width1: any?, -- ... and Width1 (at a1; default: width)
+	color: any?, -- the hue: a Color3 or { r, g, b } in 0..255 (default white)
+	dark: any?, -- the colour it runs to at a1 (default 0.3 x the hue): light -> hue -> dark along the Beam
+	speed: any?, -- TextureSpeed over the layers: a number, or { lo, hi } (default 0.2 .. 1: every layer its own)
+	length: any?, -- TextureLength over the layers, studs: a number or { lo, hi } (default 0.7 .. 2.5 x the width)
+	texture: string?, -- a content id (kit.tex("key")) for every layer ...
+	textures: { string }?, -- ... or several, taken in turn
+	window: { number }?, -- { a, b, c, d } along the Beam: clear to a, shown from b to c, clear from d (default 0, 0.13, 0.42, 1)
+	alpha: number?, -- Transparency inside the window (default: the role's)
+	zOffset: number?, -- the first layer's ZOffset (default 0) ...
+	zStep: number?, -- ... and the step to the next (default 0.02)
+	faceCamera: boolean?, -- default FALSE: a flat sheet between the two attachments
+	segments: number?, -- Beam.Segments (default 10)
+	flash: boolean?,
+	props: Props?, -- Beam properties for every layer (a layer's own win)
+}
+
+export type BeamSmear = {
+	name: string,
+	beams: { Beam }, -- drawn order, back to front
+	layers: number,
+}
+
 export type Opts = {
 	parent: Instance?, -- where the kit's holder goes (default: Workspace)
 	textures: { [string]: string }?, -- key -> content id ("" = not uploaded). The game: its Config ids
@@ -486,6 +674,13 @@ export type Opts = {
 	tintParent: Instance?,
 	-- v2.11: kit.preload's engine call (default ContentProvider:PreloadAsync; tests replace it). It may yield
 	preload: ((list: { Instance }, done: (id: string, status: any) -> ()) -> ())?,
+	-- v2.13: overrides kit.caps()'s probe, per field (tests; or the game holding the fallback until the Warp / Detail
+	-- beta is seen to render on a live client: caps = { warp = false, detail = false })
+	caps: { warp: boolean?, detail: boolean?, erosion: boolean? }?,
+	content: ((uri: string) -> any)?, -- v2.13: default Content.fromUri, when the Content global exists
+	-- v2.13: one Warp / Detail property write (default: a pcall'd assignment; tests replace it). true = written
+	warpWrite: ((emitter: ParticleEmitter, prop: string, value: any) -> boolean)?,
+	clear: ((emitter: ParticleEmitter) -> ())?, -- v2.13: default emitter:Clear() (a crossfade layer, when its play ends)
 }
 
 export type Kit = {
@@ -514,6 +709,11 @@ export type Kit = {
 	helixArc: (name: string, opts: HelixOpts?) -> HelixArc,
 	beamTrio: (name: string, a0: Attachment, a1: Attachment, opts: TrioOpts?) -> BeamTrio,
 	feed: (emitter: ParticleEmitter, opts: FeedOpts?) -> number,
+	-- v2.13: alive surfaces (ALIVE SURFACES, CAPS / WARP)
+	crossfade: (name: string, opts: CrossfadeOpts?) -> Crossfade,
+	warp: (emitter: ParticleEmitter, opts: WarpOpts) -> WarpReport,
+	beamSmear: (name: string, a0: Attachment, a1: Attachment, opts: SmearOpts?) -> BeamSmear,
+	caps: () -> Caps,
 	attachment: (name: string, cf: CFrame?) -> Attachment,
 	onBeat: (t: number, fn: () -> ()) -> (),
 	tex: (key: string) -> string,
@@ -750,6 +950,30 @@ type FeedState = {
 	sent: number,
 }
 
+-- v2.13: one layer of a kit.crossfade stack: its feed (FeedState's maths, plus a prefill, a phase and the seeded
+-- angles).
+type CrossState = {
+	stack: string,
+	role: string,
+	index: number, -- 1 = the back-most layer made
+	emitter: ParticleEmitter,
+	copies: number,
+	rate: number,
+	lifeLo: number,
+	lifeHi: number,
+	prefill: number,
+	duration: number,
+	at: number,
+	phase: number, -- 0 .. 1 of one emit interval: the layers never pulse together
+	total: number,
+	sent: number,
+	rot: { number }?, -- one seeded angle per copy (nil: a fixed rotation, or deterministic)
+	rotRange: NumberRange, -- the emitter's own Rotation, put back after a seeded emit
+	fadeIn: number,
+	fadeOut: number,
+	flat: boolean,
+}
+
 -- One pooled thing: the instance and what it hangs on. Reused, never reallocated.
 type Rec = {
 	kind: string, -- "emitter" | "beam" | "part" | "light" | "attachment" | "mesh" | "highlight" | "tint"
@@ -779,6 +1003,14 @@ type Rec = {
 	trioLayer: string?,
 	volOf: string?, -- a volume Part: the emitter it carries (its row names it)
 	volPart: Part?, -- an emitter on a volume Part: that Part
+	-- v2.13 (nil on acquire, but warpDirty: it says the pooled instance still carries a warp to undo)
+	cf: CrossState?, -- an emitter of a kit.crossfade stack
+	warp: WarpReport?, -- an emitter that asked for Warp / Detail: what was written, or the fallback
+	warpDirty: boolean?,
+	smear: string?, -- a kit.beamSmear Beam: the smear's name, its layer, the layer count, its role
+	smearI: number?,
+	smearN: number?,
+	smearRole: string?,
 }
 
 type Beat = { t: number, fn: () -> (), done: boolean }
@@ -800,6 +1032,8 @@ type Play = {
 	helixes: { HelixState }, -- v2.12: the helix arcs
 	feeds: { FeedState }, -- v2.12: the fed emitters
 	trios: number, -- v2.12: beam trios made (the snapshot's ctx carries the ruler for a play that used a helper)
+	crosses: { CrossState }, -- v2.13: the crossfade layers, fed every frame
+	smears: number, -- v2.13: beam smears made
 	wakes: { WakeScan },
 	rng: Random,
 	seed: number,
@@ -1108,6 +1342,54 @@ local ORBIT_FACES: { [string]: number } = { out = 1, axis = 2, along = 3 }
 local DEFAULT_HEIGHT = 5 -- studs: a character's height when it cannot be measured (opts.characterHeight)
 local LIGHT_GLOW = 2 -- the light look's EmissiveStrength when the Look gives none
 local LIGHT_MIN_ALPHA = 0.02 -- the light look's least Transparency (smooth blending, never an opaque solid)
+
+-- v2.13: the ParticleEmitter Warp / Detail properties (a Studio beta when this was written: never in CLASSES, always
+-- behind kit.caps()), and how a WarpSpec / DetailSpec option maps onto them ("seq": a NumberSequence, "range": a
+-- NumberRange). Names and types as decoded from the owner's crescent answer key.
+local WARP_PROPS: { string } = {
+	"WarpEnabled",
+	"WarpContent",
+	"BaseWarpStrength",
+	"WarpSize",
+	"WarpSquash",
+	"WarpRotation",
+	"WarpRotSpeed",
+	"WarpScrollSpeedX",
+	"WarpScrollSpeedY",
+}
+local DETAIL_PROPS: { string } = {
+	"DetailEnabled",
+	"DetailContent",
+	"DetailSize",
+	"DetailSquash",
+	"DetailWarpStrength",
+	"DetailRotation",
+	"DetailRotSpeed",
+	"DetailScrollSpeedX",
+	"DetailScrollSpeedY",
+}
+local EROSION_PROPS: { string } = { "AlphaErosion" }
+local WARP_MAP: { { string } } = {
+	{ "strength", "BaseWarpStrength", "seq" },
+	{ "size", "WarpSize", "seq" },
+	{ "squash", "WarpSquash", "seq" },
+	{ "rotation", "WarpRotation", "range" },
+	{ "rotSpeed", "WarpRotSpeed", "range" },
+	{ "scrollX", "WarpScrollSpeedX", "seq" },
+	{ "scrollY", "WarpScrollSpeedY", "seq" },
+}
+local DETAIL_MAP: { { string } } = {
+	{ "size", "DetailSize", "seq" },
+	{ "squash", "DetailSquash", "seq" },
+	{ "warp", "DetailWarpStrength", "seq" },
+	{ "rotation", "DetailRotation", "range" },
+	{ "rotSpeed", "DetailRotSpeed", "range" },
+	{ "scrollX", "DetailScrollSpeedX", "seq" },
+	{ "scrollY", "DetailScrollSpeedY", "seq" },
+}
+local WARP_KEYS: { [string]: boolean } = { warp = true, detail = true, erosion = true, fallback = true }
+local WARP_FALLBACK_ROT = 6 -- degrees a second, +-: the default fallback's slow turn
+local WARP_FALLBACK_COPIES = 1.5 -- x the copies of a kit.crossfade layer: more overlap where nothing slides
 
 local DET_ATTR = "NetFxDeterministic"
 local DET_ACK = "NetFxDeterministicAck"
@@ -1789,6 +2071,7 @@ function FxKit.new(options: Opts?): Kit
 		rec.spin, rec.feed, rec.hx, rec.hxLayer, rec.hxI, rec.trio, rec.trioLayer =
 			nil, nil, nil, nil, nil, nil, nil
 		rec.volOf, rec.volPart = nil, nil
+		rec.cf, rec.warp, rec.smear, rec.smearI, rec.smearN, rec.smearRole = nil, nil, nil, nil, nil, nil
 		table.insert(play.held, rec)
 	end
 
@@ -1882,6 +2165,373 @@ function FxKit.new(options: Opts?): Kit
 		return b, sf
 	end
 
+	-- ------------------------------------------------------------------------------ v2.13: caps and warp
+	-- CAPS / WARP (references/net-fxkit.md 9f). The ParticleEmitter Warp / Detail properties (a distortion map and a
+	-- detail map that SLIDE over a static sprite: motion with no flipbook) may still be a Studio beta: a live client
+	-- may not have them, and Lune's roblox library does not. So the kit never names them in its property list
+	-- (CLASSES, and so the bag and Lab.luau's walk, are what they were) and never writes one unchecked:
+	--   * kit.caps() probes ONCE, on a scratch ParticleEmitter, in a pcall per property (read it, write it back):
+	--     `warp` / `detail` are true only when every property of the set is there. That is the rule IN STUDIO
+	--     (RunService:IsStudio(), opts.studio). In a LIVE GAME all three are OFF, whatever the probe would find (it
+	--     proves a property can be written, not that the client renders it), until the game opts in per field:
+	--     FxKit.new({ caps = { warp = true, detail = true } }), once Roblox ships Warp / Detail live. opts.caps
+	--     always wins over the probe (tests; or caps = { warp = false } to film the fallback take in Studio).
+	--   * supported: WarpEnabled / DetailEnabled = true, the map through Content.fromUri (opts.content replaces it;
+	--     no Content global: that part falls back), then each option given. Every write is a pcall (opts.warpWrite
+	--     replaces it in tests).
+	--   * not supported: none of those properties is touched. The option's `fallback` is applied instead, the kit
+	--     says so ONCE (opts.warn), and the snapshot row carries warp.state = "warp unsupported -> fallback".
+	--   * POOL. An emitter that was warped is put back to the engine's own values (read by the probe) on its next
+	--     acquire, before its bag: a pooled emitter never carries a warp over.
+	-- Allocation: per warped emitter per play one state table and the JSON text of what was written; per frame nothing.
+	local capsNow: Caps? = nil
+	local capsHeld: { [string]: boolean } = {} -- a field held off because this is a live game and the game did not opt in
+	local warpDefaults: { [string]: any } = {}
+	local toContent: ((uri: string) -> any)? = opts.content
+	local warpWrite: (ParticleEmitter, string, any) -> boolean = opts.warpWrite
+		or function(em: ParticleEmitter, prop: string, v: any): boolean
+			return write(em, prop, v)
+		end
+
+	local function capsOf(): Caps
+		local known = capsNow
+		if known then
+			return known
+		end
+		if toContent == nil then
+			local okC, has = pcall(function(): boolean
+				local c: any = Content
+				return c ~= nil and c.fromUri ~= nil
+			end)
+			if okC and has then
+				toContent = function(uri: string): any
+					return Content.fromUri(uri)
+				end
+			end
+		end
+		local probed: { [string]: boolean } = {}
+		local okNew, scratch = pcall(function(): Instance
+			return Instance.new("ParticleEmitter")
+		end)
+		if okNew then
+			for _, list in { WARP_PROPS, DETAIL_PROPS, EROSION_PROPS } do
+				for _, prop in list do
+					local ok, v = read(scratch, prop)
+					if ok and write(scratch, prop, v) then
+						probed[prop] = true
+						warpDefaults[prop] = v
+					end
+				end
+			end
+			scratch:Destroy()
+		end
+		local function all(list: { string }): boolean
+			for _, prop in list do
+				if not probed[prop] then
+					return false
+				end
+			end
+			return true
+		end
+		-- LIVE GAME: the probe only proves a property exists and can be written, not that the client RENDERS it (a
+		-- beta property can be there and draw nothing). So outside Studio the three are OFF (the fallback is drawn)
+		-- unless the game opts in, per field, with opts.caps: flip it on once Roblox ships Warp / Detail live.
+		local given: any = opts.caps or {}
+		local function cap(field: string, list: { string }): boolean
+			if given[field] ~= nil then
+				return given[field] == true
+			elseif not studio then
+				capsHeld[field] = true
+				return false
+			end
+			return all(list)
+		end
+		local made: Caps = table.freeze({
+			warp = cap("warp", WARP_PROPS),
+			detail = cap("detail", DETAIL_PROPS),
+			erosion = cap("erosion", EROSION_PROPS),
+			content = toContent ~= nil,
+		})
+		capsNow = made
+		return made
+	end
+
+	-- a value over a particle's life: a number, a NumberSequence, or a list of { t, v } pairs
+	local function seqOf(v: any, where: string): NumberSequence
+		if type(v) == "number" then
+			return NumberSequence.new(v)
+		elseif typeof(v) == "NumberSequence" then
+			return v
+		elseif type(v) == "table" and #v >= 2 then
+			local keys: { NumberSequenceKeypoint } = table.create(#v)
+			for i, k in v do
+				if type(k) ~= "table" or type(k[1]) ~= "number" or type(k[2]) ~= "number" then
+					error(`FxKit: {where}: a number, a NumberSequence, or a list of \{ t, v } pairs`, 5)
+				end
+				keys[i] = NumberSequenceKeypoint.new(k[1], k[2])
+			end
+			return NumberSequence.new(keys)
+		end
+		error(`FxKit: {where}: a number, a NumberSequence, or a list of \{ t, v } pairs`, 5)
+	end
+
+	-- a range: a number, a NumberRange, or { lo, hi }; its midpoint when deterministic
+	local function rangeOf(v: any, where: string): NumberRange
+		local lo: number, hi: number
+		if type(v) == "number" then
+			lo, hi = v, v
+		elseif typeof(v) == "NumberRange" then
+			lo, hi = v.Min, v.Max
+		elseif type(v) == "table" and type(v[1]) == "number" and type(v[2]) == "number" then
+			lo, hi = math.min(v[1], v[2]), math.max(v[1], v[2])
+		else
+			error(`FxKit: {where}: a number, a NumberRange, or \{ lo, hi }`, 5)
+		end
+		return if det then NumberRange.new((lo + hi) / 2) else NumberRange.new(lo, hi)
+	end
+
+	-- a pooled emitter that was warped: back to the engine's own values, before its bag
+	local function resetWarp(rec: Rec)
+		local e = rec.inst :: ParticleEmitter
+		rec.warpDirty = nil
+		local c = capsOf()
+		if c.warp then
+			warpWrite(e, "WarpEnabled", false)
+		end
+		if c.detail then
+			warpWrite(e, "DetailEnabled", false)
+		end
+		for prop, v in warpDefaults do
+			warpWrite(e, prop, v)
+		end
+	end
+
+	-- Warp / Detail / AlphaErosion on one emitter, or its fallback (CAPS / WARP above). Every option is checked and
+	-- converted whether the engine has the properties or not: a typo is an error on every client.
+	local function applyWarp(play: Play, rec: Rec, o: WarpOpts, where: string): WarpReport
+		local e = rec.inst :: ParticleEmitter
+		local c = capsOf()
+		local st: WarpReport = {
+			asked = {},
+			state = "applied",
+			supported = true,
+			warp = "off",
+			detail = "off",
+			erosion = "off",
+			fallback = "",
+			copies = 1,
+			rotSpeed = 0,
+			vals = {},
+			refused = {},
+		}
+		local lacking: { string } = {}
+		local function part(
+			what: string,
+			spec: any,
+			has: boolean,
+			enabled: string,
+			content: string,
+			map: { { string } }
+		): string
+			if spec == nil or spec == false then
+				return "off"
+			elseif type(spec) ~= "table" then
+				error(`FxKit: {where}.{what}: a table of options (or false)`, 4)
+			end
+			table.insert(st.asked, what)
+			for k in spec do
+				local known = k == "texture" or k == "fallback"
+				for _, row in map do
+					if row[1] == k then
+						known = true
+					end
+				end
+				if not known then
+					error(
+						`FxKit: {where}.{what}.{tostring(k)}: not an option (texture, strength, size, squash, warp, rotation, rotSpeed, scrollX, scrollY, fallback)`,
+						4
+					)
+				end
+			end
+			local props: { string }, vals: { any } = {}, {}
+			for _, row in map do
+				local v = spec[row[1]]
+				if v ~= nil then
+					local at = `{where}.{what}.{row[1]}`
+					table.insert(props, row[2])
+					table.insert(vals, if row[3] == "range" then rangeOf(v, at) else seqOf(v, at))
+				end
+			end
+			local tex = spec.texture
+			if tex ~= nil and type(tex) ~= "string" then
+				error(`FxKit: {where}.{what}.texture: a content id (kit.tex("key"))`, 4)
+			end
+			local make = toContent
+			local why: string? = nil
+			if not has then
+				why = what .. (if capsHeld[what] then " not enabled in a live game" else " unsupported")
+			elseif tex == "" then
+				why = what .. " texture missing"
+			elseif tex ~= nil and make == nil then
+				why = what .. " content unsupported"
+			end
+			if why == nil then
+				rec.warpDirty = true
+				local ok = warpWrite(e, enabled, true)
+				if ok and tex ~= nil and make ~= nil then
+					local okC, made = pcall(make, tex)
+					ok = okC and warpWrite(e, content, made)
+				end
+				if not ok then
+					warpWrite(e, enabled, false)
+					why = what .. " unsupported"
+				end
+			end
+			if why ~= nil then
+				table.insert(lacking, why)
+				return "fallback"
+			end
+			st.vals[enabled] = "true"
+			if tex ~= nil then
+				st.vals[content] = str(texKeyOf[tex] or tex)
+			end
+			for i, prop in props do
+				if warpWrite(e, prop, vals[i]) then
+					st.vals[prop] = value(vals[i])
+				else -- the part stays on (its switch and its map were taken): the row says which option was refused
+					st.vals[prop] = "null"
+					table.insert(st.refused, prop)
+				end
+			end
+			return "applied"
+		end
+		st.warp = part("warp", o.warp, c.warp, "WarpEnabled", "WarpContent", WARP_MAP)
+		st.detail = part("detail", o.detail, c.detail, "DetailEnabled", "DetailContent", DETAIL_MAP)
+		if o.erosion ~= nil and o.erosion ~= false then
+			table.insert(st.asked, "erosion")
+			local seq = seqOf(o.erosion, where .. ".erosion")
+			if c.erosion and warpWrite(e, "AlphaErosion", seq) then
+				rec.warpDirty = true
+				st.erosion = "applied"
+				st.vals.AlphaErosion = value(seq)
+			else
+				st.erosion = "skipped"
+			end
+		end
+		-- the fallback: read and checked whether it is needed or not
+		local fb: any = o.fallback
+		if fb == nil and type(o.warp) == "table" then
+			fb = o.warp.fallback
+		end
+		if fb == nil and type(o.detail) == "table" then
+			fb = o.detail.fallback
+		end
+		local kind = "default"
+		local rot: any, copies: any = WARP_FALLBACK_ROT, WARP_FALLBACK_COPIES
+		local extra: Props? = nil
+		if fb == false or fb == "none" then
+			kind = "none"
+		elseif type(fb) == "table" then
+			kind = "custom"
+			for k in fb do
+				if k ~= "rotSpeed" and k ~= "copies" and k ~= "props" then
+					error(
+						`FxKit: {where}.fallback.{tostring(k)}: a fallback takes rotSpeed, copies and props`,
+						3
+					)
+				end
+			end
+			if fb.rotSpeed ~= nil then
+				rot = fb.rotSpeed
+			end
+			if fb.copies ~= nil then
+				copies = fb.copies
+			end
+			extra = fb.props
+		elseif fb ~= nil and fb ~= "default" then
+			error(
+				`FxKit: {where}.fallback: "default", false / "none", or \{ rotSpeed = , copies = , props = }`,
+				3
+			)
+		end
+		if type(copies) ~= "number" or copies < 1 then
+			error(`FxKit: {where}.fallback.copies: 1 or more (x the copies)`, 3)
+		end
+		local turn: NumberRange = if type(rot) == "number"
+			then rangeOf({ -rot, rot }, where .. ".fallback.rotSpeed")
+			else rangeOf(rot, where .. ".fallback.rotSpeed")
+		if extra ~= nil then
+			if type(extra) ~= "table" then
+				error(`FxKit: {where}.fallback.props: a table of ParticleEmitter properties`, 3)
+			end
+			local info = classInfo("ParticleEmitter")
+			for prop in extra do
+				if not info.listed[prop] then
+					error(
+						`FxKit: {where}.fallback.props.{tostring(prop)}: not a ParticleEmitter property of the kit's list`,
+						3
+					)
+				end
+			end
+		end
+		if #st.asked == 0 then
+			st.state = "off"
+		end
+		if #st.refused > 0 then
+			st.supported = false
+			st.state = `applied (refused: {table.concat(st.refused, ", ")})`
+		end
+		if st.erosion == "skipped" then -- no fallback for an erosion: it is simply not drawn, and the row says so
+			st.supported = false
+			st.state = if #lacking == 0 and #st.asked == 1
+				then "erosion unsupported -> skipped"
+				else st.state .. "; erosion unsupported -> skipped"
+		end
+		if #lacking == 0 then
+			return st
+		end
+		local skipped = st.erosion == "skipped"
+		st.supported = false
+		st.fallback = kind
+		local reason = table.concat(lacking, " + ")
+		if kind == "none" then
+			st.state = reason .. " -> none"
+		else
+			st.copies = copies
+			-- a slow turn, only when the Look gave the sprite none of its own
+			-- (the report says what was WRITTEN: a deterministic take collapses -6 .. 6 to 0, so nothing is)
+			local had = e.RotSpeed
+			if had.Min == 0 and had.Max == 0 and (turn.Min ~= 0 or turn.Max ~= 0) then
+				e.RotSpeed = turn
+				st.rotSpeed = math.max(math.abs(turn.Min), math.abs(turn.Max))
+			end
+			if extra then
+				local info = classInfo("ParticleEmitter")
+				for prop, v in extra do
+					if info.has[prop] then
+						(e :: any)[prop] = if det then collapse(prop, v) else v
+					end
+				end
+			end
+			st.state = reason .. " -> fallback"
+		end
+		if skipped then
+			st.state ..= "; erosion unsupported -> skipped"
+		end
+		if not play.silent then
+			local missingOnly = string.find(reason, "unsupported", 1, true) == nil
+				and string.find(reason, "live game", 1, true) == nil
+			sayOnce(
+				if missingOnly then `warp-texture:{play.look.name}:{where}` else "warp-caps",
+				`FxKit: {where}: {reason} here (the ParticleEmitter Warp / Detail properties may still be a Studio beta, and a map needs an uploaded texture): {if st.fallback
+						== "none"
+					then "nothing is drawn in its place (fallback = false)"
+					else "the fallback is drawn instead (a slow turn and more overlapping copies, or the Look's own)"}. Said once; every layer's snapshot row carries warp.state`
+			)
+		end
+		return st
+	end
+
 	local kit = {} :: Kit
 
 	-- ------------------------------------------------------------------------------------------ for a Look's build
@@ -1899,6 +2549,7 @@ function FxKit.new(options: Opts?): Kit
 
 	-- A pooled ParticleEmitter on its own pooled Attachment at world frame `at`. Engine defaults apply to everything
 	-- `props` does not name (Rate is 20 and Enabled true by default: a burst emitter sets Rate = 0).
+	-- v2.13: the bag may also carry `warp = { ... }`, `detail = { ... }`, `erosion = ` and `fallback = ` (CAPS / WARP).
 	function kit.emitter(name: string, props: Props, at: CFrame?, tags: Tags?): (ParticleEmitter, Attachment)
 		local play = current("emitter")
 		local rec, fresh = take("emitter", "ParticleEmitter", name)
@@ -1909,10 +2560,27 @@ function FxKit.new(options: Opts?): Kit
 		local a = rec.a0 :: Attachment
 		local muted = isMuted(play, tags)
 		applyBag(a, "Attachment", { CFrame = at or CFrame.identity }, name)
-		applyBag(e, "ParticleEmitter", props, name)
+		if rec.warpDirty then -- v2.13: its last use warped it: back to the engine's own values first
+			resetWarp(rec)
+		end
+		-- v2.13: `warp` / `detail` / `erosion` (+ `fallback`) in the bag are the kit's (kit.warp), not properties
+		-- (`warp = false` asks for nothing: the key is the kit's, but the row gets no warp field)
+		local keyed = props.warp ~= nil or props.detail ~= nil or props.erosion ~= nil
+		local warped = (props.warp ~= nil and props.warp ~= false)
+			or (props.detail ~= nil and props.detail ~= false)
+			or (props.erosion ~= nil and props.erosion ~= false)
+		applyBag(e, "ParticleEmitter", props, name, nil, nil, if keyed then WARP_KEYS else nil)
 		setParent(a, if muted then shelf else holder)
 		setParent(e, a)
 		hold(play, rec, muted)
+		if warped then
+			rec.warp = applyWarp(play, rec, {
+				warp = props.warp,
+				detail = props.detail,
+				erosion = props.erosion,
+				fallback = props.fallback,
+			}, name)
+		end
 		return e, a
 	end
 
@@ -3447,6 +4115,705 @@ function FxKit.new(options: Opts?): Kit
 		return f.total
 	end
 
+	-- ------------------------------------------------------------------------------ v2.13: alive surfaces
+	-- ALIVE SURFACES (references/net-fxkit.md 9f; all opt-in: a Look that calls none of this is drawn, and snapshots,
+	-- byte for byte as before). Read from two owner-supplied answer keys, a sun and a crescent slash
+	-- (references/net-answer-key-sun_env.md, net-answer-key-crescent_warp.md; references/net-credits.md):
+	--   * CROSSFADE (kit.crossfade): a cloud, an aura, a sun, a shell or a blade's body is NOT one sprite that spins
+	--     (that reads as dead). It is a STACK of layers, each an emitter of long-lived, nearly static copies of one
+	--     texture at random rotations, each copy fading in and out (and swelling a little), fed at a steady rate so
+	--     `copies` of them overlap at any moment: the surface boils and never freezes. Rate = copies / the mean
+	--     lifetime. The layers have ROLES a hair apart in depth (ZOffset: front nearest): "front" a bright clean layer,
+	--     "glow" its additive twin (LightEmission 1), "back" a darker tint of the same hue at a low Brightness. One
+	--     hue: white textures tinted by Color, light and dark from Brightness and the tint. The role presets are for
+	--     NET's DAYLIGHT court (no scene bloom): the glow comes from Brightness and layering.
+	--     The kit feeds every layer from the EFFECT clock (Rate 0, never Enabled: kit.emit, so the recorder counts
+	--     them), half the copies at startE and then the rate, each layer a share of a beat after the last. A random
+	--     rotation is SEEDED on the kit's side: the angles are drawn from the play's stream at build (kit.rand) and
+	--     each copy is REQUESTED at its own (Rotation is written, then one particle emitted), so a re-run asks for
+	--     the same surface. That the engine reads Rotation at Emit time is a Studio test owed; if it does not, the
+	--     copies still get random angles from the range, unseeded. A Rotation given in `props` or in a layer's table
+	--     is the range (NumberRange 0 .. 0: every copy unturned). Deterministic: the midpoint, emitted in whole steps. The steady feed stops a lifetime
+	--     before the play ends and the kit CLEARS a crossfade emitter when its play is hidden (ParticleEmitter:Clear;
+	--     opts.clear in tests): nothing is left on screen.
+	--     facing = "flat": Orientation VelocityPerpendicular with a near-zero Speed along the attachment's +Y, which
+	--     the kit points along `normal`: a sheet that lies in a plane (a ground crescent). A sheet whose normal is
+	--     exactly the world's up is tilted 0.1 degree (the engine bug net_lint's perp-level names).
+	--   * BEAM SMEAR (kit.beamSmear): N straight Beams between two attachments, FaceCamera off, each with its own
+	--     TextureSpeed and TextureLength (the textures slide past each other: motion with no flipbook), a ZOffset step
+	--     apart, a ColorSequence from a light tint through the hue to a dark one, and a Transparency window (clear at
+	--     the head end, shown for a stretch, a long fade). Roles: "dim" (a dark normal-blend body), "bright", "glow"
+	--     (additive, in front).
+	-- CREDITS: both answer keys are the owner's; the crescent's textures came from the ZonitoVisuals texture-library
+	-- plugin and the sun was made with the Eclipse animator plugin (references/net-credits.md). No asset of either is
+	-- in the kit: mechanics and numbers only.
+	-- Allocation: per play, one state table per crossfade layer (plus its seeded angles: one number per copy) and the
+	-- handle; per frame nothing while no copy is due; per seeded copy emitted one NumberRange (a value). A smear is
+	-- made at build and never stepped.
+	local EMPTY: { [string]: any } = table.freeze({})
+	-- a crossfade layer's role: the look that reads on the daylight court, all overridable per layer
+	local CROSS: { [string]: { [string]: number } } = {
+		back = { Brightness = 0.6, LightEmission = 0, white = 0, dark = 0.55, alpha = 0.15, size = 0.95 },
+		glow = { Brightness = 1.5, LightEmission = 1, white = 0, dark = 1, alpha = 0.3, size = 1.1 },
+		front = { Brightness = 6, LightEmission = 0, white = 0.15, dark = 1, alpha = 0, size = 1 },
+	}
+	local CROSS_ORDER: { string } = { "back", "glow", "front" } -- back to front: the front is nearest
+	local CROSS_SUFFIX: { [string]: string } = { back = "Back", glow = "Glow", front = "Front" }
+	local CROSS_KEYS: { [string]: boolean } = {
+		role = true,
+		name = true,
+		texture = true,
+		scale = true,
+		grow = true,
+		copies = true,
+		prefill = true,
+		lifetime = true,
+		tint = true,
+		dark = true,
+		alpha = true,
+		fadeIn = true,
+		fadeOut = true,
+		rotation = true,
+		rotSpeed = true,
+		zOffset = true,
+		warp = true,
+		detail = true,
+		erosion = true,
+		fallback = true,
+		flash = true,
+	}
+	local CROSS_LIFE = 2 -- s: a copy's life when the Look gives none
+	local CROSS_COPIES = 6 -- alive per layer
+	local CROSS_SPEED = 0.001 -- studs/s: nearly static (flat needs a direction: never 0)
+	local PERP_TILT = 0.1 -- degrees: a flat sheet is never exactly level (net_lint perp-level)
+	-- a smear layer's role
+	local SMEAR: { [string]: { [string]: number } } = {
+		dim = { Brightness = 0.15, LightEmission = 0, alpha = 0, width = 1 },
+		bright = { Brightness = 2, LightEmission = 0, alpha = 0, width = 0.85 },
+		glow = { Brightness = 0.4, LightEmission = 1, alpha = 0.2, width = 0.85 },
+	}
+	local SMEAR_KEYS: { [string]: boolean } = {
+		role = true,
+		width = true,
+		speed = true,
+		length = true,
+		texture = true,
+		window = true,
+		alpha = true,
+		flash = true,
+	}
+	local SMEAR_LAYERS = 5
+	local SMEAR_WINDOW: { number } = { 0, 0.13, 0.42, 1 }
+
+	-- Transparency along a Beam or over a copy's life: 1 up to a, `alpha` from b to c, 1 from d (0 <= a <= b <= c <=
+	-- d <= 1). a = b = 0 starts shown, c = d = 1 ends shown; two keypoints never share a time.
+	local function windowSeq(w: any, alpha: number, where: string): NumberSequence
+		if type(w) ~= "table" or #w ~= 4 then
+			error(`FxKit: {where}: a window is \{ a, b, c, d } (0 <= a <= b <= c <= d <= 1)`, 3)
+		end
+		local a: number, b: number, c: number, d: number = w[1], w[2], w[3], w[4]
+		if
+			type(a) ~= "number"
+			or type(b) ~= "number"
+			or type(c) ~= "number"
+			or type(d) ~= "number"
+			or a < 0
+			or b < a
+			or c < b
+			or d < c
+			or d > 1
+		then
+			error(`FxKit: {where}: a window is \{ a, b, c, d } (0 <= a <= b <= c <= d <= 1)`, 3)
+		end
+		local keys: { NumberSequenceKeypoint } = {}
+		local function add(t: number, v: number)
+			local last = keys[#keys]
+			if last and t <= last.Time then
+				t = last.Time + 1e-3
+				if t > 1 then
+					keys[#keys] = NumberSequenceKeypoint.new(last.Time, v)
+					return
+				end
+			end
+			table.insert(keys, NumberSequenceKeypoint.new(t, v))
+		end
+		if not (a == 0 and b == 0) then
+			if a > 0 then
+				add(0, 1)
+			end
+			add(a, 1)
+		end
+		if b > 0 and #keys == 0 then
+			add(0, 1)
+		end
+		add(b, alpha)
+		if c - b > 1e-6 then -- (two keypoints an ulp apart are one)
+			add(c, alpha)
+		end
+		if not (c == 1 and d == 1) then
+			add(d, 1)
+		end
+		local last = keys[#keys]
+		if last.Time < 1 then
+			add(1, last.Value)
+		end
+		return NumberSequence.new(keys)
+	end
+
+	-- a number, or { lo, hi }
+	local function pairOf(v: any, lo: number, hi: number, where: string): (number, number)
+		if v == nil then
+			return lo, hi
+		elseif type(v) == "number" then
+			return v, v
+		elseif type(v) == "table" and type(v[1]) == "number" and type(v[2]) == "number" then
+			return v[1], v[2]
+		end
+		error(`FxKit: {where}: a number or \{ lo, hi }`, 3)
+	end
+
+	-- v2.13: what this client's engine can do (CAPS / WARP above). The same frozen table every call.
+	function kit.caps(): Caps
+		return capsOf()
+	end
+
+	-- v2.13: Warp / Detail / AlphaErosion on an emitter this Look made, or the fallback where the engine has none.
+	-- The same as `warp = ` / `detail = ` / `erosion = ` / `fallback = ` in the emitter's bag. Returns the report.
+	function kit.warp(emitter: ParticleEmitter, warpOpts: WarpOpts): WarpReport
+		local play = current("warp")
+		local rec = recOf[emitter]
+		if rec == nil or rec.kind ~= "emitter" or rec.owner ~= play then
+			error("FxKit: kit.warp takes an emitter this Look made (kit.emitter / group:emitter)", 2)
+		end
+		if rec.warp ~= nil then
+			error(
+				`FxKit: {rec.name}: warped twice (one kit.warp per emitter, or warp / detail in its bag)`,
+				2
+			)
+		end
+		if type(warpOpts) ~= "table" then
+			error(`FxKit: {rec.name}: kit.warp(emitter, \{ warp = , detail = , erosion = , fallback = })`, 2)
+		end
+		for k in warpOpts :: any do
+			if not WARP_KEYS[k] then
+				error(
+					`FxKit: {rec.name}: kit.warp takes warp, detail, erosion and fallback (got {tostring(k)})`,
+					2
+				)
+			end
+		end
+		local st = applyWarp(play, rec, warpOpts, rec.name)
+		rec.warp = st
+		return st
+	end
+
+	-- v2.13: an ALIVE layer stack (CROSSFADE above): per layer one emitter of long-lived, nearly static copies that
+	-- cross-fade, fed from the effect clock. Returns the stack: its layers back to front, each with its emitter.
+	function kit.crossfade(name: string, crossOpts: CrossfadeOpts?): Crossfade
+		local play = current("crossfade")
+		local o: CrossfadeOpts = crossOpts or {}
+		local group = o.group
+		local gst: SpinState? = nil
+		local frame: CFrame
+		if group ~= nil then
+			local grec = recOf[group.part]
+			gst = if grec and grec.owner == play then grec.spin else nil
+			if gst == nil then
+				error(`FxKit: {name}: group is not a spin group of this play (kit.spinGroup)`, 2)
+			end
+			frame = CFrame.identity
+		elseif o.at ~= nil then
+			if typeof(o.at) ~= "CFrame" then
+				error(`FxKit: {name}: at is a CFrame (a world frame)`, 2)
+			end
+			frame = o.at :: CFrame
+		else
+			frame = frameOf(play, o.follow or o.anchor or "character", name)
+		end
+		if o.offset ~= nil then
+			frame *= CFrame.new(vec3Of(o.offset, name .. ".offset"))
+		end
+		local facing: string = o.facing or "camera"
+		if facing ~= "camera" and facing ~= "flat" then
+			error(`FxKit: {name}: facing "{facing}" (camera, flat)`, 2)
+		end
+		local flat = facing == "flat"
+		if flat then
+			local normal = Vector3.yAxis
+			if o.normal ~= nil then
+				local nv = vec3Of(o.normal, name .. ".normal")
+				if nv.Magnitude > 1e-6 then
+					normal = nv.Unit
+				end
+			end
+			-- the attachment's +Y (the emission direction: what a VelocityPerpendicular sprite faces) along the normal
+			local ref = if math.abs(normal.Z) > UP_SWITCH then Vector3.xAxis else Vector3.zAxis
+			local x = normal:Cross(ref).Unit
+			frame *= CFrame.fromMatrix(Vector3.zero, x, normal, x:Cross(normal))
+			local world = if gst then gst.base * frame else frame
+			if math.abs(math.abs(world.YVector.Y) - 1) < 1e-6 then
+				frame *= CFrame.Angles(math.rad(PERP_TILT), 0, 0)
+			end
+		elseif o.normal ~= nil or o.lift ~= nil then
+			error(`FxKit: {name}: normal and lift are for facing = "flat"`, 2)
+		end
+		local size = studsOf(play, o.size, 4, name .. ".size")
+		local function positive(v: any, default: number, what: string): number
+			if v == nil then
+				return default
+			elseif type(v) ~= "number" or v ~= v or not (v > 0) then
+				error(`FxKit: {what}: a number over 0 (got {tostring(v)})`, 3)
+			end
+			return v
+		end
+		local grow = positive(o.grow, 1, name .. ".grow")
+		local copies = positive(o.copies, CROSS_COPIES, name .. ".copies")
+		local lifeSaid = false -- "a copy outlives the stack" is said once per stack, not per layer
+		local fadeIn: number, fadeOut: number = o.fadeIn or 0.25, o.fadeOut or 0.35
+		local z0: number, zStep: number = o.zOffset or 0, o.zStep or 0.05
+		local lift: number = o.lift or 0
+		local startE: number = o.startE or 0
+		local window = (o.endE or play.done) - startE
+		local color = color3Of(o.color, WHITE, name .. ".color")
+		local textures = o.textures
+		if textures ~= nil and (type(textures) ~= "table" or #textures == 0) then
+			error(`FxKit: {name}: textures is a list of content ids (kit.tex("key"))`, 2)
+		end
+
+		local function lifeOf(v: any, where: string): (number, number)
+			if v == nil then
+				return CROSS_LIFE, CROSS_LIFE
+			elseif type(v) == "number" and v > 0 then
+				return v, v
+			elseif typeof(v) == "NumberRange" and v.Min > 0 then
+				return v.Min, v.Max
+			elseif
+				type(v) == "table"
+				and type(v[1]) == "number"
+				and type(v[2]) == "number"
+				and v[1] > 0
+				and v[2] >= v[1]
+			then
+				return v[1], v[2]
+			end
+			error(`FxKit: {where}: seconds (over 0) or \{ lo, hi }`, 3)
+		end
+		local function rotOf(v: any, where: string): (number, number)
+			if v == nil or v == "random" then
+				return -180, 180
+			end
+			return pairOf(v, 0, 0, where)
+		end
+
+		-- the layers, back to front whatever order the Look lists them in (a role keeps its listed order)
+		local listIn: { any } = o.layers or CROSS_ORDER
+		if type(listIn) ~= "table" or #listIn == 0 then
+			error(`FxKit: {name}: layers is a list of roles or layer tables (front, glow, back)`, 2)
+		end
+		local specs: { any }, roles: { string } = {}, {}
+		for _, want in CROSS_ORDER do
+			for _, item in listIn do
+				local role: any = if type(item) == "string"
+					then item
+					elseif type(item) == "table" then item.role or "front"
+					else nil
+				if type(role) ~= "string" or CROSS[role] == nil then
+					error(`FxKit: {name}: layer role "{tostring(role)}" (front, glow, back)`, 2)
+				end
+				if role == want then
+					table.insert(specs, if type(item) == "table" then item else EMPTY)
+					table.insert(roles, role)
+				end
+			end
+		end
+		local n = #specs
+		local stack: Crossfade = {
+			name = name,
+			layers = {},
+			emitters = {},
+			front = nil,
+			glow = nil,
+			back = nil,
+			copies = 0,
+			total = 0,
+		}
+		local seen: { [string]: number } = {}
+		for k = 1, n do
+			local spec, role = specs[k], roles[k]
+			local d = CROSS[role]
+			local count = (seen[role] or 0) + 1
+			seen[role] = count
+			local lname = name
+				.. (
+					if type(spec.name) == "string"
+						then spec.name
+						else CROSS_SUFFIX[role] .. (if count > 1 then tostring(count) else "")
+				)
+			local bag: Props = {}
+			if o.props then
+				for p, v in o.props do
+					bag[p] = v
+				end
+			end
+			for key, v in spec do
+				if type(key) == "string" and string.match(key, "^%u") ~= nil then
+					bag[key] = v
+				elseif not CROSS_KEYS[key] then
+					error(
+						`FxKit: {lname}.{tostring(key)}: a layer takes role, name, texture, scale, grow, copies, prefill, lifetime, tint, dark, alpha, fadeIn, fadeOut, rotation, rotSpeed, zOffset, warp, detail, erosion, fallback, flash and ParticleEmitter properties`,
+						2
+					)
+				end
+			end
+			local tex: any = bag.Texture
+			if tex == nil then
+				tex = spec.texture
+				if tex == nil and textures then
+					tex = textures[(k - 1) % #textures + 1]
+				end
+				if tex == nil then
+					tex = o.texture
+				end
+			end
+			if tex == "" then -- a key that is not uploaded yet: that layer is not made (kit.tex's rule)
+				if not play.silent then
+					sayOnce(
+						`crossfade-texture:{play.look.name}:{lname}`,
+						`FxKit: {lname}: its texture has no id yet (kit.tex gave ""): the layer is skipped`
+					)
+				end
+				continue
+			end
+			if tex ~= nil then
+				bag.Texture = tex
+			end
+			positive(spec.copies, copies, lname .. ".copies")
+			local lifeLo, lifeHi =
+				lifeOf(if spec.lifetime ~= nil then spec.lifetime else o.lifetime, lname .. ".lifetime")
+			local mean = (lifeLo + lifeHi) / 2
+			local lsize = size * positive(spec.scale, d.size, lname .. ".scale")
+			local lgrow = positive(spec.grow, grow, lname .. ".grow")
+			local alpha: number = spec.alpha or o.alpha or d.alpha
+			local fi: number, fo: number = spec.fadeIn or fadeIn, spec.fadeOut or fadeOut
+			if fi < 0 or fo < 0 or fi + fo > 1 + 1e-9 then
+				error(
+					`FxKit: {lname}: fadeIn {fi} + fadeOut {fo} are shares of a copy's life (0 or more, 1 together)`,
+					2
+				)
+			end
+			local rotLo, rotHi =
+				rotOf(if spec.rotation ~= nil then spec.rotation else o.rotation, lname .. ".rotation")
+			local given = bag.Rotation -- a Rotation in `props` or in the layer's table IS the range (0 .. 0: unturned)
+			if given ~= nil then
+				if typeof(given) ~= "NumberRange" then
+					error(`FxKit: {lname}.Rotation: a NumberRange (kit.range), or use rotation = `, 2)
+				end
+				rotLo, rotHi = given.Min, given.Max
+			end
+			if bag.Color == nil then
+				local tint = spec.tint
+				if tint ~= nil then
+					bag.Color = if typeof(tint) == "ColorSequence"
+						then tint
+						else ColorSequence.new(color3Of(tint, WHITE, lname .. ".tint"))
+				else
+					local dark: number = spec.dark or d.dark
+					local mixed = color:Lerp(WHITE, d.white)
+					bag.Color = ColorSequence.new(Color3.new(mixed.R * dark, mixed.G * dark, mixed.B * dark))
+				end
+			end
+			if bag.Brightness == nil then
+				bag.Brightness = d.Brightness
+			end
+			if bag.LightEmission == nil then
+				bag.LightEmission = d.LightEmission
+			end
+			if bag.LightInfluence == nil then
+				bag.LightInfluence = 0
+			end
+			if bag.ZOffset == nil then
+				bag.ZOffset = spec.zOffset or (z0 + (k - 1) * zStep)
+			end
+			if bag.Size == nil then
+				bag.Size = if lgrow == 1
+					then NumberSequence.new(lsize)
+					else NumberSequence.new(lsize, lsize * lgrow)
+			end
+			if bag.Transparency == nil then
+				-- (max: 1 - fo may land an ulp under fi when the two add up to 1, e.g. 0.1 + 0.9)
+				bag.Transparency = windowSeq({ 0, fi, math.max(fi, 1 - fo), 1 }, alpha, lname)
+			end
+			bag.Lifetime = NumberRange.new(lifeLo, lifeHi)
+			if bag.Speed == nil then
+				bag.Speed = NumberRange.new(o.speed or CROSS_SPEED)
+			end
+			if bag.Rotation == nil then
+				bag.Rotation = NumberRange.new(math.min(rotLo, rotHi), math.max(rotLo, rotHi))
+			end
+			if bag.RotSpeed == nil then
+				local rs = if spec.rotSpeed ~= nil then spec.rotSpeed else o.rotSpeed
+				if rs ~= nil then
+					local rsLo, rsHi = pairOf(rs, 0, 0, lname .. ".rotSpeed")
+					bag.RotSpeed = NumberRange.new(math.min(rsLo, rsHi), math.max(rsLo, rsHi))
+				end
+			end
+			if bag.Orientation == nil then
+				bag.Orientation = if flat
+					then Enum.ParticleOrientation.VelocityPerpendicular
+					else Enum.ParticleOrientation.FacingCamera
+			end
+			if bag.LockedToPart == nil and o.locked ~= nil then
+				bag.LockedToPart = o.locked
+			end
+			bag.Rate = 0 -- the kit feeds it from the effect clock: never the engine's own Rate / Enabled (real time)
+			bag.Enabled = false
+			local w = if spec.warp ~= nil then spec.warp else o.warp
+			local dt = if spec.detail ~= nil then spec.detail else o.detail
+			local er = if spec.erosion ~= nil then spec.erosion else o.erosion
+			if w ~= nil or dt ~= nil or er ~= nil then
+				bag.warp, bag.detail, bag.erosion = w, dt, er
+				bag.fallback = if spec.fallback ~= nil then spec.fallback else o.fallback
+			end
+			local tags: Tags? = if spec.flash == true or o.flash == true then { flash = true } else nil
+			local lcf = if flat and lift ~= 0 then frame * CFrame.new(0, lift * (k - 1), 0) else frame
+			local e: ParticleEmitter, att: Attachment
+			if group ~= nil then
+				e, att = group:emitter(lname, bag, lcf, tags)
+			else
+				e, att = kit.emitter(lname, bag, lcf, tags)
+			end
+			local rec = recOf[e]
+			local report = rec.warp
+			local mult = if report then report.copies else 1
+			local lcopies: number = positive(spec.copies, copies, lname .. ".copies") * mult
+			local rate = lcopies / mean
+			local pre: any = if spec.prefill ~= nil then spec.prefill else o.prefill
+			if pre ~= nil and (type(pre) ~= "number" or pre < 0) then
+				error(`FxKit: {lname}: prefill (copies emitted at startE, 0 or more)`, 2)
+			end
+			local prefill = math.ceil((if pre ~= nil then pre * mult else lcopies / 2) - 1e-9)
+			local duration: number = o.duration or math.max(window - lifeHi, 0)
+			if duration < 0 then
+				error(`FxKit: {lname}: duration {duration} (s, 0 or more)`, 2)
+			end
+			if lifeHi > window + 1e-6 and not play.silent and not lifeSaid then
+				lifeSaid = true
+				sayOnce(
+					`crossfade-life:{play.look.name}:{name}`,
+					`FxKit: {name} ({lname}): a copy lives {lifeHi} s but the stack has {window} s (startE to endE / the Look's N.Done): its copies are cleared mid-fade when the play ends. Shorten lifetime or lengthen Done`
+				)
+			end
+			local phase = (k - 1) / n -- each layer a share of a beat after the last: they never pulse together
+			local total = prefill + math.floor(rate * duration + phase + 1e-6)
+			local rot: { number }? = nil
+			if rotHi ~= rotLo and not det and not play.silent then -- seeded: one angle per copy, drawn now
+				local angles: { number } = table.create(total)
+				for j = 1, total do
+					angles[j] = kit.rand(rotLo, rotHi)
+				end
+				rot = angles
+			end
+			local c: CrossState = {
+				stack = name,
+				role = role,
+				index = #stack.layers + 1,
+				emitter = e,
+				copies = lcopies,
+				rate = rate,
+				lifeLo = lifeLo,
+				lifeHi = lifeHi,
+				prefill = prefill,
+				duration = duration,
+				at = startE,
+				phase = phase,
+				total = total,
+				sent = 0,
+				rot = rot,
+				rotRange = e.Rotation,
+				fadeIn = fi,
+				fadeOut = fo,
+				flat = flat,
+			}
+			rec.cf = c
+			table.insert(play.crosses, c)
+			table.insert(stack.layers, {
+				name = lname,
+				role = role,
+				emitter = e,
+				attachment = att,
+				copies = lcopies,
+				rate = rate,
+				total = total,
+				zOffset = e.ZOffset,
+				warp = report,
+			})
+			table.insert(stack.emitters, e)
+			if (stack :: any)[role] == nil then
+				(stack :: any)[role] = e
+			end
+			stack.copies += lcopies
+			stack.total += total
+		end
+		return stack
+	end
+
+	-- v2.13: N layered straight Beams between two attachments (BEAM SMEAR above): the smear behind a blade or a
+	-- crescent. The layers share the two attachments (kit.attachment / group:attachment), so they move as one.
+	function kit.beamSmear(name: string, a0: Attachment, a1: Attachment, smearOpts: SmearOpts?): BeamSmear
+		local play = current("beamSmear")
+		local o: SmearOpts = smearOpts or {}
+		if typeof(a0) ~= "Instance" or typeof(a1) ~= "Instance" then
+			error(`FxKit: {name}: beamSmear needs two attachments (kit.attachment / group:attachment)`, 2)
+		end
+		local w0 = studsOf(play, o.width, 1, name .. ".width")
+		local w1 = studsOf(play, o.width1, w0, name .. ".width1")
+		local list: { any }
+		local asked: any = o.layers
+		if asked == nil or type(asked) == "number" then
+			local count: number = asked or SMEAR_LAYERS
+			if count < 1 or count ~= math.floor(count) then
+				error(`FxKit: {name}: layers {count} (a whole number, 1 or more, or a list)`, 2)
+			end
+			list = table.create(count)
+			for i = 1, count do -- dark and bright bodies in turn, the additive glow last (in front)
+				list[i] = if count >= 3 and i == count
+					then "glow"
+					elseif count > 1 and i % 2 == 1 then "dim"
+					else "bright"
+			end
+		elseif type(asked) == "table" and #asked > 0 then
+			list = asked
+		else
+			error(`FxKit: {name}: layers is a count or a list of roles / layer tables (dim, bright, glow)`, 2)
+		end
+		local n = #list
+		local color = color3Of(o.color, WHITE, name .. ".color")
+		local light = color:Lerp(WHITE, 0.35)
+		local dark = if o.dark ~= nil
+			then color3Of(o.dark, WHITE, name .. ".dark")
+			else Color3.new(color.R * 0.3, color.G * 0.3, color.B * 0.3)
+		local ramp = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, light),
+			ColorSequenceKeypoint.new(0.4, color),
+			ColorSequenceKeypoint.new(0.65, dark),
+			ColorSequenceKeypoint.new(1, dark),
+		})
+		local mid = (w0 + w1) / 2
+		local sLo, sHi = pairOf(o.speed, 0.2, 1, name .. ".speed")
+		local lLo, lHi = pairOf(o.length, 0.7 * mid, 2.5 * mid, name .. ".length")
+		local z0: number, zStep: number = o.zOffset or 0, o.zStep or 0.02
+		local textures = o.textures
+		if textures ~= nil and (type(textures) ~= "table" or #textures == 0) then
+			error(`FxKit: {name}: textures is a list of content ids (kit.tex("key"))`, 2)
+		end
+		local smear: BeamSmear = { name = name, beams = {}, layers = n }
+		play.smears += 1
+		for i = 1, n do
+			local item = list[i]
+			local role: any = if type(item) == "string"
+				then item
+				elseif type(item) == "table" then item.role or "bright"
+				else nil
+			if type(role) ~= "string" or SMEAR[role] == nil then
+				error(`FxKit: {name}: layer role "{tostring(role)}" (dim, bright, glow)`, 2)
+			end
+			local spec: any = if type(item) == "table" then item else EMPTY
+			local d = SMEAR[role]
+			local lname = name .. i
+			local bag: Props = {}
+			if o.props then
+				for p, v in o.props do
+					bag[p] = v
+				end
+			end
+			for key, v in spec do
+				if type(key) == "string" and string.match(key, "^%u") ~= nil then
+					bag[key] = v
+				elseif not SMEAR_KEYS[key] then
+					error(
+						`FxKit: {lname}.{tostring(key)}: a layer takes role, width, speed, length, texture, window, alpha, flash and Beam properties`,
+						2
+					)
+				end
+			end
+			local tex: any = bag.Texture
+			if tex == nil then
+				tex = spec.texture
+				if tex == nil and textures then
+					tex = textures[(i - 1) % #textures + 1]
+				end
+				if tex == nil then
+					tex = o.texture
+				end
+			end
+			if tex == "" then
+				if not play.silent then
+					sayOnce(
+						`smear-texture:{play.look.name}:{lname}`,
+						`FxKit: {lname}: its texture has no id yet (kit.tex gave ""): the layer is skipped`
+					)
+				end
+				continue
+			end
+			if tex ~= nil then
+				bag.Texture = tex
+			end
+			local f = if n > 1 then (i - 1) / (n - 1) else 0
+			local c = bag.Color
+			if c == nil then
+				bag.Color = ramp
+			elseif typeof(c) ~= "ColorSequence" then
+				bag.Color = ColorSequence.new(color3Of(c, WHITE, lname .. ".Color"))
+			end
+			if bag.Brightness == nil then
+				bag.Brightness = d.Brightness
+			end
+			if bag.LightEmission == nil then
+				bag.LightEmission = d.LightEmission
+			end
+			if bag.LightInfluence == nil then
+				bag.LightInfluence = 0
+			end
+			if bag.FaceCamera == nil then
+				bag.FaceCamera = o.faceCamera == true
+			end
+			if bag.ZOffset == nil then
+				bag.ZOffset = z0 + (i - 1) * zStep
+			end
+			local wide: number = spec.width or d.width
+			bag.Width0, bag.Width1 = w0 * wide, w1 * wide
+			if bag.TextureSpeed == nil then -- every layer its own speed and length: the textures slide past each other
+				bag.TextureSpeed = spec.speed or (sLo + (sHi - sLo) * f)
+			end
+			if bag.TextureLength == nil then
+				bag.TextureLength = spec.length or (lHi + (lLo - lHi) * f)
+			end
+			if bag.TextureMode == nil then
+				bag.TextureMode = Enum.TextureMode.Static
+			end
+			if bag.Segments == nil then
+				bag.Segments = o.segments or 10
+			end
+			local t = bag.Transparency
+			if t == nil or type(t) == "number" then
+				local alpha: number = if type(t) == "number" then t else spec.alpha or o.alpha or d.alpha
+				bag.Transparency =
+					windowSeq(spec.window or o.window or SMEAR_WINDOW, alpha, lname .. ".window")
+			end
+			local b = kit.beam(
+				lname,
+				bag,
+				a0,
+				a1,
+				if spec.flash == true or o.flash == true then { flash = true } else nil
+			)
+			local brec = recOf[b]
+			brec.smear, brec.smearI, brec.smearN, brec.smearRole = name, i, n, role
+			table.insert(smear.beams, b)
+		end
+		return smear
+	end
+
 	-- `fn` runs once, on the first frame whose e >= t. Beats that fall due on the same frame run in the order they
 	-- were declared.
 	function kit.onBeat(t: number, fn: () -> ())
@@ -3533,10 +4900,20 @@ function FxKit.new(options: Opts?): Kit
 
 	-- ------------------------------------------------------------------------------------------------- the host
 
+	local doClear: (ParticleEmitter) -> () = opts.clear
+		or function(emitter: ParticleEmitter)
+			pcall(function()
+				emitter:Clear()
+			end)
+		end
+
 	local function hide(play: Play)
 		for _, rec in play.held do
 			if rec.kind == "emitter" or rec.kind == "beam" or rec.kind == "light" then
 				(rec.inst :: any).Enabled = false
+				if rec.cf then -- v2.13: a crossfade's copies live for seconds: none is left on screen after the play
+					doClear(rec.inst :: ParticleEmitter)
+				end
 			elseif rec.kind == "part" then
 				(rec.inst :: Part).Transparency = 1
 			elseif rec.kind == "mesh" then
@@ -3581,6 +4958,7 @@ function FxKit.new(options: Opts?): Kit
 		table.clear(play.groups)
 		table.clear(play.helixes)
 		table.clear(play.feeds)
+		table.clear(play.crosses)
 	end
 
 	-- v2.11: a screen tint at e: its window, then its four tracks. Pure in e; allocates nothing.
@@ -3784,6 +5162,32 @@ function FxKit.new(options: Opts?): Kit
 			f.sent = due
 			kit.emit(f.emitter, more)
 		end
+	end
+
+	-- v2.13: one crossfade layer at e: `prefill` copies at `at`, then `rate` a second for `duration`, a share of a beat
+	-- (`phase`) after the layer before it. It only ever adds, like a feed. A seeded copy is emitted with its own angle.
+	local function stepCross(c: CrossState, e: number)
+		local t = e - c.at
+		if t < -BEAT_EPS then
+			return
+		end
+		local due = c.prefill + math.floor(c.rate * math.clamp(t, 0, c.duration) + c.phase + 1e-6)
+		local sent = c.sent
+		if due <= sent then
+			return
+		end
+		c.sent = due
+		local rot = c.rot
+		local em = c.emitter
+		if rot == nil then
+			kit.emit(em, due - sent)
+			return
+		end
+		for j = sent + 1, due do
+			em.Rotation = NumberRange.new(rot[j])
+			kit.emit(em, 1)
+		end
+		em.Rotation = c.rotRange
 	end
 
 	-- ---- the mesh layers: everything below is a function of e (and of what the wake scans recorded on the way)
@@ -4064,6 +5468,10 @@ function FxKit.new(options: Opts?): Kit
 		for i = 1, #feeds do
 			stepFeed(feeds[i], e)
 		end
+		local crosses = play.crosses -- v2.13
+		for i = 1, #crosses do
+			stepCross(crosses[i], e)
+		end
 		local meshes = play.meshes
 		if #meshes > 0 then
 			local ctx = play.ctx
@@ -4169,6 +5577,8 @@ function FxKit.new(options: Opts?): Kit
 			helixes = {},
 			feeds = {},
 			trios = 0,
+			crosses = {},
+			smears = 0,
 			wakes = {},
 			rng = Random.new(seed),
 			seed = seed,
@@ -4297,6 +5707,8 @@ function FxKit.new(options: Opts?): Kit
 				helixes = {},
 				feeds = {},
 				trios = 0,
+				crosses = {},
+				smears = 0,
 				wakes = {},
 				rng = Random.new(DEFAULT_SEED),
 				seed = DEFAULT_SEED,
@@ -4482,7 +5894,15 @@ function FxKit.new(options: Opts?): Kit
 		}
 		-- v2.12: the ruler the tools measure against, only for a play that read the character (a "character" /
 		-- "floor" anchor, maxSize, { heights = n }) or used a v2.12 helper: every other snapshot reads as before
-		if play.charRead or #play.groups > 0 or #play.helixes > 0 or #play.feeds > 0 or play.trios > 0 then
+		if
+			play.charRead
+			or #play.groups > 0
+			or #play.helixes > 0
+			or #play.feeds > 0
+			or play.trios > 0
+			or #play.crosses > 0 -- v2.13
+			or play.smears > 0
+		then
 			ctxRow.floorY = num(floorY)
 			ctxRow.charH = num(play.charH)
 			if play.charRead then -- the feet the level anchors stand on: under the root, on the floor
@@ -4518,6 +5938,7 @@ function FxKit.new(options: Opts?): Kit
 			end
 			return worldOf(att)
 		end
+		local warpAsked = false -- v2.13: a row asked for Warp / Detail: the snapshot says what this client can do
 		local rows: { string } = table.create(#play.held)
 		for i, rec in play.held do
 			local inst = rec.inst
@@ -4753,6 +6174,57 @@ function FxKit.new(options: Opts?): Kit
 					sent = num(fd.sent),
 				})
 			end
+			-- v2.13: only on the rows of a Look that uses the helpers
+			local cs = rec.cf
+			if cs then -- one layer of a kit.crossfade stack
+				row.crossfade = object({
+					stack = str(cs.stack),
+					role = str(cs.role),
+					layer = num(cs.index),
+					copies = num(cs.copies),
+					rate = num(cs.rate),
+					lifetime = nums({ cs.lifeLo, cs.lifeHi }),
+					prefill = num(cs.prefill),
+					duration = num(cs.duration),
+					at = num(cs.at),
+					phase = num(cs.phase),
+					total = num(cs.total),
+					sent = num(cs.sent),
+					fadeIn = num(cs.fadeIn),
+					fadeOut = num(cs.fadeOut),
+					facing = str(if cs.flat then "flat" else "camera"),
+					-- one seeded angle was REQUESTED per copy (Rotation written, then Emit(1)); that the engine reads
+					-- Rotation at Emit time is a Studio test owed (references/net-fxkit.md 9f)
+					seedRequested = value(cs.rot ~= nil),
+				})
+			end
+			local ws = rec.warp
+			if ws then -- an emitter that asked for Warp / Detail
+				warpAsked = true
+				row.warp = object({
+					asked = strings(ws.asked),
+					state = str(ws.state),
+					supported = value(ws.supported),
+					warp = str(ws.warp),
+					detail = str(ws.detail),
+					erosion = str(ws.erosion),
+					fallback = object({
+						kind = str(ws.fallback),
+						copies = num(ws.copies),
+						rotSpeed = num(ws.rotSpeed),
+					}),
+					props = object(ws.vals),
+					refused = strings(ws.refused),
+				})
+			end
+			if rec.smear then -- one Beam of a kit.beamSmear
+				row.smear = object({
+					name = str(rec.smear),
+					layer = num(rec.smearI or 0),
+					layers = num(rec.smearN or 0),
+					role = str(rec.smearRole or ""),
+				})
+			end
 			local hl = rec.hl
 			if rec.kind == "highlight" and hl then -- v2.9.1
 				local target = hl.target
@@ -4775,6 +6247,15 @@ function FxKit.new(options: Opts?): Kit
 			end
 			rows[i] = object(row)
 		end
+		if warpAsked then
+			local c = capsOf()
+			top.caps = object({
+				warp = value(c.warp),
+				detail = value(c.detail),
+				erosion = value(c.erosion),
+				content = value(c.content),
+			})
+		end
 		top.instances = "[" .. table.concat(rows, ",") .. "]"
 		return object(top)
 	end
@@ -4786,6 +6267,6 @@ end
 FxKit.CLASSES = CLASSES
 FxKit.ALIASES = ALIASES
 FxKit.EASES = EASES
-FxKit.VERSION = "v2.12.0" -- the kit's version (the header names it too)
+FxKit.VERSION = "v2.13.0" -- the kit's version (the header names it too)
 
 return FxKit
