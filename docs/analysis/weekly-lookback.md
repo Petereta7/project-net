@@ -1,5 +1,11 @@
 # Weekly look-back (Architect; newest block on top; procedure in docs/handbook/09-architect-review.md, "Learning loop")
 
+## Week of Sun Dec 13 – Sat Dec 19, 2026 (written 1:0x AM PST Dec 20, scheduled Architect run)
+
+Nothing new: 0 coder commits (lanes still off since 10:4x PM PST Dec 9), 0 reviews / tasks / answers, 5 Architect doc commits
+(look-back, learning log L-27 … L-29, FxKit v2.13.0 docs); main CI not triggered; coord-lint 1/1 green; Live report 17/17 red (same cause,
+read key, HUMAN.md F2 / T-177). No new checks queued.
+
 ## Week of Sun Dec 6 – Sat Dec 12, 2026 (written 12:1x AM PST Dec 13, scheduled Architect run)
 
 Window: 2026-12-06 00:00 PST → 2026-12-13 00:00 PST. Counts come from a throw-away script again (T-217's `tools/weekly_lookback.py`

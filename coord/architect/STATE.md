@@ -1,6 +1,6 @@
 # Architect state (memory between scheduled runs)
 
-- **Last reviewed commit:** bfb3ce7b (12:1x AM PST Dec 13 scheduled run = 08:1x Z; range 0ba77e6c..bfb3ce7b has **no coder commits** (lanes off since 10:4x PM Dec 9, VFX first) and CI unchanged (main CI last green 8fe86b5e; Live report still red, waiting on the human's read key, HUMAN.md F2 / T-177); this run = the **weekly look-back** for Dec 6–12 → T-276, L16) — earlier: 0ba77e6c (7:1x PM Dec 9), 69f9a76 (6:1x PM Dec 9) — older: `archive/STATE-notes-dec6.md`
+- **Last reviewed commit:** 7ff347b0 (1:0x AM PST Dec 20 scheduled run = 09:0x Z; range bfb3ce7b..7ff347b0 = 4 Architect learning-log / FxKit doc commits, **no coder commits**, CI unchanged (Live report still red, HUMAN.md F2 / T-177); weekly look-back Dec 13–19 = one line, no tasks) — earlier: bfb3ce7b (Dec 13, look-back Dec 6–12 → T-276), 0ba77e6c (7:1x PM Dec 9) — older: `archive/STATE-notes-dec6.md`
 - **Scope:** PROTOTYPE (ROADMAP top, 2:25 PM Nov 28).
 - **Current milestone (old):** M2 built — Stillpoint technique (T-067 → T-068) now; animations paused. Tier 2 serve queued behind it (T-011 rules, T-048 floater, T-049 jump serve).
 - **Next task ID:** T-277
